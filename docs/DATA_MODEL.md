@@ -1,0 +1,33 @@
+# Logical data model
+Proposal, no migrations executed. UUID internal keys; separate opaque customer-facing order number; money integer KRW; timestamptz UTC.
+
+| Entity | Key fields / constraints |
+|---|---|
+| User | id, auth_subject unique, normalized_email protected/unique per identity policy, display_name optional, verified_at, created_at, status |
+| RoleGrant | user_id, role, granted_by; privileged management, not self-writable |
+| Product | id, slug unique, title, edition, format, page_count, price_krw ≥0, publication_status |
+| AssetVersion | id, product_id, private_object_key, sha256, byte_length >0, rights_ref, created_at; immutable |
+| PreviewAsset | product_id, public_key, rights_ref; separate from paid version |
+| Order | id, order_number unique, user_id FK, status, total_krw, policy_version, row_version, created_at |
+| OrderItem | id, order_id, product_id, asset_version_id, title/price snapshot, quantity |
+| PaymentConfirmation | id, order_id unique for MVP, amount_krw, confirmed_by, confirmed_at, evidence_ref, idempotency_key unique |
+| Refund | id, order_id, request_at, reason_code, status, amount_krw, completed_at, evidence_ref, operator |
+| Entitlement | id, user_id, order_item_id unique, asset_version_id, status, first_success_at nullable, row_version |
+| DownloadAttempt | id, entitlement_id, lease_expires_at, token_hash, expected bytes/hash, state, issued_at, receipt_at, error_code |
+| ReceiptEvidence | attempt_id unique, nonce_hash, observed_bytes, observed_digest, server_verified_at, protocol_version |
+| ConsentRecord | user_id/order_id, policy_version, action_type, recorded_at, disclosure snapshot hash |
+| NotificationOutbox | id, business_key unique, order_id, template_version, state, retries, next_attempt_at, provider_ref |
+| AuditEvent | id, actor, action, entity/id, before/after states, reason, idempotency_key, occurred_at; append-only |
+| AnalyticsEvent | event_id unique, schema_version, name, time, minimized dimensions; separate access |
+| DailyAggregate | day_KST, metric_version, allowed dimensions, count/amount, recomputed_at |
+
+## Integrity
+Financial confirmations and refund corrections are append-only ledger events, never history deletion.
+One transaction couples confirmation, entitlement activation, business event and outbox.
+Refund completion and entitlement revocation transactional; refund-request suspension and active-attempt checks coordinate under same lock.
+Download success counted from unique verified evidence, not a mutable client counter. Denormalized counts must be recomputable.
+Index user/order histories, entitlement ownership and attempt status/expiry; paginate admin tables.
+
+## Retention and versions
+Deletion/anonymization plan must distinguish statutory financial records from optional analytics. Exact periods are a launch-time verified policy, not invented here.
+No production database dump committed. Assets are immutable; entitlement pins purchase-time version, future corrections use explicit grants/version policy.
