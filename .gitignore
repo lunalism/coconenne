@@ -155,3 +155,12 @@ vite.config.ts.timestamp-*
 .nx/cache
 .nx/workspace-data
 .nx/migrate-runs
+
+# Generated Next.js types and local prototype state
+next-env.d.ts
+.coconenne/
+playwright-report/
+test-results/
+
+# macOS Finder metadata
+.DS_Store

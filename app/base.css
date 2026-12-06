@@ -1,0 +1,8 @@
+html { background: #faf9f5; }
+body { margin: 0; color: #24271f; background: #faf9f5; }
+a { color: inherit; text-underline-offset: 0.24em; }
+a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid #385a2a; outline-offset: 3px; }
+h1, h2, h3, p { margin-block: 0; }
+h1, h2, h3 { line-height: 1.2; }
+p { line-height: 1.65; }
+::selection { background: #dce7d5; color: #232e1c; }

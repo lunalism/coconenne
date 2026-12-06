@@ -1,5 +1,5 @@
 # Acceptance and release evidence
-No application tests have run; these are required scenarios. Framework test commands must be added after actual scaffolding.
+These are release scenarios. See [HANDOFF](HANDOFF.md) for the prototype checks that actually ran and the remaining coverage.
 
 | Test | Requirement | Given / When / Then |
 |---|---|---|

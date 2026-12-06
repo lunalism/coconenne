@@ -1,5 +1,15 @@
 # Work queue
-Status after initial documentation bootstrap; no implementation tasks are marked complete.
+The first local prototype is implemented. The table retains release-level completion criteria.
+
+| Scope | Prototype state |
+|---|---|
+| SETUP-01/02 | Stack selected, lockfile and local scripts added. Production providers remain open. |
+| UI-01 | Provisional F homepage reproduced from the supplied HTML and visually compared in Chrome at 1440 × 900 and 390 × 900. Responsive catalog and detail, sample, and FUMIUNE remain available. E/G comparisons and final assets remain open. |
+| AUTH-01 / DATA-01 | Local mock sessions, file-backed operator key and transactional SQLite fixtures. Verified customer identity and production data design remain open. |
+| SHOP-01/02 / NOTIFY-01 | Demo order, idempotent mock payment and mock queued notification row. Live reconciliation and delivery remain open. |
+| SHOP-03 / DL-01 / LIB-01 | Server-gated receipt prototype, history, cancellation and refund review. Settlement, supported-browser matrix and representative PDF spike remain open. |
+| ADMIN-01 / GRAPH-01 | Order confirmation, product visibility, member and attempt views, and four date/product-filterable charts with tables. Full product editing, exports, comparison, attribution and telemetry remain open. |
+
 
 | ID | Priority | Task / dependency | Completion evidence |
 |---|---|---|---|

@@ -5,7 +5,7 @@ COCONENNE is the public brand. The GitHub owner remains lunalism. Do not redirec
 ## Design baseline
 C = free-trial-first onboarding; D = domestic modern editorial layout.
 E = trial-first hybrid; F = balanced side-by-side trial and workbook; G = workbook-first editorial hero.
-F is the recommended implementation default for prototyping only. The owner has not selected a final option.
+F is the prototype default. The F storefront in the owner-supplied LUNALISM_CD_Hybrids.html is the visual reference. The final design decision remains open.
 References inspected: TPK (learning path), Workroom Press (covers/space), OIMU (fine rules and content/product split), Point of View (editorial commerce), AG Font (type specimens). See RESEARCH.
 
 ## Visual system proposal
@@ -37,7 +37,7 @@ Use authentic licensed cover/interior assets when available. Current HTML previe
 - An admin-only menu is not authorization; every API enforces access.
 
 ## Home section order (F proposal)
-Header → short offer → free sample / workbook dual panels → catalog → library explanation → concise journal → FUMIUNE development → footer.
+Header → short offer → free sample / workbook dual panels → print/tablet/library strip → catalog → library callout → journal preview → FUMIUNE development → footer. The mobile catalog shortcut remains visible at the bottom.
 Header: 교재 / 무료 체험 / 글씨 이야기 / FUMIUNE / 내 서재.
 Mobile stacks the sample and workbook cards; no hidden primary action. Keep admin links separate from customer navigation.
 
