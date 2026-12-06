@@ -1,0 +1,37 @@
+# Acceptance and release evidence
+No application tests have run; these are required scenarios. Framework test commands must be added after actual scaffolding.
+
+| Test | Requirement | Given / When / Then |
+|---|---|---|
+| T01 | FR-01 | At 360px and desktop, visitor can find product/sample and read content without horizontal overflow |
+| T02 | FR-02 | Anonymous library request requires sign-in; verified customer sees only owned records |
+| T03 | FR-03 | Client submits altered price or “paid” flag; server ignores price/flag and keeps awaiting payment |
+| T04 | FR-03/04 | Operator confirms same order concurrently/retries; one confirmation, entitlement and ready outbox event |
+| T05 | FR-04 | Message provider fails; paid library stays accessible, retry safe, UI does not claim delivered |
+| T06 | FR-05 | Client receives exact full bytes/digest and valid receipt ack; one verified count, first success timestamp set once |
+| T07 | FR-05/06 | Click only / URL only / mid-transfer disconnect; no success, no automatic forfeiture |
+| T08 | FR-05 | Same receipt replayed and duplicate network ranges; no second count |
+| T09 | FR-06 | Refund request wins lock before download start; capability denied, access suspended |
+| T10 | FR-06 | Download active during refund; no simultaneous refund finalization/access grant contradiction |
+| T11 | FR-06 | Completed actual refund; ledger updated, access revoked, old unexpired URL handling verified |
+| T12 | FR-07 | Customer sends admin action or alters role; 403, no mutation |
+| T13 | FR-08 | Fixture graph totals match ledger/table/CSV; duplicate events excluded |
+| T14 | FR-08 | No events / blocked analytics / API failure; show no-data/partial/error distinctly, no fake numbers |
+| T15 | FR-08 | Equal cohort funnel and Korea midnight boundaries; correct denominator and window |
+| T16 | FR-09/FR-10 | Product file changed; new asset version/hash and explicit correction policy, old purchase not silently replaced |
+| T17 | FR-01 | Keyboard focus, semantic forms, dialog focus return, readable contrast and table alternative to charts |
+| T18 | FR-11 | Email link replay, expired link, arbitrary redirect, enumeration and rate-limit behavior verified |
+| T19 | FR-12 | Staging notifications use fake recipient/provider; no accidental live send |
+| T20 | FR-08 | E/F/G self-selected preview clicks not reported as randomized experiment |
+| T21 | FR-06 | Defective/misdescribed delivered product retains support/refund review path |
+
+## Download spike matrix
+Use DOWNLOADS D01–D06 including iPhone Safari, macOS Safari/Chrome, Android Chrome, largest actual PDF and interrupted save stage. Report observed full receipt versus unknowable disk persistence.
+No mobile browser pass assumed from desktop.
+
+## Documentation checks
+Relative links resolve; FR IDs covered; state terms consistent; proposed defaults not mislabeled owner decisions; source URLs and retrieval date present; no live secrets or real customer fixtures. Record results in HANDOFF.
+For app milestones add check command, commit, environment, expected/actual result, artifacts and remaining limitations. Do not list unrun tests as pass.
+
+## Commerce go-live
+All P0 ownership, payment, refund/download concurrency and integrity scenarios must pass. Recovery drill and legal/seller/provider setup complete. A failing integrity spike allows storefront preview, not paid sales with claimed verified-download behavior.
