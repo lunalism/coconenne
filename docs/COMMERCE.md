@@ -1,0 +1,36 @@
+# Orders, payments, refunds and notifications
+Canonical payment rules; download evidence is defined in DOWNLOADS.
+
+## Independent state dimensions
+- Order: awaiting_payment → payment_review → paid; or cancelled/expired. Refund lifecycle separately refund_requested → refund_review → refund_processing → refunded/rejected.
+- Payment: unconfirmed → confirmed; reversal recorded as an adjustment, never erased.
+- Entitlement: inactive → active → suspended → revoked (or restored after rejected request).
+- Download attempt has its own lifecycle; do not overload order status with delivery state.
+
+## Manual bank-transfer workflow
+1. Signed-in customer submits product and quantity (MVP one copy per product/order), server snapshots KRW price, product/version, policy version and order number.
+2. Show bank details from protected configuration; accept payer label as reconciliation hint.
+3. Buyer notification of payment merely requests review.
+4. Admin checks the actual bank statement, amount and order. Same names/amounts need explicit matching; mismatch/partial/overpayments enter review, not auto-acceptance.
+5. Server transaction inserts unique payment confirmation, activates one entitlement and writes an outbox event with idempotency key order.ready:order_id.
+6. Worker sends notification outside transaction; failure cannot revoke paid access or roll back payment.
+7. Customer gets download from the authenticated library, not a permanent attachment/link in chat.
+
+## Refund policy intent
+Owner: before first successful download, allow cancellation/refund; after successful receipt, restrict simple change-of-mind refunds. No blanket ban on statutory remedies.
+- Before payment: cancel order; if money arrives later, reconcile and handle refund explicitly.
+- Paid, no successful receipt: request refund; atomically suspend new attempts.
+- Any active transfer: coordinate under order/entitlement lock; do not finalize refund while an unexpired attempt could still receive bytes.
+- Failed/uncertain attempt: no automatic forfeiture; investigate if needed, keep evidence honest.
+- After verified receipt: show policy and support route; required defective/misdescribed/non-performance cases remain reviewable.
+- Refund completion requires actual transfer evidence from operator, then ledger entry and entitlement revocation. A UI click on “refund” alone is not bank settlement.
+- Bundles: future per-item delivery/refund allocation; do not assume downloading one PDF waives unrelated undelivered items.
+
+## Disclosure
+Show real preview/sample and restriction clearly before purchase, retain policy version. Before first download show an unchecked acknowledgement of immediate provision/restriction and record it. This is a UX/evidence choice; a checkbox alone does not establish legal compliance.
+Working copy: “첫 다운로드 전에는 취소·환불이 가능합니다. 다운로드 후에는 단순 변심에 따른 취소·환불이 제한됩니다. 안내와 다른 상품 또는 정상 제공되지 않은 상품은 관련 법령에 따라 처리합니다.”
+Legal references/revalidation: SECURITY_PRIVACY and RESEARCH. Exact time windows and operational text require verification before launch; do not imply indefinite pre-download eligibility without a published policy.
+
+## Notifications
+Proposed information-only template: product and order reference, “입금이 확인되어 교재가 준비되었습니다”, button to authenticated library.
+No raw asset token or PII in URL. Provider/template/business registration, customer phone processing, failure retry/backoff and email fallback must be configured and tested. Use stable outbox IDs; retries must not duplicate grants or falsely label queued messages as delivered.
