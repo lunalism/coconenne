@@ -1,0 +1,45 @@
+# Store design and navigation
+## Brand
+COCONENNE is the public brand. The GitHub owner remains lunalism. Do not redirect or rename the existing lunalism.com domain by assumption; a COCONENNE domain is unresolved.
+
+## Design baseline
+C = free-trial-first onboarding; D = domestic modern editorial layout.
+E = trial-first hybrid; F = balanced side-by-side trial and workbook; G = workbook-first editorial hero.
+F is the recommended implementation default for prototyping only. The owner has not selected a final option.
+References inspected: TPK (learning path), Workroom Press (covers/space), OIMU (fine rules and content/product split), Point of View (editorial commerce), AG Font (type specimens). See RESEARCH.
+
+## Visual system proposal
+White canvas, ink text, restrained green accent. Sans-serif navigation/body with selective serif Japanese headings. Consistent cover proportions, straight product placement, thin section rules and few competing calls to action. At least 16px body, readable labels; maintain contrast and visible focus.
+Do not use a serif font everywhere, low-contrast beige overload or decorative claims.
+Use authentic licensed cover/interior assets when available. Current HTML previews contain illustrative artwork and synthetic history; they are not product sources.
+
+## Routes and screen content
+| Route | Purpose / primary action |
+|---|---|
+| / | Understand offer; try sample or inspect workbook |
+| /books | List available/planned workbooks; category/status filter |
+| /books/:slug | Real cover/interiors, description, difficulty, format, page count, price, use rights, refund disclosure; order |
+| /samples | Real free sample; no unnecessary forced signup |
+| /journal and /journal/:slug | Reviewed educational articles linked to relevant product |
+| /fonts/fumiune | Accurate development status, future multilingual scope |
+| /login | Email verification proposal; generic account-enumeration-safe response |
+| /library | Entitled workbooks, count, most recent receipt time and re-download |
+| /orders/:id | Status, bank instructions if relevant, cancellation/refund/support |
+| /library/:id/history | Successful/failed/interrupted/ambiguous attempts, Korea time |
+| /help, /terms, /privacy, /refunds | Operational and legal information |
+| /admin | Authenticated operator workspace; no public indexing |
+
+## Key UI states
+- Library: empty, awaiting payment, ready/no successful download, downloading, verified received, failed, uncertain, refund review, refunded.
+- Ready is not the same as successful download.
+- Only verified outcomes contribute to count. Label receipt precisely; do not promise local disk-save detection.
+- Refund request remains accessible through support for required remedies after a first successful download.
+- An admin-only menu is not authorization; every API enforces access.
+
+## Home section order (F proposal)
+Header → short offer → free sample / workbook dual panels → catalog → library explanation → concise journal → FUMIUNE development → footer.
+Header: 교재 / 무료 체험 / 글씨 이야기 / FUMIUNE / 내 서재.
+Mobile stacks the sample and workbook cards; no hidden primary action. Keep admin links separate from customer navigation.
+
+## Measurement
+Tag primary CTA with stable placement and concept IDs. Compare E/F/G only using randomized equivalent traffic and equal exposure definitions; no “highest click rate” badge without results.
