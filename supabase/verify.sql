@@ -1,4 +1,4 @@
--- Read-only check after running all six migrations in the SQL Editor.
+-- Read-only check after running all seven migrations in the SQL Editor.
 -- Expected: tables 12, tables_without_rls 0, bucket_public false, functions 19,
 -- anon_reads_orders false, authenticated_writes_orders false,
 -- service_role_inserts_verifications true, definer_reads_auth_sessions true,
@@ -8,7 +8,14 @@
 -- api_privileges_on_studio_tables 0, authenticated_renames_factors true, anon_renames_factors false,
 -- authenticated_reads_metrics true, anon_reads_metrics false, metrics_security_invoker true,
 -- authenticated_begins_replacement false, service_role_begins_replacement true,
--- authenticated_revokes_replaced true, anon_revokes_replaced false.
+-- authenticated_revokes_replaced true, anon_revokes_replaced false,
+-- checkout_tables 4, api_privileges_on_payment_accounts 0, anon_reads_order_payments false,
+-- old_checkout_signatures 0, anon_reads_catalog_sale true, anon_places_orders false,
+-- authenticated_places_orders true, authenticated_lists_accounts true, anon_lists_accounts false,
+-- service_role_lists_accounts false, authenticated_confirms_payment true, authenticated_creates_products true,
+-- anon_creates_products false, covers_bucket_public true,
+-- starting_categories 3, products_without_category 0, anon_reads_categories true, anon_writes_categories false,
+-- api_privileges_on_product_requests 0, authenticated_saves_categories true, anon_saves_categories false.
 select
   (select count(*) from pg_tables where schemaname = 'public' and tablename in (
     'profiles', 'admin_grants', 'products', 'asset_versions', 'orders', 'payment_confirmations', 'download_attempts',
@@ -44,4 +51,32 @@ select
   has_function_privilege('authenticated', 'public.studio_replacement_begin(uuid, uuid, uuid, uuid)', 'execute') as authenticated_begins_replacement,
   has_function_privilege('service_role', 'public.studio_replacement_begin(uuid, uuid, uuid, uuid)', 'execute') as service_role_begins_replacement,
   has_function_privilege('authenticated', 'public.studio_replacement_revoke(uuid)', 'execute') as authenticated_revokes_replaced,
-  has_function_privilege('anon', 'public.studio_replacement_revoke(uuid)', 'execute') as anon_revokes_replaced;
+  has_function_privilege('anon', 'public.studio_replacement_revoke(uuid)', 'execute') as anon_revokes_replaced,
+  (select count(*) from pg_tables where (schemaname, tablename) in (('private', 'payment_accounts'), ('public', 'order_payments'),
+    ('public', 'product_categories'), ('private', 'product_requests'))) as checkout_tables,
+  (select count(*) from information_schema.role_table_grants where table_schema = 'private' and table_name = 'payment_accounts'
+    and grantee in ('PUBLIC', 'anon', 'authenticated', 'service_role')) as api_privileges_on_payment_accounts,
+  has_table_privilege('anon', 'public.order_payments', 'select') as anon_reads_order_payments,
+  (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public'
+    and ((p.proname = 'place_order' and p.pronargs = 2) or (p.proname = 'confirm_payment' and p.pronargs = 2))) as old_checkout_signatures,
+  has_function_privilege('anon', 'public.catalog_sale()', 'execute') as anon_reads_catalog_sale,
+  has_function_privilege('anon', 'public.place_order(text, text, uuid, text, integer)', 'execute') as anon_places_orders,
+  has_function_privilege('authenticated', 'public.place_order(text, text, uuid, text, integer)', 'execute') as authenticated_places_orders,
+  has_function_privilege('authenticated', 'public.studio_payment_accounts()', 'execute') as authenticated_lists_accounts,
+  has_function_privilege('anon', 'public.studio_payment_accounts()', 'execute') as anon_lists_accounts,
+  has_function_privilege('service_role', 'public.studio_payment_accounts()', 'execute') as service_role_lists_accounts,
+  has_function_privilege('authenticated', 'public.confirm_payment(uuid, text, integer)', 'execute') as authenticated_confirms_payment,
+  has_function_privilege('authenticated', 'public.studio_create_product(uuid, text, text, text, integer, integer, jsonb)', 'execute') as authenticated_creates_products,
+  has_function_privilege('anon', 'public.studio_create_product(uuid, text, text, text, integer, integer, jsonb)', 'execute') as anon_creates_products,
+  (select public from storage.buckets where id = 'product-covers') as covers_bucket_public,
+  (select count(*) from public.product_categories where code in ('handwriting', 'diary', 'font')) as starting_categories,
+  (select count(*) from public.products where category_id is null) as products_without_category,
+  has_table_privilege('anon', 'public.product_categories', 'select') as anon_reads_categories,
+  has_table_privilege('anon', 'public.product_categories', 'insert') or has_table_privilege('anon', 'public.product_categories', 'update') as anon_writes_categories,
+  (select count(*) from information_schema.role_table_grants where table_schema = 'private' and table_name = 'product_requests'
+    and grantee in ('PUBLIC', 'anon', 'authenticated', 'service_role')) as api_privileges_on_product_requests,
+  has_function_privilege('authenticated', 'public.studio_category_save(uuid, text, text, text)', 'execute') as authenticated_saves_categories,
+  has_function_privilege('anon', 'public.studio_category_save(uuid, text, text, text)', 'execute') as anon_saves_categories,
+  has_function_privilege('authenticated', 'public.studio_update_product(text, text, text, text, integer, jsonb)', 'execute') as authenticated_updates_products,
+  (select count(*) from public.products where slug ~ '^bimoji-monthly-(0[1-9]|1[0-2])$'
+    and (issue_month is distinct from substring(slug from 16)::integer or issue_year is not null)) as issues_without_month;

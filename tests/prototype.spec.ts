@@ -78,7 +78,7 @@ async function expectSignedOutHeader(page: import('@playwright/test').Page, widt
   const header = page.locator('header');
   const nav = header.getByRole('navigation', { name: '주 메뉴' });
   const names = await nav.locator('a').evaluateAll((links) => links.map((link) => link.textContent!.replace('↗', '').trim()));
-  expect(names).toEqual(['무료 체험', '손글씨 교재', '폰트', '내 서재']);
+  expect(names).toEqual(['무료 체험', '손글씨 교재', '다이어리', '폰트', '내 서재']);
   // The links may be collapsed behind 메뉴 on narrow screens: read them regardless of visibility.
   await expect(nav.getByRole('link', { name: '폰트', exact: true, includeHidden: true })).toHaveAttribute('href', '/fonts/fumiune');
   await expect(nav.getByRole('link', { name: /^내 서재/, includeHidden: true })).toHaveAttribute('href', '/library');
@@ -99,7 +99,7 @@ async function expectSignedOutHeader(page: import('@playwright/test').Page, widt
   await toggle.focus();
   await page.keyboard.press('Enter');
   await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-  for (const name of ['무료 체험', '손글씨 교재', '폰트', '내 서재']) await expect(nav.getByRole('link', { name, exact: true })).toBeInViewport();
+  for (const name of ['무료 체험', '손글씨 교재', '다이어리', '폰트', '내 서재']) await expect(nav.getByRole('link', { name, exact: true })).toBeInViewport();
   expect(await nav.getByRole('link', { name: '손글씨 교재', exact: true }).evaluate((link) => parseFloat(getComputedStyle(link).fontSize))).toBeGreaterThanOrEqual(16);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
   await page.keyboard.press('Escape');
@@ -350,7 +350,7 @@ test('AUTH-01: production mode without Supabase fails closed and never exposes t
     await page.goto(path);
     const footer = page.locator('footer');
     await expect(footer.getByRole('link', { name: '로그인', exact: true })).toBeVisible();
-    await expect(footer).toContainText('월간 교재 12권 판매 준비 중 (가격 미정) · 무료 교정 워크북 배포 준비 중');
+    await expect(footer).toContainText('월간 교재 12권 판매 준비 중 · 무료 교정 워크북 배포 준비 중');
     await expect(footer).not.toContainText('프로토타입');
     await expect(footer).not.toContainText('데모');
     await expect(footer).not.toContainText('합성');
@@ -576,7 +576,13 @@ test('STUDIO-UI: /studio needs grant + app-verified TOTP (aal2); enrolment windo
   // Direct calls to studio actions at aal1 change nothing: no operator RPC is even attempted.
   for (const [name, args] of [['confirmPayment', ['5d6c9a43-8c7b-4a7f-9d3c-0d1e2f3a4b5c']], ['setProductStatus', ['bimoji-monthly-01', 'published']],
     ['renameFactor', ['5d6c9a43-8c7b-4a7f-9d3c-0d1e2f3a4b5c']]] as const) {
-    const response = await callAction(page, actionId('app/studio/actions.ts', name), { evidence: 'forged', matched: 'on', label: 'forged' }, [...args]);
+    const response = await callAction(page, actionId('app/studio/actions.ts', name), { evidence: 'forged', matched: 'on', amount: '1', label: 'forged' }, [...args]);
+    expect(response.status(), name).toBeLessThan(500);
+  }
+  // Prices, payment accounts and product registration: refused before any operator RPC as well.
+  for (const [file, name, args] of [['app/studio/actions.ts', 'setProductPrice', ['bimoji-monthly-01']], ['app/studio/actions.ts', 'savePaymentAccount', [null]],
+    ['app/studio/actions.ts', 'setPaymentAccountStatus', ['5d6c9a43-8c7b-4a7f-9d3c-0d1e2f3a4b5c', 'active']], ['app/studio/products/actions.ts', 'saveCategory', [null]]] as const) {
+    const response = await callAction(page, actionId(file, name), { price: '1', bank: 'forged', number: '000000', holder: 'forged', title: 'forged', code: 'forged', name: 'forged', kind: 'workbook' }, [...args]);
     expect(response.status(), name).toBeLessThan(500);
   }
   // Enrolment cannot be started outside the window, even by calling the action directly. The action
@@ -585,7 +591,8 @@ test('STUDIO-UI: /studio needs grant + app-verified TOTP (aal2); enrolment windo
   await callAction(page, actionId('app/studio/mfa/actions.ts', 'startEnrollment'), {}, [{}]);
   expect(await accessChecks()).toBeGreaterThan(before);
   let recorded = await mockState();
-  for (const name of ['confirm_payment', 'set_product_status', 'studio_mfa_register', 'studio_factor_rename']) {
+  for (const name of ['confirm_payment', 'set_product_status', 'studio_mfa_register', 'studio_factor_rename', 'studio_set_product_price',
+    'studio_payment_account_save', 'studio_payment_account_set_status', 'studio_create_product', 'studio_category_save']) {
     expect(recorded.rpc.map((call: { name: string }) => call.name)).not.toContain(name);
   }
   expect(recorded.factors).toEqual([]);
@@ -1091,16 +1098,17 @@ test('CAT-01: sale state follows Supabase; the free workbook downloads straight 
     await expectPreviews(page, 6, 83);
     await page.screenshot({ path: test.info().outputPath('free-workbook-ready-1440.png'), fullPage: true });
     await expect(page.getByRole('heading', { name: '배포 준비 중' })).toHaveCount(0);
-    await expect(page.locator('footer')).toContainText('월간 교재 12권 판매 준비 중 (가격 미정) · 무료 교정 워크북 배포 중');
+    await expect(page.locator('footer')).toContainText('월간 교재 12권 판매 준비 중 · 무료 교정 워크북 배포 중');
 
     // TEST ONLY: a synthetic published row with a placeholder price of 1 KRW.
     await control({ products: [{ slug: 'bimoji-monthly-02', price_krw: 1 }] });
     await page.goto('/books/bimoji-monthly-02');
     await expect(page.getByText('구매 안내가 확정되지 않아 아직 주문을 받지 않습니다.')).toBeVisible();
     await expect(page.getByRole('button', { name: /주문/ })).toHaveCount(0);
-    await expect(page.locator('footer')).toContainText('월간 교재 1권 판매 중 · 11권 준비 중');
+    // Published with a price but not orderable (no purchase notice): not counted, no price shown as on sale.
+    await expect(page.locator('footer')).toContainText('월간 교재 12권 판매 준비 중');
     await page.goto('/books');
-    await expect(page.getByRole('link', { name: /^2월호/ })).toContainText('₩1');
+    await expect(page.getByRole('link', { name: /^2월호/ })).toContainText('판매 준비 중');
     await expect(page.getByRole('link', { name: /^3월호/ })).toContainText('판매 준비 중');
     await page.goto('/books/bimoji-monthly-03');
     await expect(page.getByText('가격이 정해지지 않아 아직 주문을 받지 않습니다.')).toBeVisible();
@@ -1226,6 +1234,7 @@ test('UI-05: one palette and one header on every public route; current route, ho
     ['/free-workbook', '무료 체험', 'page'],
     ['/books', '손글씨 교재', 'page'],
     ['/books/bimoji-monthly-12', '손글씨 교재', 'true'],
+    ['/diaries', '다이어리', 'page'],
     ['/fonts/fumiune', '폰트', 'page'],
     ['/login?next=%2Flibrary', '로그인', 'page'],
   ];
@@ -1844,4 +1853,584 @@ test('ANALYTICS-02: production /studio in Umami Hobby mode — Studio authorizat
   await page.goto('/studio/analytics');
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
   await context.close();
+});
+
+
+// ---------------------------------------------------------------------------------------------
+// Bank-transfer checkout and Studio product registration (DEC-052), against the local mock with
+// synthetic accounts, products, PDFs and covers only.
+
+async function operatorPage(browser: import('@playwright/test').Browser, app: string, next: string, viewport = { width: 1440, height: 900 }) {
+  const mock = 'http://127.0.0.1:54329';
+  const control = (body: object) => fetch(`${mock}/__control`, { method: 'POST', body: JSON.stringify(body) });
+  const { totp } = await import('./support/totp.mjs');
+  const context = await browser.newContext({ baseURL: app, viewport });
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: app });
+  const page = await context.newPage();
+  await page.goto(`/login?next=${encodeURIComponent(next)}`);
+  await page.getByRole('button', { name: 'Google로 계속하기' }).click();
+  await page.waitForLoadState('networkidle');
+  await control({ grant: { enroll_until: new Date(Date.now() + 30 * 60_000).toISOString(), revoked: false } });
+  await page.goto('/studio');
+  await page.getByLabel('인증 앱 이름').fill('checkout test');
+  await page.getByRole('button', { name: '인증 앱 등록 시작' }).click();
+  const secret = (await page.getByTestId('totp-secret').innerText()).trim();
+  await page.getByLabel('인증 앱의 6자리 코드').fill(totp(secret));
+  await page.getByRole('button', { name: '등록 확인' }).click();
+  await expect(page).toHaveURL(`${app}/studio`);
+  return { context, page };
+}
+
+test('CHECKOUT-01: bank-transfer order to verified download; snapshots survive account edits; tampering, duplicates and missing accounts refused (local mock)', async ({ browser, request }, info) => {
+  test.setTimeout(120_000);
+  const app = 'http://127.0.0.1:3277';
+  const mock = 'http://127.0.0.1:54329';
+  const control = (body: object) => fetch(`${mock}/__control`, { method: 'POST', body: JSON.stringify(body) });
+  const mockState = async () => (await fetch(`${mock}/__state`)).json();
+  await control({ provider: 'google', resetMfa: true, grant: null, withOrder: false, consent: true, products: [], rpc: [], storage: [], shop: 'reset' });
+  await control({ shop: { seed: 'two' } });
+  try {
+    // Signed out: exact price and bank names, a login step, no account numbers anywhere.
+    const signedOut = await request.get(`${app}/books/bimoji-monthly-01`);
+    const html = await signedOut.text();
+    expect(html).toContain('₩1,500');
+    expect(html).toContain('로그인하고 주문하기');
+    expect(html).not.toContain('000-0000-0001');
+    expect(html).toContain('월간 교재 1권 판매 중 · 11권 준비 중');
+
+    const { context, page } = await operatorPage(browser, app, '/books/bimoji-monthly-01');
+    await page.goto('/books/bimoji-monthly-01');
+    const form = page.locator('form', { has: page.getByRole('heading', { name: '계좌이체로 주문' }) });
+    await expect(form.getByText('₩1,500').first()).toBeVisible();
+    await expect(form.getByRole('radio')).toHaveCount(2);
+    await expect(form).not.toContainText('000-0000-0001');
+    await page.screenshot({ path: info.outputPath('checkout-1440.png'), fullPage: true });
+
+    // A tampered price is refused by the database, never charged.
+    await form.getByRole('radio', { name: '테스트은행' }).check();
+    await form.getByLabel('입금자명').fill('합성 입금자');
+    await form.getByRole('checkbox').check();
+    await form.locator('input[name="expectedPrice"]').evaluate((input: HTMLInputElement) => { input.value = '1'; });
+    await form.getByRole('button', { name: '₩1,500 주문하기' }).click();
+    await expect(page.locator('main').getByRole('alert')).toContainText('교재 가격이 바뀌었습니다');
+    expect((await mockState()).shop.shopOrders).toHaveLength(0);
+
+    // The real order: instructions from the stored snapshot, with copy buttons.
+    await form.getByRole('radio', { name: '테스트은행' }).check();
+    await form.getByLabel('입금자명').fill('합성 입금자');
+    await form.getByRole('checkbox').check();
+    await form.getByRole('button', { name: '₩1,500 주문하기' }).dblclick();
+    await expect(page).toHaveURL(/\/orders\/[0-9a-f-]{36}$/);
+    const orderUrl = page.url();
+    const instructions = page.locator('section', { has: page.getByRole('heading', { name: '입금 안내' }) });
+    for (const text of ['₩1,500', '테스트은행', '000-0000-0001', '합성 예금주', '합성 입금자']) await expect(instructions).toContainText(text);
+    await instructions.getByRole('button', { name: '계좌번호 복사' }).click();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('000-0000-0001');
+    await expect(instructions.getByRole('status').filter({ hasText: '복사했습니다' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '교재 받기' })).toHaveCount(0);
+    let shop = (await mockState()).shop;
+    expect(shop.shopOrders).toHaveLength(1); // double click: one order
+    // A repeated submission returns the same order.
+    await page.goto('/books/bimoji-monthly-01');
+    await form.getByRole('radio', { name: '예시뱅크' }).check();
+    await form.getByLabel('입금자명').fill('다른 이름');
+    await form.getByRole('checkbox').check();
+    await form.getByRole('button', { name: '₩1,500 주문하기' }).click();
+    await expect(page).toHaveURL(orderUrl);
+    await expect(instructions).toContainText('테스트은행');
+
+    // “입금했습니다” records a notice only: still waiting, no download.
+    await page.getByRole('button', { name: '입금했습니다' }).click();
+    await expect(page.getByText('입금 알림을 받았습니다')).toBeVisible();
+    await expect(page.getByRole('heading', { name: '입금 대기' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '교재 받기' })).toHaveCount(0);
+    await page.goto('/library');
+    await expect(page.getByRole('link', { name: '입금 안내 보기' })).toBeVisible();
+    await expect(page.locator('main')).toContainText('₩1,500');
+
+    // Studio → 설정 → 입금 계좌: edit the used account, deactivate the other, add one (starts inactive).
+    await page.goto('/studio/settings/payment-accounts');
+    await expect(page.getByRole('navigation', { name: '설정 메뉴' }).getByRole('link', { name: '입금 계좌' })).toHaveAttribute('aria-current', 'page');
+    const first = page.getByRole('listitem').filter({ hasText: '000-0000-0001' });
+    await first.getByText('정보 수정').click();
+    await first.getByLabel('계좌번호').fill('999-9999-9999');
+    await first.getByRole('button', { name: '저장' }).click();
+    await expect(page.getByRole('status').filter({ hasText: '기존 주문의 입금 안내는 그대로' })).toBeVisible();
+    await page.getByRole('listitem').filter({ hasText: '예시뱅크' }).getByRole('button', { name: '사용 중지' }).click();
+    await expect(page.getByRole('status').filter({ hasText: '계좌 사용을 중지했습니다' })).toBeVisible();
+    await page.getByRole('region', { name: '계좌 추가' }).getByLabel('은행').fill('새테스트은행');
+    await page.getByRole('region', { name: '계좌 추가' }).getByLabel('계좌번호').fill('111-1111-1111');
+    await page.getByRole('region', { name: '계좌 추가' }).getByLabel('예금주').fill('합성 예금주');
+    await page.getByRole('button', { name: '계좌 추가' }).click();
+    await expect(page.getByRole('listitem').filter({ hasText: '새테스트은행' })).toContainText('사용 안 함');
+    await page.screenshot({ path: info.outputPath('studio-payment-accounts-1440.png'), fullPage: true });
+    const audit = (await mockState()).audit.filter((row: { kind: string }) => row.kind.startsWith('payment_account_'));
+    expect(JSON.stringify(audit)).not.toMatch(/999-9999|111-1111|합성 예금주|새테스트은행/);
+    // The existing order keeps its original destination; new orders see only the active bank.
+    await page.goto(orderUrl);
+    await expect(instructions).toContainText('000-0000-0001');
+    await expect(instructions).not.toContainText('999-9999-9999');
+
+    // Operator confirmation: wrong amount refused, then the real deposit.
+    await page.goto('/studio/orders?status=awaiting_payment&open=1');
+    const row = page.getByRole('row').filter({ hasText: '365일' }).first();
+    await expect(row).toContainText('입금자 합성 입금자');
+    await expect(row).toContainText('고객 입금 알림');
+    await row.getByText('입금 확인').first().click();
+    await row.getByLabel('입금 확인 참조').fill('bank-ref-synthetic');
+    await row.getByLabel('통장에 실제로 들어온 금액(원)').fill('1000');
+    await row.getByRole('checkbox').check();
+    await row.getByRole('button', { name: '입금 확인' }).click();
+    await expect(page.locator('main').getByRole('alert')).toContainText('주문 금액과 다릅니다');
+    const again = page.getByRole('row').filter({ hasText: '365일' }).first();
+    await again.getByText('입금 확인').first().click();
+    await again.getByLabel('입금 확인 참조').fill('bank-ref-synthetic');
+    await again.getByLabel('통장에 실제로 들어온 금액(원)').fill('1,500');
+    await again.getByRole('checkbox').check();
+    await again.getByRole('button', { name: '입금 확인' }).click();
+    await expect(page.locator('main').getByRole('alert')).toHaveCount(0);
+    shop = (await mockState()).shop;
+    expect(shop.shopOrders[0].status).toBe('paid');
+
+    // Download: verified full receipt through a signed Storage URL.
+    await page.goto(orderUrl);
+    await page.getByRole('checkbox', { name: /mock-download-v1/ }).check();
+    await page.getByRole('button', { name: '교재 파일 받기' }).click();
+    await expect(page.locator('main').getByRole('status').filter({ hasText: '전체 파일을 수신했습니다' })).toBeVisible({ timeout: 15_000 });
+
+    // Mobile checkout layout.
+    await page.setViewportSize({ width: 360, height: 740 });
+    await page.goto('/books/bimoji-monthly-01');
+    await expect(form.getByRole('radio')).toHaveCount(1); // only the active bank
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+    await page.screenshot({ path: info.outputPath('checkout-360.png'), fullPage: true });
+
+    // No active account: ordering is closed with a clear reason.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/studio/settings/payment-accounts');
+    await page.getByRole('listitem').filter({ hasText: '테스트은행' }).first().getByRole('button', { name: '사용 중지' }).click();
+    await expect(page.locator('main').getByRole('alert').filter({ hasText: '사용 중인 입금 계좌가 없습니다' })).toBeVisible();
+    await page.goto('/books/bimoji-monthly-01');
+    await expect(page.getByText('입금 계좌가 준비되지 않아 지금은 계좌이체 주문을 받지 않습니다.')).toBeVisible();
+    await expect(page.getByRole('button', { name: /주문하기/ })).toHaveCount(0);
+    await expect(page.locator('footer')).toContainText('월간 교재 12권 판매 준비 중');
+    await context.close();
+  } finally {
+    await control({ shop: 'reset', consent: false, grant: null, resetMfa: true });
+  }
+});
+
+test('PRODUCT-01: Studio registers products singly and in bulk by category with allocated URLs, explicit file mapping, review, per-item results and idempotent retry (local mock)', async ({ browser }, info) => {
+  test.setTimeout(150_000);
+  const app = 'http://127.0.0.1:3277';
+  const mock = 'http://127.0.0.1:54329';
+  const control = (body: object) => fetch(`${mock}/__control`, { method: 'POST', body: JSON.stringify(body) });
+  const mockState = async () => (await fetch(`${mock}/__state`)).json();
+  await control({ provider: 'google', resetMfa: true, grant: null, withOrder: false, consent: true, products: [], rpc: [], shop: 'reset' });
+  await control({ shop: { seed: 'two', product: false } });
+  // Synthetic files only.
+  const pdfBytes = (n: number) => Buffer.concat([Buffer.from('%PDF-1.4\n% TEST ONLY synthetic\n'), Buffer.alloc(n, 7)]);
+  const png = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c6360f8cfc0f01f0005000201e221bc330000000049454e44ae426082', 'hex');
+  try {
+    const { context, page } = await operatorPage(browser, app, '/studio/products');
+    await page.goto('/studio/products');
+    await expect(page.getByRole('link', { name: '상품 등록', exact: true })).toBeVisible();
+    await page.getByRole('link', { name: '여러 상품 등록' }).click();
+    await expect(page).toHaveURL(`${app}/studio/products/bulk`);
+    await expect(page.getByRole('navigation', { name: '운영 메뉴' }).first().getByRole('link', { name: '상품' })).toHaveAttribute('aria-current', 'page');
+    // No slug input anywhere; the format is shown, not reserved.
+    await expect(page.getByLabel(/주소 이름|slug/)).toHaveCount(0);
+
+    await page.getByLabel('PDF 여러 개').setInputFiles([
+      { name: 'synthetic-a.pdf', mimeType: 'application/pdf', buffer: pdfBytes(2048) },
+      { name: 'synthetic-b.pdf', mimeType: 'application/pdf', buffer: pdfBytes(4096) },
+    ]);
+    await page.getByLabel('표지 이미지 여러 개').setInputFiles([{ name: 'cover-a.png', mimeType: 'image/png', buffer: png }]);
+    const item = (n: number) => page.getByRole('listitem', { name: `상품 ${n}` });
+    await item(1).getByLabel('분류').selectOption('handwriting');
+    await expect(item(1).getByText('형식 /products/handwriting-000001 · 번호는 저장 때')).toBeVisible();
+    await item(1).getByLabel('제목').fill('합성 교재 A');
+    await item(1).getByLabel('가격(원)').fill('2,000');
+    await item(1).getByLabel('소개').fill('TEST ONLY 소개 A');
+    await item(2).getByLabel('분류').selectOption('diary');
+    await item(2).getByLabel('제목').fill('합성 다이어리 B');
+    await item(2).getByLabel('시작 연도').fill('2027'); // needs a dated diary: reported in review
+    // Files are mapped explicitly; nothing is preselected.
+    await expect(item(1).getByLabel('PDF')).toHaveValue('선택 안 함');
+    const choose = async (n: number, label: string, option: RegExp) => { await item(n).getByLabel(label, { exact: true }).click(); await page.getByRole('option', { name: option }).click(); };
+    await choose(1, 'PDF', /synthetic-a\.pdf/);
+    await choose(1, '표지', /cover-a\.png/);
+    await choose(2, 'PDF', /synthetic-a\.pdf/); // same file twice on purpose
+    await page.getByRole('button', { name: '검토하기' }).click();
+    const review = page.getByRole('table', { name: '검토' });
+    await expect(review).toContainText('날짜 범위는 날짜 있는 다이어리에만');
+    await expect(review).toContainText('같은 PDF를 두 상품에 연결');
+    await expect(page.getByRole('button', { name: '준비 중 상태로 저장' })).toBeDisabled();
+    expect((await mockState()).shop.categories.map((c: { next_number: number }) => c.next_number)).toEqual([1, 1, 1]); // review reserves nothing
+    await page.screenshot({ path: info.outputPath('studio-bulk-review-1440.png'), fullPage: true });
+
+    // Fix the problems. Row B: its creation succeeds but the answer is lost once (as if the network dropped).
+    await item(2).getByLabel('날짜').selectOption('dated');
+    await item(2).getByLabel('기간(개월)').fill('12');
+    await item(2).getByLabel('색상').fill('합성 초록');
+    await choose(2, 'PDF', /synthetic-b\.pdf/);
+    await control({ shop: { loseCreate: ['합성 다이어리 B'] } });
+    await page.getByRole('button', { name: '검토하기' }).click();
+    await expect(review.getByText('✓ 저장 가능')).toHaveCount(2);
+    // One more explicit confirmation of the final values and mappings before anything is saved.
+    await expect(page.getByRole('button', { name: '준비 중 상태로 저장' })).toBeDisabled();
+    await page.getByLabel(/표의 최종 값과 파일 연결을 모두 확인했습니다/).check();
+    await page.getByRole('button', { name: '준비 중 상태로 저장' }).click();
+    await expect(page.getByRole('status').filter({ hasText: '1개 완료 · 1개 미완료' })).toBeVisible({ timeout: 20_000 });
+    let shop = (await mockState()).shop;
+    expect(shop.shopProducts.map((p: { slug: string }) => p.slug).sort()).toEqual(['diary-000001', 'handwriting-000001']);
+    const a = shop.shopProducts.find((p: { slug: string }) => p.slug === 'handwriting-000001');
+    expect([a.status, a.price_krw, a.verified, a.cover_path?.startsWith(`products/${a.id}/`)]).toEqual(['draft', 2000, true, true]);
+    expect(shop.objects.map((o: { key: string }) => o.key).every((key: string) => key.includes(`products/${a.id}/`))).toBe(true);
+    await expect(item(1).getByText(`${app}/products/handwriting-000001`)).toBeVisible();
+    await item(1).getByRole('button', { name: '상품 주소 복사' }).click();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(`${app}/products/handwriting-000001`);
+    await page.screenshot({ path: info.outputPath('studio-bulk-partial-1440.png'), fullPage: true });
+
+    // Retry: only the failed row runs. Its request id makes the database return the product it already
+    // created (same URL); nothing is created twice and no number is allocated again.
+    await page.getByRole('button', { name: '실패한 항목 다시 시도' }).click();
+    await expect(page.getByRole('status').filter({ hasText: '2개 상품을 준비 중 상태로 등록했습니다' })).toBeVisible({ timeout: 20_000 });
+    shop = (await mockState()).shop;
+    expect(shop.shopProducts.map((p: { slug: string }) => p.slug).sort()).toEqual(['diary-000001', 'handwriting-000001']);
+    expect(shop.categories.find((c: { code: string }) => c.code === 'diary').next_number).toBe(2);
+    expect(shop.requests).toBe(2);
+    const b = shop.shopProducts.find((p: { slug: string }) => p.slug === 'diary-000001');
+    expect([b.dated, b.duration_months, b.colour, b.verified]).toEqual([true, 12, '합성 초록', true]);
+    await expect(item(2).getByText(`${app}/products/diary-000001`)).toBeVisible();
+    expect(shop.shopProducts.every((p: { status: string }) => p.status === 'draft')).toBe(true);
+
+    // Single registration: same fields, one row, its own file inputs; a refused save allocates nothing.
+    await page.goto('/studio/products/new');
+    await page.getByLabel('분류').selectOption('diary');
+    await page.getByLabel('제목').fill('합성 다이어리 C');
+    await control({ shop: { failCreate: ['합성 다이어리 C'] } });
+    await page.getByRole('button', { name: '검토하기' }).click();
+    await page.getByLabel(/표의 최종 값과 파일 연결을 모두 확인했습니다/).check();
+    await page.getByRole('button', { name: '준비 중 상태로 저장' }).click();
+    await expect(page.getByRole('status').filter({ hasText: '0개 완료 · 1개 미완료' })).toBeVisible();
+    await control({ shop: { failCreate: [] } });
+    await page.getByRole('button', { name: '실패한 항목 다시 시도' }).click();
+    await expect(page.getByText(`${app}/products/diary-000002`)).toBeVisible();
+    await page.screenshot({ path: info.outputPath('studio-product-new-1440.png'), fullPage: true });
+
+    // Drafts are invisible; publishing A puts it in /books from database data only, at /products/<slug>.
+    expect((await fetch(`${app}/products/handwriting-000001`, { redirect: 'manual' })).status).toBe(404);
+    expect((await fetch(`${app}/books/handwriting-000001`, { redirect: 'manual' })).status).toBe(404); // no redirect that reveals a draft
+    await page.goto('/studio/products');
+    const productRow = page.getByRole('row').filter({ hasText: '합성 교재 A' });
+    await expect(productRow).toContainText('/products/handwriting-000001');
+    await productRow.getByText('관리').click();
+    await productRow.getByRole('button', { name: '공개(으)로 변경' }).click();
+    await expect.poll(async () => (await mockState()).shop.shopProducts.find((p: { slug: string }) => p.slug === 'handwriting-000001').status).toBe('published');
+    await page.goto('/books');
+    await expect(page.getByRole('region', { name: '다른 교재' }).getByRole('link', { name: /합성 교재 A/ })).toHaveAttribute('href', '/products/handwriting-000001');
+    await page.goto('/products/handwriting-000001');
+    await expect(page.getByRole('heading', { name: '합성 교재 A', level: 1 })).toBeVisible();
+    await expect(page.getByText('TEST ONLY 소개 A')).toBeVisible();
+    await expect(page.getByRole('img', { name: '합성 교재 A 표지' })).toHaveAttribute('src', new RegExp(`/storage/v1/object/public/product-covers/products/${a.id}/`));
+    await expect(page.getByRole('heading', { name: '계좌이체로 주문' })).toBeVisible();
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', `${app}/products/handwriting-000001`);
+    await expect(page.getByRole('navigation', { name: '주 메뉴' }).getByRole('link', { name: '손글씨 교재' })).toHaveAttribute('aria-current', 'true');
+
+    // Category change keeps the URL: A becomes a diary, still at /products/handwriting-000001, now listed on /diaries.
+    await page.goto('/studio/products?category=handwriting');
+    await expect(page.getByRole('row').filter({ hasText: '합성 다이어리 B' })).toHaveCount(0); // filter by category
+    const rowA = page.getByRole('row').filter({ hasText: '합성 교재 A' });
+    await rowA.getByText('관리').click();
+    await expect(rowA.getByText('분류를 바꿔도 상품 주소는 바뀌지 않습니다')).toBeVisible();
+    await rowA.getByLabel('분류').selectOption('diary');
+    await rowA.getByRole('button', { name: '정보 저장' }).click();
+    await expect.poll(async () => (await mockState()).shop.shopProducts.find((p: { slug: string }) => p.slug === 'handwriting-000001').category).toBe('diary');
+    await page.goto('/diaries');
+    await expect(page.getByRole('link', { name: /합성 교재 A/ })).toHaveAttribute('href', '/products/handwriting-000001');
+    await page.goto('/products/handwriting-000001');
+    await expect(page.getByRole('navigation', { name: '주 메뉴' }).getByRole('link', { name: '다이어리' })).toHaveAttribute('aria-current', 'true');
+    // Font products cannot be published in this release.
+    await page.goto('/studio/products');
+    const rowB = page.getByRole('row').filter({ hasText: '합성 다이어리 B' });
+    await rowB.getByText('관리').click();
+    await rowB.getByLabel('분류').selectOption('font');
+    await rowB.getByRole('button', { name: '정보 저장' }).click();
+    await expect(page.locator('main').getByRole('alert')).toContainText('다이어리 정보'); // diary details must be cleared first
+    await page.screenshot({ path: info.outputPath('studio-products-1440.png'), fullPage: true });
+    await context.close();
+  } finally {
+    await control({ shop: 'reset', consent: false, grant: null, resetMfa: true });
+  }
+});
+
+test('PRODUCT-02: file names suggest category and details only; manual values survive re-applying; every mapping and the batch are confirmed; retry does not duplicate (local mock)', async ({ browser }, info) => {
+  test.setTimeout(150_000);
+  const app = 'http://127.0.0.1:3277';
+  const mock = 'http://127.0.0.1:54329';
+  const control = (body: object) => fetch(`${mock}/__control`, { method: 'POST', body: JSON.stringify(body) });
+  const mockState = async () => (await fetch(`${mock}/__state`)).json();
+  await control({ provider: 'google', resetMfa: true, grant: null, withOrder: false, consent: true, products: [], rpc: [], shop: 'reset' });
+  await control({ shop: { seed: 'two', product: false } });
+  const pdf = (name: string, n: number) => ({ name, mimeType: 'application/pdf', buffer: Buffer.concat([Buffer.from('%PDF-1.4\n% TEST ONLY synthetic\n'), Buffer.alloc(n, 7)]) });
+  const png = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c6360f8cfc0f01f0005000201e221bc330000000049454e44ae426082', 'hex');
+  try {
+    const { context, page } = await operatorPage(browser, app, '/studio/products/bulk');
+    await page.goto('/studio/products/bulk');
+    await page.getByLabel('PDF 여러 개').setInputFiles([
+      pdf('diary_dated_2027-2031_sage.pdf', 1024), pdf('diary_undated_5y_sage.pdf', 2048), pdf('handwriting_month-01.pdf', 3072),
+      pdf('bimoji-monthly-01.pdf', 3500), pdf('다이어리_날짜있음_2027-01_2027-06_오트밀.pdf', 4096),
+    ]);
+    await page.getByLabel('표지 이미지 여러 개').setInputFiles([
+      { name: 'diary_dated_2027-2031_sage.png', mimeType: 'image/png', buffer: png },
+      { name: 'diary_undated_5y_sage-cover.png', mimeType: 'image/png', buffer: png },
+    ]);
+    // Analysis table: suggestions, 확인 필요 with reasons, duplicates and cover thumbnails; nothing reserved.
+    const analysis = page.getByRole('table', { name: '파일 이름 분석' });
+    const line = (name: string) => analysis.getByRole('row').filter({ has: page.getByRole('rowheader', { name }) });
+    await expect(line('diary_dated_2027-2031_sage.pdf')).toContainText('2027~2031년 (시작·끝 월은 파일 이름에 없음)');
+    await expect(line('diary_dated_2027-2031_sage.pdf')).toContainText('연도 범위만으로는 정확한 개월 수를 알 수 없어 기간을 비워 둠');
+    await expect(line('diary_dated_2027-2031_sage.pdf').getByRole('img', { name: '표지 미리보기: diary_dated_2027-2031_sage.png' })).toBeVisible();
+    await expect(line('diary_undated_5y_sage.pdf')).toContainText('60개월');
+    await expect(line('handwriting_month-01.pdf')).toContainText('1월호 (연도 없음)');
+    await expect(line('handwriting_month-01.pdf')).toContainText('다른 파일과 같은 분류·정보로 제안됨');
+    await expect(line('bimoji-monthly-01.pdf')).toContainText('다른 파일과 같은 분류·정보로 제안됨');
+    await expect(line('다이어리_날짜있음_2027-01_2027-06_오트밀.pdf')).toContainText('2027년 1월 ~ 2027년 6월');
+    expect((await mockState()).shop.categories.map((c: { next_number: number }) => c.next_number)).toEqual([1, 1, 1]);
+    await page.screenshot({ path: info.outputPath('studio-bulk-analysis-1440.png'), fullPage: true });
+
+    await page.getByRole('button', { name: '분석 결과로 상품 행 만들기' }).click();
+    const item = (n: number) => page.getByRole('listitem', { name: `상품 ${n}` });
+    await expect(page.getByRole('listitem', { name: /^상품 \d+$/ })).toHaveCount(5);
+    // Row 1: suggested values filled, with the reason the duration stays blank; mappings unconfirmed.
+    await expect(item(1).getByLabel('분류')).toHaveValue('diary');
+    await expect(item(1).getByLabel('날짜')).toHaveValue('dated');
+    await expect(item(1).getByLabel('시작 연도')).toHaveValue('2027');
+    await expect(item(1).getByLabel('끝 연도')).toHaveValue('2031');
+    await expect(item(1).getByLabel('기간(개월)')).toHaveValue('');
+    await expect(item(1).getByLabel('색상')).toHaveValue('sage');
+    await expect(item(1).getByRole('group', { name: '파일 이름 제안' })).toContainText('확인 필요: 연도 범위만으로는');
+    await expect(item(1).getByLabel('제안된 PDF 연결 확인')).toBeVisible();
+    await expect(item(1).getByLabel('제안된 표지 연결 확인')).toBeVisible();
+    await expect(item(1).getByRole('img', { name: '표지 미리보기: diary_dated_2027-2031_sage.png' })).toBeVisible();
+    await expect(item(3).getByLabel('월호(월)')).toHaveValue('1');
+    await expect(item(3).getByLabel('연도', { exact: true })).toHaveValue(''); // never inferred
+    await expect(item(5).getByLabel('시작 월')).toHaveValue('1');
+    await expect(item(5).getByLabel('끝 월')).toHaveValue('6');
+    await expect(item(5).getByLabel('색상')).toHaveValue('오트밀');
+    // The duplicate issue row is removed by the operator.
+    await item(4).getByRole('button', { name: '이 행 빼기' }).click();
+    await expect(page.getByRole('listitem', { name: /^상품 \d+$/ })).toHaveCount(4);
+
+    // A manual value wins over re-applying the file name, and the difference is shown.
+    await item(1).getByLabel('색상').fill('세이지 그린');
+    await item(1).getByLabel('끝 연도').fill('2028');
+    await item(1).getByRole('button', { name: '파일 이름 다시 적용' }).click();
+    await expect(item(1).getByLabel('색상')).toHaveValue('세이지 그린');
+    await expect(item(1).getByLabel('끝 연도')).toHaveValue('2028');
+    await expect(item(1).getByRole('list', { name: '직접 입력한 값 유지' })).toContainText('직접 입력한 색상 ‘세이지 그린’ 유지 (파일 이름 제안: sage)');
+    // A duration that contradicts the range is refused in review (and again by the server and database).
+    await item(4).getByLabel('기간(개월)').fill('12'); // row 5 became row 4 after the removal
+    for (const [n, title] of [[1, '합성 다이어리 2027-2028'], [2, '합성 만년 다이어리'], [3, '합성 1월호'], [4, '합성 상반기 다이어리']] as const) await item(n).getByLabel('제목').fill(title);
+    await page.getByRole('button', { name: '검토하기' }).click();
+    const review = page.getByRole('table', { name: '검토' });
+    await expect(review).toContainText('PDF 연결 확인 필요');
+    await expect(review).toContainText('표지 연결 확인 필요');
+    await expect(review).toContainText('기간 12개월이 날짜 범위(6개월)와 다름');
+    await expect(review).toContainText('색상: 직접 입력 유지');
+    await expect(page.getByLabel(/표의 최종 값과 파일 연결을 모두 확인했습니다/)).toHaveCount(0);
+    await expect(page.getByRole('button', { name: '준비 중 상태로 저장' })).toBeDisabled();
+
+    // Confirm every suggested mapping; fix the duration; confirm the batch. Row 2's answer is lost once.
+    // Each confirmation removes its prompt (the mapping is then the operator's).
+    for (const n of [1, 2, 3, 4]) { await item(n).getByLabel('제안된 PDF 연결 확인').click(); await expect(item(n).getByLabel('제안된 PDF 연결 확인')).toHaveCount(0); }
+    for (const n of [1, 2]) { await item(n).getByLabel('제안된 표지 연결 확인').click(); await expect(item(n).getByLabel('제안된 표지 연결 확인')).toHaveCount(0); }
+    await item(4).getByLabel('기간(개월)').fill('6');
+    await item(4).getByLabel('가격(원)').fill('3,000');
+    await item(4).getByLabel('소개').fill('TEST ONLY 상반기 다이어리 소개');
+    await control({ shop: { loseCreate: ['합성 만년 다이어리'] } });
+    await page.getByRole('button', { name: '검토하기' }).click();
+    await expect(review.getByText('✓ 저장 가능')).toHaveCount(4);
+    await page.screenshot({ path: info.outputPath('studio-bulk-filename-review-1440.png'), fullPage: true });
+    await page.getByLabel(/표의 최종 값과 파일 연결을 모두 확인했습니다/).check();
+    await page.getByRole('button', { name: '준비 중 상태로 저장' }).click();
+    await expect(page.getByRole('status').filter({ hasText: '3개 완료 · 1개 미완료' })).toBeVisible({ timeout: 30_000 });
+    await page.getByRole('button', { name: '실패한 항목 다시 시도' }).click();
+    await expect(page.getByRole('status').filter({ hasText: '4개 상품을 준비 중 상태로 등록했습니다' })).toBeVisible({ timeout: 30_000 });
+    const shop = (await mockState()).shop;
+    const bySlug = (slug: string) => shop.shopProducts.find((p: { slug: string }) => p.slug === slug);
+    expect(shop.shopProducts.map((p: { slug: string }) => p.slug).sort()).toEqual(['diary-000001', 'diary-000002', 'diary-000003', 'handwriting-000001']);
+    expect(shop.categories.find((c: { code: string }) => c.code === 'diary').next_number).toBe(4); // the retry allocated nothing
+    expect(shop.shopProducts.every((p: { status: string }) => p.status === 'draft')).toBe(true);
+    const one = bySlug('diary-000001');
+    expect([one.dated, one.year_from, one.year_to, one.duration_months, one.colour, one.month_from]).toEqual([true, 2027, 2028, null, '세이지 그린', null]);
+    expect([bySlug('diary-000002').dated, bySlug('diary-000002').duration_months, bySlug('diary-000002').colour]).toEqual([false, 60, 'sage']);
+    expect([bySlug('handwriting-000001').issue_month, bySlug('handwriting-000001').issue_year]).toEqual([1, null]);
+    const half = bySlug('diary-000003');
+    expect([half.year_from, half.month_from, half.year_to, half.month_to, half.duration_months, half.colour]).toEqual([2027, 1, 2027, 6, 6, '오트밀']);
+
+    // Studio filters by category, date format, year and colour. A synthetic cover and verified file (TEST ONLY) make row 4 publishable later.
+    await control({ shop: { patchProduct: { slug: 'diary-000003', cover_path: '/covers/bimoji-monthly-02.jpg', verified: true,
+      asset: { id: '2c2c2c2c-0000-4000-8000-00000000c00a', object_path: 'test/synthetic.pdf', byte_length: 1, sha256: 'b'.repeat(64) } } } });
+    await page.goto('/studio/products?category=diary&format=dated');
+    await expect(page.getByRole('row').filter({ hasText: '합성 만년 다이어리' })).toHaveCount(0);
+    await expect(page.getByRole('row').filter({ hasText: '합성 상반기 다이어리' })).toHaveCount(1);
+    await page.goto('/studio/products?colour=sage');
+    await expect(page.getByRole('row').filter({ hasText: '합성 만년 다이어리' })).toHaveCount(1);
+    await expect(page.getByRole('row').filter({ hasText: '합성 다이어리 2027-2028' })).toHaveCount(0);
+    await page.goto('/studio/products?year=2028');
+    await expect(page.getByRole('row').filter({ hasText: '합성 다이어리 2027-2028' })).toHaveCount(1);
+    await expect(page.getByRole('row').filter({ hasText: '합성 상반기 다이어리' })).toHaveCount(0);
+    // An inconsistent edit in 관리 is refused by the server action (and the database), not only in the browser.
+    await page.goto('/studio/products?category=diary');
+    const rowHalf = page.getByRole('row').filter({ hasText: '합성 상반기 다이어리' });
+    await rowHalf.getByText('관리').click();
+    await rowHalf.getByLabel('기간(개월)').fill('9');
+    await rowHalf.getByRole('button', { name: '정보 저장' }).click();
+    await expect(page.locator('main').getByRole('alert')).toContainText('기간은 날짜 범위와 맞아야');
+    expect((await mockState()).shop.shopProducts.find((p: { slug: string }) => p.slug === 'diary-000003').duration_months).toBe(6);
+    await page.screenshot({ path: info.outputPath('studio-products-filtered-1440.png'), fullPage: true });
+
+    // Publishing remains a separate step; customers can filter diaries by format, year and colour.
+    const rowPublish = page.getByRole('row').filter({ hasText: '합성 상반기 다이어리' });
+    await rowPublish.getByText('관리').click();
+    await rowPublish.getByRole('button', { name: '공개(으)로 변경' }).click();
+    await expect.poll(async () => (await mockState()).shop.shopProducts.find((p: { slug: string }) => p.slug === 'diary-000003').status).toBe('published');
+    await page.goto('/diaries');
+    const filters = page.getByRole('navigation', { name: '다이어리 고르기' });
+    await expect(filters.getByRole('link', { name: '2027년' })).toBeVisible();
+    await expect(filters.getByRole('link', { name: '날짜 없음' })).toHaveCount(0); // only options published diaries have
+    await filters.getByRole('link', { name: '오트밀' }).click();
+    await expect(page).toHaveURL(/colour=/);
+    await expect(page.getByRole('link', { name: /합성 상반기 다이어리/ })).toBeVisible();
+    await page.goto('/diaries?format=undated');
+    await expect(page.getByText('고른 조건에 맞는 다이어리가 없습니다')).toBeVisible();
+    await page.goto('/diaries?format=dated&colour=%EC%98%A4%ED%8A%B8%EB%B0%80');
+    await expect(page.getByRole('link', { name: /합성 상반기 다이어리/ })).toBeVisible();
+    await page.goto('/products/diary-000003');
+    await expect(page.getByText('날짜 있음 · 2027년 1월–6월')).toBeVisible();
+    await expect(page.getByText('6개월 분량')).toBeVisible();
+    for (const viewport of [{ width: 360, height: 740 }]) {
+      await page.setViewportSize(viewport);
+      await page.goto('/diaries');
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
+      await page.screenshot({ path: info.outputPath('diaries-filters-360.png'), fullPage: true });
+      await page.goto('/studio/products/bulk');
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
+    }
+    await context.close();
+  } finally {
+    await control({ shop: 'reset', consent: false, grant: null, resetMfa: true });
+  }
+});
+
+test('CATALOG-03: categories in Studio settings; /diaries and /products from the database; old routes, drafts, canonical URLs and the FUMIUNE page unchanged (local mock)', async ({ browser, request }, info) => {
+  test.setTimeout(120_000);
+  const app = 'http://127.0.0.1:3277';
+  const mock = 'http://127.0.0.1:54329';
+  const control = (body: object) => fetch(`${mock}/__control`, { method: 'POST', body: JSON.stringify(body) });
+  const mockState = async () => (await fetch(`${mock}/__state`)).json();
+  await control({ provider: 'google', resetMfa: true, grant: null, withOrder: false, consent: true, products: [], rpc: [], shop: 'reset' });
+  await control({ shop: { seed: 'two' } });
+  try {
+    // Signed out: /diaries is an honest empty list; the old routes still work; /products for an issue redirects to /books.
+    const diaries = await request.get(`${app}/diaries`);
+    expect(diaries.status()).toBe(200);
+    expect(await diaries.text()).toContain('아직 공개한 다이어리가 없습니다');
+    for (const path of ['/books', '/books/bimoji-monthly-01', '/free-workbook', '/fonts/fumiune']) expect((await request.get(`${app}${path}`)).status(), path).toBe(200);
+    const moved = await request.get(`${app}/products/bimoji-monthly-01`, { maxRedirects: 0 });
+    expect([moved.status(), moved.headers().location]).toEqual([308, '/books/bimoji-monthly-01']);
+    expect((await request.get(`${app}/products/diary-000001`)).status()).toBe(404);
+    const issueHtml = await (await request.get(`${app}/books/bimoji-monthly-01`)).text();
+    expect(issueHtml).toContain(`<link rel="canonical" href="${app}/books/bimoji-monthly-01"`);
+    expect(await (await request.get(`${app}/fonts/fumiune`)).text()).not.toContain('계좌이체로 주문'); // brand page, not a product
+
+    // Studio → 설정 → 상품 분류: add, refuse duplicates, archive; codes lock once used.
+    const { context, page } = await operatorPage(browser, app, '/studio/settings/categories');
+    await page.goto('/studio/settings/categories');
+    await expect(page.getByRole('navigation', { name: '설정 메뉴' }).getByRole('link', { name: '상품 분류' })).toHaveAttribute('aria-current', 'page');
+    const add = page.getByRole('region', { name: /분류 추가/ });
+    await add.getByLabel('이름').fill('합성 스티커');
+    await add.getByLabel('코드').fill('sticker');
+    await add.getByRole('button', { name: '분류 추가' }).click();
+    await expect(page.getByRole('status').filter({ hasText: '분류를 추가했습니다' })).toBeVisible();
+    await add.getByLabel('이름').fill('중복');
+    await add.getByLabel('코드').fill('sticker');
+    await add.getByRole('button', { name: '분류 추가' }).click();
+    await expect(page.locator('main').getByRole('alert')).toContainText('이미 있는 분류 코드');
+    const diaryItem = page.getByRole('listitem').filter({ has: page.locator('code', { hasText: /^diary$/ }) });
+    await diaryItem.getByText('정보 수정').click();
+    await expect(diaryItem.getByLabel('코드')).toHaveAttribute('readonly', '');
+    await expect(diaryItem.getByRole('button', { name: '삭제' })).toHaveCount(0);
+    const sticker = page.getByRole('listitem').filter({ has: page.locator('code', { hasText: /^sticker$/ }) });
+    await sticker.getByRole('button', { name: '보관' }).click();
+    await expect(page.getByRole('status').filter({ hasText: '분류를 보관했습니다' })).toBeVisible();
+    await page.screenshot({ path: info.outputPath('studio-categories-1440.png'), fullPage: true });
+    // An archived category is not offered for new products.
+    await page.goto('/studio/products/new');
+    await expect(page.getByLabel('분류').locator('option', { hasText: '합성 스티커' })).toHaveCount(0);
+
+    // A diary product, published with everything ready, appears on /diaries and at /products/<slug>.
+    await page.getByLabel('분류').selectOption('diary');
+    await page.getByLabel('제목').fill('합성 다이어리 2027');
+    await page.getByLabel('가격(원)').fill('3000');
+    await page.getByLabel('소개').fill('TEST ONLY 다이어리 소개');
+    await page.getByLabel('날짜').selectOption('dated');
+    await page.getByLabel('시작 연도').fill('2027');
+    await page.getByLabel('색상').fill('합성 베이지');
+    await page.getByRole('button', { name: '검토하기' }).click();
+    await page.getByLabel(/표의 최종 값과 파일 연결을 모두 확인했습니다/).check();
+    await page.getByRole('button', { name: '준비 중 상태로 저장' }).click();
+    await expect(page.getByText(`${app}/products/diary-000001`)).toBeVisible();
+    // Synthetic cover path and verified file, set directly in the mock (TEST ONLY), then published in Studio.
+    const shop = (await mockState()).shop;
+    const diary = shop.shopProducts.find((p: { slug: string }) => p.slug === 'diary-000001');
+    expect(diary.status).toBe('draft');
+    await control({ shop: { patchProduct: { slug: 'diary-000001', cover_path: '/covers/bimoji-monthly-02.jpg', verified: true,
+      asset: { id: '2c2c2c2c-0000-4000-8000-00000000c009', object_path: 'test/synthetic.pdf', byte_length: 1, sha256: 'a'.repeat(64) } } } });
+    expect((await request.get(`${app}/diaries`)).ok()).toBe(true);
+    expect(await (await request.get(`${app}/diaries`)).text()).not.toContain('합성 다이어리 2027'); // still a draft
+    await page.goto('/studio/products?category=diary');
+    const row = page.getByRole('row').filter({ hasText: '합성 다이어리 2027' });
+    await row.getByText('관리').click();
+    await row.getByRole('button', { name: '공개(으)로 변경' }).click();
+    await expect.poll(async () => (await mockState()).shop.shopProducts.find((p: { slug: string }) => p.slug === 'diary-000001').status).toBe('published');
+    for (const viewport of [{ width: 1440, height: 900 }, { width: 360, height: 740 }]) {
+      await page.setViewportSize(viewport);
+      await page.goto('/diaries');
+      await expect(page.getByRole('link', { name: /합성 다이어리 2027/ })).toContainText('₩3,000');
+      await expect(page.getByRole('navigation', { name: '주 메뉴' }).getByRole('link', { name: '다이어리', includeHidden: true })).toHaveAttribute('aria-current', 'page');
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
+      await page.screenshot({ path: info.outputPath(`diaries-${viewport.width}.png`), fullPage: true });
+      await page.goto('/products/diary-000001');
+      await expect(page.getByRole('heading', { name: '합성 다이어리 2027', level: 1 })).toBeVisible();
+      await expect(page.getByText('날짜 있음 · 2027년')).toBeVisible();
+      await expect(page.getByText('색상 합성 베이지')).toBeVisible();
+      await expect(page.getByRole('heading', { name: '계좌이체로 주문' })).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
+      await page.screenshot({ path: info.outputPath(`product-diary-${viewport.width}.png`), fullPage: true });
+    }
+    // Ordering a /products page goes through the same checkout; errors come back to the canonical page.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const form = page.locator('form', { has: page.getByRole('heading', { name: '계좌이체로 주문' }) });
+    await form.getByRole('radio', { name: '테스트은행' }).check();
+    await form.getByLabel('입금자명').fill('합성 입금자');
+    await form.getByRole('checkbox').check();
+    await form.locator('input[name="expectedPrice"]').evaluate((input: HTMLInputElement) => { input.value = '1'; });
+    await form.getByRole('button', { name: '₩3,000 주문하기' }).click();
+    await expect(page).toHaveURL(`${app}/products/diary-000001?error=CN_PRICE_CHANGED`);
+    await form.getByRole('radio', { name: '테스트은행' }).check();
+    await form.getByLabel('입금자명').fill('합성 입금자');
+    await form.getByRole('checkbox').check();
+    await form.getByRole('button', { name: '₩3,000 주문하기' }).click();
+    await expect(page).toHaveURL(/\/orders\/[0-9a-f-]{36}$/);
+    await expect(page.locator('main')).toContainText('합성 다이어리 2027');
+    // The old /books/<slug> form of a published database product redirects to its canonical page.
+    const old = await request.get(`${app}/books/diary-000001`, { maxRedirects: 0 });
+    expect([old.status(), old.headers().location]).toEqual([308, '/products/diary-000001']);
+    await context.close();
+  } finally {
+    await control({ shop: 'reset', consent: false, grant: null, resetMfa: true });
+  }
 });

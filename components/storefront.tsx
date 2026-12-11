@@ -1,6 +1,8 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import type { Issue } from '@/lib/catalog';
+import { productPath, type SaleItem } from '@/lib/commerce/readiness';
+import { ProductCover } from './product-cover';
 import { won } from '@/lib/catalog';
 import s from '@/app/site.module.css';
 
@@ -30,6 +32,15 @@ export function IssueGrid({ items }: { items: readonly Issue[] }) {
     <h3>{issue.shortTitle}</h3>
     <p className={s.meta} lang={issue.themeLang}>{issue.theme}</p>
     <p className={s.meta}>PDF · {issue.pages}쪽 · <IssuePrice slug={issue.slug} /></p>
+  </Link>)}</div>;
+}
+
+/** Products registered in Studio (any category): cover, title and sale state from the database; links to /products/<slug>. */
+export function ProductGrid({ items, covers }: { items: readonly SaleItem[]; covers: ReadonlyMap<string, string | null> }) {
+  return <div className={s.grid}>{items.map((item) => <Link key={item.slug} href={productPath(item.slug)} className={s.tile}>
+    <div className={s.tileArt}><ProductCover src={covers.get(item.slug) ?? null} alt="" /></div>
+    <h3>{item.title}</h3>
+    <p className={s.meta}>PDF · {item.orderable && item.price !== null ? won(item.price) : '판매 준비 중'}</p>
   </Link>)}</div>;
 }
 

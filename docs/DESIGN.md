@@ -14,13 +14,15 @@ Do not use a serif font everywhere, low-contrast beige overload or decorative cl
 Use authentic licensed cover/interior assets when available. Current HTML previews contain illustrative artwork and synthetic history; they are not product sources.
 
 ## Routes and screen content
-Header (DEC-041): 무료 체험 → 손글씨 교재 → 폰트 → 내 서재, then 로그인 (signed out) or an avatar account menu with name, email and logout (signed in); a “메뉴” disclosure button at ≤720 px.
+Header (DEC-041, DEC-053): 무료 체험 → 손글씨 교재 → 다이어리 → 폰트 → 내 서재 (a `/products` page marks its category's catalog as current), then 로그인 (signed out) or an avatar account menu with name, email and logout (signed in); a “메뉴” disclosure button at ≤720 px.
 
 | Route | Purpose / primary action |
 |---|---|
 | / | Understand offer; try sample or inspect workbook |
 | /books | List available/planned workbooks; category/status filter |
-| /books/:slug | Real cover/interiors, description, difficulty, format, page count, price, use rights, refund disclosure; order |
+| /books/:slug | The 12 monthly issues (canonical): real cover/interiors, description, format, page count, price, use rights, refund disclosure; order |
+| /diaries | Published diary PDFs from the database (shared catalog grid); 날짜/연도/색상 chips built from published diaries only (DEC-054); honest empty and no-match states |
+| /products/:slug | Any other database product, `/products/<code>-<NNNNNN>` (DEC-053): cover, description, diary facts, price, order |
 | /free-workbook | Free workbook (nav label “무료 체험”; `/samples` redirects here permanently, DEC-040) 大人の美文字練習帳 (real cover and metadata; direct download when configured); no forced signup |
 | /journal and /journal/:slug | Reviewed educational articles linked to relevant product |
 | /fonts/fumiune | Accurate development status, future multilingual scope |

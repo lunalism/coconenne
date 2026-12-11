@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PGlite } from '@electric-sql/pglite';
-import { freeWorkbook, issues } from '../lib/catalog.ts';
+import { freeWorkbook, issues, issueSummary } from '../lib/catalog.ts';
 
 const root = join(import.meta.dirname, '..');
 const stub = readFileSync(join(root, 'tests/support/supabase-stub.sql'), 'utf8');
@@ -24,6 +24,9 @@ const emailOnly = randomUUID();
 const digest = 'a'.repeat(64);
 const BUY = 'test-purchase-v1';
 const GET = 'test-download-v1';
+// Synthetic payment account (TEST ONLY; never a real bank account).
+const ACCOUNT = '0a0a0a0a-0000-4000-8000-00000000a001';
+const PAYER = 'Synthetic Payer';
 
 type Claims = Record<string, unknown>;
 const google = (sub: string, session = randomUUID()): Claims => ({
@@ -43,14 +46,17 @@ async function fixture(beforeMigrations = '') {
   [reader, other, admin, emailOnly]);
   await db.query(`insert into public.admin_grants (user_id, granted_by) values ($1, 'test-fixture')`, [admin]);
   const product = (await db.query<{ id: string }>(
-    `insert into public.products (slug, title, price_krw) values ('test-workbook', 'Synthetic test workbook', 1234) returning id`,
+    `insert into public.products (slug, title, price_krw, description, cover_path) values ('test-workbook', 'Synthetic test workbook', 1234, 'TEST ONLY description', '/covers/test.jpg') returning id`,
   )).rows[0].id;
   const asset = (await db.query<{ id: string }>(
     `insert into public.asset_versions (product_id, object_path, byte_length, sha256, label)
      values ($1, 'test/synthetic.pdf', 10, $2, 'v1') returning id`, [product, digest],
   )).rows[0].id;
   await db.query(`update public.products set current_asset_version_id = $1, status = 'published' where id = $2`, [asset, product]);
+  await db.query(`insert into public.asset_verifications (asset_version_id, ok, observed_bytes, observed_sha256) values ($1, true, 10, $2)`, [asset, digest]);
   await db.query(`insert into public.products (slug, title) values ('test-draft', 'Synthetic draft without price')`);
+  await db.query(`insert into private.payment_accounts (id, bank_name, account_number, account_holder, status, sort_order)
+    values ($1, 'Synthetic Bank', '000-0000-0000', 'Synthetic Payee', 'active', 1)`, [ACCOUNT]);
   await db.query(`insert into public.consent_documents (id, kind, title, body) values
     ($1, 'purchase', 'Synthetic purchase notice', 'TEST ONLY purchase text'),
     ($2, 'download', 'Synthetic download notice', 'TEST ONLY download text'),
@@ -98,7 +104,7 @@ async function fixture(beforeMigrations = '') {
     await service(`select public.studio_mfa_register($1, $2, $3)`, [admin, claims.session_id, adminFactor]);
     return claims;
   };
-  const order = (who: Claims) => one<string>(who, `select public.place_order('test-workbook', $1)`, [BUY]);
+  const order = (who: Claims) => one<string>(who, `select public.place_order('test-workbook', $1, '${ACCOUNT}', '${PAYER}', 1234)`, [BUY]);
   const issue = (who: Claims, id: string) => one<string>(who, `select public.issue_download($1, $2)`, [id, GET]);
   return { db, as, one, signOut, order, issue, asset, service, verifiedSession, operator, adminFactor };
 }
@@ -113,7 +119,7 @@ test('RLS: API roles read only what they own and cannot write tables directly', 
   assert.deepEqual((await as(null, `select slug from public.products`)).map((row) => row.slug), ['test-workbook']);
   assert.deepEqual((await as(null, `select id from public.consent_documents order by id`)).map((row) => row.id), [GET, BUY]);
   await fails(as(null, `select * from public.orders`), 'permission denied');
-  await fails(as(null, `select public.place_order('test-workbook', 'x')`), 'permission denied');
+  await fails(as(null, `select public.place_order('test-workbook', 'x', '${ACCOUNT}', '${PAYER}', 1234)`), 'permission denied');
   await fails(as(google(reader), `select * from public.admin_grants`), 'permission denied');
   await fails(as(google(reader), `insert into public.admin_grants (user_id, granted_by) values ($1, 'self')`, [reader]), 'permission denied');
   await fails(as(google(reader), `insert into public.orders (user_id, product_id, asset_version_id, title_snapshot, price_krw)
@@ -134,9 +140,9 @@ test('T02/T03/T12: Google-only orders, server price, ownership and admin grants'
   const { db, as, one, order, operator } = await fixture();
   const staff = await operator();
   const emailClaims = { ...google(emailOnly), app_metadata: { provider: 'email', providers: ['email'] }, amr: [{ method: 'otp' }] };
-  await fails(as(emailClaims, `select public.place_order('test-workbook', $1)`, [BUY]), 'CN_GOOGLE_REQUIRED');
-  await fails(as({ ...google(emailOnly), amr: [{ method: 'otp' }] }, `select public.place_order('test-workbook', $1)`, [BUY]), 'CN_GOOGLE_REQUIRED');
-  await fails(as(google(reader), `select public.place_order('test-draft', $1)`, [BUY]), 'CN_PRODUCT_UNAVAILABLE');
+  await fails(as(emailClaims, `select public.place_order('test-workbook', $1, '${ACCOUNT}', '${PAYER}', 1234)`, [BUY]), 'CN_GOOGLE_REQUIRED');
+  await fails(as({ ...google(emailOnly), amr: [{ method: 'otp' }] }, `select public.place_order('test-workbook', $1, '${ACCOUNT}', '${PAYER}', 1234)`, [BUY]), 'CN_GOOGLE_REQUIRED');
+  await fails(as(google(reader), `select public.place_order('test-draft', $1, '${ACCOUNT}', '${PAYER}', 1234)`, [BUY]), 'CN_PRODUCT_UNAVAILABLE');
 
   const id = await order(google(reader));
   assert.equal(await order(google(reader)), id);
@@ -147,15 +153,15 @@ test('T02/T03/T12: Google-only orders, server price, ownership and admin grants'
 
   assert.equal((await as(google(other), `select id from public.orders where id = $1`, [id])).length, 0);
   await fails(as(google(other), `select public.request_refund($1, 'change')`, [id]), 'CN_ORDER_NOT_FOUND');
-  await fails(as(google(reader), `select public.confirm_payment($1, 'evidence')`, [id]), 'CN_ADMIN_REQUIRED');
+  await fails(as(google(reader), `select public.confirm_payment($1, 'evidence', 1234)`, [id]), 'CN_ADMIN_REQUIRED');
   // A granted operator without a verified second factor is not an operator for the database.
-  await fails(as(google(admin), `select public.confirm_payment($1, 'evidence')`, [id]), 'CN_ADMIN_REQUIRED');
-  await fails(as(staff, `select public.confirm_payment($1, '  ')`, [id]), 'CN_EVIDENCE_REQUIRED');
+  await fails(as(google(admin), `select public.confirm_payment($1, 'evidence', 1234)`, [id]), 'CN_ADMIN_REQUIRED');
+  await fails(as(staff, `select public.confirm_payment($1, '  ', 1234)`, [id]), 'CN_EVIDENCE_REQUIRED');
   await fails(as(google(reader), `select public.set_product_status('test-workbook', 'archived')`), 'CN_ADMIN_REQUIRED');
   await fails(as(staff, `select public.set_product_status('test-draft', 'published')`), 'CN_PRODUCT_INCOMPLETE');
 
-  await as(staff, `select public.confirm_payment($1, 'bank-ref-test-1')`, [id]);
-  await as(staff, `select public.confirm_payment($1, 'bank-ref-test-1')`, [id]);
+  await as(staff, `select public.confirm_payment($1, 'bank-ref-test-1', 1234)`, [id]);
+  await as(staff, `select public.confirm_payment($1, 'bank-ref-test-1', 1234)`, [id]);
   const counts = (await db.query(`select
       (select count(*) from public.payment_confirmations where order_id = $1)::int as confirmations,
       (select count(*) from public.notification_outbox where order_id = $1)::int as outbox,
@@ -174,7 +180,7 @@ test('Logged-out tokens: a signed but revoked session can no longer read or chan
   const me = google(reader);
   const id = await order(me);
   const staff = await operator();
-  await as(staff, `select public.confirm_payment($1, 'bank-ref-test-r')`, [id]);
+  await as(staff, `select public.confirm_payment($1, 'bank-ref-test-r', 1234)`, [id]);
   const attempt = await issue(me, id);
   await signOut(me);
   await signOut(staff);
@@ -183,18 +189,18 @@ test('Logged-out tokens: a signed but revoked session can no longer read or chan
   assert.equal((await as(me, `select id from public.download_attempts`)).length, 0);
   assert.equal((await as(me, `select id from public.consent_records`)).length, 0);
   assert.equal((await as(me, `select id from public.profiles`)).length, 0);
-  for (const sql of [`select public.place_order('test-workbook', '${BUY}')`, `select public.request_refund('${id}', 'change')`,
+  for (const sql of [`select public.place_order('test-workbook', '${BUY}', '${ACCOUNT}', '${PAYER}', 1234)`, `select public.request_refund('${id}', 'change')`,
     `select public.issue_download('${id}', '${GET}')`, `select * from public.begin_download('${attempt}')`,
     `select public.finish_download('${attempt}', 10, '${digest}', false)`]) {
     await fails(as(me, sql), 'CN_SESSION_REVOKED');
   }
   assert.equal(await one(staff, `select public.is_admin()`), false);
   assert.equal((await as(staff, `select id from public.orders`)).length, 0);
-  await fails(as(staff, `select public.confirm_payment('${id}', 'x')`), 'CN_SESSION_REVOKED');
+  await fails(as(staff, `select public.confirm_payment('${id}', 'x', 1234)`), 'CN_SESSION_REVOKED');
   // Time-boxed sessions (not_after in the past) are refused as well.
   const boxed = google(other);
   await db.query(`insert into auth.sessions (id, user_id, not_after) values ($1, $2, now() - interval '1 second')`, [boxed.session_id, other]);
-  await fails(as(boxed, `select public.place_order('test-workbook', '${BUY}')`), 'CN_SESSION_REVOKED');
+  await fails(as(boxed, `select public.place_order('test-workbook', '${BUY}', '${ACCOUNT}', '${PAYER}', 1234)`), 'CN_SESSION_REVOKED');
   // A fresh sign-in (new session) works again and still sees the order.
   assert.equal((await as(google(reader), `select id from public.orders`)).length, 1);
   await db.close();
@@ -203,11 +209,11 @@ test('Logged-out tokens: a signed but revoked session can no longer read or chan
 test('Consent: only an owner-activated version is accepted and each acceptance is recorded with its text hash', async () => {
   const { db, as, one, order, issue, operator } = await fixture();
   const me = google(reader);
-  await fails(as(me, `select public.place_order('test-workbook', null)`), 'CN_CONSENT_REQUIRED');
-  await fails(as(me, `select public.place_order('test-workbook', 'test-purchase-draft')`), 'CN_CONSENT_INVALID');
-  await fails(as(me, `select public.place_order('test-workbook', $1)`, [GET]), 'CN_CONSENT_INVALID');
+  await fails(as(me, `select public.place_order('test-workbook', null, '${ACCOUNT}', '${PAYER}', 1234)`), 'CN_CONSENT_REQUIRED');
+  await fails(as(me, `select public.place_order('test-workbook', 'test-purchase-draft', '${ACCOUNT}', '${PAYER}', 1234)`), 'CN_CONSENT_INVALID');
+  await fails(as(me, `select public.place_order('test-workbook', $1, '${ACCOUNT}', '${PAYER}', 1234)`, [GET]), 'CN_CONSENT_INVALID');
   const id = await order(me);
-  await as(await operator(), `select public.confirm_payment($1, 'bank-ref-test-c')`, [id]);
+  await as(await operator(), `select public.confirm_payment($1, 'bank-ref-test-c', 1234)`, [id]);
   await fails(as(me, `select public.issue_download($1, $2)`, [id, BUY]), 'CN_CONSENT_INVALID');
   const attempt = await issue(me, id);
   const records = await as(me, `select kind, document_id, body_sha256 from public.consent_records where order_id = $1 order by recorded_at, kind desc`, [id]);
@@ -226,7 +232,7 @@ test('Consent: only an owner-activated version is accepted and each acceptance i
   await fails(db.query(`update public.consent_documents set status = 'active', approval_note = 'x' where id = 'test-purchase-draft'`), 'consent_documents_one_active');
   await db.query(`update public.consent_documents set status = 'retired' where id = $1`, [BUY]);
   await fails(db.query(`update public.consent_documents set status = 'active' where id = $1`, [BUY]), 'CN_INVALID_STATUS');
-  await fails(as(google(other), `select public.place_order('test-workbook', $1)`, [BUY]), 'CN_CONSENT_INVALID');
+  await fails(as(google(other), `select public.place_order('test-workbook', $1, '${ACCOUNT}', '${PAYER}', 1234)`, [BUY]), 'CN_CONSENT_INVALID');
   await fails(db.query(`update public.consent_records set kind = 'download'`), 'CN_IMMUTABLE');
   await db.close();
 });
@@ -237,7 +243,7 @@ test('T06–T08/D05: session-bound attempts; size-based lease; only verified ful
   const me = google(reader, session);
   const id = await order(me);
   await fails(as(me, `select public.issue_download($1, $2)`, [id, GET]), 'CN_NOT_PAID');
-  await as(await operator(), `select public.confirm_payment($1, 'bank-ref-test-2')`, [id]);
+  await as(await operator(), `select public.confirm_payment($1, 'bank-ref-test-2', 1234)`, [id]);
 
   const first = await issue(me, id);
   await fails(as(me, `select public.issue_download($1, $2)`, [id, GET]), 'CN_ATTEMPT_ACTIVE');
@@ -275,12 +281,13 @@ test('T06–T08/D05: session-bound attempts; size-based lease; only verified ful
 test('Transfer lease covers the largest candidate PDF (57,033,615 bytes) at 128 KiB/s', async () => {
   const { db, as, issue, operator } = await fixture();
   const me = google(reader);
-  const product = (await db.query<{ id: string }>(`insert into public.products (slug, title, price_krw) values ('test-large', 'Synthetic large', 1) returning id`)).rows[0].id;
+  const product = (await db.query<{ id: string }>(`insert into public.products (slug, title, price_krw, description, cover_path) values ('test-large', 'Synthetic large', 1, 'TEST ONLY', '/covers/test.jpg') returning id`)).rows[0].id;
   const asset = (await db.query<{ id: string }>(`insert into public.asset_versions (product_id, object_path, byte_length, sha256, label)
     values ($1, 'test/large.pdf', 57033615, $2, 'v1') returning id`, [product, digest])).rows[0].id;
   await db.query(`update public.products set current_asset_version_id = $1, status = 'published' where id = $2`, [asset, product]);
-  const id = (await as<{ place_order: string }>(me, `select public.place_order('test-large', $1)`, [BUY]))[0].place_order;
-  await as(await operator(), `select public.confirm_payment($1, 'bank-ref-test-l')`, [id]);
+  await db.query(`insert into public.asset_verifications (asset_version_id, ok) values ($1, true)`, [asset]);
+  const id = (await as<{ place_order: string }>(me, `select public.place_order('test-large', $1, '${ACCOUNT}', '${PAYER}', 1)`, [BUY]))[0].place_order;
+  await as(await operator(), `select public.confirm_payment($1, 'bank-ref-test-l', 1)`, [id]);
   const attempt = await issue(me, id);
   const [row] = await as<{ expires_at: Date }>(me, `select expires_at from public.begin_download($1)`, [attempt]);
   const seconds = (row.expires_at.getTime() - Date.now()) / 1000;
@@ -292,7 +299,7 @@ test('T09/T10/T21: refund locks out transfers; ambiguity keeps refund rights; re
   const { db, as, one, order, issue, operator } = await fixture();
   const me = google(reader);
   const id = await order(me);
-  await as(await operator(), `select public.confirm_payment($1, 'bank-ref-test-3')`, [id]);
+  await as(await operator(), `select public.confirm_payment($1, 'bank-ref-test-3', 1234)`, [id]);
   const racing = await issue(me, id);
   await as(me, `select * from public.begin_download($1)`, [racing]);
   assert.equal(await one(me, `select public.finish_download($1, null, null, true)`, [racing]), false);
@@ -302,7 +309,7 @@ test('T09/T10/T21: refund locks out transfers; ambiguity keeps refund rights; re
 
   const theirs = google(other);
   const second = await order(theirs);
-  await as(await operator(), `select public.confirm_payment($1, 'bank-ref-test-4')`, [second]);
+  await as(await operator(), `select public.confirm_payment($1, 'bank-ref-test-4', 1234)`, [second]);
   const inflight = await issue(theirs, second);
   await as(theirs, `select * from public.begin_download($1)`, [inflight]);
   assert.equal(await one(theirs, `select public.request_refund($1, 'change')`, [second]), 'refund_requested');
@@ -311,7 +318,7 @@ test('T09/T10/T21: refund locks out transfers; ambiguity keeps refund rights; re
 
   const buyer = await operator();
   const fresh = await order(buyer);
-  await as(buyer, `select public.confirm_payment($1, 'bank-ref-test-5')`, [fresh]);
+  await as(buyer, `select public.confirm_payment($1, 'bank-ref-test-5', 1234)`, [fresh]);
   const ok = await issue(buyer, fresh);
   await as(buyer, `select * from public.begin_download($1)`, [ok]);
   assert.equal(await one(buyer, `select public.finish_download($1, 10, $2, false)`, [ok, digest]), true);
@@ -321,8 +328,12 @@ test('T09/T10/T21: refund locks out transfers; ambiguity keeps refund rights; re
 });
 
 test('Publishing requires a passing server-side file verification of the current asset', async () => {
-  const { db, as, asset, operator } = await fixture();
+  const { db, as, operator } = await fixture();
   const staff = await operator();
+  // A new file version (the fixture's first one is already verified) must be verified before publishing.
+  const asset = (await db.query<{ id: string }>(`insert into public.asset_versions (product_id, object_path, byte_length, sha256, label)
+    select id, 'test/synthetic-v2.pdf', 10, $1, 'v2' from public.products where slug = 'test-workbook' returning id`, [digest])).rows[0].id;
+  await db.query(`update public.products set current_asset_version_id = $1 where slug = 'test-workbook'`, [asset]);
   await as(staff, `select public.set_product_status('test-workbook', 'draft')`);
   await fails(as(staff, `select public.set_product_status('test-workbook', 'published')`), 'CN_ASSET_UNVERIFIED');
   await db.query(`insert into public.asset_verifications (asset_version_id, ok, observed_bytes) values ($1, false, 9)`, [asset]);
@@ -350,7 +361,7 @@ test('Project settings: works with automatic grants disabled and automatic RLS e
     from information_schema.role_table_grants where table_schema = 'public' and grantee in ('anon', 'authenticated', 'service_role')
     order by 1, 2, 3`)).rows.map((row) => `${row.grantee}:${row.table_name}:${row.privilege_type}`);
   assert.deepEqual(grants.filter((entry) => !entry.endsWith(':SELECT')), ['service_role:asset_verifications:INSERT']);
-  assert.deepEqual(grants.filter((entry) => entry.startsWith('anon:')), ['anon:consent_documents:SELECT', 'anon:products:SELECT']);
+  assert.deepEqual(grants.filter((entry) => entry.startsWith('anon:')), ['anon:consent_documents:SELECT', 'anon:product_categories:SELECT', 'anon:products:SELECT']);
   await db.close();
 });
 
@@ -375,7 +386,9 @@ test('supabase/checks/studio_mfa_state.sql tells "not applied" from "applied" fo
 test('supabase/verify.sql returns the documented expected values', async () => {
   const { db } = await fixture();
   const [row] = (await db.query<Record<string, unknown>>(readFileSync(join(root, 'supabase/verify.sql'), 'utf8'))).rows;
-  assert.deepEqual({ ...row, tables: Number(row.tables), tables_without_rls: Number(row.tables_without_rls), functions: Number(row.functions), studio_tables: Number(row.studio_tables), api_privileges_on_studio_tables: Number(row.api_privileges_on_studio_tables) }, {
+  const numeric = ['tables', 'tables_without_rls', 'functions', 'studio_tables', 'api_privileges_on_studio_tables', 'checkout_tables',
+    'api_privileges_on_payment_accounts', 'old_checkout_signatures', 'starting_categories', 'products_without_category', 'api_privileges_on_product_requests'];
+  assert.deepEqual({ ...row, ...Object.fromEntries(numeric.map((key) => [key, Number(row[key])])) }, {
     tables: 12, tables_without_rls: 0, bucket_public: false, functions: 19, anon_reads_orders: false,
     authenticated_writes_orders: false, service_role_inserts_verifications: true, definer_reads_auth_sessions: true,
     studio_tables: 4, definer_reads_mfa_factors: true, authenticated_registers_mfa: false, service_role_registers_mfa: true,
@@ -383,7 +396,12 @@ test('supabase/verify.sql returns the documented expected values', async () => {
     service_role_records_attempts: true, api_privileges_on_studio_tables: 0, authenticated_renames_factors: true,
     anon_renames_factors: false, authenticated_reads_metrics: true, anon_reads_metrics: false, metrics_security_invoker: true,
     authenticated_begins_replacement: false, service_role_begins_replacement: true, authenticated_revokes_replaced: true,
-    anon_revokes_replaced: false,
+    anon_revokes_replaced: false, checkout_tables: 4, api_privileges_on_payment_accounts: 0, anon_reads_order_payments: false,
+    old_checkout_signatures: 0, anon_reads_catalog_sale: true, anon_places_orders: false, authenticated_places_orders: true,
+    authenticated_lists_accounts: true, anon_lists_accounts: false, service_role_lists_accounts: false,
+    authenticated_confirms_payment: true, authenticated_creates_products: true, anon_creates_products: false, covers_bucket_public: true,
+    starting_categories: 3, products_without_category: 0, anon_reads_categories: true, anon_writes_categories: false,
+    api_privileges_on_product_requests: 0, authenticated_saves_categories: true, anon_saves_categories: false, authenticated_updates_products: true, issues_without_month: 0,
   });
   await db.close();
 });
@@ -411,7 +429,7 @@ test('Draft SQL: 12 monthly issues register as unpriced drafts that cannot be se
   // Customers and anonymous visitors cannot see drafts, so the storefront shows “판매 준비 중”.
   assert.deepEqual((await as(null, `select slug from public.products where slug like 'bimoji-%'`)), []);
   assert.deepEqual((await as(google(reader), `select slug from public.products where slug like 'bimoji-%'`)), []);
-  await fails(as(google(reader), `select public.place_order('bimoji-monthly-01', $1)`, [BUY]), 'CN_PRODUCT_UNAVAILABLE');
+  await fails(as(google(reader), `select public.place_order('bimoji-monthly-01', $1, '${ACCOUNT}', '${PAYER}', 1234)`, [BUY]), 'CN_PRODUCT_UNAVAILABLE');
   await fails(as(await operator(), `select public.set_product_status('bimoji-monthly-01', 'published')`), 'CN_PRODUCT_INCOMPLETE');
   // The free workbook is never a product.
   assert.equal((await db.query(`select 1 from public.products where title = $1`, [freeWorkbook.title])).rows.length, 0);
@@ -456,7 +474,7 @@ test('Draft SQL: free-workbook bucket is public, PDF-only and sized for the dist
 
 test('STUDIO-01: operator access needs grant + aal2 session verified through the app; aal1, unregistered and stale sessions are refused', async () => {
   const { db, as, one, service, verifiedSession, operator, adminFactor } = await fixture();
-  const id = await one<string>(google(reader), `select public.place_order('test-workbook', $1)`, [BUY]);
+  const id = await one<string>(google(reader), `select public.place_order('test-workbook', $1, '${ACCOUNT}', '${PAYER}', 1234)`, [BUY]);
   // Signed out: no state and no operator rights.
   await fails(as(null, `select public.studio_access()`), 'permission denied');
   assert.equal(await one(null, `select public.is_admin()`), false);
@@ -472,7 +490,7 @@ test('STUDIO-01: operator access needs grant + aal2 session verified through the
   assert.equal(state.enroll_open, false);
   assert.equal((await as(aal1, `select id from public.orders`)).length, 0);
   assert.equal((await as(aal1, `select id from public.audit_events`)).length, 0);
-  await fails(as(aal1, `select public.confirm_payment($1, 'x')`, [id]), 'CN_ADMIN_REQUIRED');
+  await fails(as(aal1, `select public.confirm_payment($1, 'x', 1234)`, [id]), 'CN_ADMIN_REQUIRED');
   // A JWT that merely claims aal2 (no aal2 session row behind it) is refused.
   assert.equal(await one({ ...aal1, aal: 'aal2' }, `select public.is_admin()`), false);
 
@@ -489,7 +507,7 @@ test('STUDIO-01: operator access needs grant + aal2 session verified through the
   const staff = await operator();
   assert.equal(await one(staff, `select public.is_admin()`), true);
   assert.equal((await as(staff, `select id from public.orders`)).length, 1);
-  await as(staff, `select public.confirm_payment($1, 'bank-ref-studio')`, [id]);
+  await as(staff, `select public.confirm_payment($1, 'bank-ref-studio', 1234)`, [id]);
   // If Supabase downgrades the session (factor removed), access ends even with an aal2 token.
   await db.query(`update auth.sessions set aal = 'aal1' where id = $1`, [staff.session_id]);
   assert.equal(await one(staff, `select public.is_admin()`), false);
@@ -808,7 +826,7 @@ test('STUDIO-08: dashboard metrics aggregate every row on Asia/Seoul days, for a
   // Products: every product with readiness inputs and range performance; notices from active versions.
   const workbook = m.products.find((p: any) => p.slug === 'test-workbook');
   assert.deepEqual([workbook.confirmed_count, workbook.confirmed_krw, workbook.orders_created, workbook.verified_downloads, workbook.has_asset], [3, 30000, 245, 2, true]);
-  assert.equal(workbook.asset_check, null);
+  assert.equal(workbook.asset_check.ok, true); // the fixture's file version passed verification
   const draft = m.products.find((p: any) => p.slug === 'test-draft');
   assert.deepEqual([draft.price_krw, draft.has_asset, draft.confirmed_count], [null, false, 0]);
   assert.deepEqual([m.notices.purchase.id, m.notices.download.id], [BUY, GET]);
@@ -986,8 +1004,402 @@ test('supabase/checks/studio_metrics_state.sql: false before migration 5, docume
   for (const [index, sql] of migrations.entries()) if (migrationFiles[index].startsWith('20261215')) await db.exec(sql);
   const expected = [{ applied: true, authenticated_reads_metrics: true, anon_reads_metrics: false, metrics_security_invoker: true }];
   assert.deepEqual((await db.query(check)).rows, expected);
-  await assert.rejects(db.query(readFileSync(join(root, 'supabase/verify.sql'), 'utf8')), /studio_replacement_begin/); // verify.sql needs migration 6
+  await assert.rejects(db.query(readFileSync(join(root, 'supabase/verify.sql'), 'utf8')), /studio_replacement_begin|product_categories/); // verify.sql needs migrations 6 and 7
   for (const [index, sql] of migrations.entries()) if (migrationFiles[index].startsWith('20261216')) await db.exec(sql);
   assert.deepEqual((await db.query(check)).rows, expected);
+  await db.close();
+});
+
+// ---------------------------------------------------------------------------
+// Bank-transfer checkout (migration 20261217000000). Every account below is synthetic.
+// ---------------------------------------------------------------------------
+
+const place = (slug: string, account: string, price: number | null, depositor = PAYER) =>
+  `select public.place_order('${slug}', '${BUY}', '${account}', '${depositor}', ${price ?? 'null'})`;
+
+test('CHECKOUT-01: payment accounts are operator-only, start inactive, audit no details, archive instead of delete', async () => {
+  const { db, as, one, operator } = await fixture();
+  const staff = await operator();
+  // The table has no API privilege at all; the functions re-check full Studio authorization.
+  await fails(as(google(reader), `select * from private.payment_accounts`), 'permission denied');
+  await fails(as(null, `select * from public.studio_payment_accounts()`), 'permission denied');
+  await fails(as(google(reader), `select * from public.studio_payment_accounts()`), 'CN_ADMIN_REQUIRED');
+  await fails(as(google(admin), `select * from public.studio_payment_accounts()`), 'CN_ADMIN_REQUIRED'); // granted, aal1
+  await fails(as(google(reader), `select public.studio_payment_account_save(null, 'Synthetic Bank B', '111-1111-1111', 'Synthetic Payee B')`), 'CN_ADMIN_REQUIRED');
+  await fails(as(staff, `select public.studio_payment_account_save(null, 'Synthetic Bank B', 'not-a-number', 'Synthetic Payee B')`), 'CN_ACCOUNT_INVALID');
+  await fails(as(staff, `select public.studio_payment_account_save(null, '', '111-1111-1111', 'Synthetic Payee B')`), 'CN_ACCOUNT_INVALID');
+
+  const added = await one<string>(staff, `select public.studio_payment_account_save(null, ' Synthetic Bank B ', '111 1111-1111', 'Synthetic Payee B')`);
+  let list = await as<{ id: string; bank_name: string; account_number: string; status: string; sort_order: number }>(staff, `select * from public.studio_payment_accounts()`);
+  assert.deepEqual(list.map((row) => [row.id, row.status, row.sort_order]), [[ACCOUNT, 'active', 1], [added, 'inactive', 2]]);
+  assert.deepEqual([list[1].bank_name, list[1].account_number], ['Synthetic Bank B', '1111111-1111']);
+  // Customers see bank names of active accounts only, never numbers or payees.
+  assert.deepEqual(await as(google(reader), `select * from public.checkout_payment_accounts()`), [{ id: ACCOUNT, bank_name: 'Synthetic Bank' }]);
+  assert.deepEqual(await as(null, `select * from public.checkout_payment_accounts()`), [{ id: ACCOUNT, bank_name: 'Synthetic Bank' }]);
+
+  await as(staff, `select public.studio_payment_account_set_status($1, 'active')`, [added]);
+  await as(staff, `select public.studio_payment_account_move($1, -1)`, [added]);
+  await as(staff, `select public.studio_payment_account_move($1, -1)`, [added]); // already first: no change
+  assert.deepEqual((await as<{ id: string }>(null, `select * from public.checkout_payment_accounts()`)).map((row) => row.id), [added, ACCOUNT]);
+  await as(staff, `select public.studio_payment_account_save($1, 'Synthetic Bank B', '222-2222-2222', 'Synthetic Payee C')`, [added]);
+
+  // Audit rows name the account and the changed fields, never the bank, number or payee.
+  const audit = (await db.query<{ kind: string; detail: Record<string, unknown> }>(`select kind, detail from public.audit_events where kind like 'payment_account_%' order by id`)).rows;
+  assert.deepEqual(audit.map((row) => row.kind), ['payment_account_created', 'payment_account_status', 'payment_account_reordered', 'payment_account_updated']);
+  assert.deepEqual(audit[3].detail, { account: added, fields: ['account_number', 'account_holder'] });
+  const text = JSON.stringify(audit);
+  for (const secret of ['Synthetic Bank', '1111', '2222', 'Synthetic Payee']) assert.ok(!text.includes(secret), `audit leaks ${secret}`);
+
+  // Delete: refused while active or once any order used the account; archive is final.
+  await fails(as(staff, `select public.studio_payment_account_delete($1)`, [added]), 'CN_ACCOUNT_ACTIVE');
+  await one(google(reader), place('test-workbook', ACCOUNT, 1234));
+  await as(staff, `select public.studio_payment_account_set_status($1, 'inactive')`, [ACCOUNT]);
+  await fails(as(staff, `select public.studio_payment_account_delete($1)`, [ACCOUNT]), 'CN_ACCOUNT_REFERENCED');
+  await as(staff, `select public.studio_payment_account_set_status($1, 'archived')`, [ACCOUNT]);
+  await fails(as(staff, `select public.studio_payment_account_set_status($1, 'active')`, [ACCOUNT]), 'CN_ACCOUNT_ARCHIVED');
+  await fails(as(staff, `select public.studio_payment_account_save($1, 'x', '333-3333-3333', 'y')`, [ACCOUNT]), 'CN_ACCOUNT_ARCHIVED');
+  await fails(db.query(`delete from private.payment_accounts where id = $1`, [ACCOUNT]), 'order_payments');
+  // An unused inactive account can be deleted.
+  const unused = await one<string>(staff, `select public.studio_payment_account_save(null, 'Synthetic Bank D', '444-4444-4444', 'Synthetic Payee D')`);
+  await as(staff, `select public.studio_payment_account_delete($1)`, [unused]);
+  list = await as(staff, `select * from public.studio_payment_accounts()`);
+  assert.deepEqual(list.map((row) => [row.id, row.status]), [[added, 'active'], [ACCOUNT, 'archived']]);
+  await db.close();
+});
+
+test('CHECKOUT-02: one readiness rule; price alone never opens sales; no active account blocks orders clearly', async () => {
+  const { db, as, one, operator } = await fixture();
+  const staff = await operator();
+  const sale = async () => (await as<Record<string, unknown>>(null, `select * from public.catalog_sale()`));
+  const base = { slug: 'test-workbook', title: 'Synthetic test workbook', description: 'TEST ONLY description', cover_path: '/covers/test.jpg', sort_order: 1000, price_krw: 1234,
+    category: 'handwriting', category_name: '손글씨 교재', duration_months: null, dated: null, year_from: null, month_from: null, year_to: null, month_to: null,
+    colour: null, issue_year: null, issue_month: null };
+  const reorder = (rows: Record<string, unknown>[]) => rows.map(({ slug, title, description, cover_path, sort_order, price_krw, orderable, reason, ...rest }) =>
+    ({ slug, title, description, cover_path, sort_order, price_krw, ...rest, orderable, reason }));
+  assert.deepEqual(reorder(await sale()), [{ ...base, orderable: true, reason: null }]);
+  // A published product with a price but an unverified new file is shown as not orderable.
+  const v2 = (await db.query<{ id: string }>(`insert into public.asset_versions (product_id, object_path, byte_length, sha256, label)
+    select id, 'test/v2.pdf', 10, $1, 'v2' from public.products where slug = 'test-workbook' returning id`, [digest])).rows[0].id;
+  await db.query(`update public.products set current_asset_version_id = $1 where slug = 'test-workbook'`, [v2]);
+  assert.deepEqual(reorder(await sale()), [{ ...base, orderable: false, reason: 'file_unverified' }]);
+  await fails(as(google(reader), place('test-workbook', ACCOUNT, 1234)), 'CN_PRODUCT_UNAVAILABLE');
+  await db.query(`insert into public.asset_verifications (asset_version_id, ok) values ($1, true)`, [v2]);
+  // No download notice → not orderable (a buyer could never download).
+  await db.query(`update public.consent_documents set status = 'retired' where id = $1`, [GET]);
+  assert.equal((await sale())[0].reason, 'no_download_notice');
+  // Publishing needs both notices too (and stays possible without an active account: catalog_sale gates that).
+  await as(staff, `select public.set_product_status('test-workbook', 'draft')`);
+  await fails(as(staff, `select public.set_product_status('test-workbook', 'published')`), 'CN_NOTICE_REQUIRED');
+  await fails(as(google(reader), place('test-workbook', ACCOUNT, 1234)), 'CN_PRODUCT_UNAVAILABLE');
+  await db.query(`insert into public.consent_documents (id, kind, title, body, status, approval_note) values
+    ('test-download-v2', 'download', 'Synthetic download notice 2', 'TEST ONLY download text 2', 'active', 'test fixture')`);
+  await as(staff, `select public.set_product_status('test-workbook', 'published')`);
+  // Drafts with a price stay invisible and unorderable.
+  await as(staff, `select public.studio_set_product_price('test-draft', 1500)`);
+  assert.deepEqual((await sale()).map((row) => row.slug), ['test-workbook']);
+  await fails(as(google(reader), place('test-draft', ACCOUNT, 1500)), 'CN_PRODUCT_UNAVAILABLE');
+  // No active account: every product shows why, and ordering is refused with a clear code.
+  await as(staff, `select public.studio_payment_account_set_status($1, 'inactive')`, [ACCOUNT]);
+  assert.deepEqual(await sale(), [{ ...base, orderable: false, reason: 'no_payment_account' }]);
+  assert.deepEqual(await as(null, `select * from public.checkout_payment_accounts()`), []);
+  await fails(as(google(reader), place('test-workbook', ACCOUNT, 1234)), 'CN_NO_PAYMENT_ACCOUNT');
+  // Another account active, but the chosen one is not: the customer must choose again.
+  const spare = await one<string>(staff, `select public.studio_payment_account_save(null, 'Synthetic Bank E', '555-5555-5555', 'Synthetic Payee E')`);
+  await as(staff, `select public.studio_payment_account_set_status($1, 'active')`, [spare]);
+  await fails(as(google(reader), place('test-workbook', ACCOUNT, 1234)), 'CN_ACCOUNT_UNAVAILABLE');
+  await fails(as(google(reader), place('test-workbook', randomUUID(), 1234)), 'CN_ACCOUNT_UNAVAILABLE');
+  assert.ok(await one(google(reader), place('test-workbook', spare, 1234)));
+  // Price edits: operator-only, whole won within bounds, audited with from/to.
+  await fails(as(google(reader), `select public.studio_set_product_price('test-workbook', 1)`), 'CN_ADMIN_REQUIRED');
+  await fails(as(staff, `select public.studio_set_product_price('test-workbook', 0)`), 'CN_PRICE_INVALID');
+  await fails(as(staff, `select public.studio_set_product_price('missing', 1000)`), 'CN_PRODUCT_NOT_FOUND');
+  assert.deepEqual((await db.query(`select detail from public.audit_events where kind = 'product_price' order by id`)).rows,
+    [{ detail: { slug: 'test-draft', from: null, to: 1500 } }]);
+  await db.close();
+});
+
+test('CHECKOUT-03: server price, depositor, snapshots that survive title/price/account edits, and owner-only instructions', async () => {
+  const { db, as, one, operator } = await fixture();
+  const staff = await operator();
+  const me = google(reader);
+  // Tampered or stale prices are refused, never charged.
+  await fails(as(me, place('test-workbook', ACCOUNT, 1)), 'CN_PRICE_CHANGED');
+  await fails(as(me, place('test-workbook', ACCOUNT, null)), 'CN_PRICE_CHANGED');
+  await fails(as(me, place('test-workbook', ACCOUNT, 1234, '  ')), 'CN_DEPOSITOR_REQUIRED');
+  await fails(as(me, place('test-workbook', ACCOUNT, 1234, 'x'.repeat(41))), 'CN_DEPOSITOR_REQUIRED');
+  const id = await one<string>(me, place('test-workbook', ACCOUNT, 1234));
+  const snapshot = `select o.title_snapshot, o.price_krw, p.account_id, p.bank_name, p.account_number, p.account_holder, p.amount_krw, p.depositor_name
+    from public.orders o join public.order_payments p on p.order_id = o.id where o.id = $1`;
+  const before = await as(me, snapshot, [id]);
+  assert.deepEqual(before, [{ title_snapshot: 'Synthetic test workbook', price_krw: 1234, account_id: ACCOUNT, bank_name: 'Synthetic Bank',
+    account_number: '000-0000-0000', account_holder: 'Synthetic Payee', amount_krw: 1234, depositor_name: PAYER }]);
+  // Others never see the instructions; anonymous visitors cannot read the table at all.
+  assert.deepEqual(await as(google(other), `select order_id from public.order_payments`), []);
+  await fails(as(null, `select * from public.order_payments`), 'permission denied');
+  await fails(as(me, `update public.order_payments set amount_krw = 1`), 'permission denied');
+  await fails(db.query(`update public.order_payments set amount_krw = 1`), 'CN_IMMUTABLE');
+  // A repeated submission (double click, back button, new price) returns the original order and snapshot.
+  await as(staff, `select public.studio_set_product_price('test-workbook', 2000)`);
+  await db.query(`update public.products set title = 'Synthetic renamed workbook' where slug = 'test-workbook'`);
+  assert.equal(await one(me, place('test-workbook', ACCOUNT, 2000, 'Another Payer')), id);
+  await as(staff, `select public.studio_payment_account_save($1, 'Synthetic Bank Renamed', '999-9999-9999', 'Synthetic Payee Renamed')`, [ACCOUNT]);
+  await as(staff, `select public.studio_payment_account_set_status($1, 'inactive')`, [ACCOUNT]);
+  await as(staff, `select public.studio_payment_account_set_status($1, 'archived')`, [ACCOUNT]);
+  assert.deepEqual(await as(me, snapshot, [id]), before);
+  assert.equal((await as(me, `select count(*)::int as n from public.order_payments`))[0].n, 1);
+  // Operators see every order's instructions (full Studio auth).
+  assert.equal((await as(staff, `select order_id from public.order_payments`)).length, 1);
+
+  // “입금했습니다”: recorded once; never confirms payment or unlocks downloads.
+  await fails(as(google(other), `select public.report_transfer($1)`, [id]), 'CN_ORDER_NOT_FOUND');
+  const reported = await one<Date>(me, `select public.report_transfer($1)`, [id]);
+  assert.deepEqual(await one(me, `select public.report_transfer($1)`, [id]), reported);
+  assert.equal(await one(me, `select status from public.orders where id = $1`, [id]), 'awaiting_payment');
+  await fails(as(me, `select public.issue_download($1, $2)`, [id, GET]), 'CN_NOT_PAID');
+  assert.equal((await db.query<{ n: number }>(`select count(*)::int as n from public.audit_events where kind = 'transfer_reported'`)).rows[0].n, 1);
+
+  // Confirmation needs the deposited amount to equal the order amount (the snapshot, not today's price).
+  await fails(as(staff, `select public.confirm_payment($1, 'bank-ref-x', 2000)`, [id]), 'CN_AMOUNT_MISMATCH');
+  await fails(as(staff, `select public.confirm_payment($1, 'bank-ref-x', null)`, [id]), 'CN_AMOUNT_MISMATCH');
+  await fails(as(google(admin), `select public.confirm_payment($1, 'bank-ref-x', 1234)`, [id]), 'CN_ADMIN_REQUIRED');
+  assert.equal(await one(staff, `select public.confirm_payment($1, 'bank-ref-x', 1234)`, [id]), 'confirmed');
+  assert.equal(await one(staff, `select public.confirm_payment($1, 'bank-ref-x', 1234)`, [id]), 'already_confirmed');
+  await fails(as(me, `select public.report_transfer($1)`, [id]), 'CN_NOT_AWAITING_PAYMENT');
+  assert.deepEqual((await db.query(`select amount_krw from public.payment_confirmations where order_id = $1`, [id])).rows, [{ amount_krw: 1234 }]);
+  assert.ok(await one(me, `select public.issue_download($1, $2)`, [id, GET]));
+
+  // Cancelled orders can never be confirmed; a new order after cancelling uses today's price and account.
+  const theirs = google(other);
+  const spare = await one<string>(staff, `select public.studio_payment_account_save(null, 'Synthetic Bank F', '666-6666-6666', 'Synthetic Payee F')`);
+  await as(staff, `select public.studio_payment_account_set_status($1, 'active')`, [spare]);
+  const second = await one<string>(theirs, place('test-workbook', spare, 2000));
+  assert.equal(await one(theirs, `select public.request_refund($1, 'change')`, [second]), 'cancelled');
+  await fails(as(staff, `select public.confirm_payment($1, 'bank-ref-y', 2000)`, [second]), 'CN_NOT_AWAITING_PAYMENT');
+  const third = await one<string>(theirs, place('test-workbook', spare, 2000));
+  assert.notEqual(third, second);
+  assert.deepEqual(await as(theirs, `select amount_krw, bank_name from public.order_payments where order_id = $1`, [third]), [{ amount_krw: 2000, bank_name: 'Synthetic Bank F' }]);
+  await db.close();
+});
+
+test('Draft SQL: pricing sets 12 titles at KRW 1,500 and keeps every issue a draft that cannot be ordered', async () => {
+  const { db, as } = await fixture();
+  await db.exec(readFileSync(join(root, 'supabase/drafts/monthly_products_draft.sql'), 'utf8'));
+  const pricing = readFileSync(join(root, 'supabase/drafts/monthly_products_pricing.sql'), 'utf8');
+  await db.exec(pricing);
+  await db.exec(pricing); // idempotent
+  const rows = (await db.query<{ slug: string; title: string; status: string; price_krw: number }>(
+    `select slug, title, status, price_krw from public.products where slug like 'bimoji-monthly-%' order by slug`)).rows;
+  assert.deepEqual(rows.map(({ slug, title }) => ({ slug, title })), issues.map(({ slug, title }) => ({ slug, title })));
+  assert.ok(rows.every((row) => row.status === 'draft' && row.price_krw === 1500));
+  const fields = (await db.query<{ slug: string; description: string; cover_path: string; sort_order: number; issue_month: number; issue_year: number | null }>(
+    `select slug, description, cover_path, sort_order, issue_month, issue_year from public.products where slug like 'bimoji-monthly-%' order by slug`)).rows;
+  assert.deepEqual(fields.map(({ cover_path, sort_order, issue_month, issue_year }) => [cover_path, sort_order, issue_month, issue_year]),
+    issues.map((issue) => [issue.cover, issue.month, issue.month, null]));
+  assert.ok(fields.every((row) => row.description === issueSummary));
+  assert.equal((await db.query<{ n: number }>(`select count(*)::int as n from public.audit_events where kind = 'product_price_bulk'`)).rows[0].n, 1);
+  assert.deepEqual((await as<{ slug: string }>(null, `select slug from public.catalog_sale()`)).map((row) => row.slug), ['test-workbook']);
+  await fails(as(google(reader), place('bimoji-monthly-01', ACCOUNT, 1500)), 'CN_PRODUCT_UNAVAILABLE');
+  await db.close();
+});
+
+test('supabase/checks/checkout_state.sql tells "not applied" from "applied" for migration 7', async () => {
+  const state = readFileSync(join(root, 'supabase/checks/checkout_state.sql'), 'utf8');
+  const read = async (db: PGlite) => {
+    const [row] = (await db.query<Record<string, unknown>>(state)).rows;
+    return Object.values(row).map((value) => (typeof value === 'boolean' ? value : Number(value)));
+  };
+  const before = new PGlite();
+  await before.exec(stub);
+  for (const [index, sql] of migrations.entries()) if (migrationFiles[index] < '20261217000000') await before.exec(sql);
+  assert.deepEqual(await read(before), [false, 0, 0, 2, false]);
+  for (const [index, sql] of migrations.entries()) if (migrationFiles[index].startsWith('20261217000000')) await before.exec(sql);
+  assert.deepEqual(await read(before), [true, 4, 23, 0, true]);
+  await before.close();
+});
+
+test('PRODUCT-01: Studio registers draft products with allocated URLs; files and covers stay in the product folder; publishing waits for everything', async () => {
+  const { db, as, one, operator, service } = await fixture();
+  const staff = await operator();
+  const create = (request: string, category = 'handwriting', title = 'Synthetic new workbook', price: number | null = 2500,
+    description: string | null = 'TEST ONLY new description', order = 5, details = '{}') =>
+    `select public.studio_create_product('${request}', '${category}', '${title}', ${description === null ? 'null' : `'${description}'`}, ${price ?? 'null'}, ${order}, '${details}'::jsonb)`;
+  const made = async (sql: string) => (await one<{ id: string; slug: string; replayed: boolean }>(staff, sql));
+  await fails(as(google(reader), create(randomUUID())), 'CN_ADMIN_REQUIRED');
+  await fails(as(google(admin), create(randomUUID())), 'CN_ADMIN_REQUIRED');
+  await fails(as(null, create(randomUUID())), 'permission denied');
+  await fails(as(staff, create(randomUUID(), 'handwriting', ' ')), 'CN_PRODUCT_FIELDS');
+  await fails(as(staff, create(randomUUID(), 'handwriting', 'x', 0)), 'CN_PRICE_INVALID');
+  await fails(as(staff, create(randomUUID(), 'nosuch')), 'CN_CATEGORY_NOT_FOUND');
+  // Failed attempts allocate nothing (their transaction rolled back).
+  const request = randomUUID();
+  const first = await made(create(request));
+  assert.deepEqual([first.slug, first.replayed], ['handwriting-000001', false]);
+  const id = first.id;
+  // The same request again (a retried bulk row, a double submit): same product, same URL, no new number.
+  assert.deepEqual(await made(create(request, 'diary', 'different')), { id, slug: 'handwriting-000001', replayed: true });
+  assert.equal((await made(create(randomUUID()))).slug, 'handwriting-000002');
+  assert.equal(Number((await db.query<{ n: string }>(`select count(*) as n from public.products where slug like 'handwriting-%'`)).rows[0].n), 2);
+  const [row] = (await db.query(`select status, price_krw, description, cover_path, sort_order from public.products where id = $1`, [id])).rows;
+  assert.deepEqual(row, { status: 'draft', price_krw: 2500, description: 'TEST ONLY new description', cover_path: null, sort_order: 5 });
+  assert.deepEqual((await as<{ slug: string }>(null, `select slug from public.catalog_sale()`)).map((r) => r.slug), ['test-workbook']);
+  const slug = first.slug;
+  // Publishing is refused until cover, verified file and notices are all there.
+  await fails(as(staff, `select public.set_product_status('${slug}', 'published')`), 'CN_PRODUCT_INCOMPLETE');
+  await fails(as(staff, `select public.studio_set_product_cover('${slug}', $1)`, [`products/${randomUUID()}/cover.jpg`]), 'CN_COVER_INVALID');
+  await fails(as(staff, `select public.studio_set_product_cover('${slug}', '../etc/passwd')`), 'CN_COVER_INVALID');
+  await as(staff, `select public.studio_set_product_cover('${slug}', $1)`, [`products/${id}/cover.jpg`]);
+  await fails(as(staff, `select public.set_product_status('${slug}', 'published')`), 'CN_PRODUCT_INCOMPLETE'); // no file yet
+  const sha = 'c'.repeat(64);
+  await fails(as(staff, `select public.studio_register_asset('${slug}', $1, 10, $2, null)`, [`products/${randomUUID()}/file.pdf`, sha]), 'CN_ASSET_INVALID');
+  await fails(as(staff, `select public.studio_register_asset('${slug}', $1, 10, 'nothex', null)`, [`products/${id}/file.pdf`]), 'CN_ASSET_INVALID');
+  const asset = await one<string>(staff, `select public.studio_register_asset('${slug}', $1, 10, $2, 'v1')`, [`products/${id}/file.pdf`, sha]);
+  await fails(as(staff, `select public.studio_register_asset('${slug}', $1, 10, $2, 'v1')`, [`products/${id}/file.pdf`, sha]), 'CN_ASSET_INVALID');
+  assert.equal((await db.query<{ current_asset_version_id: string }>(`select current_asset_version_id from public.products where id = $1`, [id])).rows[0].current_asset_version_id, asset);
+  await fails(as(staff, `select public.set_product_status('${slug}', 'published')`), 'CN_ASSET_UNVERIFIED');
+  await service(`insert into public.asset_verifications (asset_version_id, ok, observed_bytes, observed_sha256) values ($1, true, 10, $2)`, [asset, sha]);
+  await as(staff, `select public.set_product_status('${slug}', 'published')`);
+  const listed = await as<Record<string, unknown>>(null, `select * from public.catalog_sale()`);
+  assert.deepEqual(listed.map((r) => [r.slug, r.sort_order, r.orderable, r.category]), [[slug, 5, true, 'handwriting'], ['test-workbook', 1000, true, 'handwriting']]);
+  assert.equal(listed[0].cover_path, `products/${id}/cover.jpg`);
+  // Edits: a published product keeps a description; titles and categories change, the URL does not.
+  const update = (category: string, title: string, description: string | null, order: number, details = '{}') =>
+    `select public.studio_update_product('${slug}', '${category}', '${title}', ${description === null ? 'null' : `'${description}'`}, ${order}, '${details}'::jsonb)`;
+  await fails(as(staff, update('handwriting', 'Synthetic renamed', null, 5)), 'CN_PRODUCT_FIELDS');
+  await fails(as(staff, update('font', 'Synthetic renamed', 'TEST ONLY', 5)), 'CN_CATEGORY_NOT_SELLABLE'); // published → never into fonts
+  const diaryDetails = JSON.stringify({ duration_months: 12, dated: true, year_from: 2027, year_to: 2027, colour: 'synthetic green' });
+  await fails(as(staff, update('handwriting', 'Synthetic renamed', 'TEST ONLY', 5, diaryDetails)), 'CN_DIARY_FIELDS');
+  await as(staff, update('diary', 'Synthetic renamed', 'TEST ONLY new description', 7, diaryDetails));
+  const [after] = (await db.query(`select slug, title, duration_months, dated, year_from, year_to, colour from public.products where id = $1`, [id])).rows;
+  assert.deepEqual(after, { slug, title: 'Synthetic renamed', duration_months: 12, dated: true, year_from: 2027, year_to: 2027, colour: 'synthetic green' });
+  await fails(db.query(`update public.products set slug = 'renamed' where id = $1`, [id]), 'CN_SLUG_IMMUTABLE');
+  const audit = (await db.query<{ kind: string }>(`select kind from public.audit_events where kind like 'product_%' order by id`)).rows.map((r) => r.kind);
+  assert.deepEqual(audit, ['product_created', 'product_created', 'product_cover', 'product_asset', 'product_status', 'product_updated']);
+  await db.close();
+});
+
+test('DETAILS-01: product details are one validated jsonb object: month ranges, duration consistency, issue month/year by kind, monthly issues get a month and no year', async () => {
+  const { db, as, one, operator } = await fixture();
+  const staff = await operator();
+  const create = (category: string, details: unknown) =>
+    `select public.studio_create_product('${randomUUID()}', '${category}', 'Synthetic product', 'TEST ONLY', null, null, '${JSON.stringify(details)}'::jsonb)`;
+  const made = async (category: string, details: unknown) => (await one<{ slug: string }>(staff, create(category, details))).slug;
+  const row = async (slug: string) => (await db.query<Record<string, unknown>>(
+    `select duration_months, dated, year_from, month_from, year_to, month_to, colour, issue_year, issue_month from public.products where slug = $1`, [slug])).rows[0];
+  // The 12 monthly issues registered before migration 7 (as in production): month from their slug, never a year.
+  const earlier = new PGlite();
+  await earlier.exec(stub);
+  for (const [index, sql] of migrations.entries()) if (migrationFiles[index] < '20261217000000') await earlier.exec(sql);
+  await earlier.exec(readFileSync(join(root, 'supabase/drafts/monthly_products_draft.sql'), 'utf8'));
+  for (const [index, sql] of migrations.entries()) if (migrationFiles[index].startsWith('20261217000000')) await earlier.exec(sql);
+  const issues = (await earlier.query<{ slug: string; issue_month: number; issue_year: number | null; category: string }>(
+    `select p.slug, p.issue_month, p.issue_year, c.code as category from public.products p join public.product_categories c on c.id = p.category_id
+      where p.slug like 'bimoji-monthly-%' order by p.slug`)).rows;
+  assert.equal(issues.length, 12);
+  assert.ok(issues.every((issue, index) => issue.issue_month === index + 1 && issue.issue_year === null && issue.category === 'handwriting'));
+  await earlier.close();
+  // The documented filename conventions, as final values.
+  const fiveYears = await made('diary', { dated: true, year_from: 2027, year_to: 2031, colour: 'sage' });
+  assert.deepEqual(await row(fiveYears), { duration_months: null, dated: true, year_from: 2027, month_from: null, year_to: 2031, month_to: null, colour: 'sage', issue_year: null, issue_month: null });
+  assert.equal((await row(await made('diary', { dated: false, duration_months: 60, colour: 'sage' }))).duration_months, 60);
+  const half = await made('diary', { dated: true, year_from: 2027, month_from: 1, year_to: 2027, month_to: 6, duration_months: 6, colour: 'oatmeal' });
+  assert.deepEqual([(await row(half)).month_from, (await row(half)).month_to], [1, 6]);
+  assert.deepEqual([(await row(await made('handwriting', { issue_year: 2027, issue_month: 1 }))).issue_year], [2027]);
+  const monthOnly = await made('handwriting', { issue_month: 1 });
+  assert.deepEqual([(await row(monthOnly)).issue_year], [null]);
+  // Duration agrees with the range: exactly with months; within 38–60 for a 2027–2031 year range.
+  await fails(as(staff, create('diary', { dated: true, year_from: 2027, month_from: 1, year_to: 2027, month_to: 6, duration_months: 12 })), 'CN_DIARY_FIELDS');
+  await fails(as(staff, create('diary', { dated: true, year_from: 2027, year_to: 2031, duration_months: 37 })), 'CN_DIARY_FIELDS');
+  await fails(as(staff, create('diary', { dated: true, year_from: 2027, year_to: 2031, duration_months: 61 })), 'CN_DIARY_FIELDS');
+  await made('diary', { dated: true, year_from: 2027, year_to: 2031, duration_months: 38 });
+  // Months come in pairs, need an end year, stay in order and in range.
+  for (const bad of [{ dated: true, year_from: 2027, year_to: 2027, month_from: 3 }, { dated: true, year_from: 2027, month_from: 1, month_to: 6 },
+    { dated: true, year_from: 2027, year_to: 2027, month_from: 6, month_to: 1 }, { dated: true, year_from: 2027, year_to: 2027, month_from: 13, month_to: 1 },
+    { dated: false, year_from: 2027, year_to: 2027, month_from: 1, month_to: 6 }, { month_from: 1, month_to: 2 }])
+    await fails(as(staff, create('diary', bad)), 'CN_DIARY_FIELDS');
+  // Issue fields: workbook kind only; a year needs a month.
+  await fails(as(staff, create('handwriting', { issue_year: 2027 })), 'CN_ISSUE_FIELDS');
+  await fails(as(staff, create('handwriting', { issue_month: 13 })), 'CN_ISSUE_FIELDS');
+  await fails(as(staff, create('diary', { issue_month: 1 })), 'CN_ISSUE_FIELDS');
+  await fails(as(staff, create('font', { issue_month: 1 })), 'CN_ISSUE_FIELDS');
+  // Unknown keys, wrong types, fractions and non-objects are refused outright.
+  for (const bad of [{ slug: 'diary-999999' }, { year_from: '2027', dated: true }, { dated: 'yes' }, { duration_months: 1.5 }, { duration_months: -1 }, [1]])
+    await fails(as(staff, create('diary', bad)), 'CN_PRODUCT_FIELDS');
+  // Direct writes are held to the same shape by table constraints and the category trigger.
+  await fails(db.query(`update public.products set month_from = 1 where slug = $1`, [fiveYears]), 'products_years');
+  await fails(db.query(`update public.products set issue_month = 1 where slug = $1`, [fiveYears]), 'CN_ISSUE_FIELDS');
+  await fails(db.query(`update public.products set issue_year = 2027, issue_month = null where slug = $1`, [monthOnly]), 'products_issue');
+  // The storefront exposes the details (published products only).
+  const columns = (await db.query<{ column_name: string }>(`select unnest(array['month_from','month_to','issue_year','issue_month']) as column_name
+    except select parameter_name from information_schema.parameters where specific_name like 'catalog_sale%' and parameter_mode = 'OUT'`)).rows;
+  assert.deepEqual(columns, []);
+  // Failed creations allocated nothing: numbers are consecutive over the successful ones only.
+  assert.deepEqual((await db.query<{ slug: string }>(`select slug from public.products where slug like 'diary-%' order by slug`)).rows.map((r) => r.slug),
+    ['diary-000001', 'diary-000002', 'diary-000003', 'diary-000004']);
+  await db.close();
+});
+
+test('CATEGORY-01: categories in the database; per-category sequences never reuse or wrap; codes immutable once used; archive instead of delete; diaries and fonts', async () => {
+  const { db, as, one, operator } = await fixture();
+  const staff = await operator();
+  const create = (category: string, details: object = {}, request = randomUUID()) =>
+    `select public.studio_create_product('${request}', '${category}', 'Synthetic product', 'TEST ONLY', null, null, '${JSON.stringify(details)}'::jsonb)`;
+  const slugOf = async (sql: string) => (await one<{ slug: string }>(staff, sql)).slug;
+  // Starting categories, public read only.
+  assert.deepEqual((await as<{ code: string }>(null, `select code from public.product_categories order by sort_order`)).map((r) => r.code), ['handwriting', 'diary', 'font']);
+  await fails(as(null, `insert into public.product_categories (code, name, kind) values ('evil', 'x', 'diary')`), 'permission denied');
+  await fails(as(google(reader), `select public.studio_category_save(null, 'sticker', '스티커', 'workbook')`), 'CN_ADMIN_REQUIRED');
+  // Every existing product (the 12 issues and the fixture) became a handwriting workbook without changing its slug.
+  assert.equal(Number((await db.query<{ n: string }>(`select count(*) as n from public.products p join public.product_categories c on c.id = p.category_id where c.code <> 'handwriting'`)).rows[0].n), 0);
+  // Sequences are per category and six digits.
+  assert.equal(await slugOf(create('diary')), 'diary-000001');
+  assert.equal(await slugOf(create('diary')), 'diary-000002');
+  assert.equal(await slugOf(create('handwriting')), 'handwriting-000001');
+  // Never wrap at 999999: the number grows.
+  await db.query(`update public.product_categories set next_number = 999999 where code = 'diary'`);
+  assert.equal(await slugOf(create('diary')), 'diary-999999');
+  assert.equal(await slugOf(create('diary')), 'diary-1000000');
+  await fails(db.query(`update public.product_categories set next_number = 5 where code = 'diary'`), 'CN_CATEGORY_LOCKED');
+  // A hand-registered collision is skipped (gap), never reused.
+  await db.query(`insert into public.products (slug, title) values ('handwriting-000002', 'Synthetic manual')`);
+  assert.equal(await slugOf(create('handwriting')), 'handwriting-000003');
+  // Diary details: only on diaries; years need a dated diary; bounded.
+  await fails(as(staff, create('handwriting', { duration_months: 12 })), 'CN_DIARY_FIELDS');
+  await fails(as(staff, create('diary', { dated: false, year_from: 2027 })), 'CN_DIARY_FIELDS');
+  await fails(as(staff, create('diary', { dated: true, year_from: 2027, year_to: 2026 })), 'CN_DIARY_FIELDS');
+  await fails(as(staff, create('diary', { duration_months: 0 })), 'CN_DIARY_FIELDS');
+  assert.match(await slugOf(create('diary', { duration_months: 6, dated: false, colour: 'synthetic beige' })), /^diary-\d{7}$/);
+  // New categories: unique codes, validated.
+  const sticker = await one<string>(staff, `select public.studio_category_save(null, 'sticker', '스티커', 'workbook')`);
+  await fails(as(staff, `select public.studio_category_save(null, 'sticker', '다른 이름', 'workbook')`), 'CN_CATEGORY_TAKEN');
+  await fails(as(staff, `select public.studio_category_save(null, 'Bad-Code', 'x', 'workbook')`), 'CN_CATEGORY_INVALID');
+  await fails(as(staff, `select public.studio_category_save(null, 'okcode', 'x', 'bundle')`), 'CN_CATEGORY_INVALID');
+  // Unused: code may still change; the starting three never change code.
+  await as(staff, `select public.studio_category_save($1, 'stickers', '스티커', 'workbook')`, [sticker]);
+  const diaryId = (await db.query<{ id: string }>(`select id from public.product_categories where code = 'diary'`)).rows[0].id;
+  await fails(as(staff, `select public.studio_category_save($1, 'planner', '다이어리 PDF', 'diary')`, [diaryId]), 'CN_CATEGORY_LOCKED');
+  await as(staff, `select public.studio_category_save($1, 'diary', '다이어리', 'diary')`, [diaryId]); // renaming is fine
+  // Used: code and kind are locked, deletion refused; archive stops new products but keeps old URLs.
+  const stickerSlug = await slugOf(create('stickers'));
+  assert.equal(stickerSlug, 'stickers-000001');
+  await fails(as(staff, `select public.studio_category_save($1, 'sticker', '스티커', 'workbook')`, [sticker]), 'CN_CATEGORY_LOCKED');
+  await fails(as(staff, `select public.studio_category_save($1, 'stickers', '스티커', 'diary')`, [sticker]), 'CN_CATEGORY_LOCKED');
+  await fails(as(staff, `select public.studio_category_delete($1)`, [sticker]), 'CN_CATEGORY_REFERENCED');
+  await as(staff, `select public.studio_category_set_status($1, 'archived')`, [sticker]);
+  await fails(as(staff, create('stickers')), 'CN_CATEGORY_ARCHIVED');
+  const moved = `select public.studio_update_product('handwriting-000001', 'stickers', 'Synthetic product', 'TEST ONLY', 1000, '{}'::jsonb)`;
+  await fails(as(staff, moved), 'CN_CATEGORY_ARCHIVED');
+  assert.equal(Number((await db.query<{ n: string }>(`select count(*) as n from public.products where slug = $1`, [stickerSlug])).rows[0].n), 1);
+  // An unused category can be deleted; a starting one cannot.
+  const unused = await one<string>(staff, `select public.studio_category_save(null, 'temp', '임시', 'workbook')`);
+  await as(staff, `select public.studio_category_delete($1)`, [unused]);
+  const fontId = (await db.query<{ id: string }>(`select id from public.product_categories where code = 'font'`)).rows[0].id;
+  await fails(as(staff, `select public.studio_category_delete($1)`, [fontId]), 'CN_CATEGORY_REFERENCED');
+  // Fonts: a draft can exist, but it can never be published or ordered in this release.
+  const font = await slugOf(create('font'));
+  await fails(as(staff, `select public.set_product_status('${font}', 'published')`), 'CN_CATEGORY_NOT_SELLABLE');
+  const blockers = (await db.query<{ b: string[] }>(`select private.product_blockers(id) as b from public.products where slug = $1`, [font])).rows[0].b;
+  assert.ok(blockers.includes('not_sellable'));
+  const listed = await as<Record<string, unknown>>(staff, `select * from public.studio_categories()`);
+  assert.deepEqual(listed.map((r) => [r.code, r.status]), [['handwriting', 'active'], ['diary', 'active'], ['font', 'active'], ['stickers', 'archived']]);
   await db.close();
 });

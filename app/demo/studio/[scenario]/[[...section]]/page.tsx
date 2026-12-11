@@ -1,13 +1,16 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { StudioShell } from '@/components/studio-shell';
-import { AuditView, DownloadsView, href, OrdersView, ProductsView, SecurityView, SummaryView } from '@/components/studio-views';
+import { PaymentAccountsView } from '@/components/studio-accounts';
+import { ProductRegistration } from '@/components/studio-bulk-products';
+import { CategoriesView } from '@/components/studio-categories';
+import { AuditView, DownloadsView, href, OrdersView, parseProductFilter, ProductsView, SecurityView, SummaryView } from '@/components/studio-views';
 import { auditKinds } from '@/lib/admin/audit';
 import { studioSections } from '@/lib/admin/paths';
 import { parsePage, parseSort } from '@/lib/admin/list';
 import { parseRange, rangeQuery } from '@/lib/admin/range';
 import { localHost } from '@/lib/demo/session';
-import { scenarios, studioFixture, type Scenario } from '@/lib/demo/studio-fixtures';
+import { demoProductDetails, scenarios, studioFixture, type Scenario } from '@/lib/demo/studio-fixtures';
 import { visitorFixture } from '@/lib/demo/visitor-fixtures';
 import { AnalyticsStatusView, VisitorCountries, VisitorsView } from '@/components/studio-visitors';
 import { analyticsStatusFrom } from '@/lib/analytics/policy';
@@ -24,15 +27,18 @@ export const metadata = { title: '운영 화면 검토 (합성 데이터)', robo
  */
 export default async function DemoStudio({ params, searchParams }: {
   params: Promise<{ scenario: string; section?: string[] }>;
-  searchParams: Promise<{ range?: string; from?: string; to?: string; product?: string; status?: string; open?: string; kind?: string; page?: string; sort?: string; replace?: string; analytics?: string }>;
+  searchParams: Promise<{ range?: string; from?: string; to?: string; product?: string; status?: string; open?: string; kind?: string; page?: string; sort?: string; replace?: string; analytics?: string; category?: string; format?: string; year?: string; colour?: string }>;
 }) {
   if (!await localHost()) notFound();
   const { scenario, section = [] } = await params;
   const current = scenarios.find((item) => item.key === scenario);
   if (!current) notFound();
   const base = `/demo/studio/${scenario}`;
-  const settings = section.length === 2 && section[0] === 'settings' && section[1] === 'security';
-  const active = settings ? { key: 'settings/security', name: '보안 설정' } : section.length <= 1 ? studioSections.find((tab) => tab.key === (section[0] ?? '')) : undefined;
+  // Two-level pages: settings (security, payment accounts) and product registration (single, bulk).
+  const pair = section.length === 2 ? `${section[0]}/${section[1]}` : '';
+  const nested: Record<string, string> = { 'settings/security': '보안 설정', 'settings/payment-accounts': '입금 계좌', 'settings/categories': '상품 분류', 'products/new': '상품 등록', 'products/bulk': '여러 상품 등록' };
+  const settings = pair === 'settings/security';
+  const active = pair in nested ? { key: pair, name: nested[pair] } : section.length <= 1 ? studioSections.find((tab) => tab.key === (section[0] ?? '')) : undefined;
   if (!active) notFound();
   const path = active.key ? `${base}/${active.key}` : base;
   const query = await searchParams;
@@ -60,7 +66,16 @@ export default async function DemoStudio({ params, searchParams }: {
     body = <OrdersView base={base} range={range} result={fixture.metrics(range, product)} products={fixture.products} product={product}
       status={status} open={open} sort={sort.key} list={fixture.orders(range, product, status, open, sort, page)} />;
   }
-  if (active.key === 'products') body = <ProductsView base={base} range={range} result={fixture.metrics(range)} />;
+  if (active.key === 'products') body = <ProductsView base={base} range={range} result={fixture.metrics(range)} accounts={fixture.accounts.ok ? fixture.accounts.rows.filter((row) => row.status === 'active').length : null}
+    categories={fixture.categories.ok ? fixture.categories.rows : []}
+    filter={parseProductFilter(query, fixture.categories.ok ? fixture.categories.rows.map((item) => item.code) : [])}
+    details={demoProductDetails(scenario as Scenario, fixture.products.map((item) => item.slug))} />;
+  if (active.key === 'settings/categories') body = <CategoriesView result={fixture.categories} />;
+  if (active.key === 'settings/payment-accounts') body = <PaymentAccountsView result={fixture.accounts} />;
+  if (active.key === 'products/bulk' || active.key === 'products/new') {
+    const categories = fixture.categories.ok ? fixture.categories.rows : [];
+    body = <ProductRegistration mode={active.key === 'products/new' ? 'single' : 'bulk'} categories={categories} disabled />;
+  }
   if (active.key === 'downloads') {
     const sort = parseSort('downloads', query.sort);
     body = <DownloadsView base={base} range={range} result={fixture.metrics(range, product)}

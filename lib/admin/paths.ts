@@ -16,9 +16,18 @@ export type StudioSection = (typeof studioSections)[number]['key'];
 
 export const studioPath = (section: StudioSection = '') => (section ? `${studioBase}/${section}` : studioBase);
 
-/** Studio settings. Security (authenticators) is the only settings page so far. */
+/** Studio settings: security (authenticators), payment accounts and product categories. /studio/settings opens security. */
 export const studioSettingsPath = `${studioBase}/settings`;
 export const studioSecurityPath = `${studioSettingsPath}/security`;
+export const studioPaymentAccountsPath = `${studioSettingsPath}/payment-accounts`;
+export const studioCategoriesPath = `${studioSettingsPath}/categories`;
+export const studioSettingsPages = [
+  { key: 'security', name: '보안' },
+  { key: 'payment-accounts', name: '입금 계좌' },
+  { key: 'categories', name: '상품 분류' },
+] as const;
+/** Settings tabs under `base` (/studio or /demo/studio). */
+export const settingsNavFor = (base: string) => studioSettingsPages.map(({ key, name }) => ({ href: `${base}/settings/${key}`, name }));
 
 /**
  * Navigation: the operations sections, then settings (current for any page under <base>/settings).
@@ -27,7 +36,7 @@ export const studioSecurityPath = `${studioSettingsPath}/security`;
 export const studioNavFor = (base: string) => [
   ...studioSections.map(({ key, name }) => {
     const href = key ? `${base}/${key}` : base;
-    return { href, name, current: (path: string) => path === href };
+    return { href, name, current: (path: string) => path === href || (!!key && path.startsWith(`${href}/`)) };
   }),
   { href: `${base}/settings/security`, name: '설정', current: (path: string) => path === `${base}/settings` || path.startsWith(`${base}/settings/`) },
 ];
@@ -36,7 +45,8 @@ export const studioNav = studioNavFor(studioBase);
 /** A studio page to return to after the second-factor step; anything else falls back to /studio. */
 export function safeStudioPath(value: unknown): string {
   if (typeof value !== 'string') return studioBase;
-  if (value === studioSecurityPath) return studioSecurityPath;
+  if (value === studioSecurityPath || value === studioPaymentAccountsPath || value === studioCategoriesPath) return value;
+  if (value === `${studioPath('products')}/new` || value === `${studioPath('products')}/bulk`) return value;
   const match = studioSections.find(({ key }) => studioPath(key) === value);
   return match ? studioPath(match.key) : studioBase;
 }

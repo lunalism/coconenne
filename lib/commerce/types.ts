@@ -10,7 +10,16 @@ export type AttemptRow = {
 export type OrderRow = {
   id: string; order_number: string; user_id: string; title_snapshot: string; price_krw: number; status: OrderStatus;
   refund_reason: 'change' | 'remedy' | null; created_at: string; paid_at: string | null; first_receipt_at: string | null;
+  transfer_reported_at?: string | null;
 };
+
+/** Payment-destination snapshot of one order (public.order_payments); never changes after the order. */
+export type OrderPaymentRow = {
+  order_id: string; account_id: string; bank_name: string; account_number: string; account_holder: string;
+  amount_krw: number; depositor_name: string; created_at: string;
+};
+
+export type CheckoutAccount = { id: string; bank_name: string };
 
 export type ProductRow = {
   id: string; slug: string; title: string; price_krw: number | null; status: 'draft' | 'published' | 'archived';

@@ -9,6 +9,9 @@ const allowedPaths: readonly RegExp[] = [
   /^\/$/,
   /^\/books$/,
   /^\/books\/bimoji-monthly-(0[1-9]|1[0-2])$/,
+  /^\/diaries$/,
+  // Products registered in Studio: generated URLs only ({category code}-{6+ digits}); no ids or queries.
+  /^\/products\/[a-z][a-z0-9]{1,19}-\d{6,}$/,
   /^\/free-workbook$/,
   /^\/fonts\/fumiune$/,
 ];

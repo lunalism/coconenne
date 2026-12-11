@@ -20,13 +20,13 @@ const deviceName = (key: string) => deviceNames[key] ?? (key || '알 수 없음'
 export function pageName(path: string) {
   const month = /^\/books\/bimoji-monthly-(\d{2})$/.exec(path)?.[1];
   if (month) return `${Number(month)}월호`;
-  return ({ '/': '홈', '/books': '손글씨 교재', '/free-workbook': '무료 워크북', '/fonts/fumiune': '폰트 (FUMIUNE)' } as Record<string, string>)[path] ?? path;
+  return ({ '/': '홈', '/books': '손글씨 교재', '/diaries': '다이어리', '/free-workbook': '무료 워크북', '/fonts/fumiune': '폰트 (FUMIUNE)' } as Record<string, string>)[path] ?? path;
 }
 
 export const visitorHelp = {
   visitors: 'Umami API가 “고유 방문자(unique visitors)”로 돌려주는 값입니다. Umami 문서에 따르면 쿠키나 로그인 정보 없이 사이트 ID·IP 주소·브라우저 정보(User-Agent)와 매월(UTC) 바뀌는 값으로 만든 해시로 같은 방문자를 구분합니다. 사람 수가 아닙니다. 같은 사람도 기기·브라우저·IP가 바뀌면 따로 세고, 월이 바뀌는 기간에는 두 번 셀 수 있습니다.',
   visits: '한 방문자의 연속된 활동 묶음 수입니다(Umami 기준).',
-  pageviews: '집계 대상 공개 페이지(홈, 교재 목록·상세, 무료 워크북, 폰트)를 연 횟수입니다. 운영 화면·로그인·내 서재·주문 페이지는 집계하지 않습니다.',
+  pageviews: '집계 대상 공개 페이지(홈, 교재·다이어리 목록과 상품 상세, 무료 워크북, 폰트)를 연 횟수입니다. 운영 화면·로그인·내 서재·주문 페이지는 집계하지 않습니다.',
   clicks: '무료 워크북 PDF 버튼을 누른 횟수입니다. 파일을 끝까지 받았는지는 알 수 없으므로 다운로드 완료가 아닙니다.',
   countries: 'IP 주소로 추정한 접속 국가별 고유 방문자 값입니다(IP 주소 자체는 분석 기록의 항목으로 저장하지 않는다고 Umami가 밝힘). VPN·프록시·회사 네트워크·통신사 경유 접속은 실제와 다른 나라로 보일 수 있습니다. 비율과 막대는 같은 기간 추정 방문자 전체를 100%로 한 고정 척도입니다. 국가별 값을 더하면 전체가 되는지는 Umami가 밝히지 않으므로, 나머지나 “알 수 없음”을 뺄셈으로 만들어 표시하지 않습니다. 그래서 목록의 비율 합은 100%보다 작을 수 있습니다.',
   provisional: 'Umami API 문서는 이 표의 값이 조회 수인지 고유 방문자 수인지 차원별로 밝히지 않습니다(“조회·이벤트 수 또는 고유 방문자 수”). 공개된 Umami v3.5.1 소스에서는 고유 방문자 수로 계산하지만, Umami Cloud에서 같은지는 확인하지 않았으므로 잠정 값으로 표시합니다. 비율이나 다른 표와의 합계로 쓰지 마세요.',
@@ -136,7 +136,7 @@ export function AnalyticsStatusView({ status }: { status: AnalyticsStatus }) {
     <section className={s.chartCard} aria-labelledby="analytics-scope">
       <div className={s.chartHead}><h2 id="analytics-scope">집계 범위</h2></div>
       <ul className={s.plainList}>
-        <li>집계 페이지: 홈, 손글씨 교재 목록, 월간 교재 12권 상세, 무료 워크북, 폰트(FUMIUNE).</li>
+        <li>집계 페이지: 홈, 손글씨 교재 목록, 월간 교재 12권 상세, 다이어리 목록, Studio에서 등록한 상품 상세(/products/분류-번호), 무료 워크북, 폰트(FUMIUNE).</li>
         <li>이벤트: {analyticsEvents.free_pdf_click.label}(위·아래 버튼 구분). 다운로드 완료가 아닙니다.</li>
         <li>보내지 않음: 운영 화면, 데모, 로그인·인증, 내 서재, 주문 페이지, 주소의 검색어(?…)와 해시(#…), 이름·이메일·회원·주문 번호. 쿠키와 사용자 식별을 쓰지 않습니다.</li>
       </ul>

@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { SignOut } from '@/components/sign-out';
-import { studioNavFor, studioBase } from '@/lib/admin/paths';
+import { settingsNavFor, studioNavFor, studioBase } from '@/lib/admin/paths';
 import type { StudioAccess } from '@/lib/auth/session';
 import s from '@/app/site.module.css';
 
@@ -43,6 +43,10 @@ export function StudioShell({ title, description, path, access, problem, base = 
       {!!access?.unapproved_factors && <p className={s.note} role="alert">
         이 계정에 이 화면에서 승인하지 않은 인증 요소가 {access.unapproved_factors}개 있습니다. 직접 등록하지 않았다면 즉시 운영 설정에서 제거하세요. 해당 요소로는 운영 화면에 들어올 수 없습니다.
       </p>}
+      {path.startsWith(`${base}/settings/`) && <nav aria-label="설정 메뉴" className={s.settingsTabs}><ul>
+        {settingsNavFor(base).map((item) => <li key={item.href}>
+          <Link href={item.href} aria-current={item.href === path ? 'page' : undefined}>{item.name}</Link></li>)}
+      </ul></nav>}
       {children}
     </div>
   </div>;

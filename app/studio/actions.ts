@@ -1,13 +1,14 @@
 'use server';
 
-import { createHash } from 'node:crypto';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { cleanLabel } from '@/lib/admin/labels';
-import { studioBase, studioPath, studioSecurityPath } from '@/lib/admin/paths';
+import { studioBase, studioPath, studioPaymentAccountsPath, studioSecurityPath } from '@/lib/admin/paths';
 import { requireAdmin } from '@/lib/auth/session';
 import { errorCode } from '@/lib/commerce/errors';
 import { isUuid } from '@/lib/commerce/labels';
+import { wonAmount } from '@/lib/commerce/readiness';
+import { verifyStoredAsset } from '@/lib/admin/assets';
 import { createServiceClient } from '@/lib/supabase/service';
 
 // Server actions can be invoked by POST to any page with the action's id, so the
@@ -15,15 +16,65 @@ import { createServiceClient } from '@/lib/supabase/service';
 // gate (grant + registered aal2 session, decided in SQL) and the SQL functions
 // re-check it, so a forged action call without both changes nothing.
 
+/**
+ * Records a deposit the operator found in the bank account. The amount entered must equal the order
+ * amount (checked again in SQL: CN_AMOUNT_MISMATCH); a repeated confirmation changes nothing.
+ */
 export async function confirmPayment(id: string, form: FormData) {
   const back = studioPath('orders');
   const { supabase } = await requireAdmin(back);
   if (!isUuid(id)) redirect(`${back}?error=CN_ORDER_NOT_FOUND`);
   if (form.get('matched') !== 'on') redirect(`${back}?error=CN_MATCH_REQUIRED`);
-  const { error } = await supabase.rpc('confirm_payment', { p_order: id, p_evidence_ref: String(form.get('evidence') ?? '') });
+  const amount = wonAmount(form.get('amount'));
+  if (amount === null) redirect(`${back}?error=CN_AMOUNT_MISMATCH`);
+  const { error } = await supabase.rpc('confirm_payment', { p_order: id, p_evidence_ref: String(form.get('evidence') ?? ''), p_amount_krw: amount });
   if (error) redirect(`${back}?error=${errorCode(error)}`);
   revalidatePath(studioBase, 'layout');
   redirect(back);
+}
+
+/** New price for new orders only; existing orders keep their price and payment snapshot. */
+export async function setProductPrice(slug: string, form: FormData) {
+  const back = studioPath('products');
+  const { supabase } = await requireAdmin(back);
+  const price = wonAmount(form.get('price'));
+  if (price === null) redirect(`${back}?error=CN_PRICE_INVALID`);
+  const { error } = await supabase.rpc('studio_set_product_price', { p_slug: slug, p_price_krw: price });
+  if (error) redirect(`${back}?error=${errorCode(error)}`);
+  revalidatePath('/', 'layout');
+  redirect(back);
+}
+
+// Payment accounts (Studio → 설정 → 입금 계좌). Every function re-checks full Studio authorization in SQL.
+async function accountCall(fn: string, args: Record<string, unknown>, done: string) {
+  const back = studioPaymentAccountsPath;
+  const { supabase } = await requireAdmin(back);
+  const { error } = await supabase.rpc(fn, args);
+  if (error) redirect(`${back}?error=${errorCode(error)}`);
+  revalidatePath('/', 'layout');
+  redirect(`${back}?saved=${done}`);
+}
+
+export async function savePaymentAccount(id: string | null, form: FormData) {
+  if (id !== null && !isUuid(id)) redirect(`${studioPaymentAccountsPath}?error=CN_ACCOUNT_NOT_FOUND`);
+  await accountCall('studio_payment_account_save', {
+    p_id: id, p_bank: String(form.get('bank') ?? ''), p_number: String(form.get('number') ?? ''), p_holder: String(form.get('holder') ?? ''),
+  }, id ? 'updated' : 'created');
+}
+
+export async function setPaymentAccountStatus(id: string, status: 'inactive' | 'active' | 'archived') {
+  if (!isUuid(id)) redirect(`${studioPaymentAccountsPath}?error=CN_ACCOUNT_NOT_FOUND`);
+  await accountCall('studio_payment_account_set_status', { p_id: id, p_status: status }, status);
+}
+
+export async function movePaymentAccount(id: string, offset: -1 | 1) {
+  if (!isUuid(id)) redirect(`${studioPaymentAccountsPath}?error=CN_ACCOUNT_NOT_FOUND`);
+  await accountCall('studio_payment_account_move', { p_id: id, p_offset: offset }, 'moved');
+}
+
+export async function deletePaymentAccount(id: string) {
+  if (!isUuid(id)) redirect(`${studioPaymentAccountsPath}?error=CN_ACCOUNT_NOT_FOUND`);
+  await accountCall('studio_payment_account_delete', { p_id: id }, 'deleted');
 }
 
 export async function setProductStatus(slug: string, status: 'draft' | 'published' | 'archived') {
@@ -45,37 +96,9 @@ export async function verifyAsset(assetId: string) {
   const back = studioPath('products');
   const { supabase, viewer } = await requireAdmin(back);
   if (!isUuid(assetId)) redirect(`${back}?error=CN_PRODUCT_NOT_FOUND`);
-  const storage = createServiceClient();
-  if (!storage) redirect(`${back}?error=CN_DELIVERY_UNAVAILABLE`);
-  const { data: asset, error } = await supabase.from('asset_versions')
-    .select('id, object_path, byte_length, sha256').eq('id', assetId).maybeSingle<{ id: string; object_path: string; byte_length: number; sha256: string }>();
-  if (error || !asset) redirect(`${back}?error=CN_PRODUCT_NOT_FOUND`);
-  let observedBytes: number | null = null;
-  let observedSha: string | null = null;
-  const { data: signed } = await storage.storage.from('paid-workbooks').createSignedUrl(asset.object_path, 60);
-  if (signed?.signedUrl) {
-    const response = await fetch(signed.signedUrl, { cache: 'no-store' });
-    if (response.ok && response.body) {
-      const hash = createHash('sha256');
-      let bytes = 0;
-      const reader = response.body.getReader();
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        hash.update(value);
-        bytes += value.byteLength;
-      }
-      observedBytes = bytes;
-      observedSha = hash.digest('hex');
-    }
-  }
-  const ok = observedBytes === Number(asset.byte_length) && observedSha === asset.sha256;
-  const { error: writeError } = await storage.from('asset_verifications').insert({
-    asset_version_id: asset.id, ok, observed_bytes: observedBytes, observed_sha256: observedSha, checked_by: viewer.id,
-  });
-  if (writeError) redirect(`${back}?error=CN_UNKNOWN`);
+  const result = await verifyStoredAsset(supabase, viewer.id, assetId);
   revalidatePath(studioBase, 'layout');
-  redirect(ok ? back : `${back}?error=CN_ASSET_UNVERIFIED`);
+  redirect(result.ok ? back : `${back}?error=${result.code}`);
 }
 
 /**

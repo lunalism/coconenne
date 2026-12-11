@@ -537,3 +537,67 @@ th[aria-sort="ascending"] .sortLink, th[aria-sort="descending"] .sortLink { colo
 }
 /* Grid children may shrink, so wide tables scroll inside their container instead of widening the page. */
 .studioBody > *, .studioSection > *, .skeleton > * { min-width: 0; }
+
+/* Bank-transfer checkout and payment instructions (DEC-052). */
+.checkout { display: grid; gap: 16px; border: 1px solid #d4d8cb; padding: clamp(15px, 3vw, 26px); background: #fffefb; }
+.checkout h3 { margin: 0; }
+.checkout h4 { margin: 0 0 6px; font-size: 1rem; }
+.summary, .payment { margin: 0; display: grid; gap: 0; }
+.summary > div, .payment > div { display: grid; grid-template-columns: minmax(84px, 7.5em) 1fr; gap: 12px; padding: 9px 0; border-top: 1px solid #e3e5dc; align-items: baseline; }
+.summary > div:first-child, .payment > div:first-child { border-top: 0; }
+.summary dt, .payment dt { color: var(--color-muted); font-size: 0.875rem; }
+.summary dd, .payment dd { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; overflow-wrap: anywhere; }
+.amount { font-variant-numeric: tabular-nums; font-weight: var(--weight-strong); }
+.accountNumber { font-variant-numeric: tabular-nums; letter-spacing: 0.02em; font-weight: var(--weight-strong); }
+.choiceList { display: grid; gap: 10px; margin-top: 8px; }
+.agree { display: flex; gap: 8px; align-items: flex-start; line-height: 1.55; }
+.agree input { margin-top: 0.3em; flex: none; }
+.copy { display: inline-flex; align-items: baseline; gap: 6px; }
+.copyButton { font: inherit; font-size: 0.8125rem; line-height: 1.2; padding: 3px 9px; border: 1px solid #b9bfae; border-radius: 4px; background: #fff; color: var(--color-text); cursor: pointer; }
+.copyButton:hover { border-color: var(--color-accent); color: var(--color-accent); }
+.copyButton:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.copyStatus { font-size: 0.8125rem; color: var(--color-accent); }
+.copyStatus:empty { display: none; }
+@media (max-width: 420px) {
+  .summary > div, .payment > div { grid-template-columns: 1fr; gap: 2px; }
+}
+
+/* Studio settings tabs and payment accounts (DEC-052). */
+.settingsTabs ul { display: flex; gap: 4px; margin: 0 0 18px; padding: 0; list-style: none; border-bottom: 1px solid var(--color-border, #d4d8cb); }
+.settingsTabs a { display: inline-block; padding: 8px 12px; margin-bottom: -1px; text-decoration: none; color: var(--color-muted); font-size: 0.875rem; border-bottom: 2px solid transparent; }
+.settingsTabs a:hover { color: var(--color-text); }
+.settingsTabs a[aria-current="page"] { color: var(--color-accent); border-bottom-color: var(--color-accent); font-weight: var(--weight-strong); }
+.accountList { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.accountItem { border: 1px solid #d4d8cb; background: #fffefb; padding: 14px 16px; display: grid; gap: 10px; }
+.accountItem[data-status="archived"] { background: transparent; border-style: dashed; }
+.accountHead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; }
+.accountHead strong { font-size: 1rem; }
+.accountFields { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); align-items: end; }
+.accountActions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.accountActions form { display: contents; }
+.productCover { object-fit: contain; background: #f2f0e8; }
+.coverMissing { aspect-ratio: 900 / 1273; display: grid; place-items: center; background: #f2f0e8; border: 1px dashed #c9ccbe; color: var(--color-muted); font-size: 0.875rem; }
+.uploadRow { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; font-size: 0.875rem; }
+.uploadRow input[type="file"] { max-width: 100%; font-size: 0.8125rem; }
+
+/* Operator-written product descriptions keep their line breaks. */
+.prewrap { white-space: pre-wrap; }
+
+/* Product URL after saving, with its copy button. */
+.savedUrl { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; overflow-wrap: anywhere; }
+.savedUrl code { font-size: 13px; color: var(--color-text); }
+.fieldset { border: 1px solid var(--color-border); border-radius: 8px; padding: 12px 14px; margin: 0; min-width: 0; }
+.fieldset legend { padding: 0 6px; font-size: 13px; color: var(--color-muted); }
+
+/* Filename-assisted registration (DEC-054): suggestion panel, local cover previews, filter chips. */
+.suggestion { border-left: 3px solid var(--color-accent); background: #f3f5ee; padding: 8px 12px; display: grid; gap: 4px; }
+.coverThumb { width: 56px; height: auto; max-height: 80px; object-fit: contain; border: 1px solid var(--color-border); background: #fff; }
+.thumbCell { display: inline-flex; align-items: center; gap: 8px; }
+.filterChips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 20px; padding: 0; list-style: none; align-items: center; }
+.filterChips a { display: inline-block; border: 1px solid var(--color-border); padding: 4px 12px; border-radius: 999px; font-size: 0.8125rem; color: var(--color-text); text-decoration: none; }
+.filterChips a[aria-current="true"] { border-color: var(--color-accent); background: #e8eee0; color: var(--color-accent); font-weight: 500; }
+.filterChips span { font-size: 0.8125rem; color: var(--color-muted); }
+/* Text-heavy registration tables (파일 이름 분석, 검토): cells wrap instead of widening the page; long names break anywhere. */
+.studio .wrapTable th, .studio .wrapTable td { white-space: normal; min-width: 9rem; }
+.studio .wrapTable code { overflow-wrap: anywhere; }
+.studio .wrapTable td ul, .studio .wrapTable td li { white-space: normal; }

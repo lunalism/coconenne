@@ -81,6 +81,8 @@ Sources:
 - `profiles`: user id and `display_name`, copied once from Google's `full_name` or `name` at sign-up by a trigger, and not updated afterwards. It is deleted with the auth user (cascade).
 - `orders`: user id, product, asset version, title and price snapshot, status, refund reason (`change`/`remedy`), and created, paid, first-receipt and refund-request times. `on delete restrict` blocks deleting a user who has orders.
 - `payment_confirmations`: order, amount, confirming operator id, time and `evidence_ref`. This is **free text up to 200 characters entered by the operator**: it could end up holding a payer name or bank memo, so an owner rule is needed.
+- `order_payments` (migration 7, DEC-052): per order, the **depositor name the customer typed**, the amount, and a copy of the chosen bank, account number and account holder. Immutable; readable only by the order's owner and operators. `orders.transfer_reported_at` records when the customer pressed “입금했습니다”.
+- `private.payment_accounts` (migration 7): the seller's receiving accounts (bank, number, holder). Not reachable through the API; operators read and change them only through MFA-checked functions. Audit rows keep the account id and changed field names, never the number or holder.
 - `consent_records`: user, order, document, kind, body hash and session id at the time of acknowledgement.
 - `download_attempts`: order, user, session id, asset, state, created, expires and received times, and byte length.
 - `audit_events`: actor id, kind and JSON detail (ids, statuses, reasons).
@@ -113,7 +115,7 @@ Sources:
 - Retention period for each record type, after checking the applicable law.
 - Supabase project region and Vercel function region (for overseas-transfer disclosure), and the legal classification of each provider (processor, overseas transfer).
 - Account-deletion procedure: today there is no self-service deletion, and orders block deleting the auth user.
-- A rule for `evidence_ref` and payer labels.
+- A rule for `evidence_ref` and payer labels, and a retention period for depositor names in `order_payments`.
 - Log retention settings, the effective date, and legal review.
 - Visitor analytics: Umami Cloud Hobby is chosen; still needed: region (US/EU), privacy wording, and when to enable it.
 

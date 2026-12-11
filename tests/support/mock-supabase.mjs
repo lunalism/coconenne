@@ -8,6 +8,7 @@ import { createHash, generateKeyPairSync, randomUUID, sign } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { base32Secret, verifyTotp } from './totp.mjs';
+import { freshShop, handlePublic, handleSession, purchaseDoc, seedShop, storedObject } from './mock-shop.mjs';
 
 const port = Number(process.env.MOCK_SUPABASE_PORT ?? 54329);
 const base = `http://127.0.0.1:${port}`;
@@ -38,6 +39,7 @@ const freshMfa = () => ({
   replacement: null, revoked: new Map(), unenrollFail: false,
 });
 Object.assign(state, freshMfa());
+state.shop = freshShop();
 const WINDOW_MS = 15 * 60 * 1000;
 const MAX_ATTEMPTS = 5;
 const audit = (actor, kind, detail = {}) => state.audit.push({
@@ -101,8 +103,10 @@ const send = (response, status, body, headers = {}) => {
 
 createServer(async (request, response) => {
   const url = new URL(request.url, base);
-  let body = '';
-  for await (const chunk of request) body += chunk;
+  const chunks = [];
+  for await (const chunk of request) chunks.push(chunk);
+  const raw = Buffer.concat(chunks);
+  const body = raw.toString('utf8');
   const path = url.pathname;
 
   if (path === '/health') return send(response, 200, { ok: true });
@@ -141,6 +145,7 @@ createServer(async (request, response) => {
   }
   if (path === '/__state') return send(response, 200, {
     ...state, challenges: undefined, mfaChallenges: undefined,
+    shop: { ...state.shop, objects: [...state.shop.objects].map(([key, bytes]) => ({ key, bytes: bytes.length })), uploadTokens: state.shop.uploadTokens.size, requests: state.shop.requests.size },
     sessions: [...state.sessions.values()].map(({ id, revoked, aal }) => ({ id, revoked, aal })),
     factors: [...state.factors.values()].map(({ id, status, friendly_name: name }) => ({ id, status, name, approved: state.approved.has(id), label: state.labels.get(id) ?? null })),
     labels: undefined, approvedAt: undefined, revoked: [...state.revoked.keys()],
@@ -148,7 +153,15 @@ createServer(async (request, response) => {
     approved: [...state.approved], registered: [...state.registered].map(([session, entry]) => ({ session, factor: entry.factor })),
   });
   if (path === '/__control' && request.method === 'POST') {
-    const { resetMfa, deleteFactors, ageThrottle, ageReplacement, ...rest } = JSON.parse(body);
+    const { resetMfa, deleteFactors, ageThrottle, ageReplacement, shop, ...rest } = JSON.parse(body);
+    // TEST ONLY checkout state: 'reset', or { seed: 'two' | 'one' | 'none', product?: boolean, purchaseConsent?, failCreate?: titles, loseCreate?: titles }.
+    if (shop === 'reset') state.shop = freshShop();
+    else if (shop && typeof shop === 'object') {
+      if (shop.seed) seedShop(state.shop, { pdfSha, pdfBytes: pdf.length, accounts: shop.seed, product: shop.product !== false });
+      for (const key of ['purchaseConsent', 'failCreate', 'loseCreate']) if (key in shop) state.shop[key] = shop[key];
+      // TEST ONLY: set fields of a shop product directly (synthetic cover/file state for catalog tests).
+      if (shop.patchProduct) Object.assign(state.shop.shopProducts.find((p) => p.slug === shop.patchProduct.slug) ?? {}, shop.patchProduct);
+    }
     if (ageReplacement && state.replacement) state.replacement.expires = Date.now() - 1000;
     if (resetMfa) Object.assign(state, freshMfa());
     if (deleteFactors) for (const id of [...state.factors.keys()]) { state.factors.delete(id); state.approved.delete(id); }
@@ -269,6 +282,20 @@ createServer(async (request, response) => {
     return send(response, 204);
   }
 
+  const signedObject = /^\/storage\/v1\/object\/sign\/paid-workbooks\/(products\/.+)$/.exec(path);
+  if (signedObject && request.method === 'POST') {
+    if (request.headers.authorization !== 'Bearer sb_secret_mock') return send(response, 403, { message: 'secret key required' });
+    const tokenValue = randomUUID();
+    state.signed.set(tokenValue, Date.now() + 60_000);
+    return send(response, 200, { signedURL: `/object/sign/paid-workbooks/${signedObject[1]}?token=${tokenValue}` });
+  }
+  if (signedObject && request.method === 'GET') {
+    const expires = state.signed.get(url.searchParams.get('token'));
+    const bytes = storedObject(state.shop, 'paid-workbooks', signedObject[1]);
+    if (!expires || expires <= Date.now() || !bytes) return send(response, 400, { message: 'invalid signature' });
+    response.writeHead(200, { 'Content-Type': 'application/pdf', 'Content-Length': bytes.length });
+    return response.end(bytes);
+  }
   if (path === '/storage/v1/object/sign/paid-workbooks/test/synthetic.pdf' && request.method === 'POST') {
     if (request.headers.authorization !== 'Bearer sb_secret_mock') return send(response, 403, { message: 'secret key required' });
     const tokenValue = randomUUID();
@@ -287,11 +314,16 @@ createServer(async (request, response) => {
 
   // Like RLS for anon: published products are readable without a session.
   // TEST ONLY rows (synthetic slugs/prices) are set through /__control.
-  if (path === '/rest/v1/products' && request.method === 'GET') return send(response, 200, state.products);
+  const downloadConsent = state.consent;
+  if (handlePublic({ shop: state.shop, path, request, url, body, raw, send, response, legacyProducts: state.products, downloadConsent })) return;
+  if (path === '/rest/v1/products' && request.method === 'GET' && !bearerIsOperator(request)) {
+    return send(response, 200, [...state.products, ...state.shop.shopProducts.filter((p) => p.status === 'published').map(({ asset, verified, ...p }) => p)]);
+  }
   // Active consent texts are readable by anon and authenticated (grant + policy); filtered by kind.
   if (path === '/rest/v1/consent_documents' && request.method === 'GET') {
     const kind = url.searchParams.get('kind');
-    return send(response, 200, state.consent && (!kind || kind === `eq.${consentDoc.kind}`) ? [consentDoc] : []);
+    const docs = [...(state.consent ? [consentDoc] : []), ...(state.shop.purchaseConsent ? [purchaseDoc] : [])];
+    return send(response, 200, docs.filter((doc) => !kind || kind === `eq.${doc.kind}`));
   }
 
   // Secret-key-only attempt counter (service_role in SQL), called with the verified user and session.
@@ -376,6 +408,8 @@ createServer(async (request, response) => {
     if (!session || session.revoked) return send(response, 401, { message: 'JWT invalid' });
     const operator = isAdmin(session);
     if (path === '/rest/v1/rpc/is_admin') return send(response, 200, operator);
+    if (handleSession({ shop: state.shop, path, request, url, body, send, response, session, operator, downloadConsent: state.consent,
+      legacyProducts: state.products, audit, record: (name, args) => state.rpc.push({ name, args }) })) return;
     if (path === '/rest/v1/rpc/studio_access') {
       state.rpc.push({ name: 'studio_access', args: {} });
       if (!state.grant || state.grant.revoked) return send(response, 200, { granted: false });
@@ -476,7 +510,13 @@ createServer(async (request, response) => {
         orders: { created: 0, awaiting_payment: 0, paid: 0, cancelled: 0, refund_requested: 0, paid_rate: null },
         downloads: { total: 0, verified: 0, verified_orders: 0, failed: 0, ambiguous: 0, expired_unstarted: 0, expired_transfer: 0, pending: 0, success_rate: null,
           daily: days.map((day) => ({ day, verified: 0, unverified: 0, pending: 0 })) },
-        notices: { purchase: null, download: null }, products: [], recent_orders: [],
+        notices: { purchase: state.shop.purchaseConsent ? { id: purchaseDoc.id, activated_at: new Date().toISOString() } : null,
+          download: state.consent ? { id: consentDoc.id, activated_at: new Date().toISOString() } : null },
+        products: state.shop.shopProducts.map((p) => ({ slug: p.slug, title: p.title, status: p.status, price_krw: p.price_krw, has_asset: !!p.asset,
+          asset_version_id: p.asset?.id ?? null, asset_check: p.asset && (p.verified || state.shop.verifications.some((v) => v.asset_version_id === p.asset.id)) ? { ok: p.verified, checked_at: new Date().toISOString() } : null,
+          orders_created: state.shop.shopOrders.filter((o) => o.product_id === p.id).length, confirmed_count: state.shop.shopOrders.filter((o) => o.product_id === p.id && o.status === 'paid').length,
+          confirmed_krw: state.shop.shopOrders.filter((o) => o.product_id === p.id && o.status === 'paid').reduce((sum, o) => sum + o.price_krw, 0), verified_downloads: 0 })),
+        recent_orders: [],
       });
     }
     if (path === '/rest/v1/audit_events' && request.method === 'GET') {
@@ -531,6 +571,12 @@ function userWithFactors(user) {
 
 // Same rule as public.is_admin(): grant, aal2 token and aal2 session upgraded with an approved
 // verified factor, registered by the app within 12 hours.
+/** Whether this request's bearer token is a full operator session (products GET then goes to the session handler). */
+function bearerIsOperator(request) {
+  const session = bearer(request);
+  return !!session && !session.revoked && isAdmin(session);
+}
+
 function isAdmin(session) {
   if (!state.grant || state.grant.revoked || session.claims?.aal !== 'aal2' || session.aal !== 'aal2') return false;
   const registration = state.registered.get(session.id);

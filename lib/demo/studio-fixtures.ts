@@ -5,6 +5,8 @@
 // Aggregation follows the same definitions as public.studio_metrics (docs/ANALYTICS.md, Studio metrics v1);
 // the SQL itself is what the database tests check.
 // Relative .ts imports so node --test can load it (tests/studio-dashboard.test.ts).
+import type { PaymentAccountRow } from '@/components/studio-accounts';
+import type { CategoryRow } from '../admin/products.ts';
 import { lastPage, pageRows, type SortOption } from '../admin/list.ts';
 import { issues } from '../catalog.ts';
 import type { DailyDownload, DailyPayment, OrderStatus, ProductMetrics, StudioMetrics } from '../admin/metrics.ts';
@@ -40,6 +42,10 @@ function generate(scenario: Scenario, now: Date): Data {
     orders_created: 0, confirmed_count: 0, confirmed_krw: 0, verified_downloads: 0,
   }));
   if (scenario !== 'populated') return { products, orders: [], confirmations: [], attempts: [], notices: { purchase: null, download: null }, audit: [] };
+  // Synthetic diaries (populated only) so the category, date and colour filters have something to show.
+  for (const [n, title] of [[1, '합성 다이어리 5년 sage'], [2, '합성 다이어리 상반기 oatmeal'], [3, '합성 만년 다이어리 sage']] as const) {
+    products.push({ ...products[0], slug: `diary-00000${n}`, title, status: 'draft', price_krw: null });
+  }
 
   const rand = random(20261215);
   const today = seoulToday(now);
@@ -74,6 +80,9 @@ function generate(scenario: Scenario, now: Date): Data {
         id: orderId, slug: product.slug, order_number: `CN-SYN-${String(id).padStart(4, '0')}`, title_snapshot: product.title, status,
         price_krw: product.price_krw!, created_at: iso(created), paid_at: paid ? iso(paid) : null, refund_requested_at: null, refund_reason: null,
         purchase_notice: 'synthetic-purchase-v1',
+        // Synthetic bank-transfer snapshot (no real bank, account or person).
+        payment: { bank_name: id % 2 ? '테스트은행' : '예시뱅크', depositor_name: `합성 입금자 ${id}` },
+        transfer_reported_at: status === 'awaiting_payment' && id % 3 === 0 ? iso(created + 40 * 60_000) : null,
       };
       if (paid && rand() < 0.08) { order.status = 'refund_requested'; order.refund_requested_at = iso(Math.min(now.getTime() - 3600_000, paid + 86_400_000)); order.refund_reason = 'remedy'; }
       orders.push(order);
@@ -235,6 +244,53 @@ export function studioFixture(scenario: Scenario, now = new Date()) {
     replacement: scenario === 'error'
       ? { id: uuid(90), stage: 'revoked' as const, retained: uuid(77), target: uuid(78), expires_at: iso(now.getTime() + 10 * 60_000), this_session: true, can_enroll: false }
       : null,
+    accounts: scenario === 'error' ? { ok: false as const, code: 'PGRST202' } : { ok: true as const, rows: scenario === 'empty' ? [] : syntheticAccounts(now) },
+    categories: scenario === 'error' ? { ok: false as const, code: 'PGRST202' } : { ok: true as const, rows: syntheticCategories(scenario, now) },
     revoked: scenario === 'error' ? [{ id: uuid(78), label: '합성 · 잃어버린 인증 앱', revoked_at: iso(now.getTime() - 5 * 60_000) }] : [],
   };
+}
+
+/** Synthetic payment accounts for the review copy: never a real bank account. */
+function syntheticAccounts(now: Date): PaymentAccountRow[] {
+  const at = (days: number) => iso(now.getTime() - days * 86_400_000);
+  return [
+    { id: uuid(301), bank_name: '테스트은행', account_number: '000-0000-0001', account_holder: '합성 예금주', status: 'active', sort_order: 1, created_at: at(30), updated_at: at(2), archived_at: null, order_count: 41 },
+    { id: uuid(302), bank_name: '예시뱅크', account_number: '0000-00-0000002', account_holder: '합성 상호', status: 'active', sort_order: 2, created_at: at(30), updated_at: at(30), archived_at: null, order_count: 37 },
+    { id: uuid(303), bank_name: '샘플저축', account_number: '000000-00-000003', account_holder: '합성 예금주', status: 'inactive', sort_order: 3, created_at: at(1), updated_at: at(1), archived_at: null, order_count: 0 },
+    { id: uuid(304), bank_name: '옛테스트은행', account_number: '000-000-000004', account_holder: '합성 예금주', status: 'archived', sort_order: 4, created_at: at(60), updated_at: at(20), archived_at: at(20), order_count: 12 },
+  ];
+}
+
+/** Synthetic categories: the three starting ones (with synthetic counts when populated) and one archived example. */
+function syntheticCategories(scenario: Scenario, now: Date): CategoryRow[] {
+  const at = (days: number) => iso(now.getTime() - days * 86_400_000);
+  const populated = scenario === 'populated';
+  const rows: CategoryRow[] = [
+    { id: uuid(401), code: 'handwriting', name: '손글씨 교재', kind: 'workbook', status: 'active', sort_order: 1, next_number: populated ? 3 : 1, product_count: populated ? 14 : 12, created_at: at(40), archived_at: null },
+    { id: uuid(402), code: 'diary', name: '다이어리 PDF', kind: 'diary', status: 'active', sort_order: 2, next_number: populated ? 4 : 1, product_count: populated ? 3 : 0, created_at: at(40), archived_at: null },
+    { id: uuid(403), code: 'font', name: '폰트', kind: 'font', status: 'active', sort_order: 3, next_number: 1, product_count: 0, created_at: at(40), archived_at: null },
+  ];
+  if (populated) rows.push({ id: uuid(404), code: 'planner', name: '플래너 (합성)', kind: 'workbook', status: 'archived', sort_order: 4, next_number: 3, product_count: 2, created_at: at(30), archived_at: at(5) });
+  return rows;
+}
+
+/** Synthetic category and details for the demo product list (DEC-054): issues get their month, no year. */
+export function demoProductDetails(scenario: Scenario, slugs: readonly string[]) {
+  const diary: Record<string, { duration_months: number | null; dated: boolean; year_from: number | null; month_from: number | null; year_to: number | null; month_to: number | null; colour: string }> = {
+    'diary-000001': { duration_months: null, dated: true, year_from: 2027, month_from: null, year_to: 2031, month_to: null, colour: 'sage' },
+    'diary-000002': { duration_months: 6, dated: true, year_from: 2027, month_from: 1, year_to: 2027, month_to: 6, colour: 'oatmeal' },
+    'diary-000003': { duration_months: 60, dated: false, year_from: null, month_from: null, year_to: null, month_to: null, colour: 'sage' },
+  };
+  type Detail = { description: string | null; cover_path: string | null; sort_order: number; category: string; duration_months: number | null;
+    dated: boolean | null; year_from: number | null; month_from: number | null; year_to: number | null; month_to: number | null; colour: string | null;
+    issue_year: number | null; issue_month: number | null };
+  return new Map<string, Detail>(slugs.map((slug, index): [string, Detail] => {
+    const base = { description: scenario === 'populated' || index % 2 ? '합성 소개 문구' : null, cover_path: scenario === 'populated' && !diary[slug] ? `/covers/${slug}.jpg` : null,
+      sort_order: index + 1, issue_year: null, issue_month: null as number | null };
+    const d = diary[slug];
+    if (d) return [slug, { ...base, category: 'diary', ...d }];
+    const month = /^bimoji-monthly-(\d{2})$/.exec(slug);
+    return [slug, { ...base, category: 'handwriting', issue_month: month ? Number(month[1]) : null,
+      duration_months: null, dated: null, year_from: null, month_from: null, year_to: null, month_to: null, colour: null }];
+  }));
 }

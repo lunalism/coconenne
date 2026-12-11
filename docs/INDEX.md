@@ -14,6 +14,7 @@ Updated 2026-12-11, Asia/Seoul. The repository contains the storefront, the Supa
 | [DATA_MODEL](DATA_MODEL.md) | Entities and constraints |
 | [SECURITY_PRIVACY](SECURITY_PRIVACY.md) | Identity, privacy and asset protection; personal data inventory |
 | [PRIVACY_POLICY_DRAFT](PRIVACY_POLICY_DRAFT.md) | Korean privacy-policy draft with owner inputs marked (not for publication) |
+| [PURCHASE_NOTICE_DRAFT](PURCHASE_NOTICE_DRAFT.md) | Korean purchase and download notice drafts with owner inputs marked (not for publication, not legal review) |
 | [ACCEPTANCE](ACCEPTANCE.md) | Executable-scenario targets and release evidence |
 | [ROADMAP](ROADMAP.md) | Delivery phases |
 | [TASKS](TASKS.md) | Work queue and dependencies |

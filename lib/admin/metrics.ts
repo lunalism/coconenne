@@ -59,14 +59,24 @@ export function duration(seconds: number | null) {
 export const since = (instant: string | null, now = new Date()) =>
   instant ? duration((now.getTime() - Date.parse(instant)) / 1000) : '해당 없음';
 
-/** Publishing readiness: what the database requires to publish, plus the notices an order needs. */
-export function readiness(product: ProductMetrics, notices: StudioMetrics['notices']) {
+/**
+ * Publishing and sale readiness, in the same order as private.product_blockers: what the database
+ * requires to publish and to take orders. `extra` (storefront fields and active payment accounts) is
+ * given by the /studio products page; accounts null means it could not be read.
+ */
+export function readiness(product: ProductMetrics, notices: StudioMetrics['notices'],
+  extra?: { description: boolean; cover: boolean; accounts: number | null }) {
   const checks = [
     { label: '가격', ok: product.price_krw !== null, missing: '가격 미정' },
+    ...(extra ? [
+      { label: '소개', ok: extra.description, missing: '소개 없음' },
+      { label: '표지', ok: extra.cover, missing: '표지 없음' },
+    ] : []),
     { label: '파일', ok: product.has_asset, missing: '파일 버전 없음' },
     { label: '파일 검증', ok: product.asset_check?.ok === true, missing: product.asset_check ? '파일 검증 실패' : '파일 미검증' },
     { label: '구매 안내', ok: notices.purchase !== null, missing: '구매 안내 없음' },
     { label: '다운로드 안내', ok: notices.download !== null, missing: '다운로드 안내 없음' },
+    ...(extra ? [{ label: '입금 계좌', ok: (extra.accounts ?? 0) > 0, missing: extra.accounts === null ? '입금 계좌 확인 불가' : '사용 중인 입금 계좌 없음' }] : []),
   ];
   return { checks, ready: checks.every((check) => check.ok) };
 }

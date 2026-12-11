@@ -3,30 +3,50 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { requireCustomer } from '@/lib/auth/session';
-import { isIssueSlug } from '@/lib/catalog';
 import { saleState } from '@/lib/commerce/sale';
 import { errorCode } from '@/lib/commerce/errors';
 import { isUuid } from '@/lib/commerce/labels';
+import { depositorName, productPath, validSlug, wonAmount } from '@/lib/commerce/readiness';
 
 /**
- * Price, product status, duplicate orders and the purchase-consent version are
- * decided in public.place_order, which records the accepted version and hash.
- * The app refuses first: only catalog issues with a published Supabase price
- * can be ordered (the free workbook and unknown slugs never), so a forged
- * action call cannot order while prices are undecided.
+ * Price, readiness, the payment account, duplicate orders and the purchase-consent version are decided
+ * in public.place_order, which stores the order and its payment-destination snapshot in one transaction.
+ * The app refuses first: only products Supabase reports orderable can be ordered (the free workbook
+ * is not a product, and unknown or draft slugs never are). The price the customer saw goes along; if it changed, the database
+ * refuses (CN_PRICE_CHANGED) instead of charging a different amount.
  */
 export async function placeOrder(slug: string, form: FormData) {
-  if (!isIssueSlug(slug)) redirect('/books');
-  const target = `/books/${encodeURIComponent(slug)}`;
+  // Built-in issues and products registered in Studio; the free workbook is never a product.
+  if (!validSlug(slug)) redirect('/books');
+  const target = productPath(slug); // canonical page: /books/<issue> or /products/<slug>
   const sale = await saleState();
   if (!sale.known || !sale.prices.has(slug)) redirect(`${target}?error=CN_PRODUCT_UNAVAILABLE`);
   const { supabase } = await requireCustomer(target);
   const consent = form.get('consentDocument');
   if (form.get('agree') !== 'on' || typeof consent !== 'string') redirect(`${target}?error=CN_CONSENT_REQUIRED`);
-  const { data, error } = await supabase.rpc('place_order', { p_slug: slug, p_consent_document: consent });
+  const account = String(form.get('account') ?? '');
+  if (!isUuid(account)) redirect(`${target}?error=CN_ACCOUNT_REQUIRED`);
+  const depositor = depositorName(form.get('depositor'));
+  if (!depositor) redirect(`${target}?error=CN_DEPOSITOR_REQUIRED`);
+  const expected = wonAmount(form.get('expectedPrice'));
+  if (expected === null) redirect(`${target}?error=CN_PRICE_CHANGED`);
+  const { data, error } = await supabase.rpc('place_order', {
+    p_slug: slug, p_consent_document: consent, p_account: account, p_depositor: depositor, p_expected_price: expected,
+  });
   if (error || typeof data !== 'string') redirect(`${target}?error=${errorCode(error)}`);
   revalidatePath('/library');
   redirect(`/orders/${data}`);
+}
+
+/** “입금했습니다”: a notice for the operator. It never confirms payment or unlocks downloads. */
+export async function reportTransfer(id: string) {
+  if (!isUuid(id)) redirect('/library');
+  const target = `/orders/${id}`;
+  const { supabase } = await requireCustomer(target);
+  const { error } = await supabase.rpc('report_transfer', { p_order: id });
+  if (error) redirect(`${target}?error=${errorCode(error)}`);
+  revalidatePath(target);
+  redirect(`${target}?reported=1`);
 }
 
 export async function requestRefund(id: string, form: FormData) {

@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { requestRefund } from '@/app/orders/actions';
+import { reportTransfer, requestRefund } from '@/app/orders/actions';
 import { Download } from '@/components/download';
+import { PaymentInstructions } from '@/components/payment-instructions';
 import { PendingButton } from '@/components/pending-button';
 import { Intro } from '@/components/storefront';
 import { requireCustomer } from '@/lib/auth/session';
@@ -9,14 +10,14 @@ import { refundCopy, seoul, won } from '@/lib/catalog';
 import { activeConsent } from '@/lib/commerce/consent';
 import { errorMessage } from '@/lib/commerce/errors';
 import { isUuid } from '@/lib/commerce/labels';
-import type { AttemptRow, ConsentRecordRow, OrderRow } from '@/lib/commerce/types';
+import type { AttemptRow, ConsentRecordRow, OrderPaymentRow, OrderRow } from '@/lib/commerce/types';
 import { orderStatus } from '@/lib/labels';
 import s from '@/app/site.module.css';
 
 type Row = OrderRow & { download_attempts: Pick<AttemptRow, 'state'>[]; consent_records: ConsentRecordRow[] };
 
 export default async function Order({ params, searchParams }: {
-  params: Promise<{ id: string }>; searchParams: Promise<{ error?: string }>;
+  params: Promise<{ id: string }>; searchParams: Promise<{ error?: string; reported?: string }>;
 }) {
   const { id } = await params;
   if (!isUuid(id)) notFound();
@@ -26,8 +27,15 @@ export default async function Order({ params, searchParams }: {
     .select('*, download_attempts(state), consent_records(kind, document_id, recorded_at)').eq('id', id).maybeSingle<Row>();
   if (error) throw new Error(`Order query failed: ${error.message}`);
   if (!order) notFound();
+  // The payment-destination snapshot of this order (RLS: own orders only). Orders placed before
+  // bank-transfer checkout have none.
+  const { data: payment, error: paymentError } = await supabase.from('order_payments')
+    .select('order_id, account_id, bank_name, account_number, account_holder, amount_krw, depositor_name, created_at')
+    .eq('order_id', id).maybeSingle<OrderPaymentRow>();
+  if (paymentError) throw new Error(`Order payment query failed: ${paymentError.message}`);
+  const query = await searchParams;
   const verified = order.download_attempts.some((item) => item.state === 'receipt_verified');
-  const problem = errorMessage((await searchParams).error);
+  const problem = errorMessage(query.error);
   const downloadConsent = order.status === 'paid' ? await activeConsent(supabase, 'download') : null;
   const purchaseConsent = order.consent_records.find((record) => record.kind === 'purchase');
   const downloadConsents = order.consent_records.filter((record) => record.kind === 'download')
@@ -38,11 +46,21 @@ export default async function Order({ params, searchParams }: {
       <div className={s.card}>
         <h2>{orderStatus[order.status]}</h2>
         <p style={{ overflowWrap: 'anywhere' }}>{order.order_number} · {seoul(order.created_at)} KST · {won(order.price_krw)}</p>
-        {order.status === 'awaiting_payment' && <p>입금 안내는 운영자가 판매 정보를 확정한 뒤 이 화면에 표시됩니다. 안내가 표시되기 전에는 송금하지 마세요.</p>}
+        {order.status === 'awaiting_payment' && !payment && <p>이 주문에는 입금 안내가 없습니다. 송금하기 전에 운영자에게 문의해 주세요.</p>}
+        {order.status === 'cancelled' && <p>취소된 주문입니다. 이 주문으로는 입금하지 마세요.</p>}
         {order.status === 'refund_requested' && <p>새 다운로드는 중지됩니다. 환불 검토 결과는 운영자가 확인 후 안내합니다.</p>}
         {purchaseConsent && <p className={s.meta}>구매 안내 동의: 버전 {purchaseConsent.document_id} · {seoul(purchaseConsent.recorded_at)} KST</p>}
         {downloadConsents.length > 0 && <p className={s.meta}>다운로드 안내 동의 {downloadConsents.length}회 · 최근 버전 {downloadConsents.at(-1)!.document_id}</p>}
       </div>
+      {order.status === 'awaiting_payment' && payment && <>
+        <PaymentInstructions orderNumber={order.order_number} payment={payment} />
+        <section className={s.card} aria-labelledby="reported-title"><h2 id="reported-title">입금하셨나요?</h2>
+          {order.transfer_reported_at
+            ? <p role={query.reported === '1' ? 'status' : undefined}>{seoul(order.transfer_reported_at)} KST에 입금 알림을 받았습니다. 운영자가 실제 입금 내역을 확인하면 교재를 받을 수 있습니다. 알림만으로 입금이 확인되지는 않습니다.</p>
+            : <><p>입금 후 알려 주시면 운영자가 확인할 때 참고합니다. 알림만으로 입금이 확인되거나 다운로드가 열리지는 않습니다.</p>
+              <form action={reportTransfer.bind(null, order.id)}><PendingButton variant="default" pendingLabel="알리는 중…">입금했습니다</PendingButton></form></>}
+        </section>
+      </>}
       {order.status === 'paid' && <section className={s.card}><h2>교재 받기</h2>
         {downloadConsent
           ? <Download order={order.id} endpoint="/api/downloads" fileName={`coconenne-${order.order_number}.pdf`}

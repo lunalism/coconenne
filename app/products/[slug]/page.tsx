@@ -1,0 +1,52 @@
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { Suspense } from 'react';
+import { notFound, permanentRedirect } from 'next/navigation';
+import { NavSection } from '@/components/nav-section';
+import { ProductCover } from '@/components/product-cover';
+import { Purchase, purchaseFallback } from '@/components/purchase';
+import { ActionLink, ErrorNote, Intro } from '@/components/storefront';
+import { freeWorkbook } from '@/lib/catalog';
+import { errorMessage } from '@/lib/commerce/errors';
+import { catalogPathFor, coverUrl, diaryFacts, isIssueSlug, productPath } from '@/lib/commerce/readiness';
+import { saleState } from '@/lib/commerce/sale';
+import { supabaseConfig } from '@/lib/supabase/config';
+import s from '@/app/site.module.css';
+
+type Params = { params: Promise<{ slug: string }> };
+
+// Database products (DEC-053): /products/<slug>. Everything on the page comes from the product's row
+// (public.catalog_sale), so a product registered in Studio needs no code change. Drafts and archived
+// products are not in catalog_sale and give 404. The 12 monthly issues have built-in pages under /books.
+
+export async function generateMetadata({ params }: Params): Promise<Metadata> {
+  const { slug } = await params;
+  if (isIssueSlug(slug)) return {};
+  const product = (await saleState()).items.get(slug);
+  return product ? { title: product.title, description: product.description ?? undefined, alternates: { canonical: productPath(slug) } } : {};
+}
+
+export default async function ProductPage({ params, searchParams }: Params & { searchParams: Promise<{ error?: string }> }) {
+  const { slug } = await params;
+  if (isIssueSlug(slug)) permanentRedirect(productPath(slug)); // one canonical URL per product
+  const product = (await saleState()).items.get(slug);
+  if (!product) notFound();
+  const { error } = await searchParams;
+  const cover = coverUrl(product.coverPath, supabaseConfig()?.url);
+  const facts = product.category === 'diary' ? diaryFacts(product.diary)
+    : product.issue.month ? [`${product.issue.year ? `${product.issue.year}년 ` : ''}${product.issue.month}월호`] : [];
+  return <><NavSection href={catalogPathFor(product.category)} />
+    <Intro label={product.categoryName} title={product.title} />
+    <div className={s.split}><div className={s.visual}><ProductCover src={cover} alt={`${product.title} 표지`} eager /></div>
+      <div className={s.stack}>
+        <ErrorNote error={errorMessage(error)} />
+        {product.description && <div className={s.card}><h2>소개</h2><p className={s.prewrap}>{product.description}</p>
+          <div className={s.facts}><p>PDF · 입금 확인 후 내 서재에서 받기</p>{facts.map((fact) => <p key={fact}>{fact}</p>)}</div></div>}
+        <Suspense fallback={purchaseFallback}><Purchase slug={product.slug} title={product.title} /></Suspense>
+      </div>
+    </div>
+    <section className={s.section}><div className={s.sectionHead}><h2>먼저 무료 워크북으로</h2><ActionLink href="/free-workbook" light>무료 워크북 보기</ActionLink></div>
+      <p><Link href="/free-workbook">{freeWorkbook.title}</Link> · {freeWorkbook.label} · {freeWorkbook.pages}쪽</p>
+    </section>
+  </>;
+}

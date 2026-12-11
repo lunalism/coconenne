@@ -11,11 +11,16 @@ import { NavigationProgress } from '@/components/navigation-progress';
 import { VisitorTracker } from '@/components/visitor-tracker';
 import { trackingConfig } from '@/lib/analytics/server';
 import { SiteNav } from '@/components/site-nav';
+import { siteOrigin } from '@/lib/supabase/config';
 import { theme } from '@/components/theme';
 import { pretendard } from '@/lib/typography';
 import s from './site.module.css';
 
+// Canonical URLs (alternates.canonical on catalog and product pages) resolve against the configured origin.
+const origin = (() => { try { return siteOrigin(); } catch { return null; } })();
+
 export const metadata: Metadata = {
+  ...(origin ? { metadataBase: new URL(origin) } : {}),
   title: { default: 'coconenne · 손으로 쓰는 시간', template: '%s · coconenne' },
   description: '계절의 문장을 따라 쓰는 일본어 손글씨 교재와 FUMIUNE 개발 이야기.',
   robots: { index: false, follow: false },

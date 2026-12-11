@@ -1,5 +1,5 @@
-// Multi-connection check of the studio MFA attempt limit (public.studio_mfa_attempt) and the
-// authenticator replacement (migration 6) on a real PostgreSQL server. PGlite has one connection, so tests/database.test.ts cannot show that
+// Multi-connection check of the studio MFA attempt limit (public.studio_mfa_attempt), the
+// authenticator replacement (migration 6) and bank-transfer checkout (migration 7) on a real PostgreSQL server. PGlite has one connection, so tests/database.test.ts cannot show that
 // simultaneous attempts from separate connections serialize; this script does.
 //
 // Run ONLY against a disposable local cluster (see docs/VALIDATION.md, "Studio throttle on real
@@ -188,6 +188,122 @@ try {
   assert.equal((await setup.query(`select stage from private.studio_replacements where id = $1`, [replacementId])).rows[0].stage, 'completed');
   assert.equal(Number((await setup.query(`select count(*) from private.studio_factors where user_id = $1 and revoked_at is null`, [admin])).rows[0].count), 2, 'still two approved factors');
   results.push(`E replacement: ${CONNECTIONS} simultaneous begins -> 1 open replacement; ${CONNECTIONS} simultaneous revokes -> 1 revocation; ${CONNECTIONS} simultaneous registrations -> 1 approval, completed, 2 approved factors`);
+
+  // F. Bank-transfer checkout (migration 7). Synthetic product, notices and account only.
+  const product = (await setup.query(`insert into public.products (slug, title, price_krw, description, cover_path) values ('test-concurrent', 'Synthetic concurrent workbook', 1500, 'TEST ONLY', '/covers/test.jpg') returning id`)).rows[0].id;
+  const assetId = (await setup.query(`insert into public.asset_versions (product_id, object_path, byte_length, sha256, label)
+    values ($1, 'test/concurrent.pdf', 10, $2, 'v1') returning id`, [product, 'a'.repeat(64)])).rows[0].id;
+  await setup.query(`insert into public.asset_verifications (asset_version_id, ok) values ($1, true)`, [assetId]);
+  await setup.query(`update public.products set current_asset_version_id = $1, status = 'published' where id = $2`, [assetId, product]);
+  await setup.query(`insert into public.consent_documents (id, kind, title, body, status, approval_note) values
+    ('test-buy', 'purchase', 'Synthetic purchase', 'TEST ONLY', 'active', 'test'), ('test-get', 'download', 'Synthetic download', 'TEST ONLY', 'active', 'test')`);
+  const account = (await operator(setup, bound, `select public.studio_payment_account_save(null, 'Synthetic Bank', '000-0000-0000', 'Synthetic Payee') as id`))[0].id;
+  await operator(setup, bound, `select public.studio_payment_account_set_status($1, 'active')`, [account]);
+  const customer = async (client, user, sid, sql, params) => {
+    await client.query('begin');
+    await client.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ sub: user, role: 'authenticated', session_id: sid,
+      app_metadata: { provider: 'google', providers: ['google'] }, amr: [{ method: 'oauth', timestamp: 1 }] })]);
+    await client.query('set local role authenticated');
+    try { const rows = (await client.query(sql, params)).rows; await client.query('commit'); return rows; }
+    catch (error) { await client.query('rollback'); throw error; }
+  };
+  const newCustomer = async () => {
+    const user = randomUUID(); const sid = randomUUID();
+    await setup.query(`insert into auth.users (id, email) values ($1, $2)`, [user, `${user}@example.test`]);
+    await setup.query(`insert into auth.sessions (id, user_id) values ($1, $2)`, [sid, user]);
+    return { user, sid };
+  };
+  const placeSql = `select public.place_order('test-concurrent', 'test-buy', $1, 'Synthetic Payer', 1500) as id`;
+  // F1. The same customer submits 25 times at once: one order, one snapshot, every call gets its id.
+  const buyer = await newCustomer();
+  const same = await Promise.all(clients.map((client) => customer(client, buyer.user, buyer.sid, placeSql, [account])));
+  assert.equal(new Set(same.map((rows) => rows[0].id)).size, 1, 'one order id for all duplicate submissions');
+  assert.equal(Number((await setup.query(`select count(*) from public.order_payments where user_id = $1`, [buyer.user])).rows[0].count), 1);
+  // F2. 24 customers order while the operator deactivates the only account, for ${ROUNDS} rounds. Each order either
+  //     commits with a full snapshot or is refused with CN_NO_PAYMENT_ACCOUNT; afterwards nobody can order.
+  let committed = 0; let refused = 0;
+  for (let round = 0; round < ROUNDS; round += 1) {
+    await operator(setup, bound, `select public.studio_payment_account_set_status($1, 'active')`, [account]);
+    const people = await Promise.all(clients.slice(1).map(() => newCustomer()));
+    const outcomes = await Promise.allSettled([
+      ...people.map((person, index) => customer(clients[index + 1], person.user, person.sid, placeSql, [account])),
+      operator(clients[0], bound, `select public.studio_payment_account_set_status($1, 'inactive')`, [account]),
+    ]);
+    assert.equal(outcomes.at(-1).status, 'fulfilled', 'the deactivation always succeeds');
+    for (const outcome of outcomes.slice(0, -1)) {
+      if (outcome.status === 'fulfilled') committed += 1;
+      else { assert.match(outcome.reason.message, /CN_NO_PAYMENT_ACCOUNT/); refused += 1; }
+    }
+    const late = await newCustomer();
+    await assert.rejects(customer(setup, late.user, late.sid, placeSql, [account]), /CN_NO_PAYMENT_ACCOUNT/);
+  }
+  // F3. Deterministic lock orders. (a) The deactivation holds the account row lock: orders started meanwhile
+  //     wait, then are all refused. (b) An order holds its share lock: the deactivation waits for it to commit.
+  const claims = (user, sid, aal) => JSON.stringify({ sub: user, role: 'authenticated', session_id: sid, ...(aal ? { aal } : {}),
+    app_metadata: { provider: 'google', providers: ['google'] }, amr: aal ? [{ method: 'totp', timestamp: 2 }, { method: 'oauth', timestamp: 1 }] : [{ method: 'oauth', timestamp: 1 }] });
+  const openAs = async (client, json) => {
+    await client.query('begin');
+    await client.query(`select set_config('request.jwt.claims', $1, true)`, [json]);
+    await client.query('set local role authenticated');
+  };
+  const lockWaiting = async (count) => {
+    for (let tries = 0; tries < 200; tries += 1) {
+      const n = Number((await setup.query(`select count(*) from pg_stat_activity where datname = $1 and wait_event_type = 'Lock'`, [DB])).rows[0].count);
+      if (n >= count) return n;
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    throw new Error(`expected ${count} sessions waiting on a lock`);
+  };
+  await operator(setup, bound, `select public.studio_payment_account_set_status($1, 'active')`, [account]);
+  await openAs(clients[0], claims(admin, bound, 'aal2'));
+  await clients[0].query(`select public.studio_payment_account_set_status($1, 'inactive')`, [account]);
+  const blocked = await Promise.all(clients.slice(1).map(() => newCustomer()));
+  const queued = Promise.allSettled(blocked.map((person, index) => customer(clients[index + 1], person.user, person.sid, placeSql, [account])));
+  const lockWaiters = await lockWaiting(blocked.length);
+  await clients[0].query('commit');
+  const afterDeactivation = await queued;
+  assert.ok(afterDeactivation.every((outcome) => outcome.status === 'rejected' && /CN_NO_PAYMENT_ACCOUNT/.test(outcome.reason.message)),
+    'orders that waited on the deactivation are all refused');
+  refused += afterDeactivation.length;
+  await operator(setup, bound, `select public.studio_payment_account_set_status($1, 'active')`, [account]);
+  const holder = await newCustomer();
+  await openAs(clients[1], claims(holder.user, holder.sid));
+  await setup.query(`insert into auth.sessions (id, user_id) values ($1, $2) on conflict do nothing`, [holder.sid, holder.user]);
+  const held = (await clients[1].query(placeSql, [account])).rows[0].id;
+  const deactivation = operator(clients[0], bound, `select public.studio_payment_account_set_status($1, 'inactive')`, [account]);
+  await lockWaiting(1);
+  await clients[1].query('commit');
+  await deactivation;
+  committed += 1;
+  assert.equal(Number((await setup.query(`select count(*) from public.order_payments where order_id = $1 and account_id = $2`, [held, account])).rows[0].count), 1,
+    'the order that held the lock committed with its snapshot before the deactivation');
+  const orphans = Number((await setup.query(`select count(*) from public.orders o where o.product_id = $1
+    and not exists (select 1 from public.order_payments p where p.order_id = o.id and p.account_id = $2 and p.amount_krw = 1500)`, [product, account])).rows[0].count);
+  assert.equal(orphans, 0, 'every committed order has its payment snapshot');
+  assert.equal(Number((await setup.query(`select count(*) from public.orders where product_id = $1`, [product])).rows[0].count), committed + 1);
+  // F4. 25 simultaneous confirmations of one order: one confirmation row, one audit row.
+  const confirms = await Promise.all(clients.map((client) => operator(client, bound, 'select public.confirm_payment($1, $2, 1500) as r', [same[0][0].id, 'bank-ref-concurrent'])));
+  assert.equal(confirms.filter((rows) => rows[0].r === 'confirmed').length, 1);
+  assert.ok(confirms.every((rows) => ['confirmed', 'already_confirmed'].includes(rows[0].r)));
+  assert.equal(Number((await setup.query(`select count(*) from public.payment_confirmations where order_id = $1`, [same[0][0].id])).rows[0].count), 1);
+  results.push(`F checkout: ${CONNECTIONS} duplicate submissions -> 1 order; ${ROUNDS} free races of ${CONNECTIONS - 1} orders vs a deactivation plus two forced lock orders -> ${committed} committed with snapshots, ${refused} refused CN_NO_PAYMENT_ACCOUNT (incl. all ${lockWaiters} that waited on the deactivation), none after; an order holding its lock made the deactivation wait; ${CONNECTIONS} simultaneous confirmations -> 1`);
+
+  // G. Product URLs (migration 7). Simultaneous registrations with distinct request ids get distinct consecutive
+  //    numbers from the category's counter; simultaneous retries of one request id create one product and one number.
+  const createSql = `select public.studio_create_product($1, 'diary', $2, null, null, 1000, null) as r`;
+  const distinct = await Promise.all(clients.map((client, index) => operator(client, bound, createSql, [randomUUID(), `Synthetic diary ${index}`])));
+  const slugs = distinct.map((rows) => rows[0].r.slug).sort();
+  assert.deepEqual(slugs, Array.from({ length: CONNECTIONS }, (_, i) => `diary-${String(i + 1).padStart(6, '0')}`), 'distinct consecutive numbers, no duplicates');
+  const request = randomUUID();
+  const retried = await Promise.all(clients.map((client) => operator(client, bound, createSql, [request, 'Synthetic retried diary'])));
+  assert.equal(new Set(retried.map((rows) => rows[0].r.slug)).size, 1, 'every retry gets the same product');
+  assert.equal(retried.filter((rows) => rows[0].r.replayed === false).length, 1, 'created once, replayed for the rest');
+  assert.equal(retried[0][0].r.slug, `diary-${String(CONNECTIONS + 1).padStart(6, '0')}`);
+  assert.equal(Number((await setup.query(`select next_number from public.product_categories where code = 'diary'`)).rows[0].next_number), CONNECTIONS + 2, 'one number per product, none spent by retries');
+  assert.equal(Number((await setup.query(`select count(*) from public.products where title = 'Synthetic retried diary'`)).rows[0].count), 1);
+  assert.equal((await setup.query(`select c.code from public.products p join public.product_categories c on c.id = p.category_id where p.slug = 'test-concurrent'`)).rows[0].code,
+    'handwriting', 'a product inserted without a category defaults to handwriting');
+  results.push(`G product URLs: ${CONNECTIONS} simultaneous registrations -> ${CONNECTIONS} distinct consecutive diary-000001..; ${CONNECTIONS} simultaneous retries of one request -> 1 product, 1 number`);
 
   console.log(`PostgreSQL ${version}, default isolation ${isolation}, ${CONNECTIONS} connections`);
   for (const line of results) console.log(`PASS ${line}`);

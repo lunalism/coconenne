@@ -11,9 +11,10 @@ Implemented subset (2026-12-11, Supabase functions in ARCHITECTURE): order `awai
 
 ## Manual bank-transfer workflow
 1. Signed-in customer submits product and quantity (MVP one copy per product/order), server snapshots KRW price, product/version, policy version and order number.
-2. Show bank details from protected configuration; accept payer label as reconciliation hint.
-3. Buyer notification of payment merely requests review.
-4. Admin checks the actual bank statement, amount and order. Same names/amounts need explicit matching; mismatch/partial/overpayments enter review, not auto-acceptance.
+2. Before ordering, the customer chooses one of the **active** payment accounts (bank name only is shown) and enters the depositor name. The order stores an immutable copy of the chosen bank, account number, holder, amount and depositor name (`order_payments`, DEC-052); account edits, deactivation or archival never change it. Accounts are managed in Studio → 설정 → 입금 계좌 (private table, operator MFA). With no active account ordering is closed. This replaces the earlier environment-variable proposal.
+   - Automatic expiry of unpaid orders is **off** pending an owner decision; no deadline or confirmation time is promised.
+3. Buyer notification of payment (“입금했습니다”) merely requests review: it records a time, is shown to operators as “고객 입금 알림 (확인 아님)” and never confirms payment or opens downloads.
+4. Admin checks the actual bank statement, amount and order, and enters the amount received; it must equal the order amount (`CN_AMOUNT_MISMATCH`). Same names/amounts need explicit matching; mismatch/partial/overpayments enter review, not auto-acceptance.
 5. Server transaction inserts unique payment confirmation, activates one entitlement and writes an outbox event with idempotency key order.ready:order_id.
 6. Worker sends notification outside transaction; failure cannot revoke paid access or roll back payment.
 7. Customer gets download from the authenticated library, not a permanent attachment/link in chat.

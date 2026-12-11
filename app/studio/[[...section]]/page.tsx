@@ -1,10 +1,11 @@
 import { notFound } from 'next/navigation';
-import { confirmPayment, setProductStatus, verifyAsset } from '@/app/studio/actions';
+import { confirmPayment, setProductPrice, setProductStatus, verifyAsset } from '@/app/studio/actions';
+import { updateProduct } from '@/app/studio/products/actions';
 import { Suspense } from 'react';
 import { StudioShell } from '@/components/studio-shell';
 import { StudioSkeleton } from '@/components/studio-skeleton';
 import {
-  AuditView, DownloadsView, href, OrdersView, ProductsView, SummaryView,
+  AuditView, DownloadsView, href, OrdersView, parseProductFilter, ProductsView, SummaryView, type ProductDetail,
   type AttemptListRow, type AuditListRow, type List, type Metrics, type OrderListRow,
 } from '@/components/studio-views';
 import { auditKinds } from '@/lib/admin/audit';
@@ -15,6 +16,8 @@ import { parseRange, rangeQuery } from '@/lib/admin/range';
 import { analyticsStatus, visitorAnalytics } from '@/lib/analytics/server';
 import { AnalyticsStatusView, VisitorCountries, VisitorsView } from '@/components/studio-visitors';
 import { requireAdmin } from '@/lib/auth/session';
+import { studioCategories } from '@/lib/admin/categories';
+import { siteOrigin } from '@/lib/supabase/config';
 import { errorMessage } from '@/lib/commerce/errors';
 import { attemptStateLabel } from '@/lib/commerce/labels';
 import { orderStatus } from '@/lib/labels';
@@ -26,13 +29,13 @@ export const maxDuration = 300;
 const descriptions: Record<string, string> = {
   '': '지금 처리할 일과 선택 기간의 입금 확인·주문·다운로드.',
   orders: '입금 확인은 실제 입금 내역과 대조한 뒤에만 진행하세요. 고객 알림은 아직 연결되지 않았습니다.',
-  products: '공개에 필요한 가격·파일·검증·안내와 교재별 성과.',
+  products: '분류별 상품, 공개에 필요한 가격·파일·검증·안내와 상품별 성과.',
   downloads: '유료 교재 다운로드 시도와 전체 파일 수신 확인을 구분합니다.',
   analytics: 'Umami 방문 분석의 설정 상태와 대시보드 링크입니다. 방문 수치는 추정치이며 거래 기록과 섞지 마세요.',
   audit: '운영·주문·인증 기록 (읽기 전용).',
 };
 
-type Query = { error?: string; kind?: string; range?: string; from?: string; to?: string; product?: string; status?: string; open?: string; page?: string; sort?: string };
+type Query = { error?: string; created?: string; category?: string; format?: string; year?: string; colour?: string; kind?: string; range?: string; from?: string; to?: string; product?: string; status?: string; open?: string; page?: string; sort?: string };
 type Tone = AttemptListRow['tone'];
 const code = (error: { code?: string; message?: string } | null) =>
   /CN_[A-Z_]+/.exec(error?.message ?? '')?.[0] ?? error?.code ?? 'unknown';
@@ -113,23 +116,44 @@ async function StudioData({ section: key, supabase, query }: { section: string; 
     const open = query.open === '1' && (status === 'awaiting_payment' || status === 'refund_requested');
     const sort = parseSort('orders', query.sort, open ? 'created_asc' : undefined);
     const { data, error, count, page: shown } = await paged(page, (from, to) => {
-      let request = supabase.from('orders').select('id, order_number, title_snapshot, status, price_krw, created_at, paid_at, refund_requested_at, refund_reason, consent_records(kind, document_id)', { count: 'exact' });
+      let request = supabase.from('orders').select('id, order_number, title_snapshot, status, price_krw, created_at, paid_at, refund_requested_at, refund_reason, transfer_reported_at, consent_records(kind, document_id), order_payments(bank_name, depositor_name)', { count: 'exact' });
       if (!open) request = request.gte('created_at', range.start).lt('created_at', range.end);
       if (productRow) request = request.eq('product_id', productRow.id);
       if (status) request = request.eq('status', status);
       return request.order(sort.column, { ascending: sort.ascending }).order('id', { ascending: sort.ascending }).range(from, to)
-        .overrideTypes<(Omit<OrderListRow, 'purchase_notice'> & { consent_records: { kind: string; document_id: string }[] | null })[], { merge: false }>();
+        .overrideTypes<(Omit<OrderListRow, 'purchase_notice' | 'payment'> & { consent_records: { kind: string; document_id: string }[] | null;
+          order_payments: OrderListRow['payment'] | NonNullable<OrderListRow['payment']>[] })[], { merge: false }>();
     });
     const list: List<OrderListRow> = error ? { ok: false, code: code(error) } : {
       ok: true, total: count ?? 0, page: shown,
-      rows: (data ?? []).map(({ consent_records: records, ...row }) => ({ ...row, purchase_notice: records?.find((record) => record.kind === 'purchase')?.document_id ?? null })),
+      rows: (data ?? []).map(({ consent_records: records, order_payments: payment, ...row }) => ({ ...row,
+        purchase_notice: records?.find((record) => record.kind === 'purchase')?.document_id ?? null,
+        payment: (Array.isArray(payment) ? payment[0] : payment) ?? null })),
     };
     body = <OrdersView base={base} range={range} result={metrics} products={products} product={product} status={status} open={open} sort={sort.key}
       list={list} confirm={(id) => confirmPayment.bind(null, id)} />;
   }
 
-  if (active.key === 'products') body = <ProductsView base={base} range={range} result={metrics}
-    verify={(assetId) => verifyAsset.bind(null, assetId)} setStatus={(slug, next) => setProductStatus.bind(null, slug, next)} />;
+  if (active.key === 'products') {
+    // Storefront fields (operators read every product under RLS) and active payment accounts for the checklist.
+    const [{ data: rows }, { data: accountRows, error: accountError }, categories] = await Promise.all([
+      supabase.from('products').select('slug, description, cover_path, sort_order, duration_months, dated, year_from, month_from, year_to, month_to, colour, issue_year, issue_month, product_categories(code)'),
+      supabase.rpc('studio_payment_accounts'),
+      studioCategories(supabase),
+    ]);
+    type Row = Omit<ProductDetail, 'category'> & { slug: string; product_categories: { code: string } | { code: string }[] | null };
+    const details = new Map(((rows ?? []) as Row[]).map(({ slug, product_categories: embedded, ...detail }) =>
+      [slug, { ...detail, category: (Array.isArray(embedded) ? embedded[0]?.code : embedded?.code) ?? '' }]));
+    const categoryRows = categories.ok ? categories.rows : [];
+    const filter = parseProductFilter(query, categoryRows.map((item) => item.code));
+    let origin = '';
+    try { origin = siteOrigin() ?? ''; } catch { origin = ''; }
+    const accounts = accountError ? null : ((accountRows ?? []) as { status: string }[]).filter((row) => row.status === 'active').length;
+    body = <ProductsView base={base} range={range} result={metrics} details={details} accounts={accounts} uploads categories={categoryRows} filter={filter} origin={origin}
+      created={typeof query.created === 'string' ? query.created.slice(0, 63) : undefined}
+      verify={(assetId) => verifyAsset.bind(null, assetId)} setStatus={(slug, next) => setProductStatus.bind(null, slug, next)}
+      setPrice={(slug) => setProductPrice.bind(null, slug)} update={(slug) => updateProduct.bind(null, slug)} />;
+  }
 
   if (active.key === 'downloads') {
     const sort = parseSort('downloads', query.sort);
