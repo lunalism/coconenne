@@ -1,7 +1,8 @@
 import { Button, TextInput } from '@mantine/core';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { confirmPayment, setProductStatus, verifyAsset } from '@/app/studio/actions';
+import { confirmPayment, renameFactor, setProductStatus, verifyAsset } from '@/app/studio/actions';
+import { LABEL_MAX } from '@/lib/admin/labels';
 import { studioMfaPath, studioPath, studioSections } from '@/lib/admin/paths';
 import { auditLabel, auditKinds } from '@/lib/admin/audit';
 import { Intro } from '@/components/storefront';
@@ -25,7 +26,7 @@ type AuditRow = { id: number; occurred_at: string; kind: string; actor: string |
 const short = (id: unknown) => (typeof id === 'string' && id.length >= 8 ? `${id.slice(0, 8)}…` : '—');
 
 export default async function Admin({ params, searchParams }: {
-  params: Promise<{ section?: string[] }>; searchParams: Promise<{ error?: string; kind?: string }>;
+  params: Promise<{ section?: string[] }>; searchParams: Promise<{ error?: string; kind?: string; renamed?: string }>;
 }) {
   const { section = [] } = await params;
   const active = studioSections.find((tab) => tab.key === (section[0] ?? ''));
@@ -75,6 +76,20 @@ export default async function Admin({ params, searchParams }: {
       <tbody>{Object.entries(orderStatus).map(([key, name]) => <tr key={key}><th scope="row">{name}</th>
         <td>{orderRows.filter((row) => row.status === key).length}</td></tr>)}</tbody>
     </table><p>매출·전환 그래프는 실제 거래 기록이 쌓인 뒤 ANALYTICS 정의에 따라 추가합니다.</p></div>}
+
+    {active.key === '' && <section className={`${s.stack} ${s.studioSection}`} aria-labelledby="factors-title">
+      <h2 id="factors-title">인증 앱</h2>
+      <p className={s.meta}>2단계 인증에서 고르는 이름입니다. 이름만 바뀌고 인증 앱 등록과 코드는 그대로입니다.</p>
+      {query.renamed === '1' && <p className={s.meta} role="status">인증 앱 이름을 바꿨습니다.</p>}
+      {(access.factors ?? []).map((factor) => <article className={s.card} key={factor.id} data-factor-id={factor.id}>
+        <div className={s.row}><h3>{factor.label}</h3><span className={s.meta}>등록 {seoul(factor.approved_at)} KST · ID {factor.id.slice(0, 8)}…</span></div>
+        <form action={renameFactor.bind(null, factor.id)} className={s.inline}>
+          <TextInput name="label" label="새 이름" aria-label={`${factor.label}의 새 이름`} defaultValue={factor.label} required maxLength={LABEL_MAX}
+            autoComplete="off" maw={320} w="100%" />
+          <Button type="submit" variant="default" size="xs" style={{ alignSelf: 'flex-end' }}>이름 저장</Button>
+        </form>
+      </article>)}
+    </section>}
 
     {active.key === 'orders' && <div className={s.stack}>
       {orderRows.length === 0 && <p>주문이 없습니다.</p>}

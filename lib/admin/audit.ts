@@ -15,6 +15,7 @@ const labels: Record<string, string> = {
   studio_mfa_locked: '2단계 인증 잠금',
   studio_mfa_verified: '2단계 인증 완료',
   studio_mfa_factor_approved: '인증 앱 승인',
+  studio_mfa_factor_renamed: '인증 앱 이름 변경',
   studio_unregistered_aal2: '앱 밖에서 올린 인증 세션 거부',
 };
 

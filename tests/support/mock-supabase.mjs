@@ -23,7 +23,7 @@ const state = {
 // provider behaviour read in Supabase Auth's source (internal/api/mfa.go).
 // grant: null or { enroll_until: ISO string | null, revoked: boolean }.
 const freshMfa = () => ({
-  grant: null, factors: new Map(), approved: new Set(), registered: new Map(), mfaChallenges: new Map(),
+  grant: null, factors: new Map(), approved: new Set(), approvedAt: new Map(), labels: new Map(), registered: new Map(), mfaChallenges: new Map(),
   throttle: null, audit: [],
 });
 Object.assign(state, freshMfa());
@@ -98,8 +98,9 @@ createServer(async (request, response) => {
   if (path === '/__state') return send(response, 200, {
     ...state, challenges: undefined, mfaChallenges: undefined,
     sessions: [...state.sessions.values()].map(({ id, revoked, aal }) => ({ id, revoked, aal })),
-    factors: [...state.factors.values()].map(({ id, status }) => ({ id, status, approved: state.approved.has(id) })),
-    approved: [...state.approved], registered: [...state.registered.keys()],
+    factors: [...state.factors.values()].map(({ id, status, friendly_name: name }) => ({ id, status, name, approved: state.approved.has(id), label: state.labels.get(id) ?? null })),
+    labels: undefined, approvedAt: undefined,
+    approved: [...state.approved], registered: [...state.registered].map(([session, entry]) => ({ session, factor: entry.factor })),
   });
   if (path === '/__control' && request.method === 'POST') {
     const { resetMfa, deleteFactors, ageThrottle, ...rest } = JSON.parse(body);
@@ -166,6 +167,10 @@ createServer(async (request, response) => {
         return send(response, 403, { code: 'insufficient_aal', msg: 'AAL2 required to enroll a new factor' });
       }
       if (own.length >= 10) return send(response, 422, { code: 'too_many_enrolled_mfa_factors', msg: 'Maximum number of verified factors reached' });
+      // Supabase: friendly_name is unique per user.
+      if (params.friendly_name && own.some((factor) => factor.friendly_name === params.friendly_name)) {
+        return send(response, 422, { code: 'mfa_factor_name_conflict', msg: 'A factor with this friendly name already exists' });
+      }
       const factor = { id: randomUUID(), user_id: userId, friendly_name: params.friendly_name ?? '', factor_type: 'totp', status: 'unverified',
         created_at: new Date().toISOString(), updated_at: new Date().toISOString(), secret: base32Secret() };
       state.factors.set(factor.id, factor);
@@ -275,6 +280,7 @@ createServer(async (request, response) => {
       if (!state.grant.enroll_until || Date.parse(state.grant.enroll_until) <= Date.now()) return fail('CN_ENROLL_CLOSED');
       if (state.approved.size >= 2) return fail('CN_MFA_FACTOR_LIMIT');
       state.approved.add(factorId);
+      state.approvedAt.set(factorId, new Date().toISOString());
       fresh = true;
       audit(user, 'studio_mfa_factor_approved', { factor: factorId });
     }
@@ -300,11 +306,28 @@ createServer(async (request, response) => {
       if (!operator && session.claims.aal === 'aal2' && !state.audit.some((row) => row.kind === 'studio_unregistered_aal2' && row.detail.session === session.id)) {
         audit(userId, 'studio_unregistered_aal2', { session: session.id });
       }
-      return send(response, 200, { granted: true, admin: operator,
+      const factors = approved.map((id) => ({ id, label: state.labels.get(id) ?? (state.factors.get(id).friendly_name || '인증 앱'),
+        approved_at: state.approvedAt.get(id) }));
+      return send(response, 200, { granted: true, admin: operator, factors,
         enroll_open: !!state.grant.enroll_until && Date.parse(state.grant.enroll_until) > Date.now(),
         enroll_until: state.grant.enroll_until, approved_factors: approved, unapproved_factors: unapproved, locked_until: locked });
     }
 
+    if (path === '/rest/v1/rpc/studio_factor_rename') {
+      const { p_factor: factorId, p_label: raw } = JSON.parse(body || '{}');
+      state.rpc.push({ name: 'studio_factor_rename', args: { factor: factorId } });
+      const fail = (code) => send(response, 400, { code: 'P0001', message: code });
+      if (!operator) return fail('CN_ADMIN_REQUIRED');
+      const label = String(raw ?? '').trim();
+      if (!label || [...label].length > 40 || /\p{Cc}/u.test(label)) return fail('CN_LABEL_INVALID');
+      const factor = state.factors.get(factorId);
+      if (!factor || factor.user_id !== session.user.id || factor.status !== 'verified' || !state.approved.has(factorId)) return fail('CN_MFA_FACTOR_INVALID');
+      const display = (id) => state.labels.get(id) ?? (state.factors.get(id)?.friendly_name || '인증 앱');
+      if ([...state.approved].some((id) => id !== factorId && display(id).toLowerCase() === label.toLowerCase())) return fail('CN_LABEL_TAKEN');
+      state.labels.set(factorId, label);
+      audit(session.user.id, 'studio_mfa_factor_renamed', { factor: factorId });
+      return send(response, 200, null);
+    }
     if (path === '/rest/v1/audit_events' && request.method === 'GET') {
       const kind = url.searchParams.get('kind')?.replace(/^eq\./, '');
       return send(response, 200, operator ? [...state.audit].reverse().filter((row) => !kind || row.kind === kind).slice(0, 200) : []);

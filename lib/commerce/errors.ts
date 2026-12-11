@@ -14,6 +14,8 @@ const messages: Record<string, string> = {
   CN_MFA_FACTOR_LIMIT: '인증 앱은 두 개까지 등록할 수 있습니다.',
   CN_MFA_FACTOR_INVALID: '확인할 수 없는 인증 앱입니다. 등록을 처음부터 다시 진행해 주세요.',
   CN_MFA_SESSION_INVALID: '인증 확인을 마치지 못했습니다. 다시 시도해 주세요.',
+  CN_LABEL_INVALID: '인증 앱 이름은 1~40자로 입력해 주세요.',
+  CN_LABEL_TAKEN: '이미 다른 인증 앱에 쓰고 있는 이름입니다. 구분되는 이름을 입력해 주세요.',
   CN_PRODUCT_UNAVAILABLE: '지금은 주문할 수 없는 교재입니다.',
   CN_PRODUCT_NOT_FOUND: '교재를 찾을 수 없습니다.',
   CN_PRODUCT_INCOMPLETE: '가격과 파일 버전이 등록된 교재만 공개할 수 있습니다.',

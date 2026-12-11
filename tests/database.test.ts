@@ -362,12 +362,13 @@ test('supabase/checks/studio_mfa_state.sql tells "not applied" from "applied" fo
   };
   const before = new PGlite();
   await before.exec(stub);
-  for (const sql of migrations.filter((_, index) => index < migrations.length - 1)) await before.exec(sql);
-  assert.ok(migrationFiles.at(-1)?.startsWith('20261213000000_'), 'migration 3 is the last file');
-  assert.deepEqual(await read(before), { enroll_column: false, studio_tables: 0, studio_functions: 0, studio_triggers: 0, is_admin_plpgsql: false, admin_grants_rows: 0 });
+  for (const [index, sql] of migrations.entries()) if (migrationFiles[index] < '20261213000000') await before.exec(sql);
+  assert.deepEqual(await read(before), { enroll_column: false, studio_tables: 0, studio_functions: 0, studio_triggers: 0, is_admin_plpgsql: false, label_column: false, admin_grants_rows: 0 });
+  for (const [index, sql] of migrations.entries()) if (migrationFiles[index].startsWith('20261213000000')) await before.exec(sql);
+  assert.deepEqual(await read(before), { enroll_column: true, studio_tables: 3, studio_functions: 3, studio_triggers: 3, is_admin_plpgsql: true, label_column: false, admin_grants_rows: 0 });
   await before.close();
   const { db } = await fixture();
-  assert.deepEqual(await read(db), { enroll_column: true, studio_tables: 3, studio_functions: 3, studio_triggers: 3, is_admin_plpgsql: true, admin_grants_rows: 1 });
+  assert.deepEqual(await read(db), { enroll_column: true, studio_tables: 3, studio_functions: 3, studio_triggers: 3, is_admin_plpgsql: true, label_column: true, admin_grants_rows: 1 });
   await db.close();
 });
 
@@ -375,11 +376,12 @@ test('supabase/verify.sql returns the documented expected values', async () => {
   const { db } = await fixture();
   const [row] = (await db.query<Record<string, unknown>>(readFileSync(join(root, 'supabase/verify.sql'), 'utf8'))).rows;
   assert.deepEqual({ ...row, tables: Number(row.tables), tables_without_rls: Number(row.tables_without_rls), functions: Number(row.functions), studio_tables: Number(row.studio_tables), api_privileges_on_studio_tables: Number(row.api_privileges_on_studio_tables) }, {
-    tables: 12, tables_without_rls: 0, bucket_public: false, functions: 12, anon_reads_orders: false,
+    tables: 12, tables_without_rls: 0, bucket_public: false, functions: 13, anon_reads_orders: false,
     authenticated_writes_orders: false, service_role_inserts_verifications: true, definer_reads_auth_sessions: true,
     studio_tables: 3, definer_reads_mfa_factors: true, authenticated_registers_mfa: false, service_role_registers_mfa: true,
     anon_reads_studio_state: false, authenticated_records_attempts: false, anon_records_attempts: false,
-    service_role_records_attempts: true, api_privileges_on_studio_tables: 0,
+    service_role_records_attempts: true, api_privileges_on_studio_tables: 0, authenticated_renames_factors: true,
+    anon_renames_factors: false,
   });
   await db.close();
 });
@@ -632,11 +634,14 @@ test('STUDIO-06: with Supabase-style default privileges, API roles still get not
   for (const role of ['anon', 'authenticated']) {
     assert.equal(await can(role, 'public.studio_mfa_attempt(uuid, uuid)'), false, `${role} attempt`);
     assert.equal(await can(role, 'public.studio_mfa_register(uuid, uuid, uuid)'), false, `${role} register`);
-    for (const fn of ['private.studio_window()', 'private.studio_max_attempts()', 'private.jwt_session_id()', 'private.admin_grants_guard()', 'private.admin_grants_audit()']) {
+    for (const fn of ['private.studio_window()', 'private.studio_max_attempts()', 'private.jwt_session_id()', 'private.admin_grants_guard()', 'private.admin_grants_audit()',
+      'private.studio_label_valid(text)', 'private.studio_factor_label(text, text)']) {
       assert.equal(await can(role, fn), false, `${role} ${fn}`);
     }
   }
   assert.equal(await can('anon', 'public.studio_access()'), false);
+  assert.equal(await can('anon', 'public.studio_factor_rename(uuid, text)'), false);
+  assert.equal(await can('authenticated', 'public.studio_factor_rename(uuid, text)'), true);
   assert.equal(await can('authenticated', 'public.studio_access()'), true);
   assert.equal(await can('service_role', 'public.studio_mfa_attempt(uuid, uuid)'), true);
   assert.equal(await can('service_role', 'public.studio_mfa_register(uuid, uuid, uuid)'), true);
@@ -646,6 +651,55 @@ test('STUDIO-06: with Supabase-style default privileges, API roles still get not
   const schemaUsage = (await db.query<{ role: string; ok: boolean }>(`select r as role, has_schema_privilege(r, 'private', 'usage') as ok
     from unnest(array['anon', 'authenticated']) r`)).rows;
   assert.deepEqual(schemaUsage.filter((row) => row.ok), []);
+  await db.close();
+});
+
+test('STUDIO-07: authenticator labels: set at enrolment, renamed by id by a fully authenticated owner only', async () => {
+  const { db, as, one, service, verifiedSession } = await fixture();
+  const register = (claims: Claims, factor: string) => service(`select public.studio_mfa_register($1, $2, $3)`, [admin, claims.session_id, factor]);
+  await db.query(`update public.admin_grants set enroll_until = now() + interval '1 hour' where user_id = $1`, [admin]);
+  // Two approved factors whose enrolment names are only timestamps (as on the live project before labels).
+  const first = randomUUID();
+  const second = randomUUID();
+  const a = await verifiedSession(admin, first);
+  await db.query(`update auth.mfa_factors set friendly_name = 'coconenne studio 2026-12-11T07:51' where id = $1`, [first]);
+  await register(a, first);
+  const b = await verifiedSession(admin, second);
+  await db.query(`update auth.mfa_factors set friendly_name = 'coconenne studio 2026-12-11T07:53' where id = $1`, [second]);
+  await register(b, second);
+  const labels = async (who: Claims) => ((await one<Record<string, unknown>>(who, `select public.studio_access()`)).factors as { id: string; label: string }[])
+    .map(({ id, label }) => ({ id, label }));
+  assert.deepEqual(await labels(google(admin)), [{ id: first, label: 'coconenne studio 2026-12-11T07:51' }, { id: second, label: 'coconenne studio 2026-12-11T07:53' }]);
+  const rename = (who: Claims, factor: string, label: string) => as(who, `select public.studio_factor_rename($1, $2)`, [factor, label]);
+  // Not fully authenticated: refused (signed out, aal1, other user).
+  await fails(rename(null as unknown as Claims, first, 'x'), 'permission denied');
+  await fails(rename(google(admin), first, '아이폰 · Microsoft Authenticator'), 'CN_ADMIN_REQUIRED');
+  await fails(rename(google(reader), first, 'x'), 'CN_ADMIN_REQUIRED');
+  // Fully authenticated: rename by id; each factor keeps its own id and only its label changes.
+  await rename(a, second, '아이폰 · Oracle Authenticator');
+  await rename(a, first, '  아이폰 · Microsoft Authenticator  ');
+  assert.deepEqual(await labels(a), [{ id: first, label: '아이폰 · Microsoft Authenticator' }, { id: second, label: '아이폰 · Oracle Authenticator' }]);
+  // Labels must be valid and distinct (case-insensitive); renaming to its own label is fine.
+  for (const bad of ['', '   ', 'x'.repeat(41), 'tab\there']) await fails(rename(a, first, bad), 'CN_LABEL_INVALID');
+  await fails(rename(a, first, '아이폰 · ORACLE authenticator'), 'CN_LABEL_TAKEN');
+  await rename(a, first, '아이폰 · Microsoft Authenticator');
+  // Unknown, unapproved, revoked or another user's factor ids are refused; nothing else changes.
+  await fails(rename(a, randomUUID(), 'x'), 'CN_MFA_FACTOR_INVALID');
+  const otherFactor = randomUUID();
+  await db.query(`insert into auth.mfa_factors (id, user_id, factor_type, status) values ($1, $2, 'totp', 'verified')`, [otherFactor, other]);
+  await fails(rename(a, otherFactor, 'x'), 'CN_MFA_FACTOR_INVALID');
+  const unapproved = randomUUID();
+  await db.query(`insert into auth.mfa_factors (id, user_id, factor_type, status) values ($1, $2, 'totp', 'verified')`, [unapproved, admin]);
+  await fails(rename(a, unapproved, 'x'), 'CN_MFA_FACTOR_INVALID');
+  // Secrets, factor rows and sessions are untouched; access still works with both factors.
+  assert.deepEqual((await db.query(`select id, status, friendly_name from auth.mfa_factors where id = any($1) order by friendly_name`, [[first, second]])).rows,
+    [{ id: first, status: 'verified', friendly_name: 'coconenne studio 2026-12-11T07:51' }, { id: second, status: 'verified', friendly_name: 'coconenne studio 2026-12-11T07:53' }]);
+  assert.equal(await one(a, `select public.is_admin()`), true);
+  assert.equal(await one(b, `select public.is_admin()`), true);
+  // API roles cannot write labels directly; renames are audited with the factor id only.
+  await fails(as(a, `update private.studio_factors set label = 'forged'`), 'permission denied');
+  const renamed = (await db.query<{ detail: Record<string, string> }>(`select detail from public.audit_events where kind = 'studio_mfa_factor_renamed' order by id`)).rows;
+  assert.deepEqual(renamed.map((row) => row.detail), [{ factor: second }, { factor: first }, { factor: first }]);
   await db.close();
 });
 

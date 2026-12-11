@@ -3,6 +3,7 @@
 import { createHash } from 'node:crypto';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
+import { cleanLabel } from '@/lib/admin/labels';
 import { studioBase, studioPath } from '@/lib/admin/paths';
 import { requireAdmin } from '@/lib/auth/session';
 import { errorCode } from '@/lib/commerce/errors';
@@ -75,4 +76,22 @@ export async function verifyAsset(assetId: string) {
   if (writeError) redirect(`${back}?error=CN_UNKNOWN`);
   revalidatePath(studioBase, 'layout');
   redirect(ok ? back : `${back}?error=CN_ASSET_UNVERIFIED`);
+}
+
+/**
+ * Renames one of the operator's own approved authenticators. The factor is identified by its id
+ * (never by position or time); public.studio_factor_rename re-checks full studio authentication
+ * (is_admin: grant + registered aal2 session) and that the factor belongs to this user. Only the
+ * display label changes: no factor, secret or session is touched.
+ */
+export async function renameFactor(factorId: string, form: FormData) {
+  const back = studioPath('');
+  const { supabase } = await requireAdmin(back);
+  if (!isUuid(factorId)) redirect(`${back}?error=CN_MFA_FACTOR_INVALID`);
+  const label = cleanLabel(form.get('label'));
+  if (!label) redirect(`${back}?error=CN_LABEL_INVALID`);
+  const { error } = await supabase.rpc('studio_factor_rename', { p_factor: factorId, p_label: label });
+  if (error) redirect(`${back}?error=${errorCode(error)}`);
+  revalidatePath(studioBase, 'layout');
+  redirect(`${back}?renamed=1`);
 }

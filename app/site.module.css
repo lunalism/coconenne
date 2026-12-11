@@ -263,3 +263,23 @@ body:has([data-concept="f"]) .placeholderFooter {
 
 /* Studio audit log: one line per cell; the table scrolls sideways inside .scroll on narrow screens. */
 .auditTable th, .auditTable td { white-space: nowrap; }
+
+/* /studio/mfa: the login page's centred frame (.loginPage/.loginBlock), slightly wider for the QR code
+   and factor choices. Heading and description centred; form content, choices and errors left-aligned. */
+.mfaBlock { max-width: 440px; }
+.mfaBlock h1 { font-size: clamp(1.4rem, 1.3rem + 0.5vw, 1.6rem); }
+.mfaForm { margin-top: 24px; display: grid; gap: 16px; text-align: left; }
+.mfaForm > p { color: var(--color-text); font-size: 0.94rem; line-height: 1.65; }
+.mfaHint { color: var(--color-muted); font-size: 0.86rem; line-height: 1.6; }
+.mfaQr { justify-self: center; display: block; width: 200px; height: 200px; padding: 8px; background: #fff; border: 1px solid var(--color-border); }
+.mfaKey { display: block; margin-top: 4px; padding: 8px 10px; background: #fff; border: 1px solid var(--color-border);
+  font-size: 0.9rem; letter-spacing: 0.04em; overflow-wrap: anywhere; }
+.mfaNotice { margin-top: 20px; text-align: left; padding: 12px 14px; border-left: 3px solid #5f7f52; background: #edf1e8;
+  font-size: 0.94rem; line-height: 1.6; }
+.mfaBlock .loginError { margin-top: 16px; }
+.mfaForm .loginError { margin-top: 0; }
+.mfaSignOut { margin-top: 28px; display: flex; justify-content: center; }
+.mfaChoice { color: var(--color-muted); font-size: 0.84rem; }
+
+/* A titled block after the studio summary table. */
+.studioSection { margin-top: 48px; }

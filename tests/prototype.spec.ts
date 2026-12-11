@@ -531,12 +531,40 @@ test('STUDIO-UI: /studio needs grant + app-verified TOTP (aal2); enrolment windo
     multipart: { 0: JSON.stringify([...leading, '$K1']), ...Object.fromEntries(Object.entries(fields).map(([key, value]) => [`1_${key}`, value])) },
   });
   const accessChecks = async () => (await mockState()).rpc.filter((call: { name: string }) => call.name === 'studio_access').length;
+  // /studio/mfa uses the login page's centred frame: block ≤ 440 px, centred heading and description,
+  // left-aligned form, full-width submit, no sideways overflow and natural vertical scrolling.
+  const expectMfaFrame = async (target: Page, label: string) => {
+    const frame = await target.evaluate(() => {
+      const block = document.querySelector('section[aria-labelledby="mfa-title"]')!;
+      const box = block.getBoundingClientRect();
+      const form = block.querySelector('form:not([action="/auth/logout"])');
+      const submit = form?.querySelector('button[type="submit"]')?.getBoundingClientRect();
+      const formBox = form?.getBoundingClientRect();
+      const alerts = [...block.querySelectorAll('[role="alert"]')].map((node) => getComputedStyle(node).textAlign);
+      return {
+        width: box.width, offCentre: Math.abs((box.left + box.right) / 2 - document.documentElement.clientWidth / 2),
+        heading: getComputedStyle(block.querySelector('h1')!).textAlign, lede: getComputedStyle(block.querySelector('h1 + p')!).textAlign,
+        form: form ? getComputedStyle(form).textAlign : 'left', fullWidth: !submit || !formBox || Math.abs(submit.width - formBox.width) < 1,
+        alerts, overflowX: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+        scrollLocked: [document.documentElement, document.body].some((node) => getComputedStyle(node).overflowY === 'hidden'),
+      };
+    });
+    expect(frame.width, label).toBeLessThanOrEqual(440);
+    expect(frame.offCentre, label).toBeLessThan(2);
+    expect([frame.heading, frame.lede], label).toEqual(['center', 'center']);
+    expect(frame.form, label).toBe('left');
+    expect(frame.fullWidth, label).toBe(true);
+    expect(frame.alerts.every((align) => align === 'left'), label).toBe(true);
+    expect(frame.overflowX, label).toBe(false);
+    expect(frame.scrollLocked, label).toBe(false);
+  };
 
   // 1. Granted but no factor and no window: the studio sends the user to the second-factor step, which is closed.
   await control({ grant: { enroll_until: null, revoked: false } });
   const { context: first, page } = await signIn('/studio/orders');
   await expect(page).toHaveURL(`${app}/studio/mfa?next=%2Fstudio%2Forders`);
-  await expect(page.getByRole('heading', { name: '2단계 인증', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '관리자 2단계 인증', level: 1 })).toBeVisible();
+  await expectMfaFrame(page, 'closed');
   await expect(page.locator('main').getByRole('status')).toContainText('등록 기간도 열려 있지 않습니다');
   await expect(page.getByRole('button', { name: '인증 앱 등록 시작' })).toHaveCount(0);
   for (const path of ['/studio', '/studio/products', '/studio/audit']) {
@@ -544,8 +572,9 @@ test('STUDIO-UI: /studio needs grant + app-verified TOTP (aal2); enrolment windo
     await expect(page).toHaveURL(`${app}/studio/mfa?next=${encodeURIComponent(path)}`);
   }
   // Direct calls to studio actions at aal1 change nothing: no operator RPC is even attempted.
-  for (const [name, args] of [['confirmPayment', ['5d6c9a43-8c7b-4a7f-9d3c-0d1e2f3a4b5c']], ['setProductStatus', ['bimoji-monthly-01', 'published']]] as const) {
-    const response = await callAction(page, actionId('app/studio/actions.ts', name), { evidence: 'forged', matched: 'on' }, [...args]);
+  for (const [name, args] of [['confirmPayment', ['5d6c9a43-8c7b-4a7f-9d3c-0d1e2f3a4b5c']], ['setProductStatus', ['bimoji-monthly-01', 'published']],
+    ['renameFactor', ['5d6c9a43-8c7b-4a7f-9d3c-0d1e2f3a4b5c']]] as const) {
+    const response = await callAction(page, actionId('app/studio/actions.ts', name), { evidence: 'forged', matched: 'on', label: 'forged' }, [...args]);
     expect(response.status(), name).toBeLessThan(500);
   }
   // Enrolment cannot be started outside the window, even by calling the action directly. The action
@@ -554,19 +583,37 @@ test('STUDIO-UI: /studio needs grant + app-verified TOTP (aal2); enrolment windo
   await callAction(page, actionId('app/studio/mfa/actions.ts', 'startEnrollment'), {}, [{}]);
   expect(await accessChecks()).toBeGreaterThan(before);
   let recorded = await mockState();
-  expect(recorded.rpc.map((call: { name: string }) => call.name)).not.toEqual(expect.arrayContaining(['confirm_payment', 'set_product_status', 'studio_mfa_register']));
+  for (const name of ['confirm_payment', 'set_product_status', 'studio_mfa_register', 'studio_factor_rename']) {
+    expect(recorded.rpc.map((call: { name: string }) => call.name)).not.toContain(name);
+  }
   expect(recorded.factors).toEqual([]);
 
   // 2. Owner opens a 30-minute window: enrol, see QR + key, a wrong code is counted, the right one opens the studio.
   await control({ grant: { enroll_until: new Date(Date.now() + 30 * 60_000).toISOString(), revoked: false } });
   await page.goto('/studio/mfa?next=%2Fstudio%2Faudit');
+  await expectMfaFrame(page, 'enrol: name step');
+  // The name is required (the browser blocks an empty submit) and is what the selector shows later.
+  const labelField = page.getByLabel('인증 앱 이름');
+  await expect(labelField).toHaveAttribute('required', '');
+  await labelField.fill('coconenne studio 2026-12-11T07:51');
   await page.getByRole('button', { name: '인증 앱 등록 시작' }).click();
   const qr = page.getByRole('img', { name: '인증 앱 등록용 QR 코드' });
   await expect(qr).toBeVisible();
   expect(await qr.getAttribute('src')).toMatch(/^data:image\/svg\+xml;base64,/);
   const secret = (await page.getByTestId('totp-secret').innerText()).trim();
   expect(secret).toMatch(/^[A-Z2-7]{32}$/);
+  await expectMfaFrame(page, 'enrol: QR step 1440');
   await page.screenshot({ path: info.outputPath('studio-mfa-enroll-1440.png'), fullPage: true });
+  // Short desktop and phone: the QR step is taller than the screen and scrolls naturally to the submit button.
+  for (const viewport of [{ width: 1280, height: 600 }, { width: 360, height: 740 }]) {
+    await page.setViewportSize(viewport);
+    await expectMfaFrame(page, `enrol: QR step ${viewport.width}x${viewport.height}`);
+    expect(await page.evaluate(() => document.documentElement.scrollHeight > innerHeight)).toBe(true);
+    await page.getByRole('button', { name: '등록 확인' }).scrollIntoViewIfNeeded();
+    await expect(page.getByRole('button', { name: '등록 확인' })).toBeInViewport();
+    await page.screenshot({ path: info.outputPath(`studio-mfa-enroll-${viewport.width}x${viewport.height}.png`), fullPage: true });
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
   const code = page.getByLabel('인증 앱의 6자리 코드');
   const wrong = (valid: string) => String((Number(valid) + 500_000) % 1_000_000).padStart(6, '0');
   await code.fill(wrong(totp(secret)));
@@ -601,10 +648,11 @@ test('STUDIO-UI: /studio needs grant + app-verified TOTP (aal2); enrolment windo
   await page.goto('/studio');
   await page.getByRole('link', { name: '예비 인증 앱 추가' }).click();
   await expect(page).toHaveURL(`${app}/studio/mfa?add=1`);
+  await page.getByLabel('인증 앱 이름').fill('임시 기기');
   await page.getByRole('button', { name: '인증 앱 등록 시작' }).click();
-  const spare = (await page.getByTestId('totp-secret').innerText()).trim();
+  const abandoned = (await page.getByTestId('totp-secret').innerText()).trim();
   await control({ grant: { enroll_until: new Date(Date.now() - 1000).toISOString(), revoked: false } });
-  await page.getByLabel('인증 앱의 6자리 코드').fill(totp(spare));
+  await page.getByLabel('인증 앱의 6자리 코드').fill(totp(abandoned));
   await page.getByRole('button', { name: '등록 확인' }).click();
   await expect(page.locator('main').getByRole('alert')).toContainText('인증 앱 등록 기간이 아닙니다');
   await page.goto('/studio');
@@ -612,6 +660,47 @@ test('STUDIO-UI: /studio needs grant + app-verified TOTP (aal2); enrolment windo
   await page.goto('/studio/mfa?add=1');
   await expect(page).toHaveURL(`${app}/studio`);
   expect((await mockState()).approved).toHaveLength(1);
+
+  // The window reopens: a name already in use is refused; a distinct name enrols the backup.
+  await control({ grant: { enroll_until: new Date(Date.now() + 30 * 60_000).toISOString(), revoked: false } });
+  await page.goto('/studio/mfa?add=1');
+  await page.getByLabel('인증 앱 이름').fill('COCONENNE studio 2026-12-11T07:51');
+  await page.getByRole('button', { name: '인증 앱 등록 시작' }).click();
+  await expect(page.locator('main').getByRole('alert')).toContainText('이미 다른 인증 앱에 쓰고 있는 이름입니다');
+  await page.getByLabel('인증 앱 이름').fill('coconenne studio 2026-12-11T07:53');
+  await page.getByRole('button', { name: '인증 앱 등록 시작' }).click();
+  const backup = (await page.getByTestId('totp-secret').innerText()).trim();
+  await page.getByLabel('인증 앱의 6자리 코드').fill(totp(backup));
+  await page.getByRole('button', { name: '등록 확인' }).click();
+  await expect(page).toHaveURL(`${app}/studio`);
+  await control({ grant: { enroll_until: null, revoked: false } });
+  const named = (await mockState()).factors as { id: string; name: string; approved: boolean; status: string }[];
+  expect(named.filter((factor) => factor.approved).map((factor) => factor.name).sort())
+    .toEqual(['coconenne studio 2026-12-11T07:51', 'coconenne studio 2026-12-11T07:53']);
+  expect(named.some((factor) => factor.name === '임시 기기')).toBe(false); // abandoned enrolment cleaned up
+  const microsoftId = named.find((factor) => factor.name.endsWith('07:51'))!.id;
+  const oracleId = named.find((factor) => factor.name.endsWith('07:53'))!.id;
+
+  // Rename in the fully authenticated studio, each form bound to its factor id (not order or time).
+  await page.goto('/studio');
+  const card = (id: string) => page.locator(`article[data-factor-id="${id}"]`);
+  await expect(page.locator('article[data-factor-id]')).toHaveCount(2);
+  await card(oracleId).getByRole('textbox').fill('아이폰 · Oracle Authenticator');
+  await card(oracleId).getByRole('button', { name: '이름 저장' }).click();
+  await expect(page).toHaveURL(`${app}/studio?renamed=1`);
+  await expect(page.locator('main').getByRole('status')).toContainText('인증 앱 이름을 바꿨습니다');
+  await card(microsoftId).getByRole('textbox').fill('아이폰 · oracle authenticator');
+  await card(microsoftId).getByRole('button', { name: '이름 저장' }).click();
+  await expect(page.locator('main').getByRole('alert').first()).toContainText('이미 다른 인증 앱에 쓰고 있는 이름입니다');
+  await card(microsoftId).getByRole('textbox').fill('아이폰 · Microsoft Authenticator');
+  await card(microsoftId).getByRole('button', { name: '이름 저장' }).click();
+  await expect(card(microsoftId).getByRole('heading')).toHaveText('아이폰 · Microsoft Authenticator');
+  await expect(card(oracleId).getByRole('heading')).toHaveText('아이폰 · Oracle Authenticator');
+  await page.screenshot({ path: info.outputPath('studio-factors-1440.png'), fullPage: true });
+  const renames = (await mockState()).rpc.filter((call: { name: string }) => call.name === 'studio_factor_rename').map((call: { args: { factor: string } }) => call.args.factor);
+  expect(renames).toEqual([oracleId, microsoftId, microsoftId]);
+  expect((await mockState()).factors.filter((factor: { approved: boolean }) => factor.approved).map((factor: { id: string; label: string }) => [factor.id, factor.label]).sort())
+    .toEqual([[microsoftId, '아이폰 · Microsoft Authenticator'], [oracleId, '아이폰 · Oracle Authenticator']].sort());
 
   // 4. A session raised to aal2 straight through the Auth API (not through the app) is not an operator session.
   const { context: second, page: other } = await signIn('/library');
@@ -663,15 +752,37 @@ test('STUDIO-UI: /studio needs grant + app-verified TOTP (aal2); enrolment windo
   await other.setViewportSize({ width: 360, height: 740 });
   await expect(other.locator('html')).toHaveJSProperty('scrollWidth', 360);
   await expect(other.locator('header')).toHaveCount(1);
+  await expectMfaFrame(other, 'locked 360');
   await other.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   await other.screenshot({ path: info.outputPath('studio-mfa-locked-360.png'), fullPage: true });
   expect((await mockState()).registered).toHaveLength(1);
   // After the window passes the operator can verify again.
   await control({ ageThrottle: true });
+  // Choosing a factor by its label submits that factor's id: the Microsoft app's code does not
+  // verify the Oracle factor, the Oracle app's code does, and the session is registered with it.
+  await other.setViewportSize({ width: 1440, height: 900 });
   await other.goto('/studio/mfa?next=%2Fstudio%2Fproducts');
+  const choices = other.getByRole('radiogroup', { name: '사용할 인증 앱' });
+  await expect(choices.getByRole('radio')).toHaveCount(2);
+  await expect(choices.getByRole('radio', { name: '아이폰 · Microsoft Authenticator' })).toHaveValue(microsoftId);
+  await expect(choices.getByRole('radio', { name: '아이폰 · Oracle Authenticator' })).toHaveValue(oracleId);
+  await choices.getByRole('radio', { name: '아이폰 · Oracle Authenticator' }).check();
+  await expectMfaFrame(other, 'challenge with two factors');
+  await other.screenshot({ path: info.outputPath('studio-mfa-choose-1440.png'), fullPage: true });
   await other.getByLabel('인증 앱의 6자리 코드').fill(totp(secret));
   await other.getByRole('button', { name: '확인', exact: true }).click();
+  await expect(other.locator('main').getByRole('alert').filter({ hasText: '코드가' })).toContainText('코드가 맞지 않거나');
+  await expectMfaFrame(other, 'challenge error');
+  await other.setViewportSize({ width: 360, height: 740 });
+  await expectMfaFrame(other, 'challenge 360');
+  await other.screenshot({ path: info.outputPath('studio-mfa-choose-360.png'), fullPage: true });
+  await other.setViewportSize({ width: 1440, height: 900 });
+  await choices.getByRole('radio', { name: '아이폰 · Oracle Authenticator' }).check();
+  await other.getByLabel('인증 앱의 6자리 코드').fill(totp(backup));
+  await other.getByRole('button', { name: '확인', exact: true }).click();
   await expect(other).toHaveURL(`${app}/studio/products`);
+  const registered = (await mockState()).registered as { factor: string }[];
+  expect(registered.at(-1)?.factor).toBe(oracleId);
 
   // 6. Revoking the grant ends studio access for every session at once: 403.
   await control({ grant: { enroll_until: null, revoked: true } });

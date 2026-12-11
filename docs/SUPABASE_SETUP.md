@@ -19,7 +19,8 @@ All are server-side; there are no `NEXT_PUBLIC_*` variables. See [.env.example](
    1. [`supabase/migrations/20261211000000_foundation.sql`](../supabase/migrations/20261211000000_foundation.sql)
    2. [`supabase/migrations/20261212000000_sessions_consent_delivery.sql`](../supabase/migrations/20261212000000_sessions_consent_delivery.sql)
    3. [`supabase/migrations/20261213000000_studio_mfa_audit.sql`](../supabase/migrations/20261213000000_studio_mfa_audit.sql). **New in session 15; applied to the live project by the owner on 2026-12-11 (owner-observed: state check `true, 3, 3, 3, true, 0`; `verify.sql` permission values matched, per the owner's screenshots; not observed by the agent).** It adds studio MFA, the enrolment window, the attempt throttle and the append-only audit (DEC-043). Apply it before deploying the `/studio` code: the new app calls `studio_access`, which the live database doesn't have yet. Once it is applied, the live project refuses operator access to every session that hasn't verified through the new step. That is intended, and nobody holds a grant today.
-   4. [`supabase/verify.sql`](../supabase/verify.sql) (read-only). Expected one row: `tables 12`, `tables_without_rls 0`, `bucket_public false`, `functions 12`, `anon_reads_orders false`, `authenticated_writes_orders false`, `service_role_inserts_verifications true`, `definer_reads_auth_sessions true`, `studio_tables 3`, `definer_reads_mfa_factors true`, `authenticated_registers_mfa false`, `service_role_registers_mfa true`, `anon_reads_studio_state false`, `authenticated_records_attempts false`, `anon_records_attempts false`, `service_role_records_attempts true`, `api_privileges_on_studio_tables 0`. (Before the third migration, the query fails: it names functions that don't exist yet. Use the rollout steps in §1.1.)
+   4. [`supabase/migrations/20261214000000_studio_factor_labels.sql`](../supabase/migrations/20261214000000_studio_factor_labels.sql). **New in session 16.** It adds authenticator labels (DEC-045), applied by the owner on 2026-12-11 (owner-observed). See §1.2.
+   5. [`supabase/verify.sql`](../supabase/verify.sql) (read-only). Expected one row: `tables 12`, `tables_without_rls 0`, `bucket_public false`, `functions 13`, `anon_reads_orders false`, `authenticated_writes_orders false`, `service_role_inserts_verifications true`, `definer_reads_auth_sessions true`, `studio_tables 3`, `definer_reads_mfa_factors true`, `authenticated_registers_mfa false`, `service_role_registers_mfa true`, `anon_reads_studio_state false`, `authenticated_records_attempts false`, `anon_records_attempts false`, `service_role_records_attempts true`, `api_privileges_on_studio_tables 0`, `authenticated_renames_factors true`, `anon_renames_factors false` (19 values). (Before the third migration, the query fails: it names functions that don't exist yet. Use the rollout steps in §1.1.)
    If a file fails, stop and keep the error text; a multi-statement run normally executes as one implicit transaction, but confirm with `verify.sql` before re-running anything.
 ### 1.1 Rollout of migration 3 (studio MFA) on the live project
 **Status:** steps 1–4 were run by the owner on 2026-12-11. The owner reported the state check result as `true, 3, 3, 3, true, 0` and said the `verify.sql` permission values matched the expected ones (screenshots). These are owner-observed, not observed by the agent. Steps 5–6 are the session 15 deployment (see HANDOFF). Nobody holds an admin grant.
@@ -34,7 +35,7 @@ All are server-side; there are no `NEXT_PUBLIC_*` variables. See [.env.example](
 1. **Pre-check (read-only, SQL Editor):** run `supabase/checks/studio_mfa_state.sql`. Expect `enroll_column false`, `studio_tables 0`, `studio_functions 0`, `studio_triggers 0`, `is_admin_plpgsql false`, `admin_grants_rows 0`. If anything else appears, stop.
 2. **Apply:** run `supabase/migrations/20261213000000_studio_mfa_audit.sql` whole, once. PostgreSQL runs a multi-statement script sent as one query as a single transaction, so a failure should leave nothing behind. Step 3 confirms that rather than assuming it.
 3. **State check:** run `supabase/checks/studio_mfa_state.sql` again. Expect `true, 3, 3, 3, true, 0`.
-4. **Verify:** run `supabase/verify.sql`. Expect the 17 values in §1 item 4.
+4. **Verify:** run `supabase/verify.sql`. With migration 3 only, the query fails on `studio_factor_rename`, which arrives in migration 4. The 17 values checked on 2026-12-11 were the ones before migration 4; after §1.2, expect the 19 values in §1 item 5.
 5. **Deploy:** only then deploy the `/studio` code, which needs `SUPABASE_SECRET_KEY` in Vercel Production (already listed there; check it's present without displaying it).
 6. **Live checks:** run the §9 checks. Public pages, `/login`, `/library` and a free download should behave exactly as before. `/admin` should return 404, and `/studio` should go to login, or 403 for signed-in users.
 
@@ -46,6 +47,26 @@ All are server-side; there are no `NEXT_PUBLIC_*` variables. See [.env.example](
   - `definer_reads_mfa_factors` fails or the query errors on `auth.mfa_factors`: the definer can't read Supabase's MFA table. Studio access then stays refused, which is safe. Stop and investigate; don't grant broader access.
 - **The app deployment fails or misbehaves after step 4:** roll back to the previous production deployment in Vercel (`d8e415b`, the current one). The old app works with the new database: public flows are unchanged and its `/admin` returns 403. The database stays forward; there is no SQL rollback.
 - **The app is deployed before the migration by mistake:** public pages, login, library and downloads keep working. `/studio` returns a server error until steps 1–4 are done. Apply the migration rather than rolling back the code.
+
+### 1.2 Rollout of migration 4 (authenticator labels)
+**Status:** applied by the owner on 2026-12-11. The owner reported all 19 `verify.sql` values as matching, including `functions 13`, `studio_tables 3`, `api_privileges_on_studio_tables 0`, `authenticated_renames_factors true` and `anon_renames_factors false`. These are owner-observed, not observed by the agent. Step 5 is the session 16 deployment. Migration 4 changes no access rule.
+- **What it changes:**
+  - adds a `label` column to `private.studio_factors`;
+  - replaces `public.studio_access()`, adding a `factors` list with ids and labels and keeping every earlier field and check;
+  - adds `public.studio_factor_rename(factor, label)` for fully authenticated operators.
+- **What it doesn't touch:** factors, secrets, sessions and grants.
+- **Order matters:** apply it **before** deploying the session 16 code. The new `/studio/mfa` reads factor labels from `studio_access`. Against migration 3 alone, the new page shows no approved factors, so it would show "등록 기간도 열려 있지 않습니다" and not the code prompt. That refuses access rather than granting it, but it would block you until the migration is applied. The deployed code ignores the new field, so applying the migration first is safe.
+
+1. **Pre-check:** run `supabase/checks/studio_mfa_state.sql`. Expect `true, 3, 3, 3, true, false, 1`, where `label_column false` means not yet applied and `1` is your grant.
+2. **Apply:** run `supabase/migrations/20261214000000_studio_factor_labels.sql` whole, once.
+3. **State check:** expect `label_column true`; the rest is unchanged.
+4. **Verify:** run `supabase/verify.sql` and expect the 19 values in §1 item 5.
+5. **Deploy, then rename:** deploy the code. Sign in to `/studio` and rename each authenticator in the 인증 앱 section. Each form is bound to that factor's id; the card shows the factor's current name, enrolment time and id prefix.
+
+**If it fails:**
+- **Step 2 errors and step 3 still shows `label_column false`:** nothing changed. Keep the error text and re-run after a reviewed fix.
+- **`label_column true` but `verify.sql` differs:** re-run only the last three revoke/grant lines of migration 4.
+- **Never revert `studio_access()` to an earlier body to recover.** The new body keeps every check, so there is nothing to undo for safety.
 
 3. Project settings compatibility (tested in PGlite with the same configuration, `tests/database.test.ts`):
    - **Automatic table grants disabled**: supported. The migrations grant exactly what is needed: `SELECT` for `anon` on `products` and `consent_documents`; `SELECT` for `authenticated` on the readable tables; `SELECT, INSERT` for `service_role` on `asset_verifications`; `EXECUTE` on the RPC functions. No INSERT/UPDATE/DELETE goes to `anon`/`authenticated`.
@@ -78,7 +99,7 @@ All are server-side; there are no `NEXT_PUBLIC_*` variables. See [.env.example](
 5. Pushing to `main` triggers the connected Vercel production deployment; push only when the owner asks.
 
 ## 5. Administrator bootstrap
-Status 2026-12-11: **deferred**. The intended administrator Google account cannot be created yet. Do not grant admin to any other account in the meantime (DEC-036). Until then `/studio` returns 403 for every signed-in user, and `/admin` is a 404.
+Status 2026-12-11: the administrator is the owner's existing Google account (DEC-044, replacing DEC-036's administrator part). The owner grants it in the SQL Editor by its User UID; no other account gets a grant. Until then `/studio` returns 403 for every signed-in user, and `/admin` is a 404.
 
 Operator access is an `admin_grants` row keyed by the Supabase user id **plus** a TOTP second factor verified through `/studio/mfa` (DEC-043). The API roles cannot read or write `admin_grants`.
 

@@ -48,6 +48,8 @@ export type StudioAccess = {
   enroll_open?: boolean;
   enroll_until?: string | null;
   approved_factors?: string[];
+  /** Approved factors with display labels, oldest first. Identified by id only. */
+  factors?: { id: string; label: string; approved_at: string }[];
   unapproved_factors?: number;
   locked_until?: string | null;
 };

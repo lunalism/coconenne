@@ -7,24 +7,29 @@ import { requireCustomer, studioAccess } from '@/lib/auth/session';
 import { seoul } from '@/lib/catalog';
 import { errorCode, errorMessage } from '@/lib/commerce/errors';
 import { isUuid } from '@/lib/commerce/labels';
+import { cleanLabel, sameLabel } from '@/lib/admin/labels';
 import { createServiceClient } from '@/lib/supabase/service';
 
 // Second factor for /studio. Nothing here logs codes, secrets, QR data or tokens.
 // Server actions are reachable by POST from any page, so each one re-checks the
 // grant in SQL; the database decides operator access (public.is_admin).
 
-export type EnrollState = { factorId?: string; qr?: string; secret?: string; error?: string };
+export type EnrollState = { factorId?: string; qr?: string; secret?: string; label?: string; error?: string };
 export type VerifyState = { error?: string };
 
 const failed = (error: unknown) => errorMessage(errorCode(error)) ?? errorMessage('CN_UNKNOWN')!;
 
 /** Starts a TOTP enrolment inside the owner-set window (the window is enforced again at approval, in SQL). */
-export async function startEnrollment(_previous: EnrollState, _form: FormData): Promise<EnrollState> {
+export async function startEnrollment(_previous: EnrollState, form: FormData): Promise<EnrollState> {
   const { supabase } = await requireCustomer(studioMfaPath);
   const access = await studioAccess(supabase);
   if (!access.granted) forbidden();
   if (!access.enroll_open) return { error: errorMessage('CN_ENROLL_CLOSED') };
   if ((access.approved_factors?.length ?? 0) >= 2) return { error: errorMessage('CN_MFA_FACTOR_LIMIT') };
+  // The operator's own name for this authenticator, stored by Supabase as the factor's friendly_name.
+  const label = cleanLabel(form.get('label'));
+  if (!label) return { error: errorMessage('CN_LABEL_INVALID') };
+  if ((access.factors ?? []).some((factor) => sameLabel(factor.label, label))) return { error: errorMessage('CN_LABEL_TAKEN') };
   const mfa = supabase.auth.mfa;
   // Abandoned enrolments leave unverified factors behind; clear them so the limit is not reached.
   const listed = await mfa.listFactors();
@@ -32,16 +37,17 @@ export async function startEnrollment(_previous: EnrollState, _form: FormData): 
     if (factor.factor_type === 'totp' && factor.status === 'unverified') await mfa.unenroll({ factorId: factor.id });
   }
   const { data, error } = await mfa.enroll({
-    factorType: 'totp', issuer: 'coconenne studio', friendlyName: `coconenne studio ${new Date().toISOString().slice(0, 16)}`,
+    factorType: 'totp', issuer: 'coconenne studio', friendlyName: label,
   });
   if (error || !data || data.type !== 'totp') {
     return { error: error?.code === 'insufficient_aal'
       ? '이미 인증 앱이 등록되어 있습니다. 먼저 2단계 인증을 마친 뒤 추가하세요.'
+      : error?.code === 'mfa_factor_name_conflict' ? errorMessage('CN_LABEL_TAKEN')
       : '인증 앱 등록을 시작하지 못했습니다. 다시 시도해 주세요.' };
   }
   // supabase-js returns the SVG behind a raw data-URI prefix; re-encode it so it is a valid image URL.
   const svg = data.totp.qr_code.replace(/^data:image\/svg\+xml;utf-8,/, '');
-  return { factorId: data.id, qr: `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`, secret: data.totp.secret };
+  return { factorId: data.id, qr: `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`, secret: data.totp.secret, label };
 }
 
 /**

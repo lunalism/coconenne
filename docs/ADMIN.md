@@ -60,6 +60,8 @@ How the app routes each case:
 - **Granted but not yet verified** (any of 2–4 missing): sent to `/studio/mfa?next=…`.
 
 ### Second-factor step (`/studio/mfa`)
+Same centred frame as `/login` (DEC-045). Each authenticator has an operator-chosen name, entered at enrolment and renamable in `/studio` (요약 → 인증 앱) after full authentication. Factors are always identified by id; the name is display text only.
+
 **Enrolment**
 - Offered only while `admin_grants.enroll_until` is in the future, and only while fewer than 2 factors are approved.
 - The owner sets that window in SQL, at most 24 hours ahead.
@@ -104,7 +106,7 @@ Known residual risks:
 - `/studio/audit` is read-only: newest 200 rows, filterable by kind, with user and order ids shortened.
 
 ### Runbooks (SQL Editor; replace the placeholders; nothing here has been run on the live project)
-**First operator, once the intended account exists** (DEC-036: nobody else gets a grant):
+**First operator: the owner's existing Google account** (DEC-044; nobody else gets a grant, and access is never automatic):
 ```sql
 -- 1. After that account signs in once at /login, find its id:
 select id, created_at from auth.users order by created_at desc limit 5;

@@ -1,9 +1,47 @@
 # Handoff
 
-Updated 2026-12-11 (Asia/Seoul), fifteenth session.
+Updated 2026-12-11 (Asia/Seoul), sixteenth session.
+
+## Session 16: administrator account changed (DEC-044); authenticator labels and MFA page layout (DEC-045)
+**Owner-observed (2026-12-11; reported by the owner, not observed by the agent):** migration 4 applied in production. All 19 `verify.sql` values matched, including `functions 13`, `studio_tables 3`, `api_privileges_on_studio_tables 0`, `authenticated_renames_factors true` and `anon_renames_factors false`. The owner will rename the two authenticators through `/studio` after deployment; the agent changes no live label or authentication setting.
+
+**Authenticator labels and `/studio/mfa` layout (committed and pushed at the end of session 16; commit and live results in the next session's entry)**
+- **Why:** Supabase can't rename a factor, so labels are app-side. Enrolment asks for a name, which becomes the factor's `friendly_name`. Renames go to `private.studio_factors.label` through `public.studio_factor_rename(factor id, label)`.
+  - Rename requires full studio authentication and ownership of an approved, verified factor, checked in SQL and in the `renameFactor` action.
+  - Labels must be distinct (case-insensitive), 1–40 characters, with no control characters.
+  - Renames are audited by factor id.
+  - The selector shows labels with enrolment times and submits factor ids.
+- **No re-enrolment:** existing factors keep their ids and secrets. Until renamed, they show their enrolment names.
+- **The owner's two factors:** they currently show "coconenne studio …07:51" and "…07:53". The owner renames them in `/studio` → 요약 → 인증 앱 after migration 4 and this deployment. The agent changed no live label.
+- **Layout:** `/studio/mfa` now uses the login page's centred frame, with a 440 px block and the heading "관리자 2단계 인증". The same frame covers the closed, enrolment (name, then QR code), verification and lockout states.
+- **Migration 4:** `20261214000000_studio_factor_labels.sql`, rollout in SUPABASE_SETUP §1.2. It was applied by the owner before this deployment (above).
+- **Checks:**
+  - `pnpm test` 39/39, including STUDIO-07 for labels and rename by id and STUDIO-06 extended to the new functions.
+  - Typecheck clean; clean build.
+  - `pnpm test:browser` 12/12. STUDIO-UI now covers:
+    - a required name at enrolment and refusal of a duplicate name;
+    - cleanup of an abandoned enrolment;
+    - renaming both factors by id;
+    - choosing "Oracle" submits the Oracle factor's id: the Microsoft app's code fails and the Oracle app's code registers the session with that factor id;
+    - a forged rename action at aal1 reaching no RPC;
+    - frame checks in the closed, enrolment (1440, 1280×600, 360×740), verification, error and lockout states.
+
+- **Decision:** the single operator is the owner's existing Google account, the one first used to sign in. This replaces DEC-036's administrator part. There is no automatic or email-based admin access. The owner runs the grant SQL for that account's User UID, with a one-hour enrolment window, and closes the window after enrolling two authenticators (ADMIN runbook). The email and UID are not in the repository.
+- **Not done:** no SQL executed and no grant made by the agent.
+
+**Session 15 results (observed after the push)**
+- **Commit:** `681c8ea`, a fast-forward from `d8e415b`, with the owner's noreply identity and no trailer. Vercel status `success`.
+- **Live checks** (plain requests and headless Chrome, signed out):
+  - `/`, `/books`, the 12월호 page, `/free-workbook`, `/fonts/fumiune` and `/login` return 200. `/samples` returns 308 to `/free-workbook`, and `/library` redirects to `/login?next=%2Flibrary`.
+  - `/admin`, `/admin/orders` and `/admin/mfa` are 404s with no `Location` and no "studio" in the body.
+  - `/studio`, `/studio/orders` and `/studio/mfa` redirect to `/login?next=…`.
+  - The login page shows the name/email notice, with no consent or "nothing collected" wording, no header image and no overflow at 1440 or 360.
+  - OAuth start, stopped at Supabase's authorize step: Google provider, redirect `https://coconenne.net/auth/callback`, S256, return path in an HttpOnly cookie scoped to `/auth/callback`.
+  - The free PDF link is unchanged, with the same bytes and SHA-256.
+- **Not verified:** `SUPABASE_SECRET_KEY` in Vercel Production. There is no Vercel CLI access here; the owner's earlier report of four Production variables matches the documented four, but the agent didn't observe it. Signed-in pages after this deployment are also unverified.
 
 ## Session 15: `/studio` operator console with database-enforced MFA and audit (AUTH-02 steps 1–2; committed and deployed together with session 14)
-The agent applied nothing to the live Supabase project; the owner applied migration 3 (owner-observed checks below). The work was committed and pushed together with session 14 at the end of the session. No grants were made, and the intended administrator account is unchanged. No provider settings, live users, prices or Node version changed. The session 14 PRIV-01 work is still uncommitted alongside this.
+The agent applied nothing to the live Supabase project; the owner applied migration 3 (owner-observed checks below). The work was committed and pushed together with session 14 at the end of the session. No grants were made, and the intended administrator account is unchanged. No provider settings, live users, prices or Node version changed. The session 14 PRIV-01 work was committed with it (`681c8ea`).
 
 **What changed**
 - **Routes:**
@@ -80,7 +118,7 @@ STUDIO-UI covers:
 
 **Deployment:** the PRIV-01 and studio changes were committed and pushed together after this (commit and live results in the next session's entry).
 
-**Next for the owner:** when the intended account exists, follow the ADMIN runbook.
+**Next for the owner:** grant the existing Google account by its User UID and enrol two authenticators (DEC-044, ADMIN runbook).
 
 ## Session 14: PRIV-01, personal-data inventory, name and email only (committed and deployed with session 15)
 Nothing was committed, pushed or deployed. No live users, database rows, provider settings, admin access, prices or Node version were changed. No real user data or secrets were read.
