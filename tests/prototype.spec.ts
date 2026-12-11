@@ -14,6 +14,117 @@ async function expectCoversLoaded(page: import('@playwright/test').Page) {
   }
 }
 
+/** Interior previews: `count` whole A4 pages, decoded, readable size, page numbers, and click-to-enlarge. */
+async function expectPreviews(page: import('@playwright/test').Page, count: number, total: number, shot?: string) {
+  const list = page.locator('main ol[aria-label$="미리 보기"]');
+  const images = list.locator('img[src*="previews"]');
+  await expect(images).toHaveCount(count);
+  for (const image of await images.all()) {
+    await image.scrollIntoViewIfNeeded();
+    await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
+    const box = (await image.boundingBox())!;
+    expect(Math.abs(box.height / box.width - 1754 / 1241)).toBeLessThan(0.02);
+    expect(box.width).toBeGreaterThanOrEqual(Math.min(300, page.viewportSize()!.width - 80)); // not a thumbnail
+    expect((await image.getAttribute('alt'))?.length).toBeGreaterThan(10);
+  }
+  await expect(list.getByText(new RegExp(`^${total}쪽 중 \\d+쪽$`))).toHaveCount(count);
+  await list.getByRole('link', { name: /크게 보기/ }).first().click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('button', { name: /쪽 · / })).toHaveCount(count);
+  await expect(dialog).toContainText(`${total}쪽 중`);
+  await expectWholePage(page);
+  if (shot) await page.screenshot({ path: shot });
+  await dialog.getByRole('button', { name: '닫기' }).click();
+  await expect(dialog).toHaveCount(0);
+}
+
+/** The viewer shows the entire, undistorted page inside the viewport with nothing to scroll, title and close visible. */
+async function expectWholePage(page: import('@playwright/test').Page) {
+  const dialog = page.getByRole('dialog');
+  const image = dialog.locator('[data-viewer-stage] img');
+  await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
+  // Measure after the open transition has finished.
+  await expect.poll(() => dialog.evaluate((root) => getComputedStyle(root).opacity === '1' && ['none', 'matrix(1, 0, 0, 1, 0, 0)'].includes(getComputedStyle(root).transform))).toBe(true);
+  const fit = await dialog.evaluate((root) => {
+    const stage = root.querySelector<HTMLElement>('[data-viewer-stage]')!;
+    const img = stage.querySelector('img')!.getBoundingClientRect();
+    const area = stage.getBoundingClientRect();
+    const content = root.closest<HTMLElement>('section') ?? root;
+    return {
+      ratio: img.height / img.width, inViewport: img.top >= 0 && img.left >= 0 && img.bottom <= innerHeight + 0.5 && img.right <= innerWidth + 0.5,
+      inStage: img.top >= area.top - 0.5 && img.bottom <= area.bottom + 0.5 && img.left >= area.left - 0.5 && img.right <= area.right + 0.5,
+      stageScrolls: stage.scrollHeight > stage.clientHeight + 1 || stage.scrollWidth > stage.clientWidth + 1,
+      dialogScrolls: content.scrollHeight > content.clientHeight + 1, contentBottom: content.getBoundingClientRect().bottom,
+      height: img.height,
+    };
+  });
+  expect(Math.abs(fit.ratio - 1754 / 1241)).toBeLessThan(0.02);
+  expect(fit, JSON.stringify(fit)).toMatchObject({ inViewport: true, inStage: true, stageScrolls: false, dialogScrolls: false });
+  expect(fit.contentBottom).toBeLessThanOrEqual(page.viewportSize()!.height + 0.5);
+  expect(fit.height).toBeGreaterThan(page.viewportSize()!.height * 0.45); // fitted to the screen, not a thumbnail
+  for (const control of [dialog.getByRole('heading').first(), dialog.getByRole('button', { name: '닫기' })]) await expect(control).toBeInViewport();
+}
+
+/** Header navigation: on narrow screens the links sit behind the “메뉴” disclosure button. */
+async function clickNav(page: import('@playwright/test').Page, name: string) {
+  const toggle = page.getByRole('button', { name: '메뉴', exact: true });
+  if (await toggle.isVisible()) await toggle.click();
+  await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('link', { name, exact: true }).click();
+}
+
+/** Signed-out header: 무료 체험 → 손글씨 교재 → 폰트 → 내 서재, then a labelled 로그인; compact menu on narrow screens. */
+async function expectSignedOutHeader(page: import('@playwright/test').Page, width: number) {
+  const header = page.locator('header');
+  const nav = header.getByRole('navigation', { name: '주 메뉴' });
+  const names = await nav.locator('a').evaluateAll((links) => links.map((link) => link.textContent!.replace('↗', '').trim()));
+  expect(names).toEqual(['무료 체험', '손글씨 교재', '폰트', '내 서재']);
+  // The links may be collapsed behind 메뉴 on narrow screens: read them regardless of visibility.
+  await expect(nav.getByRole('link', { name: '폰트', exact: true, includeHidden: true })).toHaveAttribute('href', '/fonts/fumiune');
+  await expect(nav.getByRole('link', { name: /^내 서재/, includeHidden: true })).toHaveAttribute('href', '/library');
+  const login = header.getByRole('link', { name: '로그인', exact: true });
+  await expect(login).toBeVisible();
+  await expect(login).toHaveAttribute('href', '/login');
+  expect(await nav.getByRole('link', { name: /^내 서재/, includeHidden: true }).evaluate((library, after) => !!(library.compareDocumentPosition(after as Node) & Node.DOCUMENT_POSITION_FOLLOWING), await login.elementHandle())).toBe(true);
+  await expect(header.getByRole('button', { name: /^계정 메뉴/ })).toHaveCount(0);
+  const toggle = header.getByRole('button', { name: '메뉴', exact: true });
+  if (width > 720) {
+    await expect(toggle).toBeHidden();
+    const [library, signIn] = [await nav.getByRole('link', { name: '내 서재', exact: true }).boundingBox(), await login.boundingBox()];
+    expect(signIn!.x).toBeGreaterThan(library!.x + library!.width);
+    return;
+  }
+  // Compact menu: keyboard opens it, Escape closes it and returns focus; text keeps its size and nothing overflows.
+  await expect(nav.getByRole('link', { name: '무료 체험', exact: true })).toBeHidden();
+  await toggle.focus();
+  await page.keyboard.press('Enter');
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  for (const name of ['무료 체험', '손글씨 교재', '폰트', '내 서재']) await expect(nav.getByRole('link', { name, exact: true })).toBeInViewport();
+  expect(await nav.getByRole('link', { name: '손글씨 교재', exact: true }).evaluate((link) => parseFloat(getComputedStyle(link).fontSize))).toBeGreaterThanOrEqual(16);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+  await page.keyboard.press('Escape');
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(toggle).toBeFocused();
+  await expect(nav.getByRole('link', { name: '무료 체험', exact: true })).toBeHidden();
+}
+
+async function expectTypography(page: import('@playwright/test').Page) {
+  const fonts = await page.evaluate(async () => {
+    await document.fonts.ready;
+    const family = (selector: string) => getComputedStyle(document.querySelector(selector)!).fontFamily;
+    return {
+      loaded: [...document.fonts].filter((face) => /^pretendard$/i.test(face.family) && face.status === 'loaded').map((face) => face.weight).sort(),
+      body: family('body'), heading: family('h1'), header: family('header a'), footer: family('footer a'),
+      japanese: [...document.querySelectorAll('main [lang="ja"]')].filter((node) => !node.closest('[data-specimen]')).map((node) => getComputedStyle(node).fontFamily),
+    };
+  });
+  expect(fonts.loaded).toEqual(['400', '500', '600']);
+  for (const value of [fonts.body, fonts.heading]) expect(value).toMatch(/^pretendard, "pretendard Fallback", "Hiragino Sans"/i);
+  expect(fonts.header).toMatch(/^Georgia/);
+  expect(fonts.footer).toMatch(/^Georgia/);
+  for (const value of fonts.japanese) expect(value).toMatch(/^"Hiragino Sans"/);
+}
+
 test('T01: storefront, real catalog, free workbook and FUMIUNE work on desktop and 360px', async ({ page }, info) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
@@ -23,18 +134,20 @@ test('T01: storefront, real catalog, free workbook and FUMIUNE work on desktop a
     await expect(page.getByRole('heading', { level: 1 })).toContainText('쓰는 즐거움');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     await expectCoversLoaded(page);
+    await expectTypography(page);
     await page.screenshot({ path: info.outputPath(`storefront-${width}.png`), fullPage: true });
     await page.keyboard.press('Tab');
     await expect(page.getByRole('link', { name: '본문 바로가기' })).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(page.locator('main')).toBeFocused();
+    await expectSignedOutHeader(page, width);
     await expect(page.locator('#books')).toContainText('판매 준비 중');
     await expect(page.locator('#books')).not.toContainText('₩');
     await page.getByRole('link', { name: /^\d{1,2}월호 살펴보기$/ }).click();
     await expect(page).toHaveURL(/\/books\/bimoji-monthly-\d{2}$/);
     await page.goto('/');
     await page.getByRole('link', { name: '무료 워크북 살펴보기', exact: true }).click();
-    await expect(page).toHaveURL(/\/samples$/);
+    await expect(page).toHaveURL(/\/free-workbook$/);
     await page.goto('/');
     await page.locator('#books').getByRole('link', { name: '12권 모두 보기', exact: true }).click();
     await expect(page).toHaveURL(/\/books$/);
@@ -42,22 +155,51 @@ test('T01: storefront, real catalog, free workbook and FUMIUNE work on desktop a
     await expectCoversLoaded(page);
     await page.screenshot({ path: info.outputPath(`books-${width}.png`), fullPage: true });
     await page.getByRole('link', { name: /^1월호/ }).click();
-    await expect(page.getByRole('heading', { name: '365日の美文字習慣 — 1월호', level: 1 })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '365일 일본어 바른 글씨 습관 — 1월호', level: 1 })).toBeVisible();
+    await expect(page).toHaveTitle('365일 일본어 바른 글씨 습관 — 1월호 · coconenne');
     await expect(page.getByText('A4 PDF · 95쪽 (연습 93쪽)')).toBeVisible();
     await expect(page.getByRole('heading', { name: '판매 준비 중' })).toBeVisible();
     await expect(page.getByRole('button', { name: /주문/ })).toHaveCount(0);
     await expectCoversLoaded(page);
+    await expect(page.getByRole('heading', { name: '1월호 미리 보기' })).toBeVisible();
+    await expectPreviews(page, 4, 95, info.outputPath(`issue-enlarged-${width}.png`));
+    await expect(page.getByText('今年は新しいことに挑戦したいです。')).toBeVisible();
+    await expectTypography(page);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     await page.screenshot({ path: info.outputPath(`issue-${width}.png`), fullPage: true });
-    await page.getByRole('link', { name: '무료 체험', exact: true }).first().click();
-    await expect(page.getByRole('heading', { name: '大人の美文字練習帳', level: 1 })).toBeVisible();
+    await clickNav(page, '무료 체험');
+    await expect(page.getByRole('heading', { name: '하루 한 장, 일본어 손글씨 교정', level: 1 })).toBeVisible();
+    await expect(page).toHaveTitle('하루 한 장, 일본어 손글씨 교정 · coconenne');
     await expect(page.getByText('A4 PDF · 83쪽 · 20.1 MB')).toBeVisible();
     await expect(page.getByRole('heading', { name: '배포 준비 중' })).toBeVisible();
     await expect(page.getByRole('link', { name: /PDF 받기/ })).toHaveCount(0);
     await expectCoversLoaded(page);
+    await expectPreviews(page, 6, 83, info.outputPath(`free-enlarged-${width}.png`));
+    await expect(page.getByRole('heading', { name: '이렇게 사용하세요' })).toBeVisible();
+    await expect(page.locator('main')).not.toContainText('저장소');
+    await expectTypography(page);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     await page.screenshot({ path: info.outputPath(`free-workbook-${width}.png`), fullPage: true });
-    await page.getByRole('link', { name: 'FUMIUNE', exact: true }).click();
+    // Captions quote long Japanese sentences that differ per issue: none may widen the page.
+    for (let month = 1; month <= 12; month++) {
+      await page.goto(`/books/bimoji-monthly-${String(month).padStart(2, '0')}`, { waitUntil: 'domcontentloaded' });
+      await page.evaluate(() => document.fonts.ready);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth), `${month}월호 at ${width}px`).toBe(width);
+    }
+    await clickNav(page, '폰트');
     await expect(page.getByRole('heading', { name: '개발 현황' })).toBeVisible();
   }
+  // The free workbook moved from /samples (DEC-040): old links get a permanent redirect, query kept.
+  for (const [from, to] of [['/samples', '/free-workbook'], ['/samples?from=old', '/free-workbook?from=old']]) {
+    const moved = await page.request.get(from, { maxRedirects: 0 });
+    expect(moved.status()).toBe(308);
+    expect(moved.headers().location).toBe(to);
+  }
+  await page.goto('/samples');
+  await expect(page).toHaveURL(/\/free-workbook$/);
+  await expect(page.getByRole('heading', { name: '하루 한 장, 일본어 손글씨 교정', level: 1 })).toBeVisible();
+  await page.goto('/books');
+  await expect(page.getByRole('navigation', { name: '주 메뉴' }).getByRole('link', { name: '무료 체험', exact: true, includeHidden: true })).toHaveAttribute('href', '/free-workbook');
   expect((await page.goto('/books/spring'))?.status()).toBe(404);
   expect((await page.goto('/api/sample'))?.status()).toBe(404);
   // The synthetic seasonal catalog exists only under /demo.
@@ -165,7 +307,7 @@ test('AUTH-01: production mode without Supabase fails closed and never exposes t
   await page.goto('/books/bimoji-monthly-01');
   await expect(page.getByText('가격이 정해지지 않아 아직 주문을 받지 않습니다.')).toBeVisible();
   await expect(page.getByRole('button', { name: /주문/ })).toHaveCount(0);
-  await page.goto('/samples');
+  await page.goto('/free-workbook');
   await expect(page.getByRole('heading', { name: '배포 준비 중' })).toBeVisible();
   for (const path of ['/', '/books']) {
     await page.goto(path);
@@ -180,7 +322,7 @@ test('AUTH-01: production mode without Supabase fails closed and never exposes t
   await page.context().browser()?.close();
 });
 
-test('AUTH-01/T18: Google OAuth PKCE flow, HttpOnly session, admin grant and revocation (local mock)', async ({ playwright }) => {
+test('AUTH-01/T18: Google OAuth PKCE flow, HttpOnly session, admin grant and revocation (local mock)', async ({ playwright }, info) => {
   const app = 'http://127.0.0.1:3277';
   const mock = 'http://127.0.0.1:54329';
   const control = (body: object) => fetch(`${mock}/__control`, { method: 'POST', body: JSON.stringify(body) });
@@ -200,6 +342,28 @@ test('AUTH-01/T18: Google OAuth PKCE flow, HttpOnly session, admin grant and rev
   await expect(footer.getByRole('link', { name: '내 서재', exact: true })).toBeVisible();
   await expect(footer.getByRole('button', { name: '로그아웃' })).toBeVisible();
   await expect(footer.getByRole('link', { name: '로그인', exact: true })).toHaveCount(0);
+  // Header: no sign-in link; 내 서재 stays; an account button with the initial (no photo) opens name, email and logout.
+  const header = page.locator('header');
+  await expect(header.getByRole('link', { name: '로그인', exact: true })).toHaveCount(0);
+  await expect(header.getByRole('navigation', { name: '주 메뉴' }).getByRole('link', { name: '내 서재', exact: true })).toBeVisible();
+  const account = header.getByRole('button', { name: '계정 메뉴: Synthetic Google User' });
+  await expect(account).toBeVisible();
+  await expect(account).toHaveText('S');
+  await expect(account).toHaveAttribute('aria-haspopup', 'menu');
+  await account.focus();
+  await page.keyboard.press('Enter');
+  const accountMenu = page.getByRole('menu');
+  await expect(accountMenu).toBeVisible();
+  await expect(accountMenu).toContainText('Synthetic Google User');
+  await expect(accountMenu).toContainText('reader@example.test');
+  await expect(accountMenu.getByRole('menuitem', { name: '로그아웃' })).toBeVisible();
+  await page.screenshot({ path: info.outputPath('header-signed-in-menu.png') });
+  await page.keyboard.press('Escape');
+  await expect(accountMenu).toBeHidden();
+  await expect(account).toBeFocused();
+  // Only display fields reach the client: no token-like strings in the page.
+  const html = await page.content();
+  expect(html).not.toMatch(/access_token|refresh_token|eyJ[\w-]{10,}\.[\w-]{10,}/);
 
   const recorded = await (await fetch(`${mock}/__state`)).json();
   expect(recorded.authorize).toHaveLength(1);
@@ -251,7 +415,28 @@ test('AUTH-01/T18: Google OAuth PKCE flow, HttpOnly session, admin grant and rev
   await page.getByRole('button', { name: 'Google로 계속하기' }).click();
   await expect(page).toHaveURL(`${app}/library`);
 
+  // Header sign-out on a narrow screen: brand, account button and 메뉴 fit; logout from the account menu.
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto('/books');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
+  for (const control of [page.getByRole('button', { name: /^계정 메뉴/ }), page.getByRole('button', { name: '메뉴', exact: true })]) await expect(control).toBeInViewport();
+  await page.screenshot({ path: info.outputPath('header-signed-in-360.png') });
+  await page.getByRole('button', { name: '메뉴', exact: true }).click();
+  await expect(page.getByRole('navigation', { name: '주 메뉴' }).getByRole('link', { name: '내 서재', exact: true })).toBeVisible();
+  await page.screenshot({ path: info.outputPath('header-menu-open-360.png') });
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: /^계정 메뉴/ }).click();
+  await page.getByRole('menu').getByRole('menuitem', { name: '로그아웃' }).click();
+  await expect(page).toHaveURL(`${app}/`);
+  await expect(page.locator('header').getByRole('link', { name: '로그인', exact: true })).toBeVisible();
+  await expect(page.locator('header').getByRole('button', { name: /^계정 메뉴/ })).toHaveCount(0);
+  await page.goto('/library');
+  await expect(page).toHaveURL(`${app}/login?next=%2Flibrary`);
+  await page.setViewportSize({ width: 1280, height: 720 });
+
   // The footer sign-out works from the F homepage too.
+  await page.getByRole('button', { name: 'Google로 계속하기' }).click();
+  await expect(page).toHaveURL(`${app}/library`);
   await page.goto('/');
   await page.locator('footer').getByRole('button', { name: '로그아웃' }).click();
   await expect(page).toHaveURL(`${app}/`);
@@ -308,10 +493,14 @@ test('CAT-01: sale state follows Supabase; the free workbook downloads straight 
   const page = await browser.newPage({ baseURL: app });
   try {
     await control({ products: [], consent: false });
-    await page.goto('/samples');
-    const link = page.getByRole('link', { name: '무료 워크북 PDF 받기 (20.1 MB)' });
-    // Direct link to storage: the PDF never passes through the app.
-    await expect(link).toHaveAttribute('href', `${mock}/free/test-free-workbook.pdf`);
+    await page.goto('/free-workbook');
+    const links = page.getByRole('link', { name: '무료 워크북 PDF 받기 (20.1 MB)' });
+    // Near the top and again after the previews; both go straight to storage: the PDF never passes through the app.
+    await expect(links).toHaveCount(2);
+    for (const link of await links.all()) await expect(link).toHaveAttribute('href', `${mock}/free/test-free-workbook.pdf`);
+    await expect(page.locator('main')).not.toContainText('저장소');
+    await expectPreviews(page, 6, 83);
+    await page.screenshot({ path: test.info().outputPath('free-workbook-ready-1440.png'), fullPage: true });
     await expect(page.getByRole('heading', { name: '배포 준비 중' })).toHaveCount(0);
     await expect(page.locator('footer')).toContainText('월간 교재 12권 판매 준비 중 (가격 미정) · 무료 교정 워크북 배포 중');
 
@@ -332,3 +521,85 @@ test('CAT-01: sale state follows Supabase; the free workbook downloads straight 
   }
 });
 
+
+test('UI-02: preview viewer fits whole pages, thumbnails select, arrow keys stop at the ends (desktop, short desktop, mobile)', async ({ page }, info) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  const dialog = page.getByRole('dialog');
+  const indicator = dialog.locator('p[aria-live]');
+  const selected = dialog.locator('[aria-current="page"]');
+  // next/image URLs carry the file as ?url=…; compare the preview file itself.
+  const file = (image: import('@playwright/test').Locator) => image.evaluate((img: HTMLImageElement) => decodeURIComponent(img.src).match(/previews\/[^&]+\.jpg/)![0]);
+  const stage = dialog.locator('[data-viewer-stage] img');
+  for (const [name, viewport, path, count] of [
+    ['desktop', { width: 1440, height: 900 }, '/books/bimoji-monthly-12', 4],
+    ['short', { width: 1280, height: 600 }, '/free-workbook', 6],
+    ['mobile', { width: 360, height: 740 }, '/free-workbook', 6],
+  ] as const) {
+    await page.setViewportSize(viewport);
+    await page.goto(path);
+    const opener = page.locator('main').getByRole('link', { name: /크게 보기/ }).first();
+    await opener.click();
+    await expect(dialog).toBeVisible();
+    await expect(indicator).toContainText(`미리 보기 1/${count}`);
+    await expect(selected).toHaveCount(1);
+    await expect(selected).toHaveAccessibleName(/^\d+쪽 · /);
+    await expect(dialog.getByRole('button', { name: /^\d+쪽 · / })).toHaveCount(count);
+    await expect(dialog.getByRole('button', { name: /다음 쪽|이전 쪽/ })).toHaveCount(0);
+    await expectWholePage(page);
+    await page.screenshot({ path: info.outputPath(`viewer-${name}.png`) });
+
+    // First page: Left does not wrap to the last page.
+    await page.keyboard.press('ArrowLeft');
+    await expect(indicator).toContainText(`미리 보기 1/${count}`);
+    await page.keyboard.press('ArrowRight');
+    await expect(indicator).toContainText(`미리 보기 2/${count}`);
+    expect(await file(stage)).toBe(await file(dialog.getByRole('button', { name: /^\d+쪽 · / }).nth(1).locator('img')));
+
+    // Thumbnail click selects that page; the last thumbnail stays in view and Right stops there.
+    const thumbs = dialog.getByRole('button', { name: /^\d+쪽 · / });
+    await thumbs.nth(count - 1).click();
+    await expect(indicator).toContainText(`미리 보기 ${count}/${count}`);
+    expect(await file(stage)).toBe(await file(thumbs.nth(count - 1).locator('img')));
+    await expect(thumbs.nth(count - 1)).toHaveAttribute('aria-current', 'page');
+    await expect(thumbs.nth(count - 1)).toBeInViewport();
+    await expectWholePage(page);
+    await page.keyboard.press('ArrowRight');
+    await expect(indicator).toContainText(`미리 보기 ${count}/${count}`);
+    await page.keyboard.press('ArrowLeft');
+    await expect(indicator).toContainText(`미리 보기 ${count - 1}/${count}`);
+    await expect(thumbs.nth(count - 2)).toHaveAttribute('aria-current', 'page');
+    await expect(thumbs.nth(count - 2)).toBeInViewport();
+
+    // Zoom makes small text readable by scrolling; a page change returns to the whole page.
+    await dialog.getByRole('button', { name: '확대해서 읽기' }).click();
+    const zoomed = await dialog.locator('[data-viewer-stage]').evaluate((stage) => ({ scrolls: stage.scrollHeight > stage.clientHeight + 1, width: stage.querySelector('img')!.getBoundingClientRect().width }));
+    expect(zoomed.scrolls).toBe(true);
+    expect(zoomed.width).toBeGreaterThanOrEqual(900);
+    await expect.poll(() => stage.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
+    if (name === 'desktop') await page.screenshot({ path: info.outputPath('viewer-zoomed.png') });
+    await expect(dialog.getByRole('button', { name: '전체 쪽 보기' })).toHaveAttribute('aria-pressed', 'true');
+    await dialog.getByRole('button', { name: '전체 쪽 보기' }).click();
+    await expectWholePage(page);
+    await dialog.getByRole('button', { name: '확대해서 읽기' }).click();
+    await page.keyboard.press('ArrowLeft');
+    await expect(indicator).toContainText(`미리 보기 ${count - 2}/${count}`);
+    await expect(dialog.getByRole('button', { name: '확대해서 읽기' })).toHaveAttribute('aria-pressed', 'false');
+    await expectWholePage(page);
+
+    // Keys typed into a form field are not taken by the viewer.
+    await dialog.evaluate((root) => { const field = document.createElement('input'); field.id = 'probe'; root.append(field); field.focus(); });
+    await page.keyboard.press('ArrowLeft');
+    await expect(indicator).toContainText(`미리 보기 ${count - 2}/${count}`);
+    await dialog.evaluate(() => document.getElementById('probe')!.remove());
+
+    // Escape closes and returns focus to the link that opened the viewer; arrows then do nothing.
+    await selected.focus();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(opener).toBeFocused();
+    await page.keyboard.press('ArrowRight');
+    await expect(dialog).toHaveCount(0);
+  }
+  expect(errors).toEqual([]);
+});

@@ -79,3 +79,16 @@ export function supabaseConfigFrom(env: Env): SupabaseConfig | null {
   if (/^(sb_secret_|service_role)/.test(publishableKey)) throw new Error('SUPABASE_PUBLISHABLE_KEY must not be a secret key.');
   return { url: parsed.origin, publishableKey };
 }
+
+
+/** Only Google's own https profile-photo host is accepted as an avatar; anything else falls back to an initial. */
+export function googleAvatar(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && /^lh\d\.googleusercontent\.com$/.test(url.hostname) ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+

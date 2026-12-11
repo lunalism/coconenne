@@ -1,10 +1,12 @@
 // Real catalog facts (DEC-037) and the free-workbook delivery URL policy.
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { freeWorkbook, issues, issuesFromThisMonth, isIssueSlug } from '../lib/catalog.ts';
 import { freeWorkbookUrlFrom } from '../lib/delivery/free-workbook.ts';
+import { allPreviewSources, freePreviews, issuePreviews } from '../lib/previews.ts';
 
 const root = join(import.meta.dirname, '..');
 
@@ -20,7 +22,7 @@ test('Catalog: 12 monthly issues match the verified page counts and the re-audit
   for (const [month, pages, words, expressions, sentences] of report) {
     const issue = issues[month - 1];
     assert.equal(issue.month, month);
-    assert.equal(issue.title, `365日の美文字習慣 — ${month}월호`);
+    assert.equal(issue.title, `365일 일본어 바른 글씨 습관 — ${month}월호`);
     assert.deepEqual([issue.pages, issue.words, issue.expressions, issue.sentences], [pages, words, expressions, sentences]);
     // Cover + study guide + three practice pages per day.
     assert.equal(issue.pages, issue.practicePages + 2);
@@ -32,7 +34,44 @@ test('Catalog: 12 monthly issues match the verified page counts and the re-audit
   assert.equal(isIssueSlug('spring'), false);
 });
 
-test('Catalog: covers are the only workbook files in public assets', () => {
+test('Catalog: free workbook keeps its identifiers under the Korean display title', () => {
+  assert.equal(freeWorkbook.title, '하루 한 장, 일본어 손글씨 교정');
+  assert.equal(freeWorkbook.printedTitle, '大人の美文字練習帳');
+  assert.equal(freeWorkbook.file.name, 'Bimoji_Vol01_83p_Free_Optimized.pdf');
+  assert.equal(freeWorkbook.cover, '/covers/bimoji-free-workbook.jpg');
+});
+
+test('Previews: 4–6 free pages and 3–4 pages per issue, each a whole page that exists in public/previews', () => {
+  assert.ok(freePreviews.length >= 4 && freePreviews.length <= 6);
+  for (const issue of issues) {
+    const previews = issuePreviews(issue);
+    assert.ok(previews.length >= 3 && previews.length <= 4, issue.slug);
+    for (const preview of previews) {
+      assert.equal(preview.total, issue.pages);
+      assert.ok(preview.page >= 2 && preview.page <= issue.pages);
+      assert.match(preview.src, new RegExp(`^/previews/${issue.slug}-p\\d{2}\\.jpg$`));
+    }
+  }
+  for (const preview of [...freePreviews, ...issues.flatMap(issuePreviews)]) {
+    assert.ok(preview.caption.length > 20 && preview.alt.length > 10 && preview.title.length > 0, preview.src);
+    assert.ok(!/저장소|supabase|storage/i.test(preview.caption + preview.alt));
+  }
+  assert.ok(freePreviews.every((preview) => preview.total === 83 && preview.page > 1), 'previews never repeat the cover');
+  const files = readdirSync(join(root, 'public/previews')).sort();
+  assert.deepEqual(files, allPreviewSources.map((src) => src.slice('/previews/'.length)).sort());
+  assert.equal(new Set(files).size, files.length);
+  for (const file of files) {
+    const bytes = readFileSync(join(root, 'public/previews', file));
+    assert.equal(bytes.subarray(0, 3).toString('hex'), 'ffd8ff', `${file} is a JPEG`);
+    // SOF0/SOF2 frame size: the whole A4 page at 150 dpi.
+    const sof = bytes.indexOf(Buffer.from([0xff, 0xc2])) >= 0 ? bytes.indexOf(Buffer.from([0xff, 0xc2])) : bytes.indexOf(Buffer.from([0xff, 0xc0]));
+    assert.deepEqual([bytes.readUInt16BE(sof + 7), bytes.readUInt16BE(sof + 5)], [1241, 1754], file);
+    assert.ok(bytes.length < 400_000, `${file} is a page image, not a PDF`);
+  }
+});
+
+test('Catalog: covers and interior previews are the only workbook files in public assets', () => {
+  assert.deepEqual(readdirSync(join(root, 'public')).sort(), ['covers', 'previews']);
   const files = readdirSync(join(root, 'public/covers')).sort();
   assert.deepEqual(files, [...issues.map((issue) => issue.cover), freeWorkbook.cover].map((path) => path.slice('/covers/'.length)).sort());
   for (const file of files) {
@@ -63,4 +102,21 @@ test('Free workbook: only an https (or loopback) URL without credentials enables
   assert.equal(freeWorkbookUrlFrom({ COCONENNE_FREE_WORKBOOK_URL: url }), url);
   assert.equal(freeWorkbookUrlFrom({ COCONENNE_FREE_WORKBOOK_URL: 'http://127.0.0.1:54329/free.pdf' }), 'http://127.0.0.1:54329/free.pdf');
   assert.ok(freeWorkbook.file.bytes < 45_000_000 && freeWorkbook.file.bytes < freeWorkbook.source.bytes);
+});
+
+test('Typography: Pretendard files are the official unmodified 1.3.9 subsets and keep their OFL notice', () => {
+  const dir = join(root, 'assets/fonts/pretendard');
+  const sha = (name: string) => createHash('sha256').update(readFileSync(join(dir, name))).digest('hex');
+  // SHA-256 of the files inside Pretendard-1.3.9.zip (web/static/woff2-subset/) from the official GitHub release.
+  assert.deepEqual(Object.fromEntries(readdirSync(dir).filter((name) => name.endsWith('.woff2')).sort().map((name) => [name, sha(name)])), {
+    'Pretendard-Medium.subset.woff2': '6f4e897a59138903ae64e814df059790cf0e0ff73b8595810145aee23204469f',
+    'Pretendard-Regular.subset.woff2': '01dd73155fdfab7ce9b25224523e85a96927e21aef97f21957d41f1bfa7e3878',
+    'Pretendard-SemiBold.subset.woff2': '4247dc5e260b92640c2cbd0e75091154647b71e1d5884116655e2903468c54cc',
+  });
+  const license = readFileSync(join(dir, 'LICENSE.txt'), 'utf8');
+  assert.match(license, /Reserved Font Name Pretendard/);
+  assert.match(license, /SIL OPEN FONT LICENSE Version 1\.1/);
+  // Font stacks live in one place; components must not hard-code system font families.
+  const css = ['app/site.module.css', 'app/concept-f.module.css', 'components/theme.ts'].map((file) => readFileSync(join(root, file), 'utf8')).join('\n');
+  assert.doesNotMatch(css, /-apple-system|BlinkMacSystemFont|system-ui|Noto Sans KR/);
 });

@@ -2,9 +2,9 @@ import 'server-only';
 import { cache } from 'react';
 import { forbidden, redirect } from 'next/navigation';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
-import { isGoogleOAuthSession } from './policy';
+import { googleAvatar, isGoogleOAuthSession } from './policy';
 
-export type Viewer = { id: string; email: string | null; name: string | null };
+export type Viewer = { id: string; email: string | null; name: string | null; avatarUrl: string | null };
 
 /**
  * Data access layer entry point. A visitor counts as signed in only when
@@ -32,9 +32,9 @@ export async function verifiedViewer(supabase: Client): Promise<Viewer | null> {
   const { data, error } = await supabase.auth.getUser();
   const user = data?.user;
   if (error || !user || user.id !== claims.sub) return null;
-  const metadata = user.user_metadata as { full_name?: unknown; name?: unknown } | undefined;
+  const metadata = user.user_metadata as { full_name?: unknown; name?: unknown; avatar_url?: unknown; picture?: unknown } | undefined;
   const name = typeof metadata?.full_name === 'string' ? metadata.full_name : typeof metadata?.name === 'string' ? metadata.name : null;
-  return { id: user.id, email: user.email ?? null, name };
+  return { id: user.id, email: user.email ?? null, name, avatarUrl: googleAvatar(metadata?.avatar_url) ?? googleAvatar(metadata?.picture) };
 }
 
 export async function requireCustomer(returnTo: string) {

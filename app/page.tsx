@@ -28,14 +28,14 @@ export default async function Home() {
       <article className={`${f.panel} ${f.sample}`}>
         <span className={f.eyebrow}>처음이라면</span>
         <h2>무료로 먼저 써보기</h2>
-        <p>{freeWorkbook.pages}쪽 손글씨 교정 워크북 · {freeReady ? '로그인 없이 무료로 받을 수 있습니다.' : '무료 배포 준비 중입니다.'}</p>
+        <p>{freeWorkbook.title} · {freeWorkbook.pages}쪽 · {freeReady ? '로그인 없이 무료로 받을 수 있습니다.' : '무료 배포 준비 중입니다.'}</p>
         <div className={f.panelArt}><CoverImage className={f.panelCover} src={freeWorkbook.cover} alt={freeWorkbook.coverAlt} sizes="200px" priority /></div>
-        <Link className={f.button} href="/samples">무료 워크북 살펴보기</Link>
+        <Link className={f.button} href="/free-workbook">무료 워크북 살펴보기</Link>
       </article>
       <article className={`${f.panel} ${f.workbook}`}>
         <span className={f.eyebrow}>계절을 담은 교재</span>
         <h2>좋아하는 한 권 만나기</h2>
-        <p>{featured.shortTitle}의 표지와 구성을 살펴보세요.</p>
+        <p>{featured.title}의 표지와 구성을 살펴보세요.</p>
         <div className={f.panelArt}><CoverImage className={f.panelCover} src={featured.cover} alt={featured.coverAlt} sizes="200px" priority /></div>
         <Link className={`${f.button} ${f.light}`} href={`/books/${featured.slug}`}>{featured.shortTitle} 살펴보기</Link>
       </article>
@@ -64,7 +64,7 @@ export default async function Home() {
     <section className={f.wrap} id="journal">
       <div className={f.sectionHead}><h2>글씨 옆의 작은 이야기</h2><span className={f.small}>콘텐츠 구성 예시</span></div>
       <div className={f.journal}>{stories.map((story) => <article key={story.glyph} className={f.story}>
-        <div className={f.glyph} lang="ja" aria-hidden="true">{story.glyph}</div>
+        <div className={f.glyph} lang="ja" aria-hidden="true" data-specimen>{story.glyph}</div>
         <span className={f.small}>{story.label}</span><h3>{story.title}</h3>
       </article>)}</div>
     </section>
@@ -74,7 +74,7 @@ export default async function Home() {
         <p>한국어·영어·일본어를 하나의 서체로.<br />글자를 만드는 이야기도 천천히 전하겠습니다.</p>
         <Link className={`${f.button} ${f.light}`} href="/fonts/fumiune">개발 이야기</Link>
       </div>
-      <div className={f.specimen}>
+      <div className={f.specimen} data-specimen>
         글자에 머무는 시간.<br /><span lang="ja">言葉に、余韻を。</span><br />
         <small>시스템 글꼴로 표시한 배치 예시입니다.</small>
       </div>

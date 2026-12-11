@@ -11,7 +11,10 @@
  * Paid PDFs never enter Git or public assets.
  */
 
-export const seriesTitle = '365日の美文字習慣';
+/** Korean display title used across the storefront, metadata and product rows. */
+export const seriesTitle = '365일 일본어 바른 글씨 습관';
+/** Title printed on the original covers and pages (unchanged; covers are not redesigned). */
+export const printedSeriesTitle = '365日の美文字習慣';
 
 type IssueSource = {
   month: number;
@@ -45,7 +48,7 @@ export const issues = sources.map((source) => ({
   title: `${seriesTitle} — ${source.month}월호`,
   shortTitle: `${source.month}월호`,
   cover: `/covers/bimoji-monthly-${pad(source.month)}.jpg`,
-  coverAlt: `${seriesTitle} ${source.month}월호 표지`,
+  coverAlt: `${seriesTitle} ${source.month}월호 표지 (표지 제목 ${printedSeriesTitle} ${source.month}月号)`,
   /** Three study pages per day: words, everyday expressions, applied sentence. */
   practicePages: source.days * 3,
   words: source.days * 5,
@@ -74,10 +77,12 @@ export function issuesFromThisMonth(now = new Date(), count = 3) {
  * all 83 pages rendered pixel-identical in MuPDF and CoreGraphics (HANDOFF).
  */
 export const freeWorkbook = {
-  title: '大人の美文字練習帳',
+  title: '하루 한 장, 일본어 손글씨 교정',
+  /** Title printed on the original cover (unchanged). */
+  printedTitle: '大人の美文字練習帳',
   label: '무료 손글씨 교정 워크북',
   cover: '/covers/bimoji-free-workbook.jpg',
-  coverAlt: '大人の美文字練習帳 표지',
+  coverAlt: '하루 한 장, 일본어 손글씨 교정 표지 (표지 제목 大人の美文字練習帳)',
   pages: 83,
   plan: '30일 과정 · 하루 2~3쪽',
   topics: ['교정 전 기록', '기본 획', 'ひらがな·カタカナ 기본 46자', '탁음·반탁음·요음', '비슷한 글자 집중 교정', '일상 단어', '자주 사용하는 한자', '한자와 가나의 균형', '일상 회화 문장', '감성 문장 필사', '가로쓰기와 세로쓰기', '손편지와 메시지 카드', '교정 후 비교'],

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { isGoogleOAuthSession, safeNextPath, siteOriginFrom, supabaseConfigFrom } from '../lib/auth/policy.ts';
+import { googleAvatar, isGoogleOAuthSession, safeNextPath, siteOriginFrom, supabaseConfigFrom } from '../lib/auth/policy.ts';
 import { errorCode, errorMessage, errorStatus } from '../lib/commerce/errors.ts';
 
 test('T18: post-login redirect accepts only allowlisted same-origin paths', () => {
@@ -49,4 +49,11 @@ test('Database error codes map to fixed messages; unknown text is not reflected'
   assert.equal(errorMessage('<b>phish</b>'), undefined);
   assert.equal(errorStatus('CN_ATTEMPT_OTHER_SESSION'), 403);
   assert.equal(errorStatus('CN_AUTH_REQUIRED'), 401);
+});
+
+test('AUTH-03: only https Google profile photos are used as header avatars', () => {
+  assert.equal(googleAvatar('https://lh3.googleusercontent.com/a/abc=s96-c'), 'https://lh3.googleusercontent.com/a/abc=s96-c');
+  for (const value of ['http://lh3.googleusercontent.com/a/abc', 'https://evil.example/a.png', 'https://lh3.googleusercontent.com.evil.example/a', 'javascript:alert(1)', 'not a url', 42, null, undefined]) {
+    assert.equal(googleAvatar(value), null, String(value));
+  }
 });

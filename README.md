@@ -244,6 +244,8 @@ pnpm test:browser
 
 개발 화면의 표지·내지·회원·매출 예시는 실제 상품·거래와 명확하게 구분합니다. 구현되지 않은 기능을 완료된 기능처럼 소개하거나 확인되지 않은 성과를 게시하지 않습니다.
 
+FUMIUNE가 준비될 때까지 화면 글꼴은 [Pretendard](https://github.com/orioncactus/pretendard)(© Kil Hyung-jin, SIL Open Font License 1.1)를 사용합니다. 공식 배포 파일을 수정하지 않고 `assets/fonts/pretendard/`에 두었으며, 라이선스 전문은 같은 폴더의 `LICENSE.txt`에 있습니다.
+
 ---
 
 <div align="center">

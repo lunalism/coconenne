@@ -9,17 +9,19 @@ Owner decision DEC-024 (2026-12-11): the homepage follows the F variant in the o
 References inspected: TPK (learning path), Workroom Press (covers/space), OIMU (fine rules and content/product split), Point of View (editorial commerce), AG Font (type specimens). See RESEARCH.
 
 ## Visual system proposal
-White canvas, ink text, restrained green accent. Sans-serif navigation/body with selective serif Japanese headings. Consistent cover proportions, straight product placement, thin section rules and few competing calls to action. At least 16px body, readable labels; maintain contrast and visible focus.
+White canvas, ink text, restrained green accent. Typography (DEC-039): Pretendard for all UI text until FUMIUNE is ready. Japanese uses a Japanese system sans fallback. The wordmark is Georgia bold with the green dot on every page. FUMIUNE specimens use a labelled system-font placeholder. Stacks and weights (400/500/600) are tokens in `app/base.css`. Keep heading tracking near −0.02…−0.03 em. Consistent cover proportions, straight product placement, thin section rules and few competing calls to action. At least 16px body, readable labels; maintain contrast and visible focus.
 Do not use a serif font everywhere, low-contrast beige overload or decorative claims.
 Use authentic licensed cover/interior assets when available. Current HTML previews contain illustrative artwork and synthetic history; they are not product sources.
 
 ## Routes and screen content
+Header (DEC-041): 무료 체험 → 손글씨 교재 → 폰트 → 내 서재, then 로그인 (signed out) or an avatar account menu with name, email and logout (signed in); a “메뉴” disclosure button at ≤720 px.
+
 | Route | Purpose / primary action |
 |---|---|
 | / | Understand offer; try sample or inspect workbook |
 | /books | List available/planned workbooks; category/status filter |
 | /books/:slug | Real cover/interiors, description, difficulty, format, page count, price, use rights, refund disclosure; order |
-| /samples | Free workbook 大人の美文字練習帳 (real cover and metadata; direct download when configured); no forced signup |
+| /free-workbook | Free workbook (nav label “무료 체험”; `/samples` redirects here permanently, DEC-040) 大人の美文字練習帳 (real cover and metadata; direct download when configured); no forced signup |
 | /journal and /journal/:slug | Reviewed educational articles linked to relevant product |
 | /fonts/fumiune | Accurate development status, future multilingual scope |
 | /login | Google sign-in only (DEC-025); fixed error messages; allowlisted return path |

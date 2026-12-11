@@ -366,6 +366,23 @@ test('Draft SQL: 12 monthly issues register as unpriced drafts that cannot be se
   await db.close();
 });
 
+test('Draft SQL: retitle renames old Japanese draft titles only, keeping slug, status and price', async () => {
+  const { db } = await fixture();
+  const old = readFileSync(join(root, 'supabase/drafts/monthly_products_draft.sql'), 'utf8')
+    .replaceAll('365일 일본어 바른 글씨 습관 — ', '365日の美文字習慣 — ');
+  await db.exec(old); // the state applied live on 2026-12-11
+  await db.query(`update public.products set title = 'owner edited' where slug = 'bimoji-monthly-12'`);
+  const retitle = readFileSync(join(root, 'supabase/drafts/monthly_products_retitle.sql'), 'utf8');
+  await db.exec(retitle);
+  await db.exec(retitle); // idempotent
+  const rows = (await db.query<{ slug: string; title: string; status: string; price_krw: number | null }>(
+    `select slug, title, status, price_krw from public.products where slug like 'bimoji-monthly-%' order by slug`)).rows;
+  assert.deepEqual(rows.slice(0, 11).map(({ slug, title }) => ({ slug, title })), issues.slice(0, 11).map(({ slug, title }) => ({ slug, title })));
+  assert.equal(rows[11].title, 'owner edited', 'a title changed by the owner is left alone');
+  assert.ok(rows.every((row) => row.status === 'draft' && row.price_krw === null));
+  await db.close();
+});
+
 test('Draft SQL: free-workbook bucket is public, PDF-only and sized for the distribution copy', async () => {
   const { db } = await fixture();
   const draft = readFileSync(join(root, 'supabase/drafts/free_workbook_bucket.sql'), 'utf8');

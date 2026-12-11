@@ -80,7 +80,7 @@ update public.consent_documents set status = 'retired' where id = '<old id>';
 Text and kind cannot change after insert; non-draft documents cannot be deleted; only one active document per kind. A staging project may use clearly labeled test text; do not activate test text in the production project.
 
 ## 7. Products and paid files (only with owner-approved data)
-No product, price or file is seeded. The storefront shows the real catalog from `lib/catalog.ts` (12 monthly issues, slugs `bimoji-monthly-01`…`bimoji-monthly-12`). An issue page offers ordering only when a **published** `public.products` row with the same slug has a price and a current file version, and an active purchase notice exists. Optional first step: run `supabase/drafts/monthly_products_draft.sql` to register the 12 issues as unpriced drafts.
+No product, price or file is seeded. The storefront shows the real catalog from `lib/catalog.ts` (12 monthly issues, slugs `bimoji-monthly-01`…`bimoji-monthly-12`). An issue page offers ordering only when a **published** `public.products` row with the same slug has a price and a current file version, and an active purchase notice exists. Optional first step: run `supabase/drafts/monthly_products_draft.sql` to register the 12 issues as unpriced drafts. If they were registered with the earlier Japanese titles (as on production, 2026-12-11), run `supabase/drafts/monthly_products_retitle.sql` once **before the first real order**: order receipts keep the title at order time (`title_snapshot`).
 1. Upload the final PDF in **Storage → paid-workbooks** at `<slug>/<label>.pdf`, for example `bimoji-monthly-01/v1.pdf`.
 2. Locally compute the exact size and digest of the same file: `stat -f%z 1월.pdf` and `shasum -a 256 1월.pdf` (expected values are in the archive's `Bimoji_Manifest.json`).
 3. Register it (values come from the owner; nothing here is a real price):
@@ -100,7 +100,7 @@ The free workbook is not a product. Only with owner approval to publish it:
 1. Run `supabase/drafts/free_workbook_bucket.sql` (public bucket `free-workbooks`, PDF only, 25 MiB).
 2. Upload the distribution copy `Bimoji_Vol01_83p_Free_Optimized.pdf` (20,082,209 bytes, SHA-256 `418e2caf7a9a786eb887dd3dd80633072ada214f1ad46a5937d62a7af6103e3e`), for example as `bimoji-vol01-free-v1.pdf`. Never upload a paid issue here.
 3. Check the public URL: `curl -sI <url>` shows `content-length: 20082209`, and `curl -s <url> | shasum -a 256` matches.
-4. Set `COCONENNE_FREE_WORKBOOK_URL=<url>` in Vercel Production and redeploy. `/samples` then shows a direct download link, and the footer says “무료 교정 워크북 배포 중”. The file never passes through Vercel.
+4. Set `COCONENNE_FREE_WORKBOOK_URL=<url>` in Vercel Production and redeploy. `/free-workbook` then shows a direct download link, and the footer says “무료 교정 워크북 배포 중”. The file never passes through Vercel.
 
 ## 8. Logged-out tokens: what is enforced where
 - **Provider (Supabase Auth):** sign-out deletes the session row and revokes its refresh token, but an access token cannot be revoked before `exp` (default 1 hour). The Data API and Storage check only signature and expiry.
@@ -118,7 +118,7 @@ Record results in HANDOFF with date, environment and commit.
 - In staging only: sign in, copy the access token from the `sb-…-auth-token` cookie in devtools, sign out, then call the Data API with that token and the publishable key: `POST $SUPABASE_URL/rest/v1/rpc/request_refund` must fail with `CN_SESSION_REVOKED`, and `GET rest/v1/orders` must return `[]`.
 - In a staging project with a synthetic test PDF: verify the file in `/admin/products`, activate test consent text, confirm payment from `/admin/orders`, download from the order page, and see one verified receipt in history. Then request a refund and confirm downloads stop.
 - With the largest paid file (3월호, 22,296,508 bytes), confirm that the browser download from Storage works cross-origin (CORS) on the target browsers and finishes within the size-based lease.
-- Free workbook: the `/samples` link downloads the 20,082,209-byte copy directly from Storage, and its SHA-256 matches.
+- Free workbook: the `/free-workbook` link downloads the 20,082,209-byte copy directly from Storage, and its SHA-256 matches.
 
 ## Optional
 - Generate database types after linking: `supabase gen types typescript --linked > lib/supabase/database.types.ts`, then replace the hand-written row types in `lib/commerce/types.ts`.

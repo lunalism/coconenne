@@ -3,7 +3,7 @@ Read README.md, docs/HANDOFF.md, docs/DECISIONS.md and the relevant feature spec
 
 ## Scope and autonomy
 - Owner authorized initial project documentation and routine implementation choices without repetitive approvals. Complete reversible, authorized work and report concrete results.
-- Do not invent approvals. Owner-confirmed (2026-12-11, DEC-024/025): homepage follows variant F of LUNALISM_CD_Hybrids.html (preserve the reviewed layout); Next.js + TypeScript + Mantine + CSS Modules, no shadcn; Vercel hosting; Supabase database/auth/private storage; Google-only customer login. Production URL https://coconenne.net (DEC-036). Catalog (DEC-037): 12 paid monthly issues of 365日の美文字習慣 and the free workbook 大人の美文字練習帳; covers are page 1 of the verified PDFs. Prices, bank, seller and notification details remain explicitly unresolved; never invent a price.
+- Do not invent approvals. Owner-confirmed (2026-12-11, DEC-024/025): homepage follows variant F of LUNALISM_CD_Hybrids.html (preserve the reviewed layout); Next.js + TypeScript + Mantine + CSS Modules, no shadcn; Vercel hosting; Supabase database/auth/private storage; Google-only customer login. Production URL https://coconenne.net (DEC-036). Catalog (DEC-037/038): 12 paid monthly issues shown as “365일 일본어 바른 글씨 습관 — N월호” (printed cover title 365日の美文字習慣) and the free workbook shown as “하루 한 장, 일본어 손글씨 교정” (printed 大人の美文字練習帳); covers are page 1 and previews are whole interior pages of the verified PDFs; never put a PDF in Git or public assets. Prices, bank, seller and notification details remain explicitly unresolved; never invent a price.
 - Do not interpret a launch checklist as a new conversational approval gate. Verify prerequisites; report actual missing inputs.
 - No site deployment, pushes, purchases, customer messaging or DNS changes without an explicit owner request.
 - The SQLite commerce demo is isolated under /demo (COCONENNE_DEMO=1, loopback only, never on Vercel). Never substitute demo identities or SQLite for Supabase in production paths.
@@ -27,6 +27,7 @@ Read README.md, docs/HANDOFF.md, docs/DECISIONS.md and the relevant feature spec
 - Use synthetic fixtures clearly labeled; validate authorization and race conditions with meaningful tests.
 - Check actual package manifests before quoting runnable commands.
 - Preserve source assets; do not replace real covers or font specimens with generated guesses.
+- Typography (DEC-039): Pretendard is the interim UI font (official unmodified OFL files plus LICENSE in assets/fonts/pretendard). Change font stacks only through the tokens in app/base.css; keep the Georgia wordmark.
 - Record material assumptions and evidence. Update HANDOFF after meaningful work; update DECISIONS when a decision changes.
 - No AI Co-Authored-By trailers. Use the owner's configured GitHub noreply author identity; do not invent an email.
 

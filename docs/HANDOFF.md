@@ -1,13 +1,91 @@
 # Handoff
 
-Updated 2026-12-11 (Asia/Seoul), sixth session.
+Updated 2026-12-11 (Asia/Seoul), eleventh session.
+
+## Session 11: header navigation and sign-in state; commit and deploy of sessions 6–11
+- **Header (DEC-041).** `components/site-nav.tsx` (client) renders 무료 체험 → 손글씨 교재 → 폰트 → 내 서재 with `aria-current` on the current section. At ≤720 px it collapses to a “메뉴” disclosure button (`aria-expanded`/`aria-controls`); Escape or an outside click closes it and returns focus, and the panel links are 16 px. `components/header-auth.tsx` (server) shows the bordered “로그인” link after 내 서재 when signed out. When signed in, `components/account-menu.tsx` shows an avatar button (`계정 메뉴: <name>`, Mantine Menu) whose menu lists the name, email and a POST 로그아웃. The avatar is the Google photo when its URL is an https `lh*.googleusercontent.com` address (`googleAvatar` in `lib/auth/policy.ts`, unit-tested), loaded with `referrerPolicy=no-referrer`; otherwise it's the initial. `getSession()` is React-`cache`d, so the header and footer share one verified check per request. The home-only “글씨 이야기” header link was removed to follow the requested order.
+- **Checks.**
+  - T01 at 1440 and 360 px: link order, the 폰트 and 내 서재 destinations, 로그인 after 내 서재, the compact menu opened by keyboard with links in view and closed by Escape with focus returned, and no overflow.
+  - AUTH-01/T18 (local Auth mock): signed-in header with no 로그인, 내 서재 present, an avatar with the initial “S”, and a menu opened by keyboard showing the name and email that closes on Escape with focus returned. It also checks for no token-like strings in the HTML, and at 360 px that the account button and 메뉴 fit, then logs out from the account menu (header back to 로그인, `/library` → login).
+  - `pnpm test` 30/30, `pnpm typecheck`, a clean `pnpm build` and `pnpm test:browser` 8/8.
+- **Commit and deploy.** Sessions 6–11 go out together in one commit on top of `4ceae4d` (owner's noreply identity, no co-author trailer, normal push to `origin/main`; production deploy authorized by the owner). The commit hash, Vercel status and live checks were reported to the owner after the push; per the owner's no-docs-only-commit rule they are recorded here with the next change.
+- **Before the push (agent):** 94 files. No PDF, archive or env file; `public/` holds only cover and preview JPEGs with no EXIF, comment or XMP metadata; the font files are the official ones (hash test). The secret and personal-data scan of the diff found no keys, tokens, project URLs, personal emails or local paths.
+
+## Session 10b: free-workbook route renamed (uncommitted)
+- **Route (DEC-040).** `/samples` is now `/free-workbook` (`app/free-workbook/page.tsx`). Header nav “무료 체험”, the homepage free panel, `/books` and the issue-page links all point there. `next.config.ts` returns a permanent 308 from `/samples` to `/free-workbook`, keeping the query string. The PDF URL, the direct-download behaviour and the viewer and typography work are unchanged. Session entries below this one record `/samples` as it was then.
+- **Checks.** T01 checks the 308 and its `Location` (with and without a query), that a browser following `/samples` lands on the free-workbook page, and that the nav link points to `/free-workbook`. All browser tests now use the new path.
+
+## Session 10: preview viewer (uncommitted)
+Nothing was committed, pushed or deployed; all session 6–9 changes are kept. One shared component (`components/preview-gallery.tsx`) serves `/free-workbook` (formerly `/samples`) and all 12 issue pages. The inline preview grid, images, captions and the free download are unchanged.
+- **Fit page by default.** The viewer fills the viewport minus a 16 px margin on desktop, and the full screen (`100dvh`) at ≤700 px. The page image is sized from the stage with container units (`min(100cqw, 100cqh × 1241/1754)`), so the whole uncropped A4 page shows without scrolling under the header. The image is not sized from the loaded file: that made the page shrink after zooming out, because srcset density changed the intrinsic size. The browser test caught it before the fix.
+- **Thumbnails.** A left rail (136 px) on desktop with a thumbnail, page number and a two-line label per page; the selected one has a green border and `aria-current="page"`. At ≤700 px it becomes a horizontal strip under the page with thumbnails and page numbers. The selected thumbnail is scrolled into view on every change.
+- **Keys.** Left/Right change the page only while the viewer is open and focus is inside it, and stop at the first and last page without wrapping. Keys are ignored with modifier keys and in inputs, textareas, selects and contenteditable elements. Escape closes, focus returns to the link that opened the viewer, and focus is trapped while open (Mantine). Initial focus is on the selected thumbnail.
+- **Header.** Title, “N쪽 중 M쪽 · 미리 보기 i/n” (`aria-live`), “확대해서 읽기” ↔ “전체 쪽 보기” (`aria-pressed`), “원본 이미지” (new tab; hidden on narrow screens, where zoom covers reading) and 닫기. The “이전 쪽 / 다음 쪽” buttons are removed. Zoom fills the stage width (at least 900 px) and scrolls; every page change returns to fit-page.
+- **Checks.** New browser test UI-02 at 1440×900 (issue page), 1280×600 and 360×740 (free-workbook page). It checks the whole page inside the viewport and the stage, A4 ratio, no scrolling, at least 45% of the viewport height, title and close visible, and the thumbnail count. It checks that a thumbnail click changes the image and selection, the last thumbnail stays in view, Left at the first page and Right at the last do nothing, and zoom scrolls and resets on a page change. It checks that keys typed into an input inside the dialog are ignored, Escape closes and restores focus, and arrows do nothing after closing. T01 and CAT-01 check the fit on both pages at 1440 and 360 px. Results: `pnpm test` 29/29, `pnpm typecheck` passed, `pnpm build` (clean) passed, `pnpm test:browser` 8/8. I reviewed desktop, short-desktop, mobile and zoomed screenshots.
+- **Unverified.** Real phones (iOS Safari `dvh` with the toolbar, touch scrolling of the strip), Windows, and screen readers.
+
+## Session 9: Pretendard as the interim UI typeface (uncommitted)
+Nothing was committed, pushed or deployed; the live database, prices and admin access are unchanged. All session 6–8 changes are kept.
+- **Font (DEC-039).** Pretendard 1.3.9, downloaded from the official GitHub release (`Pretendard-1.3.9.zip`, SHA-256 `04be351a…c428a`). The official, unmodified static WOFF2 subsets for 400/500/600 (801 KB together) and the OFL notice are in `assets/fonts/pretendard/`; `lib/typography.ts` loads them with `next/font/local` (`display: swap`, Arial metric fallback, preloaded). Files are served from `/_next/static/media`, not `public/`. The subset was chosen over the 2 MB full variable font: it covers Latin and 2,780 Hangul syllables (every Hangul syllable in the site's source is covered), and it has no kana or kanji, so Japanese text renders wholly in a Japanese font instead of mixing Pretendard kana with fallback kanji.
+- **Tokens.** `app/base.css` holds every stack: `--font-ui` (Pretendard; the one token to change for FUMIUNE), `--font-ja` (Hiragino Sans, Hiragino Kaku Gothic ProN, Yu Gothic UI/Yu Gothic, Meiryo, Noto Sans JP/CJK JP), `--font-ko` (rare Hangul), `--font-sans`, `--font-sans-ja` (used for `:lang(ja)`), `--font-wordmark` (Georgia), `--font-specimen` (FUMIUNE placeholder serif), plus weight tokens 400/500/600. The Mantine theme uses `var(--font-sans)` for body and headings. Removed: the `-apple-system`/`system-ui` stacks in the theme, the F homepage wrapper, the F header wordmark, and the F headings.
+- **Wordmark.** Georgia bold with the green dot on every page, header and footer, including the F homepage (previously a sans wordmark without the dot there). 36 px header and 30 px footer on desktop. On mobile it's 30 px, and 26 px in the F header so the nav fits at 360 px.
+- **Spacing and weights.** Negative tracking reduced from −0.055…−0.078 em to −0.02…−0.03 em on headings (F hero −2.5 px at 63 px → −0.03 em at 60 px). Headings are line-height 1.3 and body 1.7. Korean uses `word-break: keep-all` (normal for Japanese). Hierarchy: 400 body, 500 nav, hero and buttons, 600 headings, eyebrows, table heads and `strong`; nothing heavier.
+- **Kept.** PDF covers and interior images are unchanged. The FUMIUNE specimen and journal glyphs still use the labelled system-font placeholder (`data-specimen`). The demo-only synthetic cover title keeps its serif.
+- **Checks.** `pnpm test` 29/29, including a new test that the font files match the official release hashes, that the OFL notice is present, and that no CSS module hard-codes a system stack. `pnpm typecheck` passed; `pnpm build` (clean) passed; `pnpm test:browser` 7/7. T01 now checks at 1440 and 360 px on home, an issue page and `/samples` that Pretendard 400/500/600 are loaded, body and headings use Pretendard, the header and footer wordmarks use Georgia, `lang="ja"` text uses the Japanese font first, and there's no horizontal overflow. A separate headless Chrome run against the local production build saw the three WOFF2 files return 200 on home, `/books`, an issue, `/samples`, `/login` and `/fonts/fumiune`, with `document.fonts` reporting them loaded. A 360 px overflow in the preview captions, caused by long Japanese quotes under `keep-all`, was fixed by giving the preview figure and caption columns `minmax(0, 1fr)`. T01 now checks all 12 issue pages for overflow at both widths; this check failed on the unfixed build (12월호 at 360 px) and passes now.
+- **Unverified.** Production; Windows and Android rendering of the Japanese fallback (checked on macOS Chrome only); signed-in library and admin screens (they share the same tokens and Mantine theme, but I didn't take screenshots signed in).
+
+
+## Session 8: pre-deployment review of the detail pages (uncommitted)
+- **Comparison caption corrected.** The free workbook prints body page numbers (body = PDF page − 2; its contents list starts “01 교정 전 기록”). PDF p.74 “これからの文字” says “첫 페이지와 비교하고…”: that is body p.01 = **PDF p.3 “はじめの記録”** (before record), not PDF p.1 (the cover). PDF p.73 “最後の記録” repeats the same five expressions with the same instruction. The p.74 caption and alt text, the p.3 alt text and the first usage line now name 3쪽 / 73쪽 / 74쪽 explicitly (labels use PDF page numbers). No other caption refers to a “first page”.
+- **Local preview for owner copy review:** production build with no Supabase settings (no admin or customer data), and `COCONENNE_FREE_WORKBOOK_URL` set to the already-public free PDF so the download buttons look as in production.
+- **Admin hardening** recorded as follow-up only (TASKS AUTH-02). No admin route, permission or grant was changed.
+- Checks after the copy fix: `pnpm test` 28/28, `pnpm typecheck` passed, `pnpm build` (clean) passed, `pnpm test:browser` 7/7.
+
+## Session 7: Korean display titles and interior previews (uncommitted)
+Starts from deployed `4ceae4d`. Per the owner, the session 6 notes below were **not** committed separately; they go out with this feature change. Nothing was committed, pushed, deployed or uploaded; the live database, prices, product status and admin access are unchanged.
+
+**Titles (DEC-038).** Monthly issues are shown as “365일 일본어 바른 글씨 습관 — N월호” and the free workbook as “하루 한 장, 일본어 손글씨 교정” on the homepage panels, `/books`, issue pages, `/samples` and in `<title>`/description metadata. Detail pages name the printed cover title (365日の美文字習慣 N月号 / 大人の美文字練習帳) because the covers are unchanged. Slugs, file names, covers and hashes are unchanged (`lib/catalog.ts`: `seriesTitle`, `printedSeriesTitle`, `freeWorkbook.printedTitle`).
+
+**SQL (drafts only, not applied).** `monthly_products_draft.sql` now inserts the Korean titles. New `monthly_products_retitle.sql` renames rows that still carry the old Japanese titles (title only; skips rows the owner retitled; idempotent; tested in PGlite). Production still holds the old titles (owner-registered in session 6); the admin product list shows them until the owner runs the retitle draft, and it must run **before the first real order** because receipts and the library show `title_snapshot`.
+
+**Interior previews.** `lib/previews.ts` + `components/preview-gallery.tsx`; 54 JPEGs in `public/previews/` (5.1 MB; 1241×1754, 150 dpi MuPDF render of the whole page, no crop or edit, rendered from the originals read-only).
+| Book | PDF pages | Content |
+|---|---|---|
+| Free workbook (83 pp.) | 3, 5, 9, 47, 53, 74 | はじめの記録 (before record + self-rating) · 横線と縦線 (basic strokes) · ひらがな あ〜た · 時間 (kanji–kana words) · 朝 (4 conversation sentences) · これからの文字 (comparison with page 1, goals, 12 review expressions) |
+| Each monthly issue | 2, 3, 4, 5 | study guide + the month's day themes · day 1 言葉の練習 (5 words) · 日常表現の練習 (3 expressions with 말투/사용) · 短い文章と自由練習 (sentence, 오늘의 문법 in 2–12월호, 今日のひとこと, checklist) |
+
+All 66 candidate renders (12 free, 48 monthly) were inspected on contact sheets, and the chosen pages at full size: complete pages, no missing glyphs; furigana, romaji, Korean glosses and pale tracing text are legible at 1241 px. The 3-page day structure and every element named in the captions were checked in the text layer of all 12 issues. Day-1 expressions, sentences and grammar points were extracted from the text layer and matched against the images. Captions describe only what each page shows. Labels use the PDF page number (“95쪽 중 3쪽”); the free workbook's printed body numbers are PDF page − 2. The 13 source PDFs still match the archive manifest SHA-256 values.
+
+**Pages.** `/samples`: title, facts and the download card near the top, then 6 previews, “이렇게 사용하세요” (from the workbook's own guide page), and a repeated download band. Customer copy no longer mentions storage. Each issue page: summary and sale status as before, then 4 previews, a usage list and the free-workbook link. Previews are two columns on desktop and one on mobile; click opens an enlarged dialog with previous/next and “원본 크기로 열기”; without JavaScript the link opens the image. `next.config.ts` allows `/previews/**`, and `proxy.ts` skips it. Ordering is unchanged: no order form without a published price and an active purchase notice.
+
+**Checks (local).** `pnpm test` 28/28 (new: preview inventory/size, Korean titles with unchanged identifiers, retitle draft); `pnpm typecheck` passed; `pnpm build` (clean) passed; `pnpm test:browser` 7/7. T01 checks at 1440 and 360 px that previews decode, keep the A4 ratio, are at least 300 px wide, have alt text and page labels, and that enlarge/next/close work. CAT-01 checks two download links, both direct to storage. Screenshots (home, books, issue, free workbook, enlarged views, ready state) were reviewed. The secret and path scan found nothing; `public/` holds only `covers/` and `previews/` JPEGs.
+
+**Unverified / for the owner.** Production (not deployed); real phones (the enlarged view on a 360 px screen is barely larger than the inline image, so “원본 크기로 열기” is the zoom path there); the wording of captions and usage text (owner copy review); Vercel image-optimization usage with 54 more images.
+
+---
 
 ## Session 6: owner live setup, commit and production deploy of sessions 4–5
 **Owner-reported (not observed by the agent before deploy):** public `free-workbooks` bucket created and the optimized free PDF uploaded; all 12 monthly products registered as drafts with NULL prices (`supabase/drafts/monthly_products_draft.sql`); `COCONENNE_FREE_WORKBOOK_URL` added to Vercel Production. No product was published, no price set and no admin granted by the agent.
 
 **Pre-commit checks (agent):** reviewed all pending changes. No PDF, archive or env file is staged; `public/` holds only the 13 cover JPEGs with no readable metadata; `.env.example` holds names only. The secret scan found no keys, tokens, project URLs or personal emails. `pnpm install --frozen-lockfile` up to date; `pnpm test` 25/25; `pnpm typecheck` passed; `pnpm build` (clean) passed; `pnpm test:browser` 7/7 (local mocks). Node 24.22.3, pnpm 11.25.0.
 
-**Post-deploy live checks:** see the next subsection (filled in after the deployment).
+**Commit and deploy (observed):** `4ceae4d` (“Show the real monthly catalog and free workbook; session-aware footer”), authored with the owner's noreply identity and no co-author trailer. It was pushed as a normal fast-forward `7cdf2fb..4ceae4d` to `origin/main`. The GitHub commit status from Vercel went from pending to `success`, “Deployment has completed”, about 40 s after the push.
+
+**Live checks on https://coconenne.net (observed by the agent 2026-12-11, read-only: curl and headless Chrome at 1440 and 360 px):**
+- `/`, `/books`, `/books/bimoji-monthly-01`, `/books/bimoji-monthly-12` and `/samples` return 200. `/books/spring`, `/api/sample` and `/demo/books` return 404.
+- **Covers:** the home page shows the 12월호, 1월호 and 2월호 covers plus the free workbook (5/5 decoded). `/books` shows 12 distinct monthly covers, 12/12 decoded. The issue and `/samples` pages decode 1/1. `/covers/*.jpg` serve as JPEG, and `/_next/image` serves AVIF (about 20–35 KB at w=384). No page errors and no horizontal overflow. Screenshots were inspected: the F layout matches local.
+- **Footer** on all checked pages: “월간 교재 12권 판매 준비 중 (가격 미정) · 무료 교정 워크북 배포 중”, plus the signed-out “로그인” link.
+- **Monthly ordering unavailable:** every issue tile and page shows “판매 준비 중”. Issue pages say “가격이 정해지지 않아 아직 주문을 받지 않습니다.” There is no ₩ amount, no 주문 button and no consent/order form. This is consistent with the owner-reported 12 unpriced drafts, which RLS hides from anonymous visitors.
+- **Free workbook:** `/samples` says “로그인 없이 무료로 받을 수 있습니다.” and links “무료 워크북 PDF 받기 (20.1 MB)” directly to `https://<project-ref>.supabase.co/storage/v1/object/public/free-workbooks/Bimoji_Vol01_83p_Free_Optimized.pdf`, not through Vercel. HEAD returns 200 with `application/pdf`, `content-length: 20082209` and `access-control-allow-origin: *`. The downloaded file is **20,082,209 bytes, SHA-256 `418e2caf7a9a786eb887dd3dd80633072ada214f1ad46a5937d62a7af6103e3e`, byte-identical (`cmp`) to the local optimized copy.**
+
+**Not verified:**
+- The database itself: product rows, drafts and NULL prices were inferred from the storefront, not queried.
+- Calling the order server action or `place_order` against production. Local tests cover the refusal.
+- Signed-in footer and library on production after this deploy.
+- Downloading the free PDF in real Safari, iOS or Android browsers.
+- Vercel image-optimization usage and quota.
+
+Admin access, prices and product status were not changed.
 
 ---
 

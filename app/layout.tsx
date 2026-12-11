@@ -5,7 +5,10 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { FooterAuth } from '@/components/footer-auth';
 import { FooterStatus } from '@/components/footer-status';
+import { HeaderAuth } from '@/components/header-auth';
+import { SiteNav } from '@/components/site-nav';
 import { theme } from '@/components/theme';
+import { pretendard } from '@/lib/typography';
 import s from './site.module.css';
 
 export const metadata: Metadata = {
@@ -15,7 +18,7 @@ export const metadata: Metadata = {
 };
 
 export default function Layout({ children }: { children: React.ReactNode }) {
-  return <html lang="ko" {...mantineHtmlProps}>
+  return <html lang="ko" className={pretendard.variable} {...mantineHtmlProps}>
     <head><ColorSchemeScript forceColorScheme="light" /></head>
     <body>
       <MantineProvider theme={theme} forceColorScheme="light">
@@ -23,13 +26,10 @@ export default function Layout({ children }: { children: React.ReactNode }) {
         <header className={s.header}>
           <div className={s.headerInner}>
             <Link className={s.brand} href="/">coconenne<span className={s.brandDot}>.</span></Link>
-            <nav className={s.nav} aria-label="주 메뉴">
-              <Link href="/books">손글씨 교재</Link>
-              <Link className={s.secondaryNav} href="/samples">무료 체험</Link>
-              <Link className={`${s.homeOnly} ${s.secondaryNav}`} href="/#journal">글씨 이야기</Link>
-              <Link href="/fonts/fumiune">FUMIUNE</Link>
-              <Link className={s.libraryLink} href="/library">내 서재 <span aria-hidden>↗</span></Link>
-            </nav>
+            <div className={s.headerEnd}>
+              <SiteNav />
+              <HeaderAuth />
+            </div>
           </div>
         </header>
         <main id="main" tabIndex={-1} className={s.shell}>{children}</main>
