@@ -19,9 +19,11 @@ const links = [
  * “메뉴” disclosure button (aria-expanded) that opens the same list as a
  * panel. Escape or an outside click closes it and focus returns to the button.
  * 내 서재 always points at /library, which sends signed-out visitors to
- * /login?next=%2Flibrary on the server.
+ * /login?next=%2Flibrary on the server. An operator link (스튜디오) follows 내 서재 only when the
+ * server passes one (MainNav, active grant). Nothing is passed otherwise, so other visitors' pages carry
+ * no trace of it; the destination still authorizes and requires MFA on its own.
  */
-export function SiteNav() {
+export function SiteNav({ operator }: { operator?: { href: string; label: string } }) {
   const pathname = usePathname();
   const section = useNavSection(pathname);
   const [open, setOpen] = useState(false);
@@ -52,7 +54,7 @@ export function SiteNav() {
       <span aria-hidden className={s.menuIcon} />메뉴
     </button>
     <ul id={listId} className={s.navList} data-open={open || undefined}>
-      {links.map((link) => <li key={link.href}>
+      {[...links, ...(operator ? [operator] : [])].map((link) => <li key={link.href}>
         <Link href={link.href} className={'library' in link ? s.libraryLink : undefined} aria-current={current(link.href)}
           onClick={() => setOpen(false)}>
           {link.label}{'library' in link && <span aria-hidden>↗</span>}

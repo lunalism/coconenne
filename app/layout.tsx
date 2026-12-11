@@ -10,7 +10,7 @@ import { HeaderAuth } from '@/components/header-auth';
 import { NavigationProgress } from '@/components/navigation-progress';
 import { VisitorTracker } from '@/components/visitor-tracker';
 import { trackingConfig } from '@/lib/analytics/server';
-import { SiteNav } from '@/components/site-nav';
+import { MainNav } from '@/components/site-nav-server';
 import { siteOrigin } from '@/lib/supabase/config';
 import { theme } from '@/components/theme';
 import { pretendard } from '@/lib/typography';
@@ -44,7 +44,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
           <div className={s.headerInner}>
             <Link className={s.brand} href="/">coconenne<span className={s.brandDot}>.</span></Link>
             <div className={s.headerEnd}>
-              <SiteNav />
+              <MainNav />
               <HeaderAuth />
             </div>
           </div>

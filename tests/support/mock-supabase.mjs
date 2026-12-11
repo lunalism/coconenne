@@ -18,6 +18,8 @@ const jwk = { ...publicKey.export({ format: 'jwk' }), kid, alg: 'ES256', use: 's
 
 const state = {
   provider: 'google', withOrder: false, consent: false, products: [], metricsFail: false,
+  // TEST ONLY: studio_access answers 500 (grant lookup failure).
+  accessError: false,
   authorize: [], exchanges: [], logouts: [], rpc: [], storage: [], challenges: new Map(), sessions: new Map(), signed: new Map(),
   // TEST ONLY Umami stand-in (DEC-050): payloads the real tracker sent, API calls the app made (no key recorded), failure mode.
   umamiSends: [], umamiCalls: [], umamiMode: 'ok',
@@ -412,6 +414,7 @@ createServer(async (request, response) => {
       legacyProducts: state.products, audit, record: (name, args) => state.rpc.push({ name, args }) })) return;
     if (path === '/rest/v1/rpc/studio_access') {
       state.rpc.push({ name: 'studio_access', args: {} });
+      if (state.accessError) return send(response, 500, { code: 'XX000', message: 'TEST ONLY access failure' });
       if (!state.grant || state.grant.revoked) return send(response, 200, { granted: false });
       const userId = session.user.id;
       const approved = [...state.approved].filter((id) => state.factors.get(id)?.status === 'verified');

@@ -1068,9 +1068,11 @@ test('DL-01: paid PDF larger than 4.5 MB goes browser -> signed Storage URL, nev
   await page.getByRole('button', { name: '교재 파일 받기' }).click();
   await expect(page.locator('main').getByRole('status')).toContainText('전체 파일을 수신했습니다', { timeout: 15_000 });
   const state = await (await fetch(`${mock}/__state`)).json();
-  expect(state.rpc.map((call: { name: string }) => call.name)).toEqual(['issue_download', 'begin_download', 'finish_download']);
-  expect(state.rpc[0].args.p_consent_document).toBe('mock-download-v1');
-  expect(state.rpc[2].args.p_bytes).toBe(6 * 1024 * 1024);
+  // The header's per-page grant lookup (studio_access, display only) is not part of the download flow.
+  const calls = state.rpc.filter((call: { name: string }) => call.name !== 'studio_access');
+  expect(calls.map((call: { name: string }) => call.name)).toEqual(['issue_download', 'begin_download', 'finish_download']);
+  expect(calls[0].args.p_consent_document).toBe('mock-download-v1');
+  expect(calls[2].args.p_bytes).toBe(6 * 1024 * 1024);
   expect(state.storage).toEqual([{ signed: true, expiresIn: 60 }, { served: true, origin: app }]);
   expect(appBodies.length).toBe(3);
   for (const size of appBodies) expect(size).toBeLessThan(2048);
@@ -1880,6 +1882,97 @@ async function operatorPage(browser: import('@playwright/test').Browser, app: st
   await expect(page).toHaveURL(`${app}/studio`);
   return { context, page };
 }
+
+test('NAV-03: 스튜디오 header link only for an active operator grant (before and after MFA); fails closed; /studio still requires MFA (local mock)', async ({ browser }, info) => {
+  test.setTimeout(120_000);
+  const app = 'http://127.0.0.1:3277';
+  const mock = 'http://127.0.0.1:54329';
+  const control = (body: object) => fetch(`${mock}/__control`, { method: 'POST', body: JSON.stringify(body) });
+  await control({ provider: 'google', resetMfa: true, grant: null, withOrder: false, consent: false, products: [], rpc: [], shop: 'reset', accessError: false });
+  const nav = (page: Page) => page.getByRole('navigation', { name: '주 메뉴' });
+  const order = async (page: Page) => nav(page).locator('ul > li > a').evaluateAll((links) => links.map((a) => a.textContent!.replace('↗', '').trim()));
+  const publicOrder = ['무료 체험', '손글씨 교재', '다이어리', '폰트', '내 서재'];
+  try {
+    // Signed out: no link, and the public order is unchanged.
+    const anon = await browser.newContext({ baseURL: app });
+    const visitor = await anon.newPage();
+    await visitor.goto('/books');
+    expect(await order(visitor)).toEqual(publicOrder);
+    expect(await visitor.content()).not.toContain('스튜디오');
+    await anon.close();
+
+    // Ordinary signed-in customer (no grant): no link.
+    const customer = await browser.newContext({ baseURL: app, viewport: { width: 1440, height: 900 } });
+    const page = await customer.newPage();
+    await page.goto('/login?next=%2Flibrary');
+    await page.getByRole('button', { name: 'Google로 계속하기' }).click();
+    await expect(page).toHaveURL(`${app}/library`);
+    await page.goto('/books');
+    await expect(page.getByRole('button', { name: /계정 메뉴/ })).toBeVisible();
+    expect(await order(page)).toEqual(publicOrder);
+
+    // Same user granted, before MFA (aal1): link right after 내 서재; /studio still sends to /studio/mfa.
+    await control({ grant: { enroll_until: null, revoked: false } });
+    await page.goto('/books');
+    expect(await order(page)).toEqual([...publicOrder, '스튜디오']);
+    const studio = nav(page).getByRole('link', { name: '스튜디오' });
+    await expect(studio).toHaveAttribute('href', '/studio');
+    await expect(studio).not.toHaveAttribute('aria-current', /.+/);
+    await studio.click();
+    await expect(page).toHaveURL(new RegExp(`${app}/studio/mfa\\?next=`));
+    await expect(nav(page).getByRole('link', { name: '스튜디오' })).toHaveAttribute('aria-current', 'true'); // a /studio route
+    await page.screenshot({ path: info.outputPath('nav-studio-before-mfa-1440.png') });
+
+    // Grant lookup failure: the link disappears (fail closed); the page still renders.
+    await control({ accessError: true });
+    await page.goto('/books');
+    expect(await order(page)).toEqual(publicOrder);
+    await control({ accessError: false });
+
+    // After MFA (aal2 operator): link shown and current on /studio and below.
+    await control({ grant: { enroll_until: new Date(Date.now() + 30 * 60_000).toISOString(), revoked: false } });
+    const { totp } = await import('./support/totp.mjs');
+    await page.goto('/studio');
+    await page.getByLabel('인증 앱 이름').fill('nav test');
+    await page.getByRole('button', { name: '인증 앱 등록 시작' }).click();
+    const secret = (await page.getByTestId('totp-secret').innerText()).trim();
+    await page.getByLabel('인증 앱의 6자리 코드').fill(totp(secret));
+    await page.getByRole('button', { name: '등록 확인' }).click();
+    await expect(page).toHaveURL(`${app}/studio`);
+    await expect(nav(page).getByRole('link', { name: '스튜디오' })).toHaveAttribute('aria-current', 'page');
+    await page.goto('/studio/products');
+    await expect(nav(page).getByRole('link', { name: '스튜디오' })).toHaveAttribute('aria-current', 'true');
+    await page.goto('/books');
+    await expect(nav(page).getByRole('link', { name: '스튜디오' })).toBeVisible();
+    await expect(nav(page).getByRole('link', { name: '손글씨 교재' })).toHaveAttribute('aria-current', 'page');
+    await page.screenshot({ path: info.outputPath('nav-studio-1440.png') });
+
+    // Mobile: inside the 메뉴 panel, after 내 서재, no sideways overflow.
+    await page.setViewportSize({ width: 360, height: 740 });
+    await page.goto('/books');
+    await expect(nav(page).getByRole('link', { name: '스튜디오' })).toBeHidden();
+    await nav(page).getByRole('button', { name: '메뉴' }).click();
+    await expect(nav(page).getByRole('link', { name: '스튜디오' })).toBeVisible();
+    expect(await order(page)).toEqual([...publicOrder, '스튜디오']);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+    await page.screenshot({ path: info.outputPath('nav-studio-menu-360.png') });
+    await page.keyboard.press('Escape');
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    // Revoked grant: the link disappears on the next page, and /studio is refused.
+    await control({ grant: { enroll_until: null, revoked: true } });
+    await page.goto('/books');
+    expect(await order(page)).toEqual(publicOrder);
+    expect((await page.goto('/studio'))!.status()).toBe(403);
+    // Nothing about grants reaches the browser beyond the link itself.
+    await control({ grant: { enroll_until: null, revoked: false } });
+    const html = await (await page.goto('/books'))!.text();
+    expect(html).not.toMatch(/enroll_until|approved_factors|"granted"/);
+    await customer.close();
+  } finally {
+    await control({ grant: null, resetMfa: true, accessError: false });
+  }
+});
 
 test('CHECKOUT-01: bank-transfer order to verified download; snapshots survive account edits; tampering, duplicates and missing accounts refused (local mock)', async ({ browser, request }, info) => {
   test.setTimeout(120_000);

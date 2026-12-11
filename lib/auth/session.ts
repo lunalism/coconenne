@@ -69,6 +69,23 @@ export async function studioAccess(supabase: Client): Promise<StudioAccess> {
 }
 
 /**
+ * Header link only (never authorization): true when the verified signed-in user has an active,
+ * unrevoked operator grant, before or after MFA. Uses the same database check as /studio
+ * (public.studio_access().granted, keyed by user id), not email text, client state or the
+ * aal2-only is_admin(). Any error means false (fail closed). React cache() is per request, so
+ * the answer is never shared between users; only the boolean leaves this function.
+ */
+export const hasStudioGrant = cache(async (): Promise<boolean> => {
+  const session = await getSession().catch(() => null);
+  if (!session) return false;
+  try {
+    return (await studioAccess(session.supabase)).granted === true;
+  } catch {
+    return false;
+  }
+});
+
+/**
  * Operator gate for every /studio page and server action. The database decides
  * (public.is_admin, reported as access.admin): an unrevoked admin_grants row
  * keyed by user id, plus an aal2 session upgraded with an approved TOTP factor

@@ -14,7 +14,7 @@ Do not use a serif font everywhere, low-contrast beige overload or decorative cl
 Use authentic licensed cover/interior assets when available. Current HTML previews contain illustrative artwork and synthetic history; they are not product sources.
 
 ## Routes and screen content
-Header (DEC-041, DEC-053): 무료 체험 → 손글씨 교재 → 다이어리 → 폰트 → 내 서재 (a `/products` page marks its category's catalog as current), then 로그인 (signed out) or an avatar account menu with name, email and logout (signed in); a “메뉴” disclosure button at ≤720 px.
+Header (DEC-041, DEC-053, DEC-055): 무료 체험 → 손글씨 교재 → 다이어리 → 폰트 → 내 서재, then 스튜디오 only for a signed-in user with an active operator grant (current on `/studio` and below; also in the mobile 메뉴 panel) (a `/products` page marks its category's catalog as current), then 로그인 (signed out) or an avatar account menu with name, email and logout (signed in); a “메뉴” disclosure button at ≤720 px.
 
 | Route | Purpose / primary action |
 |---|---|
