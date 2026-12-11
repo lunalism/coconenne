@@ -1,11 +1,11 @@
 # Store design and navigation
 ## Brand
-COCONENNE is the public brand. The GitHub owner remains lunalism. Do not redirect or rename the existing lunalism.com domain by assumption; a COCONENNE domain is unresolved.
+COCONENNE is the public brand. The GitHub owner remains lunalism. Do not redirect or rename the existing lunalism.com domain by assumption. The COCONENNE production URL is https://coconenne.net (DEC-036).
 
 ## Design baseline
 C = free-trial-first onboarding; D = domestic modern editorial layout.
 E = trial-first hybrid; F = balanced side-by-side trial and workbook; G = workbook-first editorial hero.
-F is the prototype default. The F storefront in the owner-supplied LUNALISM_CD_Hybrids.html is the visual reference. The final design decision remains open.
+Owner decision DEC-024 (2026-12-11): the homepage follows the F variant in the owner-supplied LUNALISM_CD_Hybrids.html with coconenne branding. Preserve the reviewed F layout. E and G remain documented history only.
 References inspected: TPK (learning path), Workroom Press (covers/space), OIMU (fine rules and content/product split), Point of View (editorial commerce), AG Font (type specimens). See RESEARCH.
 
 ## Visual system proposal
@@ -22,12 +22,13 @@ Use authentic licensed cover/interior assets when available. Current HTML previe
 | /samples | Real free sample; no unnecessary forced signup |
 | /journal and /journal/:slug | Reviewed educational articles linked to relevant product |
 | /fonts/fumiune | Accurate development status, future multilingual scope |
-| /login | Email verification proposal; generic account-enumeration-safe response |
+| /login | Google sign-in only (DEC-025); fixed error messages; allowlisted return path |
 | /library | Entitled workbooks, count, most recent receipt time and re-download |
 | /orders/:id | Status, bank instructions if relevant, cancellation/refund/support |
 | /library/:id/history | Successful/failed/interrupted/ambiguous attempts, Korea time |
 | /help, /terms, /privacy, /refunds | Operational and legal information |
-| /admin | Authenticated operator workspace; no public indexing |
+| /admin | Operator workspace for admin_grants holders; no public indexing |
+| /demo/* | Local synthetic demo only (DEC-027); not part of the production site |
 
 ## Key UI states
 - Library: empty, awaiting payment, ready/no successful download, downloading, verified received, failed, uncertain, refund review, refunded.
@@ -42,4 +43,4 @@ Header: 교재 / 무료 체험 / 글씨 이야기 / FUMIUNE / 내 서재.
 Mobile stacks the sample and workbook cards; no hidden primary action. Keep admin links separate from customer navigation.
 
 ## Measurement
-Tag primary CTA with stable placement and concept IDs. Compare E/F/G only using randomized equivalent traffic and equal exposure definitions; no “highest click rate” badge without results.
+Tag primary CTA with stable placement IDs. No E/F/G experiment is planned (DEC-024); any future comparison needs a new owner decision, randomized equivalent traffic and equal exposure definitions; no “highest click rate” badge without results.

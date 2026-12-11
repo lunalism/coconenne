@@ -1,28 +1,36 @@
-import { Button, PasswordInput } from '@mantine/core';
-import { login, loginOperator } from '@/app/actions';
-import { ErrorNote, Intro } from '@/components/storefront';
-import { localHost } from '@/lib/session';
-import { operatorKey, profiles } from '@/lib/store';
+import { Button } from '@mantine/core';
+import Link from 'next/link';
+import { redirect } from 'next/navigation';
+import { signInWithGoogle } from '@/app/auth/actions';
+import { Intro } from '@/components/storefront';
+import { safeNextPath } from '@/lib/auth/policy';
+import { getSession } from '@/lib/auth/session';
+import { demoEnabled } from '@/lib/demo/mode';
+import { siteOrigin, supabaseConfig } from '@/lib/supabase/config';
 import s from '@/app/site.module.css';
 
-export default async function Login({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
-  const local = await localHost();
-  if (local) operatorKey();
-  return <><Intro label="로컬 체험 계정" title="데모 로그인">합성 계정으로 서재 또는 운영 화면을 체험하세요. 이메일 입력이나 발송은 없습니다.</Intro>
-    {local ? <div className={s.stack}>
-      <ErrorNote error={(await searchParams).error} />
-      <form className={s.inline} action={login}>
-        {profiles.filter(({ role }) => role === 'customer').map((profile) =>
-          <Button type="submit" key={profile.id} name="profile" value={profile.id}
-            variant={profile.id === 'reader' ? 'filled' : 'default'}>{profile.name}으로 입장</Button>)}
-      </form>
-      <section className={s.card}><h2>운영자 체험</h2>
-        <p>로컬 실행 폴더의 .coconenne/operator-key 파일에서 키를 확인하세요.</p>
-        <form className={s.stack} action={loginOperator}>
-          <PasswordInput label="운영자 키" required name="operatorKey" autoComplete="off" maw={340} />
-          <div><Button type="submit" variant="default">체험 운영자로 입장</Button></div>
-        </form>
-      </section>
-    </div> : <p>데모 로그인은 로컬 주소에서 열 수 있습니다.</p>}
+const problems: Record<string, string> = {
+  unconfigured: '로그인 서비스가 아직 설정되지 않았습니다.',
+  oauth: 'Google 로그인이 완료되지 않았습니다. 다시 시도해 주세요.',
+  exchange: '로그인 확인이 만료되었거나 이미 사용되었습니다. 다시 시도해 주세요.',
+  google_only: 'coconenne은 Google 계정 로그인만 지원합니다.',
+  signout_incomplete: '이 기기에서는 로그아웃했지만 서버의 세션 종료를 확인하지 못했습니다. 해당 세션은 만료될 때까지 남아 있을 수 있습니다.',
+};
+
+export default async function Login({ searchParams }: { searchParams: Promise<{ next?: string; error?: string }> }) {
+  const query = await searchParams;
+  const next = safeNextPath(query.next);
+  if (await getSession()) redirect(next);
+  const ready = !!supabaseConfig() && !!siteOrigin();
+  const problem = query.error ? problems[query.error] ?? problems.oauth : undefined;
+  return <><Intro label="회원" title="로그인">구매한 교재는 Google 계정으로 로그인한 뒤 내 서재에서 받을 수 있습니다. 별도 비밀번호는 만들지 않습니다.</Intro>
+    <div className={s.stack}>
+      {problem && <p className={s.note} role="alert">{problem}</p>}
+      {ready ? <form action={signInWithGoogle}>
+        <input type="hidden" name="next" value={next} />
+        <Button type="submit">Google로 계속하기</Button>
+      </form> : <p>로그인 서비스가 아직 설정되지 않았습니다. 운영 설정이 끝나면 이용할 수 있습니다.</p>}
+      {demoEnabled() && <p className={s.meta}>로컬 실행 중입니다. 합성 계정은 <Link href="/demo/login">데모 로그인</Link>에서 사용할 수 있습니다. 실제 계정과 연결되지 않습니다.</p>}
+    </div>
   </>;
 }

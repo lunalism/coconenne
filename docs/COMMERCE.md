@@ -1,6 +1,8 @@
 # Orders, payments, refunds and notifications
 Canonical payment rules; download evidence is defined in DOWNLOADS.
 
+Implemented subset (2026-12-11, Supabase functions in ARCHITECTURE): order `awaiting_payment → paid`, or `cancelled` before payment, or `refund_requested` after payment. Manual confirmation records an evidence reference, one queued `library_ready` outbox row and an audit event. Payment review, refund review/settlement, rejection, entitlement revocation/restoration and expiry are not implemented yet. No bank instructions are shown until the owner supplies them.
+
 ## Independent state dimensions
 - Order: awaiting_payment → payment_review → paid; or cancelled/expired. Refund lifecycle separately refund_requested → refund_review → refund_processing → refunded/rejected.
 - Payment: unconfirmed → confirmed; reversal recorded as an adjustment, never erased.

@@ -1,5 +1,5 @@
 import { ActionLink, Intro } from '@/components/storefront';
 
 export default function Forbidden() {
-  return <><Intro label="접근 제한" title="운영자 전용 화면입니다." /><ActionLink href="/login">데모 로그인으로 이동</ActionLink></>;
+  return <><Intro label="접근 제한" title="이 화면을 볼 권한이 없습니다.">운영자 권한은 서버에 등록된 계정에만 부여됩니다.</Intro><ActionLink href="/">홈으로</ActionLink></>;
 }

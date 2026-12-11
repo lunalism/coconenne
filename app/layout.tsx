@@ -4,6 +4,7 @@ import { ColorSchemeScript, MantineProvider, mantineHtmlProps } from '@mantine/c
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { theme } from '@/components/theme';
+import { demoEnabled } from '@/lib/demo/mode';
 import s from './site.module.css';
 
 export const metadata: Metadata = {
@@ -40,7 +41,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
           <div>
             <div className={s.homeOnly}><Link href="/#about">브랜드 소개</Link> · <Link href="/books">교재 안내</Link></div>
             <p className={s.homeOnly}>로컬 데모 · 실제 주문 및 결제는 진행되지 않습니다.</p>
-            <Link href="/login">데모 로그인</Link>
+            {demoEnabled() ? <Link href="/demo/login">데모 로그인</Link> : <Link href="/login">로그인</Link>}
           </div>
         </footer>
         <div className={s.demoFooter}>표지와 내지는 디자인 시안용입니다. 실제 교재와 가격은 확정 후 반영합니다.</div>

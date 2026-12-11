@@ -1,5 +1,5 @@
 # Documentation map
-Updated 2026-12-06, Asia/Seoul. This repository currently contains planning documents, not an implemented store.
+Updated 2026-12-11, Asia/Seoul. The repository contains the storefront, the Supabase/Google foundation (not yet connected to live services) and an isolated local demo.
 
 | Document | Canonical responsibility |
 |---|---|
@@ -9,7 +9,8 @@ Updated 2026-12-06, Asia/Seoul. This repository currently contains planning docu
 | [DOWNLOADS](DOWNLOADS.md) | Receipt evidence, counting and concurrency |
 | [ADMIN](ADMIN.md) | Operator screens, permissions and reports |
 | [ANALYTICS](ANALYTICS.md) | Graph catalog, metric definitions and event contracts |
-| [ARCHITECTURE](ARCHITECTURE.md) | Proposed implementation boundaries |
+| [ARCHITECTURE](ARCHITECTURE.md) | Stack, routes, trust boundaries and database contracts |
+| [SUPABASE_SETUP](SUPABASE_SETUP.md) | External Supabase, Google OAuth and Vercel setup steps |
 | [DATA_MODEL](DATA_MODEL.md) | Entities and constraints |
 | [SECURITY_PRIVACY](SECURITY_PRIVACY.md) | Identity, privacy and asset protection |
 | [ACCEPTANCE](ACCEPTANCE.md) | Executable-scenario targets and release evidence |

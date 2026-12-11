@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { books, type Book, won } from '@/lib/catalog';
-import { store } from '@/lib/store';
+import { demoArchivedSlugs } from '@/lib/demo/visibility';
 import f from './concept-f.module.css';
 
 export const dynamic = 'force-dynamic';
@@ -29,8 +29,9 @@ function EditionCover({ book }: { book: Book }) {
   </div>;
 }
 
-export default function Home() {
-  const catalog = [books[0], books[2], books[1]].filter((book) => !store().isArchived(book.slug));
+export default async function Home() {
+  const archived = await demoArchivedSlugs();
+  const catalog = [books[0], books[2], books[1]].filter((book) => !archived.has(book.slug));
   const featured = catalog.find((book) => book.slug === 'autumn') ?? catalog[0];
 
   return <div className={f.home} data-concept="f">

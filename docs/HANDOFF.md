@@ -1,40 +1,109 @@
 # Handoff
 
-Updated 2026-12-06 (Asia/Seoul).
+Updated 2026-12-11 (Asia/Seoul), third session.
+
+## Session 3: owner setup recorded, first commit of sessions 1–2, push to main
+**Owner-reported (not observed by the agent):** both migrations applied in the SQL Editor; `supabase/verify.sql` matched all 8 expected values; Google OAuth provider configured in Supabase; four Production environment variables added in Vercel; Vercel shows valid DNS configuration for `coconenne.net` and `www.coconenne.net`.
+
+**Recorded:** production URL `https://coconenne.net` (DEC-036; AGENTS, DECISIONS, DESIGN, OPERATIONS, PRD, SUPABASE_SETUP, TASKS updated). Admin bootstrap is **deferred**: the intended administrator Google account cannot be created yet, and no admin grant is to be given to any other account meanwhile. `/admin` therefore returns 403 for everyone.
+
+**Done by the agent:** reviewed the full staged/unstaged diff; scanned the diff and untracked files for secrets, keys, tokens, personal emails and large files (only synthetic mock values such as `sb_secret_mock` and `*@example.test` found; `.env.example` holds names only; `.env*` ignored). Re-ran validation on macOS arm64 with the official Node.js 24.22.3 tarball (SHA-256 verified against nodejs.org `SHASUMS256.txt`, kept in a session scratch directory), pnpm 11.25.0:
+
+| Check | Result |
+|---|---|
+| `pnpm install --frozen-lockfile` | Passed, already up to date |
+| `pnpm test` | 19/19 passed |
+| `pnpm typecheck` | Passed |
+| `pnpm build` (clean `.next`) | Passed |
+| `pnpm test:browser` | 6/6 passed (local mocks only) |
+
+Sessions 1–2 plus these doc updates were committed with the owner's GitHub noreply identity and pushed to `origin/main` at the owner's request; the push may trigger the connected Vercel production deployment.
+
+**Not verified by the agent:** the hosted Supabase state, Google consent screen, Vercel environment values, the production deployment result, live login at `https://coconenne.net`, and whether `www` redirects to the apex (needed so the PKCE verifier cookie and `/auth/callback` share one host).
+
+### Next owner steps
+1. Check the Vercel deployment for this push; open `https://coconenne.net` and confirm the storefront renders and `/login` shows the Google button (not “not configured”).
+2. In Vercel Domains, make `www.coconenne.net` redirect to `coconenne.net`. Confirm Supabase Site URL is `https://coconenne.net` and the only production redirect URL is `https://coconenne.net/auth/callback`.
+3. Storage plan file limit vs the 57 MB volume (SUPABASE_SETUP §1.6).
+4. When the intended admin Google account exists: sign in once, then insert its `admin_grants` row (SUPABASE_SETUP §5). Do not grant any other account.
+5. Approved consent texts (§6), final files (§7), then the live checklist (§9).
+
+---
+
+
+## Session 2: pre-setup risk closure (uncommitted, on top of session 1's uncommitted work)
+Starting state: same `03e7f9f` checkout with session 1's changes uncommitted (9 staged demo renames preserved). The owner reported the Supabase project as created. Nothing was applied remotely, committed, pushed or deployed. No secrets were read or printed.
+
+**SQL to run in the SQL Editor, in order:** `supabase/migrations/20261211000000_foundation.sql`, then `supabase/migrations/20261212000000_sessions_consent_delivery.sql`, then read-only `supabase/verify.sql` (expected values in SUPABASE_SETUP §1). Compatible with automatic table grants disabled and automatic RLS enabled (tested; DEC-035).
+
+1. **Delivery (DEC-031).** Official Vercel docs (read 2026-12-11) cap Function response bodies at 4.5 MB except streamed responses. Duration includes sending: Hobby max 300 s, Pro 800 s. Memory is 2 GB (Pro up to 4 GB). The previous route buffered the whole file and returned it unstreamed. Candidate files under `~/Documents/일본손글씨/` (sizes and page counts read only; contents not opened or copied): 12 monthly PDFs of 4,574,595–22,296,508 bytes (86–95 pages) and `Bimoji_Vol01_83p_Full_Reaudit.pdf` at 57,033,615 bytes. All exceed 4.5 MB. They were not confirmed as final sale files. Now the server only authorizes and signs a 60 s Storage URL, and the browser downloads directly with a progress display. The size-based lease covers 57 MB at 128 KiB/s. Admin streamed-hash verification is required before publishing. The Supabase Free plan caps files at 50 MB, so Vol01 needs Pro or a smaller file.
+2. **Logged-out tokens (DEC-032).** Provider: access tokens cannot be revoked before `exp`; the Data API and Storage check only signature and expiry. App: `getUser()` already rejected them. Database (fixed): all functions and the customer read policies now require the `auth.sessions` row. After logout, a copied token can read only public products and active consent texts. No private Storage access was possible before or after. Issued signed URLs last at most 60 s. A logout whose server revocation fails now shows a notice.
+3. **Consent (DEC-033).** Versioned, immutable `consent_documents` with the activation approval note entered by the owner. `consent_records` per order and per download attempt, with the text's SHA-256. The book page shows the active purchase notice with a required checkbox; the order page shows the active download notice and the recorded versions; admin shows the purchase version per order. Nothing is seeded; without active text, ordering and downloads are not offered.
+4. **Redirects (DEC-034).** `redirectTo` is exactly `<site>/auth/callback`, with `next` in an HttpOnly cookie. Supabase redirect allowlist: exact URLs only, no wildcard. The preview `VERCEL_URL` fallback was removed.
+
+| Check (macOS arm64, Node 24.22.3, pnpm 11.25.0, Chrome 158) | Result |
+|---|---|
+| `pnpm install --frozen-lockfile` | Passed, no dependency changes this session |
+| `pnpm test` | 19/19 passed. 4 demo, 4 auth-policy, 11 PGlite migration tests. New ones cover: revoked session (same signed claims) can't read orders/attempts/consent/profiles or call any function, admin included; time-boxed `not_after`; consent required/invalid/draft/wrong-kind, records with hash, immutability, one active per kind, transitions; lease for 57,033,615 bytes; publish requires passing verification; grants-disabled + auto-RLS stub with exact grant inventory; `verify.sql` expected values |
+| `pnpm typecheck` | Passed |
+| `pnpm build` (clean `.next`) | Passed |
+| `pnpm test:browser` | 6/6 passed. New DL-01 runs against the local mock: without an active download notice no download is offered. With one, the browser downloads a 6 MiB synthetic file directly from the mock Storage signed URL. The cross-origin GET carries the app origin and receives a CORS header. The three `/api/downloads` responses are each under 2 KB, the RPC sequence and consent id are checked, and the saved file is 6 MiB. OAuth test asserts `redirect_to` is exactly `<app>/auth/callback` |
+
+Not verified (account-dependent): hosted Supabase behavior, including `postgres` reading `auth.sessions`, `verify.sql` output, Storage CORS/signed URL behavior, and real large-file download times; Google consent screen; Vercel limits in practice. See SUPABASE_SETUP §9.
+
+### Exact next owner steps
+1. SQL Editor: run the two migrations in order, then `supabase/verify.sql`; compare against the expected row.
+2. Storage settings: check the plan file limit (50 MB on Free) against the 57 MB volume.
+3. Google Cloud: OAuth web client with the single redirect URI `https://<project-ref>.supabase.co/auth/v1/callback`; consent screen with scopes openid, email, profile.
+4. Supabase Auth: enable Google; disable Email, phone and anonymous; Site URL = production origin; Redirect URLs = exact `https://<domain>/auth/callback` (plus exact `http://127.0.0.1:3000/auth/callback` only while testing locally).
+5. Vercel: `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY` (Production, sensitive), `COCONENNE_SITE_URL`. Then sign in once and insert your `admin_grants` row (§5).
+6. When text is approved: insert and activate the purchase and download consent documents (§6). When final files are chosen: upload, register, verify and publish (§7). Then run §9.
+
+---
+
+## Session 1 record
+
+## Starting state
+Branch `main` at `03e7f9f` ("Build the COCONENNE storefront and commerce prototype"), working tree clean, up to date with `origin/main` per `git status`. Baseline before changes: `pnpm test` 4/4 passed, `pnpm typecheck` passed. Node 24 was not installed on this Mac (only an app-bundled Node 26, outside `engines`), so the official Node.js 24.22.3 darwin-arm64 tarball was downloaded to a session scratch directory after SHA-256 verification against nodejs.org `SHASUMS256.txt`. Nothing was committed, pushed or deployed.
 
 ## Current outcome
+Owner decisions recorded (DEC-024/025): F homepage preserved; Next.js + TypeScript + Mantine + CSS Modules, no shadcn; Vercel; Supabase database/auth/private storage; Google-only customer login.
 
-The first runnable COCONENNE prototype is in the working tree. The checkout started clean and `git pull --ff-only` reported it was already up to date with `origin/main` at `dd8ce84`. This session had local write access. No remote publication or deployment was performed.
+**Implemented and locally verified (no live services):**
+- Supabase SSR auth (`@supabase/ssr` 0.12.7, `@supabase/supabase-js` 2.120.0, `server-only`). HttpOnly SameSite=Lax cookies; `proxy.ts` refreshes sessions only.
+- `lib/auth/session.ts` data access layer: `getClaims` (signature) + Google OAuth claim check + `getUser` (Auth-server confirmation). `requireCustomer`, `requireAdmin` (SQL `is_admin()` → 403).
+- `/login` (Google button only), `signInWithGoogle` server action (PKCE, `redirectTo` from `COCONENNE_SITE_URL`), `/auth/callback` (code exchange, Google check, allowlisted `next`), `POST /auth/logout` (same-origin, revokes the local session, clears `sb-*`).
+- Protected `/library`, `/library/[id]/history`, `/orders/[id]` on Supabase under RLS; `/admin` with summary, payment confirmation (evidence reference + amount match), product status, download attempts.
+- `POST /api/downloads`: same receipt protocol as the demo, backed by SQL functions; the private object is read with the secret key only after `begin_download`, checked against registered size and SHA-256, then streamed.
+- Migration `supabase/migrations/20261211000000_foundation.sql`: profiles, admin_grants, products (nullable price, nothing seeded), immutable asset_versions, orders with snapshots, immutable payment_confirmations and audit_events, session-bound download_attempts, outbox, private `paid-workbooks` bucket, RLS on all tables, no direct writes for API roles, Google-only enforcement in SQL.
+- Demo isolated under `/demo/*` and `/api/demo/receipt` (`git mv`, history preserved). Runs only with `COCONENNE_DEMO=1`, not on Vercel, loopback hosts only, evaluated per request. Production routes do not import SQLite.
+- `.env.example` (names only), `docs/SUPABASE_SETUP.md` (exact external steps).
+- Docs reconciled: AGENTS, README, ARCHITECTURE, DATA_MODEL, SECURITY_PRIVACY, DESIGN, PRD (FR-11), ACCEPTANCE (T18/T20), ANALYTICS (CH-10 not planned), ROADMAP, ADMIN, DOWNLOADS, COMMERCE, OPERATIONS, INDEX, VALIDATION, TASKS, DECISIONS (DEC-011/012 superseded; DEC-024–030 added).
 
-- Next.js App Router, strict TypeScript, Mantine theme and CSS Modules. The F layout places the sample and workbook side by side on desktop and stacks them on mobile. E/G, the final layout and actual source assets are open.
-- Catalog, product detail, open sample PDF, FUMIUNE development page, local login, customer library, order detail and receipt history. The PDF, covers, page counts and prices are synthetic placeholders.
-- Admin sections cover orders with simulated statement matching and confirmation, product visibility, synthetic member orders and access, and download history. The dashboard charts show confirmed KRW by Seoul date, paid quantity by workbook, attempt outcomes and order status. They use the demo records, filter by date and product and include accessible tables.
-- Demo state persists in local SQLite. Demo customers use fixed profiles. The operator uses a randomly generated local key. A single mock outbox record is created on simulated confirmation, with no delivery worker.
-- The protected transfer requires ownership, confirmed payment, an eligible order and an authenticated session-bound attempt. Full response byte length and SHA-256 are checked before a distinct attempt counts. The PDF save button hands the received blob to the browser. The prototype has no evidence of permanent storage on the user device.
-- A refund request suspends new transfers and prevents an in-flight acknowledgement from being recorded as verified if the refund request won first. Failure, interruption or ambiguity does not automatically exclude a refund. Required-remedy review remains available after verified receipt. The app records requests and does not settle refunds.
+**Not verified:** any hosted Supabase project, Google OAuth client, Vercel deployment, real PDF delivery, or concurrent transactions on real Postgres. No credentials, prices, workbook metadata or cover art were created.
 
-See [README](../README.md) to run the prototype and [DECISIONS](DECISIONS.md) for the version and provider boundaries.
+## Verification (2026-12-11, macOS arm64, Node 24.22.3, pnpm 11.25.0, Chrome 158)
 
-## F storefront revision
-
-The homepage follows the F variant in the supplied LUNALISM_CD_Hybrids.html file. The comparison excluded the reference toolbar and note, which belong to the variant viewer. The prototype retains the existing seasonal catalog and routes. It presents the reference journal cards as content examples and keeps the demo login available in the footer.
-
-Visually inspected reference, before and after screenshots in Chrome at 1440 × 900 and 390 × 900. The storefront uses the F section sequence, panel dimensions, neutral palette, artwork treatment, and mobile catalog shortcut. FR-01 / T01 covers viewport behavior and the sample and featured workbook links in the local build. FR-02–06 had browser and store regression coverage. Physical mobile devices and other browsers remain unverified.
-
-## Verification and requirement trace
-
-Environment: macOS arm64, standalone Node.js 24.22.3, pnpm 11.25.0, Google Chrome 158.0.8127.108. The ChatGPT-bundled Node rejected Next.js native SWC on macOS due to differing signing teams. The standalone Node distribution built the app successfully.
-
-| Check | Actual result and coverage |
+| Check | Result |
 |---|---|
-| `pnpm install --frozen-lockfile`, `pnpm build`, `pnpm typecheck` | Passed. Builds the App Router routes and checks generated route types and TypeScript. |
-| `pnpm test` | 4 passed. FR-02/03/04/05/06/07/09. Ownership and role checks, server price, repeated confirmation through two SQLite connections, archive behavior, receipt counting and replay, and both receipt/refund orderings. T02–T04, T06–T10, T12, T21 covered at prototype scope. |
-| `pnpm test:browser` | 3 passed against the local build. FR-01/02/03/04/05/06/07/08/10. Storefront and sample at 1440 px and 360 px with no horizontal overflow, keyboard skip link, FUMIUNE, failed operator-key login, customer 403/404, mock confirmation, PDF download event, receipt history, remedy request, admin chart table reconciliation for one product, and cross-origin/second-session denial. T01/02/04/06/07/12/17/21 and parts of T13/D05. |
-| `pnpm dev` smoke check | Home and sample routes returned HTTP 200. The sample was identified as a one-page PDF 1.4 file. |
-| Storefront screenshots | Visually inspected the 1440 px and 360 px Playwright screenshots under ignored `test-results/`. |
+| `pnpm install --frozen-lockfile` | Passed (lockfile updated by adding the three runtime deps and `@electric-sql/pglite` 0.6.3 dev). |
+| `pnpm test` | 13/13 passed. 4 demo store tests (unchanged), 4 auth-policy tests (redirect allowlist incl. `//`, backslash, control chars, dot segments; Google-only claims; config fail-closed and secret-key-as-publishable rejection; error-code mapping), 5 PGlite migration tests (RLS denies anon/authenticated table writes and admin_grants access; Google-only in SQL; server price and duplicate-order idempotency; non-owner gets `CN_ORDER_NOT_FOUND`; admin confirmation idempotent with one confirmation/outbox/audit; revoked grant loses access; session-bound attempts; bad digest or skipped transfer is ambiguous; verified replay counts once; first_receipt_at set once; expired lease unusable; failed attempt keeps change-of-mind refund; refund beats in-flight ack → ambiguous; remedy after verified receipt; immutability triggers; bucket private). |
+| `pnpm typecheck` | Passed. |
+| `pnpm build` (clean `.next`) | Passed. All auth, protected and demo routes are dynamic (ƒ); Proxy registered. |
+| `pnpm test:browser` | 5/5 passed. T01 storefront 1440/360 (screenshot inspected: F layout unchanged); T02/T04/T06/T12/T21 and T07/D05 on `/demo`; production server without Supabase: protected routes → `/login?next=…`, “not configured”, no Google button, `/demo/*` and `/api/demo/receipt` 404, `/api/downloads` 401, cross-origin logout 403, forged callback → `/login?error=unconfigured`, book page “판매 준비 중”; app wired to `tests/support/mock-supabase.mjs`: Google button → authorize with `provider=google`, `redirect_to=<site>/auth/callback?next=%2Flibrary`, S256 challenge → PKCE verified exchange → `/library`; `sb-*` cookies HttpOnly + Lax; `/admin` 403 then 200 with grant; logout revokes (`scope=local`); replayed pre-logout cookies rejected; non-Google identity → `google_only`; hostile `next` → `/library`. |
 
-These checks do not cover verified email identity, provider failure/delivery, actual refund settlement, local disk save, real-size PDFs, all interruptions or network fault cases, production transaction races, Safari/Firefox/Android/iOS, full keyboard and assistive technology coverage, or the full analytic catalog. FR-11/12 remain release work. D01–D06 remain open as a release matrix.
+The mock implements only the HTTP endpoints the app calls, with ES256 JWTs and a JWKS. It proves the app's wiring, not Supabase's or Google's behavior. A bug found by the PGlite tests was fixed: the anonymous products policy needed EXECUTE on `is_admin()`.
 
-## Next work and operational dependencies
+## Remaining external setup (owner accounts required)
+Follow [SUPABASE_SETUP](SUPABASE_SETUP.md):
+1. Create the Supabase project and apply the migration; confirm RLS and the private bucket.
+2. Create the Google OAuth web client (redirect URI `https://<ref>.supabase.co/auth/v1/callback`), enable Google in Supabase, disable Email/phone/anonymous, set Site URL and redirect URLs (`…/auth/callback**`).
+3. Set Vercel env vars (`SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY` Production-only, `COCONENNE_SITE_URL`); never `COCONENNE_DEMO`.
+4. Sign in once, then insert the owner's `admin_grants` row by UUID in the SQL editor.
+5. Run the §7 live checklist and record results here.
 
-Run the DOWNLOADS matrix with representative largest files on the target browsers. Evaluate production hosting, database, authentication, private storage and notification providers. Real cover and interior assets, release prices, production domain, bank configuration, seller/support details, retention and published terms are still outstanding. Complete settlement, audit/export and attribution workflows before operating a live storefront.
+## Next work
+- Live setup and the §7 checklist (OPS-SUPA). Then DL-01 with the largest real PDF on target browsers, including Vercel response limits.
+- Owner inputs: prices, workbook metadata, cover/interior assets, bank instructions, seller/support details, terms and retention.
+- Gaps in DEC-030 and TASKS: admin MFA, short JWT lifetime, notification worker, refund settlement/revocation, consent persistence, database-driven catalog, members/audit/export views, real-data charts.
+- Footer/demo copy on the storefront still describes a prototype; revise when sales open.

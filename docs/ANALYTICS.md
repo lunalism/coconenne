@@ -4,7 +4,7 @@ No real analytics exist yet. All mock charts must say “예시 데이터”.
 
 ## Shared dimensions and filters
 UTC event storage; Asia/Seoul calendar boundaries; interval [start, end). KRW integer values. Granularity day/week/month appropriate to range.
-Filters: date, equal-length comparison period, product/edition, acquisition source/medium/campaign, device class and home concept E/F/G. Every chart documents unsupported filters; filter does not silently change meaning.
+Filters: date, equal-length comparison period, product/edition, acquisition source/medium/campaign, device class. Every chart documents unsupported filters; filter does not silently change meaning.
 Default timezone and exclusion settings visible; exclude owner/test traffic where identified. Unknown channel remains “알 수 없음”, never redistributed.
 Tables available for all graphs; CSV contains active filters, metric version, timezone and generated_at.
 
@@ -20,7 +20,7 @@ Tables available for all graphs; CSV contains active filters, metric version, ti
 | CH-07 | Download stacked columns | verified/failed/interrupted/ambiguous attempts over time | product/version and failure drilldown |
 | CH-08 | Sample-to-order cohort chart | sample recipients who later create orders/pay within chosen window | 7/30d cohorts; mature vs incomplete |
 | CH-09 | Orders by status bars | awaiting payment, review, paid, cancelled, refund pending/completed | count and underlying records |
-| CH-10 | E/F/G comparison table + bars | CTA clicks/exposures and paid orders/assigned visitors | sample size and uncertainty; no winner by impression |
+| CH-10 | Not planned (DEC-024: F confirmed). Former E/F/G comparison | Only with a new owner decision and randomized assignment | sample size and uncertainty; no winner by impression |
 | CH-11 | Weekday/hour heatmap (later) | sessions or orders by Korea weekday/hour | metric toggle, low-volume suppression |
 | CH-12 | Repeat-customer cohort (later) | first paid cohort returning for another order | cohort maturity and date filter |
 

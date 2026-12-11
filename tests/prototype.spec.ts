@@ -36,16 +36,16 @@ test('T01: storefront, sample and FUMIUNE work on desktop and 360px', async ({ p
 });
 
 test('T02/T04/T06/T12/T21: simulated payment, receipt, library and remedy', async ({ page, browser, baseURL }) => {
-  await page.goto('/library');
-  await expect(page).toHaveURL(/\/login$/);
+  await page.goto('/demo/library');
+  await expect(page).toHaveURL(/\/demo\/login$/);
   await page.getByRole('button', { name: '체험 회원으로 입장', exact: true }).click();
   await expect(page.getByText('여름을 쓰는 시간')).toBeVisible();
   await expect(page.getByText('가을을 쓰는 시간')).toHaveCount(0);
-  expect((await page.goto('/admin'))?.status()).toBe(403);
-  expect((await page.goto('/orders/DEMO-103'))?.status()).toBe(404);
+  expect((await page.goto('/demo/admin'))?.status()).toBe(403);
+  expect((await page.goto('/demo/orders/DEMO-103'))?.status()).toBe(404);
 
   const admin = await browser.newPage({ baseURL });
-  await admin.goto('/login');
+  await admin.goto('/demo/login');
   await admin.getByLabel('운영자 키').fill('invalid');
   await admin.getByRole('button', { name: '체험 운영자로 입장' }).click();
   await expect(admin.locator('main').getByRole('alert')).toContainText('운영자 키');
@@ -58,7 +58,7 @@ test('T02/T04/T06/T12/T21: simulated payment, receipt, library and remedy', asyn
   await order.getByRole('button', { name: '가상 입금 확인' }).click();
   await expect(order).toContainText('알림 모의 대기열');
 
-  await page.goto('/orders/DEMO-102');
+  await page.goto('/demo/orders/DEMO-102');
   await page.getByRole('checkbox').check();
   await page.getByRole('button', { name: '교재 파일 받기' }).click();
   await expect(page.getByRole('status')).toContainText('전체 파일을 수신했습니다');
@@ -88,21 +88,158 @@ test('T02/T04/T06/T12/T21: simulated payment, receipt, library and remedy', asyn
 test('T07/D05: receipt endpoint rejects other sessions and cross-origin requests', async ({ browser, page, baseURL }) => {
   const origin = baseURL!;
   const post = (target: typeof page, data: object, source = origin) =>
-    target.request.post('/api/receipt', { data, headers: { Origin: source } });
+    target.request.post('/api/demo/receipt', { data, headers: { Origin: source } });
   expect((await post(page, { action: 'issue', id: 'DEMO-101', consent: true })).status()).toBe(401);
-  await page.goto('/login');
+  await page.goto('/demo/login');
   await page.getByRole('button', { name: '체험 회원으로 입장', exact: true }).click();
-  await expect(page).toHaveURL(/\/library$/);
+  await expect(page).toHaveURL(/\/demo\/library$/);
   expect((await post(page, { action: 'issue', id: 'DEMO-101', consent: true }, 'https://example.invalid')).status()).toBe(403);
   const issue = await post(page, { action: 'issue', id: 'DEMO-101', consent: true });
   expect(issue.ok()).toBe(true);
   const attempt = await issue.json();
   const other = await browser.newPage({ baseURL });
-  await other.goto('/login');
+  await other.goto('/demo/login');
   await other.getByRole('button', { name: '체험 회원으로 입장', exact: true }).click();
-  await expect(other).toHaveURL(/\/library$/);
+  await expect(other).toHaveURL(/\/demo\/library$/);
   expect((await post(other, { action: 'transfer', ...attempt })).status()).toBe(403);
-  await page.goto('/library/DEMO-101/history');
+  await page.goto('/demo/library/DEMO-101/history');
   await expect(page.getByText('전체 파일 수신 확인 0회')).toBeVisible();
   await other.close();
+});
+
+test('AUTH-01: production mode without Supabase fails closed and never exposes the demo', async ({ playwright }) => {
+  const production = 'http://127.0.0.1:3276';
+  const page = await (await (await playwright.chromium.launch({ channel: 'chrome' })).newContext({ baseURL: production })).newPage();
+  for (const path of ['/library', '/admin', '/orders/5d6c9a43-8c7b-4a7f-9d3c-0d1e2f3a4b5c']) {
+    await page.goto(path);
+    await expect(page).toHaveURL((url) => url.pathname === '/login' && url.searchParams.get('next') === path);
+    await expect(page.getByRole('heading', { name: '로그인', level: 1 })).toBeVisible();
+    await expect(page.getByText('로그인 서비스가 아직 설정되지 않았습니다.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Google로 계속하기' })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: '데모 로그인' })).toHaveCount(0);
+  }
+  expect((await page.goto('/demo/login'))?.status()).toBe(404);
+  expect((await page.goto('/demo/library'))?.status()).toBe(404);
+  const api = page.request;
+  expect((await api.post('/api/demo/receipt', { data: { action: 'issue', id: 'DEMO-101', consent: true }, headers: { Origin: production } })).status()).toBe(404);
+  expect((await api.post('/api/downloads', { data: { action: 'issue', id: 'x', consent: true }, headers: { Origin: production } })).status()).toBe(401);
+  expect((await api.post('/auth/logout', { headers: { Origin: 'https://example.invalid' }, maxRedirects: 0 })).status()).toBe(403);
+  const logout = await api.post('/auth/logout', { headers: { Origin: production }, maxRedirects: 0 });
+  expect(logout.status()).toBe(303);
+  expect(logout.headers().location).toBe('/');
+  const callback = await api.get('/auth/callback?code=forged&next=https://evil.example', { maxRedirects: 0 });
+  expect(callback.status()).toBe(303);
+  expect(callback.headers().location).toBe('/login?error=unconfigured');
+  await page.goto('/books/spring');
+  await expect(page.getByText('판매 준비 중인 교재입니다.')).toBeVisible();
+  await expect(page.getByRole('button', { name: /주문하기/ })).toHaveCount(0);
+  await page.goto('/');
+  await expect(page.locator('footer').getByRole('link', { name: '로그인', exact: true })).toBeVisible();
+  await page.context().browser()?.close();
+});
+
+test('AUTH-01/T18: Google OAuth PKCE flow, HttpOnly session, admin grant and revocation (local mock)', async ({ playwright }) => {
+  const app = 'http://127.0.0.1:3277';
+  const mock = 'http://127.0.0.1:54329';
+  const control = (body: object) => fetch(`${mock}/__control`, { method: 'POST', body: JSON.stringify(body) });
+  await control({ provider: 'google', admin: false, withOrder: false, consent: false, authorize: [], exchanges: [], logouts: [], rpc: [], storage: [] });
+  const browser = await playwright.chromium.launch({ channel: 'chrome' });
+  const context = await browser.newContext({ baseURL: app });
+  const page = await context.newPage();
+
+  await page.goto('/library');
+  await expect(page).toHaveURL(`${app}/login?next=%2Flibrary`);
+  await page.getByRole('button', { name: 'Google로 계속하기' }).click();
+  await expect(page).toHaveURL(`${app}/library`);
+  await expect(page.getByRole('heading', { name: '내 서재' })).toBeVisible();
+  await expect(page.getByText('서재에 표시할 주문이 없습니다.')).toBeVisible();
+
+  const recorded = await (await fetch(`${mock}/__state`)).json();
+  expect(recorded.authorize).toHaveLength(1);
+  expect(recorded.authorize[0].provider).toBe('google');
+  // Exact redirect URL: no query string, the return path travels in an HttpOnly cookie.
+  expect(recorded.authorize[0].redirect_to).toBe(`${app}/auth/callback`);
+  expect(recorded.authorize[0].code_challenge_method.toLowerCase()).toBe('s256');
+  expect(recorded.exchanges).toEqual([{ pkce: true }]);
+  const auth = (await context.cookies()).filter(({ name }) => name.startsWith('sb-'));
+  expect(auth.length).toBeGreaterThan(0);
+  for (const cookie of auth) {
+    expect(cookie.httpOnly).toBe(true);
+    expect(cookie.sameSite).toBe('Lax');
+  }
+
+  expect((await page.goto('/admin'))?.status()).toBe(403);
+  await control({ admin: true });
+  await page.goto('/admin');
+  await expect(page.getByRole('heading', { name: '관리자 · 요약' })).toBeVisible();
+  await control({ admin: false });
+
+  const stolen = await context.cookies();
+  await page.goto('/library');
+  await page.getByRole('button', { name: '로그아웃' }).click();
+  await expect(page).toHaveURL(`${app}/`);
+  expect((await (await fetch(`${mock}/__state`)).json()).logouts).toEqual([{ scope: 'local', revoked: true }]);
+  await page.goto('/library');
+  await expect(page).toHaveURL(`${app}/login?next=%2Flibrary`);
+
+  // Replaying the pre-logout cookies fails: the Auth server no longer knows the session.
+  const replay = await browser.newContext({ baseURL: app });
+  await replay.addCookies(stolen);
+  const replayPage = await replay.newPage();
+  await replayPage.goto('/library');
+  await expect(replayPage).toHaveURL(`${app}/login?next=%2Flibrary`);
+
+  // A non-Google identity is refused even if the Auth server issues a session.
+  await control({ provider: 'email' });
+  await page.goto('/login');
+  await page.getByRole('button', { name: 'Google로 계속하기' }).click();
+  await expect(page).toHaveURL(`${app}/login?error=google_only`);
+  await expect(page.locator('main').getByRole('alert')).toContainText('Google 계정 로그인만 지원');
+
+  // An open-redirect attempt through next= lands on the allowlisted default.
+  await control({ provider: 'google' });
+  await page.goto('/login?next=https%3A%2F%2Fevil.example%2F');
+  await page.getByRole('button', { name: 'Google로 계속하기' }).click();
+  await expect(page).toHaveURL(`${app}/library`);
+  await browser.close();
+});
+
+test('DL-01: paid PDF larger than 4.5 MB goes browser -> signed Storage URL, never through the app (local mock)', async ({ browser }) => {
+  const app = 'http://127.0.0.1:3277';
+  const mock = 'http://127.0.0.1:54329';
+  const control = (body: object) => fetch(`${mock}/__control`, { method: 'POST', body: JSON.stringify(body) });
+  await control({ provider: 'google', admin: false, withOrder: true, consent: false, rpc: [], storage: [] });
+  const context = await browser.newContext({ baseURL: app });
+  const page = await context.newPage();
+  const appBodies: number[] = [];
+  page.on('response', async (response) => {
+    if (response.url().startsWith(`${app}/api/downloads`)) appBodies.push((await response.body()).length);
+  });
+  const order = '/orders/5d6c9a43-8c7b-4a7f-9d3c-0d1e2f3a4b5c';
+  await page.goto(`/login?next=${encodeURIComponent(order)}`);
+  await page.getByRole('button', { name: 'Google로 계속하기' }).click();
+  await expect(page).toHaveURL(`${app}${order}`);
+  // No owner-activated download notice: no download offered, no built-in legal text substituted.
+  await expect(page.getByText('다운로드 안내가 확정되지 않아')).toBeVisible();
+  await expect(page.getByRole('button', { name: '교재 파일 받기' })).toHaveCount(0);
+
+  await control({ consent: true });
+  await page.reload();
+  await expect(page.getByText('TEST ONLY download notice')).toBeVisible();
+  await page.getByRole('checkbox', { name: /mock-download-v1/ }).check();
+  await page.getByRole('button', { name: '교재 파일 받기' }).click();
+  await expect(page.getByRole('status')).toContainText('전체 파일을 수신했습니다', { timeout: 15_000 });
+  const state = await (await fetch(`${mock}/__state`)).json();
+  expect(state.rpc.map((call: { name: string }) => call.name)).toEqual(['issue_download', 'begin_download', 'finish_download']);
+  expect(state.rpc[0].args.p_consent_document).toBe('mock-download-v1');
+  expect(state.rpc[2].args.p_bytes).toBe(6 * 1024 * 1024);
+  expect(state.storage).toEqual([{ signed: true, expiresIn: 60 }, { served: true, origin: app }]);
+  expect(appBodies.length).toBe(3);
+  for (const size of appBodies) expect(size).toBeLessThan(2048);
+  const pdf = page.waitForEvent('download', { timeout: 10_000 });
+  await page.getByRole('button', { name: 'PDF 저장' }).click();
+  const saved = await pdf;
+  expect(saved.suggestedFilename()).toBe('coconenne-CN-261211-TEST0001.pdf');
+  expect((await import('node:fs')).statSync((await saved.path())!).size).toBe(6 * 1024 * 1024);
+  await context.close();
 });

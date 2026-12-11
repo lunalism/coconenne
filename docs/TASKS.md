@@ -1,36 +1,42 @@
 # Work queue
-The first local prototype is implemented. The table retains release-level completion criteria.
+Updated 2026-12-11. The storefront prototype exists; the Supabase/Google foundation is implemented and locally tested but not connected to live services. The second table keeps release-level completion criteria.
 
-| Scope | Prototype state |
+| Scope | State |
 |---|---|
-| SETUP-01/02 | Stack selected, lockfile and local scripts added. Production providers remain open. |
-| UI-01 | Provisional F homepage reproduced from the supplied HTML and visually compared in Chrome at 1440 × 900 and 390 × 900. Responsive catalog and detail, sample, and FUMIUNE remain available. E/G comparisons and final assets remain open. |
-| AUTH-01 / DATA-01 | Local mock sessions, file-backed operator key and transactional SQLite fixtures. Verified customer identity and production data design remain open. |
-| SHOP-01/02 / NOTIFY-01 | Demo order, idempotent mock payment and mock queued notification row. Live reconciliation and delivery remain open. |
-| SHOP-03 / DL-01 / LIB-01 | Server-gated receipt prototype, history, cancellation and refund review. Settlement, supported-browser matrix and representative PDF spike remain open. |
-| ADMIN-01 / GRAPH-01 | Order confirmation, product visibility, member and attempt views, and four date/product-filterable charts with tables. Full product editing, exports, comparison, attribution and telemetry remain open. |
-
+| SETUP-01/02 | Done. Next.js/TypeScript/Mantine/CSS Modules; Vercel + Supabase chosen by the owner (DEC-025). `.env.example` added. |
+| UI-01 | F homepage confirmed (DEC-024) and preserved. Real covers, interiors, workbook metadata and copy revision for launch remain. |
+| AUTH-01 | Code done: Google-only Supabase login, PKCE callback, POST logout, server-validated sessions, protected customer routes, admin grants checked in SQL. Verified with unit tests, PGlite SQL tests and a browser run against a local Auth mock. Live configuration owner-reported done except admin bootstrap (SUPABASE_SETUP §5, deferred); live login not yet verified. |
+| DATA-01 | Migration with RLS, immutable ledger rows, private bucket. Tested in PGlite. Not applied to a hosted project; no concurrent-connection race test on real Postgres. |
+| SHOP-01/02 | `place_order`, `confirm_payment` implemented. Bank instructions, prices and seller details missing. Notification delivery worker missing (NOTIFY-01). |
+| SHOP-03 / DL-01 / LIB-01 | Receipt protocol and refund coordination in SQL. Delivery moved to direct signed Storage URLs (DEC-031) with a size-based lease and pre-publish file verification. Mock-tested with a 6 MiB file. Real Storage CORS, 57 MB on target browsers, refund settlement and revocation remain. |
+| ADMIN-01 / GRAPH-01 | Production admin: summary, payment confirmation, product status, attempts. Members, real-data charts, exports, audit view remain. Demo charts stay in `/demo/admin`. |
+| DEMO | Isolated under `/demo` (DEC-027); covered by existing browser tests. |
+| AUTH-03 | Done locally: logged-out tokens refused by all SQL functions and customer policies (DEC-032); exact OAuth redirect (DEC-034). |
+| CONSENT-01 | Done locally: versioned consent documents/records and customer flow (DEC-033). Needs owner-approved text. |
 
 | ID | Priority | Task / dependency | Completion evidence |
 |---|---|---|---|
-| DOC-01 | P0 | Foundation docs and source analysis | docs in repository, validation record |
-| SETUP-01 | P0 | Choose framework/runtime/DB/storage/auth candidates; inspect actual available tools | short ADR with costs/limits, current primary docs; follows DOC-01 |
-| SETUP-02 | P0 | Scaffold app and reproducible scripts, local/staging config with fake adapters | install/build/typecheck and minimal route checks; SETUP-01 |
-| UI-01 | P1 | F home plus E/G comparative routes, catalog/detail/sample/fonts | desktop/mobile screenshot evidence and links; SETUP-02 |
-| AUTH-01 | P0 | Verified identity, owner role, session/ownership checks | T02/T12/T18 |
-| DL-01 | P0 | Full receipt evidence feasibility across browsers and actual file sizes | DOWNLOADS D01–D06; AUTH-01 |
-| DATA-01 | P0 | Schema/migrations/constraints/outbox | rollback + uniqueness/transaction evidence |
-| SHOP-01 | P0 | Orders and immutable price snapshots | T03 |
+| DOC-01 | P0 | Foundation docs and source analysis | Done |
+| SETUP-01 | P0 | Stack and providers | Done (DEC-019/025) |
+| SETUP-02 | P0 | Scaffold, scripts, env template | Done; install/build/typecheck/tests in HANDOFF |
+| OPS-SUPA | P0 | Owner-reported done 2026-12-11: both migrations applied, verify.sql matched all 8 expected values, Google provider configured, 4 Production env vars in Vercel, DNS valid for coconenne.net/www. Remaining: admin bootstrap (deferred until the intended admin account exists), plan file limit, consent texts, live §9 checklist | SUPABASE_SETUP §7 checklist results recorded in HANDOFF; no secrets in Git |
+| UI-01 | P1 | F home, catalog/detail/sample/fonts with real assets | Desktop/mobile screenshots with owner-supplied assets |
+| AUTH-01 | P0 | Verified identity, owner role, session/ownership checks | T02/T12/T18 on the live project |
+| AUTH-02 | P1 | Admin AAL2/MFA or equivalent; rate limits | Configured and tested |
+| DL-01 | P0 | Full receipt evidence across browsers with the real 4.6–57 MB files via signed Storage URLs | DOWNLOADS D01–D06 on staging |
+| DATA-01 | P0 | Schema/migrations/constraints/outbox | Applied to staging; concurrent confirmation/refund tests on real Postgres |
+| SHOP-01 | P0 | Orders and immutable price snapshots | T03 (SQL test passes locally) |
 | SHOP-02 | P0 | Manual confirmation and one entitlement/outbox | T04/T05 |
-| SHOP-03 | P0 | Refund state and download coordination | T09–T11/T21; DL-01 |
-| LIB-01 | P1 | Library/history/count and repeat retrieval | T06–T08; DL-01 |
-| ADMIN-01 | P1 | Operator product/member/order/download screens | role/PII and state checks |
-| METRIC-01 | P1 | Validated client tracking and server business events | consent/minimization/dedup fixtures |
-| GRAPH-01 | P1 | CH-01–07/09, dates/comparison/product/source filters, tables/CSV | T13–T15/T20 |
-| NOTIFY-01 | P1 | Fake email/Alimtalk adapters, outbox callbacks/retries | T05/T19 |
-| OPS-01 | P0 launch | Providers, seller data, catalog prices, domain, bank, template | protected setup record; no secrets in Git |
-| QA-01 | P0 launch | Full launch matrix and recovery | ACCEPTANCE and OPERATIONS complete |
-| EXP-01 | Later | Mature sample cohort + randomized E/F/G experiment | documented exposure/denominator, not preview self-selection |
+| SHOP-03 | P0 | Refund review, settlement, revocation | T09–T11/T21 |
+| LIB-01 | P1 | Library/history/count and repeat retrieval | T06–T08 on staging |
+| CAT-01 | P1 | Database-driven catalog (title, pages, cover, preview) replacing synthetic `lib/catalog.ts` | Owner-supplied metadata only |
+| ADMIN-01 | P1 | Members, audit view, exports | Role/PII and state checks |
+| METRIC-01 | P1 | Validated client tracking and server business events | Consent/minimization/dedup fixtures |
+| GRAPH-01 | P1 | CH-01–07/09 on real ledger, filters, tables/CSV | T13–T15 |
+| NOTIFY-01 | P1 | Email/Alimtalk adapters, outbox worker, retries | T05/T19 |
+| CONSENT-02 | P0 launch | Owner-approved purchase and download texts activated | Active rows with approval notes |
+| OPS-01 | P0 launch | Seller data, catalog prices, bank, templates, terms | Protected setup record |
+| QA-01 | P0 launch | Full launch matrix and recovery drill | ACCEPTANCE and OPERATIONS complete |
 
 ## Autonomous defaults
-Implement mocks while provider inputs are missing; missing real credentials block live integration only. Final layout recommendation is not owner selection. Do not add arbitrary approval gates for routine local work.
+Missing credentials block only live integration. Keep the demo isolated; do not use it as a production stand-in. Do not invent prices, workbook metadata or cover art.

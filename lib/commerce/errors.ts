@@ -1,0 +1,47 @@
+// Database functions raise stable CN_* codes. Pages render only these mapped
+// messages, never arbitrary text from the URL.
+const messages: Record<string, string> = {
+  CN_AUTH_REQUIRED: '로그인이 필요합니다.',
+  CN_GOOGLE_REQUIRED: 'Google 계정으로 로그인해 주세요.',
+  CN_SESSION_REQUIRED: '로그인 세션을 확인할 수 없습니다. 다시 로그인해 주세요.',
+  CN_SESSION_REVOKED: '로그아웃되었거나 만료된 세션입니다. 다시 로그인해 주세요.',
+  CN_CONSENT_REQUIRED: '안내 내용을 확인하고 동의해 주세요.',
+  CN_CONSENT_INVALID: '현재 적용 중인 안내 버전이 아닙니다. 화면을 새로 고친 뒤 다시 확인해 주세요.',
+  CN_ASSET_UNVERIFIED: '등록된 파일의 크기와 해시 검증을 통과해야 공개할 수 있습니다.',
+  CN_ADMIN_REQUIRED: '운영자 권한이 필요합니다.',
+  CN_PRODUCT_UNAVAILABLE: '지금은 주문할 수 없는 교재입니다.',
+  CN_PRODUCT_NOT_FOUND: '교재를 찾을 수 없습니다.',
+  CN_PRODUCT_INCOMPLETE: '가격과 파일 버전이 등록된 교재만 공개할 수 있습니다.',
+  CN_INVALID_STATUS: '잘못된 상태 값입니다.',
+  CN_ORDER_NOT_FOUND: '해당 주문에 접근할 수 없습니다.',
+  CN_EVIDENCE_REQUIRED: '입금 확인 참조 메모를 입력해 주세요.',
+  CN_NOT_AWAITING_PAYMENT: '입금 대기 주문만 확인할 수 있습니다.',
+  CN_MATCH_REQUIRED: '입금 금액과 주문 금액의 일치 여부를 확인해 주세요.',
+  CN_REASON_REQUIRED: '요청 사유를 선택해 주세요.',
+  CN_CHANGE_OF_MIND_RESTRICTED: '단순 변심 환불은 제한됩니다. 교재에 문제가 있다면 구제 요청을 선택해 주세요.',
+  CN_NOT_PAID: '입금이 확인된 교재만 받을 수 있습니다.',
+  CN_ATTEMPT_ACTIVE: '이미 진행 중인 요청이 있습니다. 잠시 후 다시 시도해 주세요.',
+  CN_ATTEMPT_NOT_FOUND: '다운로드 요청을 찾을 수 없습니다.',
+  CN_ATTEMPT_OTHER_SESSION: '현재 로그인 세션의 다운로드 요청이 필요합니다.',
+  CN_ATTEMPT_UNUSABLE: '이 요청으로 파일을 받을 수 없습니다.',
+  CN_DELIVERY_UNAVAILABLE: '파일 전송을 준비하지 못했습니다. 잠시 후 다시 시도해 주세요.',
+  CN_UNKNOWN: '요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.',
+};
+
+export function errorCode(error: unknown): string {
+  const text = typeof error === 'object' && error !== null && 'message' in error ? String(error.message) : '';
+  const code = /CN_[A-Z_]+/.exec(text)?.[0];
+  return code && code in messages ? code : 'CN_UNKNOWN';
+}
+
+export function errorMessage(code: unknown): string | undefined {
+  return typeof code === 'string' && code in messages ? messages[code] : undefined;
+}
+
+export function errorStatus(code: string) {
+  if (code === 'CN_AUTH_REQUIRED' || code === 'CN_SESSION_REQUIRED' || code === 'CN_SESSION_REVOKED' || code === 'CN_GOOGLE_REQUIRED') return 401;
+  if (code === 'CN_ADMIN_REQUIRED' || code === 'CN_ATTEMPT_OTHER_SESSION') return 403;
+  if (code === 'CN_ORDER_NOT_FOUND' || code === 'CN_ATTEMPT_NOT_FOUND') return 404;
+  if (code === 'CN_UNKNOWN' || code === 'CN_DELIVERY_UNAVAILABLE') return 500;
+  return 409;
+}

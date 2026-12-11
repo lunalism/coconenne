@@ -20,9 +20,9 @@ These are release scenarios. See [HANDOFF](HANDOFF.md) for the prototype checks 
 | T15 | FR-08 | Equal cohort funnel and Korea midnight boundaries; correct denominator and window |
 | T16 | FR-09/FR-10 | Product file changed; new asset version/hash and explicit correction policy, old purchase not silently replaced |
 | T17 | FR-01 | Keyboard focus, semantic forms, dialog focus return, readable contrast and table alternative to charts |
-| T18 | FR-11 | Email link replay, expired link, arbitrary redirect, enumeration and rate-limit behavior verified |
+| T18 | FR-11 | Google OAuth: forged or replayed code and PKCE verifier mismatch rejected, arbitrary `next` redirect ignored, non-Google session refused, logout revokes the session and replayed cookies fail, rate limits configured |
 | T19 | FR-12 | Staging notifications use fake recipient/provider; no accidental live send |
-| T20 | FR-08 | E/F/G self-selected preview clicks not reported as randomized experiment |
+| T20 | FR-08 | No self-selected design-preview clicks reported as a randomized experiment (no E/F/G experiment planned, DEC-024) |
 | T21 | FR-06 | Defective/misdescribed delivered product retains support/refund review path |
 
 ## Download spike matrix

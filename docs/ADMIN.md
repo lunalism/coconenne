@@ -1,5 +1,5 @@
 # Operator workspace
-The current app has no administrator implementation. This specifies the owner-authorized target.
+Implemented 2026-12-11 (not live): `/admin` for `admin_grants` holders with a summary table, payment confirmation with an evidence reference, product status changes and download attempts. Members, analytics graphs on real data, notifications, audit views and exports remain. The `/demo/admin` screen is a separate synthetic demo. This document specifies the owner-authorized target.
 
 ## Navigation
 Overview / orders & bank confirmation / products / members / downloads / analytics / notifications / audit.

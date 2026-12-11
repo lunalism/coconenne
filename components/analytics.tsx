@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { books, findBook, won } from '@/lib/catalog';
 import { orderStatus } from '@/lib/labels';
-import { attemptLabel, type Attempt, type Order } from '@/lib/store';
+import { attemptLabel, type Attempt, type Order } from '@/lib/demo/store';
 import s from '@/app/site.module.css';
 
 const day = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul', dateStyle: 'short' });
@@ -52,7 +52,7 @@ export function Analytics({ orders, attempts, query }: {
   }
 
   return <div className={s.stack}>
-    <form className={s.inline} action="/admin">
+    <form className={s.inline} action="/demo/admin">
       <label>시작일 <input type="date" name="from" defaultValue={from} /></label>
       <label>종료일 <input type="date" name="to" defaultValue={to} /></label>
       <label htmlFor="chart-product">교재</label><select id="chart-product" name="product" defaultValue={product}><option value="">전체</option>

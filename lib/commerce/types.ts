@@ -1,0 +1,21 @@
+// Row shapes returned by the Supabase Data API under RLS. Kept by hand until
+// generated types are available from a live project (see docs/SUPABASE_SETUP.md).
+export type OrderStatus = 'awaiting_payment' | 'paid' | 'cancelled' | 'refund_requested';
+export type AttemptState = 'issued' | 'transferring' | 'receipt_verified' | 'failed' | 'ambiguous';
+
+export type AttemptRow = {
+  id: string; order_id: string; state: AttemptState; created_at: string; expires_at: string; received_at: string | null;
+};
+
+export type OrderRow = {
+  id: string; order_number: string; user_id: string; title_snapshot: string; price_krw: number; status: OrderStatus;
+  refund_reason: 'change' | 'remedy' | null; created_at: string; paid_at: string | null; first_receipt_at: string | null;
+};
+
+export type ProductRow = {
+  id: string; slug: string; title: string; price_krw: number | null; status: 'draft' | 'published' | 'archived';
+  current_asset_version_id: string | null;
+};
+
+export type ConsentDocument = { id: string; kind: 'purchase' | 'download'; title: string; body: string; body_sha256: string };
+export type ConsentRecordRow = { kind: 'purchase' | 'download'; document_id: string; recorded_at: string };

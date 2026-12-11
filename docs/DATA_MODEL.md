@@ -1,5 +1,24 @@
 # Logical data model
-Proposal, no migrations executed. UUID internal keys; separate opaque customer-facing order number; money integer KRW; timestamptz UTC.
+Logical model below. UUID internal keys; separate opaque customer-facing order number; money integer KRW; timestamptz UTC.
+
+## Implemented foundation (2026-12-11)
+[`supabase/migrations/20261211000000_foundation.sql`](../supabase/migrations/20261211000000_foundation.sql), tested in PGlite, not yet applied to a live project.
+
+| Logical entity | Implemented as | Gap |
+|---|---|---|
+| User | `auth.users` (Supabase Auth, Google) + `public.profiles` (display name only) | Email stays in `auth.users`; no member list UI yet |
+| RoleGrant | `public.admin_grants` (user UUID, note, revoked_at); no API privileges | Single admin role; no AAL2/MFA requirement |
+| Product | `public.products` (nullable `price_krw`, draft/published/archived) | No edition/format/page count yet; no seed data |
+| AssetVersion | `public.asset_versions` (private object path, byte length, SHA-256, label), immutable | No rights reference column yet |
+| Order + OrderItem | `public.orders` with one product per order and title/price/file-version snapshots | Multi-item orders, policy version |
+| PaymentConfirmation | `public.payment_confirmations`, one per order, immutable | Correction/reversal ledger |
+| Refund | `orders.status = refund_requested`, `refund_reason`, `refund_requested_at`, audit event | Settlement, amount, evidence and entitlement revocation records |
+| Entitlement | Order status `paid` pins `asset_version_id` | Separate grant table for corrections |
+| DownloadAttempt + ReceiptEvidence | `public.download_attempts` (session-bound lease, expected bytes/digest, state, received_at); `orders.first_receipt_at` set once | Observed values and protocol version are not stored separately |
+| ConsentRecord | Not stored; the receipt request requires `consent: true` | Persist disclosure snapshot before launch |
+| NotificationOutbox | `public.notification_outbox` (`library_ready`, queued) | No delivery worker or provider |
+| AuditEvent | `public.audit_events`, append-only | Before/after states, idempotency keys |
+| AnalyticsEvent / DailyAggregate | Not implemented | METRIC-01/GRAPH-01 |
 
 | Entity | Key fields / constraints |
 |---|---|

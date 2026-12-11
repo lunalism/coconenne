@@ -22,7 +22,7 @@ Sell Japanese handwriting PDF workbooks to Korean customers while introducing th
 | FR-08 | Traffic/click/signup/sales analytics with interactive graphs and period/product/source filters | Owner, latest addition |
 | FR-09 | Products, prices, previews and private delivery files editable by authorized operator | Derived operational need |
 | FR-10 | Separate sample, paid asset and asset-version provenance | Derived |
-| FR-11 | Email verification sign-in, no password by default | Proposed |
+| FR-11 | Google sign-in only (Supabase Auth), no password; server-validated sessions | Owner (DEC-025); replaces the email-verification proposal |
 | FR-12 | Optional Alimtalk through a provider, with notification status/retry and library always available | Owner direction; provider unresolved |
 
 ## Success criteria
@@ -38,4 +38,4 @@ The criteria are functional targets, not invented revenue forecasts:
 Card PG integration, automatic bank scraping, overseas checkout, subscriptions, font sale before ready, mobile app, personal behavior surveillance, recommendation engine and multiple administrative roles beyond owner/support separation.
 
 ## Unknowns that do not block documentation
-Final E/F/G selection; production domain; actual catalog/prices; email/Alimtalk providers; bank instructions; seller details and support SLA. Use explicit placeholders, no public invented promises. Launch dependencies live in OPERATIONS.
+Actual catalog/prices (production URL resolved: https://coconenne.net, DEC-036); email/Alimtalk providers; bank instructions; seller details and support SLA. Use explicit placeholders, no public invented promises. Launch dependencies live in OPERATIONS.

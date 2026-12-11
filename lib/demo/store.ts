@@ -2,8 +2,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { findBook } from './catalog.ts';
-import { demoPdf } from './pdf.ts';
+import { findBook } from '../catalog.ts';
+import { demoPdf } from '../pdf.ts';
 
 export const profiles = [
   { id: 'reader', name: '체험 회원', role: 'customer' },

@@ -1,6 +1,7 @@
 import { createHmac } from 'node:crypto';
-import { currentSession } from '@/lib/session';
-import { DemoError, store } from '@/lib/store';
+import { currentSession } from '@/lib/demo/session';
+import { demoEnabled } from '@/lib/demo/mode';
+import { DemoError, store } from '@/lib/demo/store';
 
 const headers = { 'Cache-Control': 'private, no-store' };
 const json = (body: object, status = 200) => Response.json(body, { status, headers });
@@ -10,6 +11,7 @@ function capability(id: string, token: string) {
 }
 
 export async function POST(request: Request) {
+  if (!demoEnabled()) return json({ error: 'Not found' }, 404);
   const session = await currentSession();
   if (!session) return json({ error: '로그인이 필요합니다.' }, 401);
   const host = request.headers.get('Host');

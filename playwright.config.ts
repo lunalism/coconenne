@@ -12,9 +12,31 @@ export default defineConfig({
   testMatch: '**/*.spec.ts',
   workers: 1,
   use: { baseURL: 'http://127.0.0.1:3275', channel: 'chrome' },
-  webServer: {
-    command: 'pnpm start --port 3275',
-    env: { COCONENNE_DEMO_DIR: demoDir },
-    url: 'http://127.0.0.1:3275',
-  },
+  webServer: [
+    // Opt-in local demo (synthetic identities + SQLite).
+    {
+      command: 'pnpm start --port 3275',
+      env: { COCONENNE_DEMO: '1', COCONENNE_DEMO_DIR: demoDir },
+      url: 'http://127.0.0.1:3275',
+    },
+    // Production mode without Supabase credentials: must fail closed, never fall back to the demo.
+    {
+      command: 'pnpm start --port 3276',
+      env: { COCONENNE_DEMO: '0', SUPABASE_URL: '', SUPABASE_PUBLISHABLE_KEY: '', SUPABASE_SECRET_KEY: '', COCONENNE_SITE_URL: '' },
+      url: 'http://127.0.0.1:3276',
+    },
+    // Local Supabase Auth/PostgREST HTTP mock (tests/support/mock-supabase.mjs); no real provider.
+    {
+      command: 'node tests/support/mock-supabase.mjs',
+      url: 'http://127.0.0.1:54329/health',
+    },
+    {
+      command: 'pnpm start --port 3277',
+      env: {
+        COCONENNE_DEMO: '0', SUPABASE_URL: 'http://127.0.0.1:54329', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_mock',
+        SUPABASE_SECRET_KEY: 'sb_secret_mock', COCONENNE_SITE_URL: 'http://127.0.0.1:3277',
+      },
+      url: 'http://127.0.0.1:3277',
+    },
+  ],
 });

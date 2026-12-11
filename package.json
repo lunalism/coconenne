@@ -17,11 +17,15 @@
   "dependencies": {
     "@mantine/core": "9.9.0",
     "@mantine/hooks": "9.9.0",
+    "@supabase/ssr": "0.12.7",
+    "@supabase/supabase-js": "2.120.0",
     "next": "16.5.0",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "server-only": "0.0.1"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.6.3",
     "@playwright/test": "1.60.0",
     "@types/node": "^24.0.0",
     "@types/react": "19.3.3",

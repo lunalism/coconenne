@@ -11,3 +11,6 @@ Remote path inventory and key-file readback checked after sequential writes.
 Application build/tests/browser layout/transaction races/provider delivery/real analytics/production deployment: NOT RUN / NOT IMPLEMENTED.
 Local clone synchronization: blocked by session filesystem write permissions.
 Legal compliance not certified; final terms/current requirements to be verified at launch.
+
+## 2026-12-11 application update
+Application checks for the Supabase/Google foundation are recorded in [HANDOFF](HANDOFF.md). Live Supabase, Google OAuth, Vercel deployment, provider delivery and real analytics remain NOT RUN. The 2026-12-06 "local clone synchronization blocked" note is historical; later sessions had local write access.

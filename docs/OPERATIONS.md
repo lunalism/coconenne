@@ -1,18 +1,17 @@
 # Operations and release runbooks
 ## Environment facts
-Owner reported clone /Volumes/Data/dev/coconenne. Initial session verified repository/main clean with README and .gitignore but local writes were denied. Use GitHub connector for this docs delivery; local clone is not automatically updated.
-When back at the Mac: git -C /Volumes/Data/dev/coconenne pull --ff-only
-If later local edits exist, inspect status and reconcile normally; never reset/overwrite to force synchronization.
-Documentation creation is not web deployment. No runtime commands exist yet.
+Owner clone: /Volumes/Data/dev/coconenne (local writes work in current sessions). Inspect status and reconcile normally; never reset/overwrite to force synchronization.
+Runtime commands are in README and package.json (`pnpm dev`, `pnpm build`, `pnpm test`, `pnpm test:browser`). Hosting is Vercel and data/auth/storage is Supabase (DEC-025); external setup steps are in [SUPABASE_SETUP](SUPABASE_SETUP.md). Building or testing is not deployment; deploy only on owner request.
+The local demo (`COCONENNE_DEMO=1`, `/demo`) is for synthetic walkthroughs only and must never be enabled on a hosted environment.
 
 ## Before real sale (missing inputs, not repeated approval requests)
 - Actual seller identity/contact/disclosures and support hours; protected configuration for bank instructions.
-- Selected production domain and verified DNS control. Existing lunalism.com is not automatically selected for COCONENNE.
+- Production domain: https://coconenne.net (DEC-036). Vercel showed valid DNS configuration for coconenne.net and www.coconenne.net (owner report, 2026-12-11). Existing lunalism.com is unchanged.
 - Actual reviewed catalog, prices, sale-ready PDFs and sample rights; mock covers excluded.
 - Email delivery, optional Alimtalk business channel/template/credentials, phone-data policy.
-- Selected hosting/database/storage/auth plans and backup/restore, privacy/retention and refund terms.
+- Supabase and Vercel plans/regions, Google OAuth consent screen, backup/restore, privacy/retention and refund terms (providers chosen in DEC-025; accounts not yet configured).
 - Download evidence protocol passes supported-browser matrix; no unsupported “saved successfully” claim.
-- Owner administrator MFA/role bootstrap outside public repo.
+- Owner administrator role bootstrap via SQL (`admin_grants`, see SUPABASE_SETUP) and Google 2-Step Verification on the operator account.
 No paid service signup, DNS update, account creation, live refund or customer message is performed by docs bootstrap.
 
 ## Daily bank reconciliation

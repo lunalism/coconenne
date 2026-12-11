@@ -3,7 +3,8 @@
 A regular website cannot prove the user permanently saved a file to their local disk. A button click, signed-link issue, HTTP status or completed server write cannot alone prove client receipt.
 Owner requires successful download, not attempts. Before release, validate a full-receipt protocol; do not silently redefine “success” as link issuance.
 
-## Proposed MVP protocol (feasibility spike required)
+## MVP protocol (implemented in demo and production code; browser spike still required)
+Production: `POST /api/downloads` with `issue_download` / `begin_download` / `finish_download` (ARCHITECTURE). The capability is the attempt id bound to the Supabase session. After `begin_download`, the server returns a 60-second signed Storage URL; the browser fetches the private object directly (Vercel Function responses are capped at 4.5 MB), hashes it and acknowledges. The transfer lease is 120 s + size at 128 KiB/s (max 30 min). Stored objects are verified server-side before publishing. An issued signed URL cannot be revoked and lives at most 60 s; a refund request still turns a later acknowledgement into ambiguous.
 1. Authenticated POST creates a unique download attempt after server-side ownership/payment/entitlement/refund checks.
 2. Persist product asset_version, expected byte length and SHA-256 digest; issue a short-lived scoped transfer capability. Paid object stays private.
 3. Browser fetches the full resource with identity content encoding. On supported clients compute digest and expected length, then POST receipt acknowledgement bound to session, attempt and nonce.
