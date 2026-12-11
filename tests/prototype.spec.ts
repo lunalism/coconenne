@@ -1395,11 +1395,13 @@ test('LOGIN-01: login block layout, Google button specs, keyboard OAuth start wi
       gap: textBox.left - logoBox.right, logoSrc: logo.getAttribute('src') };
   });
   expect(spec).toMatchObject({ background: 'rgb(255, 255, 255)', border: '1px rgb(116, 119, 117)', color: 'rgb(31, 31, 31)', font: '500 14px/20px', padding: '12px', logo: [20, 20], logoLoaded: true });
-  expect(spec.family).toMatch(/Google Sans/);
+  expect(spec.family).toMatch(/^googleSans, "?googleSans Fallback"?/); // self-hosted Google Sans (next/font/local), metric-matched fallback
   expect(spec.height).toBeGreaterThanOrEqual(40);
   expect(Math.abs(spec.gap - 10)).toBeLessThanOrEqual(0.5);
   expect(spec.logoSrc).toMatch(/g-logo.*\.svg$/);
-  expect(await page.evaluate(() => [...document.fonts].some((face) => /Google Sans/.test(face.family) && face.status === 'loaded'))).toBe(true);
+  expect(await page.evaluate(() => [...document.fonts].some((face) => /^"?googleSans"?$/.test(face.family) && face.weight === '500' && face.status === 'loaded'))).toBe(true);
+  // The fallback carries metric overrides computed from the font file (MAINT-02), not a bare family name.
+  expect(await page.evaluate(() => [...document.fonts].some((face) => { const f = face as FontFace & { sizeAdjust?: string; ascentOverride?: string }; return /googleSans Fallback/.test(f.family) && !!f.sizeAdjust && f.sizeAdjust !== '100%' && f.ascentOverride !== 'normal'; }))).toBe(true);
 
   // Error states stay inside the login block, are announced and read left-aligned.
   for (const viewport of [{ width: 1440, height: 900 }, { width: 360, height: 740 }]) {
@@ -1862,6 +1864,16 @@ test('ANALYTICS-02: production /studio in Umami Hobby mode — Studio authorizat
 // Bank-transfer checkout and Studio product registration (DEC-052), against the local mock with
 // synthetic accounts, products, PDFs and covers only.
 
+/** Opens a product's edit drawer from its list row (Studio → 상품) and returns the dialog, optionally on a tab. */
+async function openDrawer(row: import('@playwright/test').Locator, tab?: string) {
+  await row.getByRole('link', { name: /관리$/ }).click();
+  const dialog = row.page().getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await dialog.evaluate((node) => Promise.all(node.getAnimations().map((animation) => animation.finished))); // slide-in done
+  if (tab) await dialog.getByRole('tab', { name: tab }).click();
+  return dialog;
+}
+
 async function operatorPage(browser: import('@playwright/test').Browser, app: string, next: string, viewport = { width: 1440, height: 900 }) {
   const mock = 'http://127.0.0.1:54329';
   const control = (body: object) => fetch(`${mock}/__control`, { method: 'POST', body: JSON.stringify(body) });
@@ -2218,8 +2230,8 @@ test('PRODUCT-01: Studio registers products singly and in bulk by category with 
     await page.goto('/studio/products');
     const productRow = page.getByRole('row').filter({ hasText: '합성 교재 A' });
     await expect(productRow).toContainText('/products/handwriting-000001');
-    await productRow.getByText('관리').click();
-    await productRow.getByRole('button', { name: '공개(으)로 변경' }).click();
+    const publishA = await openDrawer(productRow, '공개 설정');
+    await publishA.getByRole('button', { name: '공개(으)로 변경' }).click();
     await expect.poll(async () => (await mockState()).shop.shopProducts.find((p: { slug: string }) => p.slug === 'handwriting-000001').status).toBe('published');
     await page.goto('/books');
     await expect(page.getByRole('region', { name: '다른 교재' }).getByRole('link', { name: /합성 교재 A/ })).toHaveAttribute('href', '/products/handwriting-000001');
@@ -2235,10 +2247,10 @@ test('PRODUCT-01: Studio registers products singly and in bulk by category with 
     await page.goto('/studio/products?category=handwriting');
     await expect(page.getByRole('row').filter({ hasText: '합성 다이어리 B' })).toHaveCount(0); // filter by category
     const rowA = page.getByRole('row').filter({ hasText: '합성 교재 A' });
-    await rowA.getByText('관리').click();
-    await expect(rowA.getByText('분류를 바꿔도 상품 주소는 바뀌지 않습니다')).toBeVisible();
-    await rowA.getByLabel('분류').selectOption('diary');
-    await rowA.getByRole('button', { name: '정보 저장' }).click();
+    const drawerA = await openDrawer(rowA);
+    await expect(drawerA.getByText('분류를 바꿔도 상품 주소는 바뀌지 않습니다')).toBeVisible();
+    await drawerA.getByLabel('분류').selectOption('diary');
+    await drawerA.getByRole('button', { name: '정보 저장' }).click();
     await expect.poll(async () => (await mockState()).shop.shopProducts.find((p: { slug: string }) => p.slug === 'handwriting-000001').category).toBe('diary');
     await page.goto('/diaries');
     await expect(page.getByRole('link', { name: /합성 교재 A/ })).toHaveAttribute('href', '/products/handwriting-000001');
@@ -2247,11 +2259,11 @@ test('PRODUCT-01: Studio registers products singly and in bulk by category with 
     // Font products cannot be published in this release.
     await page.goto('/studio/products');
     const rowB = page.getByRole('row').filter({ hasText: '합성 다이어리 B' });
-    await rowB.getByText('관리').click();
-    await rowB.getByLabel('분류').selectOption('font');
-    await rowB.getByRole('button', { name: '정보 저장' }).click();
-    await expect(page.locator('main').getByRole('alert')).toContainText('다이어리 정보'); // diary details must be cleared first
-    await page.screenshot({ path: info.outputPath('studio-products-1440.png'), fullPage: true });
+    const drawerB = await openDrawer(rowB);
+    await drawerB.getByLabel('분류').selectOption('font');
+    await drawerB.getByRole('button', { name: '정보 저장' }).click();
+    await expect(page.getByRole('dialog').getByRole('alert')).toContainText('다이어리 정보'); // diary details must be cleared first; shown in the drawer
+    await page.screenshot({ path: info.outputPath('studio-products-1440.png') }); // viewport: the drawer is open
     await context.close();
   } finally {
     await control({ shop: 'reset', consent: false, grant: null, resetMfa: true });
@@ -2378,17 +2390,17 @@ test('PRODUCT-02: file names suggest category and details only; manual values su
     // An inconsistent edit in 관리 is refused by the server action (and the database), not only in the browser.
     await page.goto('/studio/products?category=diary');
     const rowHalf = page.getByRole('row').filter({ hasText: '합성 상반기 다이어리' });
-    await rowHalf.getByText('관리').click();
-    await rowHalf.getByLabel('기간(개월)').fill('9');
-    await rowHalf.getByRole('button', { name: '정보 저장' }).click();
-    await expect(page.locator('main').getByRole('alert')).toContainText('기간은 날짜 범위와 맞아야');
+    const drawerHalf = await openDrawer(rowHalf);
+    await drawerHalf.getByLabel('기간(개월)').fill('9');
+    await drawerHalf.getByRole('button', { name: '정보 저장' }).click();
+    await expect(page.getByRole('dialog').getByRole('alert')).toContainText('기간은 날짜 범위와 맞아야');
     expect((await mockState()).shop.shopProducts.find((p: { slug: string }) => p.slug === 'diary-000003').duration_months).toBe(6);
-    await page.screenshot({ path: info.outputPath('studio-products-filtered-1440.png'), fullPage: true });
+    await page.screenshot({ path: info.outputPath('studio-products-filtered-1440.png') }); // viewport: the drawer is open
 
     // Publishing remains a separate step; customers can filter diaries by format, year and colour.
-    const rowPublish = page.getByRole('row').filter({ hasText: '합성 상반기 다이어리' });
-    await rowPublish.getByText('관리').click();
-    await rowPublish.getByRole('button', { name: '공개(으)로 변경' }).click();
+    await page.goto('/studio/products?category=diary');
+    const drawerPublish = await openDrawer(page.getByRole('row').filter({ hasText: '합성 상반기 다이어리' }), '공개 설정');
+    await drawerPublish.getByRole('button', { name: '공개(으)로 변경' }).click();
     await expect.poll(async () => (await mockState()).shop.shopProducts.find((p: { slug: string }) => p.slug === 'diary-000003').status).toBe('published');
     await page.goto('/diaries');
     const filters = page.getByRole('navigation', { name: '다이어리 고르기' });
@@ -2411,6 +2423,194 @@ test('PRODUCT-02: file names suggest category and details only; manual values su
       await page.screenshot({ path: info.outputPath('diaries-filters-360.png'), fullPage: true });
       await page.goto('/studio/products/bulk');
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
+    }
+    await context.close();
+  } finally {
+    await control({ shop: 'reset', consent: false, grant: null, resetMfa: true });
+  }
+});
+
+test('PRODUCT-03: 관리 opens a right-side edit drawer over the list; list state, focus, unsaved changes, busy saves, errors and mobile (local mock)', async ({ browser }, info) => {
+  test.setTimeout(150_000);
+  const app = 'http://127.0.0.1:3277';
+  const mock = 'http://127.0.0.1:54329';
+  const control = (body: object) => fetch(`${mock}/__control`, { method: 'POST', body: JSON.stringify(body) });
+  const mockState = async () => (await fetch(`${mock}/__state`)).json();
+  await control({ provider: 'google', resetMfa: true, grant: null, withOrder: false, consent: true, products: [], rpc: [], shop: 'reset' });
+  await control({ shop: { seed: 'two' } });
+  const png = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c6360f8cfc0f01f0005000201e221bc330000000049454e44ae426082', 'hex');
+  try {
+    const { context, page } = await operatorPage(browser, app, '/studio/products', { width: 1440, height: 560 });
+    const list = '/studio/products?range=7d&category=handwriting';
+    await page.goto(list);
+    const row = page.getByRole('row').filter({ hasText: '1월호' });
+    // Compact list: readiness as a count with the full list for assistive technology; global conditions once.
+    await expect(page.getByRole('region', { name: '모든 상품 공통 조건' })).toHaveCount(1);
+    await expect(row.getByRole('cell').nth(2)).toContainText(/\d\/5/);
+    await expect(page.locator('table details')).toHaveCount(0); // no editor inside a table cell
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    const scrolled = await page.evaluate(() => window.scrollY);
+    expect(scrolled).toBeGreaterThan(50);
+
+    // Open: URL keeps the list state, the list stays underneath and does not move; background locked.
+    const dialog = await openDrawer(row);
+    await expect(page).toHaveURL(/edit=bimoji-monthly-01/);
+    expect(new URL(page.url()).searchParams.get('category')).toBe('handwriting');
+    expect(new URL(page.url()).searchParams.get('range')).toBe('7d');
+    await expect(page.getByRole('table')).toBeAttached();
+    expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).overflow)).toBe('hidden');
+    const box = (await dialog.boundingBox())!;
+    expect(Math.round(box.width)).toBe(560);
+    // Short related fields share a row and stay narrow; title and description span the drawer.
+    const field = (label: string) => dialog.getByRole('textbox', { name: new RegExp(`^${label.replace(/[()]/g, '\\$&')}( \\*)?$`) }).boundingBox().then((b) => b!);
+    const [month, year, order, title, description] = await Promise.all(['월호(월)', '연도', '표시 순서', '제목', '소개'].map(field));
+    expect(Math.abs(month.y - year.y)).toBeLessThan(2);
+    expect(year.x).toBeGreaterThan(month.x + month.width);
+    for (const short of [month, year, order]) expect(short.width).toBeLessThanOrEqual(160);
+    for (const wide of [title, description]) expect(wide.width).toBeGreaterThan(480);
+    expect(Math.round(box.x + box.width)).toBe(1440); expect(Math.round(box.height)).toBe(560);
+    await expect(dialog.getByRole('heading', { name: /1월호/, level: 2 })).toBeVisible();
+    await expect(dialog.getByRole('button', { name: '닫기' })).toBeVisible();
+    await expect(dialog.getByRole('tab')).toHaveText(['기본 정보', '이미지·미리보기', 'PDF·검증', '공개 설정']);
+    await expect(dialog.getByRole('tab', { name: '기본 정보' })).toBeFocused();
+    await expect(dialog.getByLabel('소개')).toHaveJSProperty('tagName', 'TEXTAREA');
+    await expect(dialog.getByRole('button', { name: '상품 주소 복사' })).toBeVisible();
+    // Keyboard: arrows/Home/End move between tabs; Tab stays inside the drawer.
+    await page.keyboard.press('ArrowRight');
+    await expect(dialog.getByRole('tab', { name: '이미지·미리보기' })).toHaveAttribute('aria-selected', 'true');
+    await page.keyboard.press('End');
+    await expect(dialog.getByRole('tab', { name: '공개 설정' })).toBeFocused();
+    await expect(page).toHaveURL(/tab=publish/);
+    await page.keyboard.press('Home');
+    await dialog.getByRole('button', { name: '닫기' }).focus();
+    await page.keyboard.press('Shift+Tab');
+    expect(await page.evaluate(() => !!document.activeElement?.closest('dialog'))).toBe(true);
+    await expect(dialog.getByRole('button', { name: '정보 저장' })).toBeFocused(); // wrapped to the last control (footer)
+    await page.keyboard.press('Tab');
+    await expect(dialog.getByRole('button', { name: '닫기' })).toBeFocused();
+    // The save control stays visible while the body scrolls.
+    await dialog.locator('[role="tabpanel"]:not([hidden])').evaluate((node) => node.parentElement!.scrollTo(0, 9999));
+    await expect(dialog.getByRole('button', { name: '정보 저장' })).toBeInViewport();
+    await page.screenshot({ path: info.outputPath('drawer-basic-1440.png') });
+
+    // Unsaved changes: Escape asks first; Escape again keeps editing; discard closes and restores focus.
+    await dialog.getByLabel('제목').fill('바뀐 제목 (저장 안 함)');
+    await page.keyboard.press('Escape');
+    const confirm = dialog.getByRole('alertdialog', { name: '저장하지 않은 변경이 있습니다.' });
+    await expect(confirm).toBeVisible();
+    await expect(confirm.getByRole('button', { name: '계속 편집' })).toBeFocused();
+    await page.screenshot({ path: info.outputPath('drawer-unsaved-1440.png') });
+    await page.keyboard.press('Escape');
+    await expect(confirm).toHaveCount(0);
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByLabel('제목')).toHaveValue('바뀐 제목 (저장 안 함)');
+    await dialog.getByRole('button', { name: '닫기' }).click();
+    await confirm.getByRole('button', { name: '변경 버리고 닫기' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page).toHaveURL(`${app}${list}`);
+    expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).overflow)).not.toBe('hidden');
+    await expect(row.getByRole('link', { name: /관리$/ })).toBeFocused();
+    expect((await mockState()).shop.shopProducts.find((p: { slug: string }) => p.slug === 'bimoji-monthly-01').title).not.toContain('바뀐 제목');
+
+    // A chosen but not uploaded file is also an unsaved change; a clean drawer closes on a backdrop click.
+    let drawer = await openDrawer(row, '이미지·미리보기');
+    await drawer.getByLabel('표지 이미지').setInputFiles({ name: 'cover.png', mimeType: 'image/png', buffer: png });
+    await page.mouse.click(200, 300); // backdrop
+    await expect(drawer.getByRole('alertdialog')).toBeVisible();
+    await drawer.getByRole('button', { name: '변경 버리고 닫기' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    drawer = await openDrawer(row);
+    await page.mouse.click(200, 300);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+
+    // Save: a slow server action cannot be dismissed; the drawer stays open on its tab with the outcome,
+    // and the list keeps its filters and scroll position.
+    drawer = await openDrawer(row, '공개 설정');
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    await page.route('**/studio/products**', async (route) => {
+      if (route.request().method() === 'POST') await held;
+      await route.continue();
+    });
+    await drawer.getByLabel('가격(원)').fill('1,800');
+    await drawer.getByRole('button', { name: '가격 저장' }).click();
+    await expect(drawer.getByRole('button', { name: '처리 중…' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await dialog.getByRole('button', { name: '닫기' }).click();
+    await expect(drawer.getByText('저장 또는 올리기가 끝날 때까지 닫을 수 없습니다.')).toBeVisible();
+    await expect(drawer).toBeVisible();
+    release();
+    await expect(drawer.getByRole('status').filter({ hasText: '가격을 저장했습니다' })).toBeVisible({ timeout: 15_000 });
+    await page.unroute('**/studio/products**');
+    expect((await mockState()).shop.shopProducts.find((p: { slug: string }) => p.slug === 'bimoji-monthly-01').price_krw).toBe(1800);
+    const after = new URL(page.url()).searchParams;
+    expect([after.get('edit'), after.get('tab'), after.get('category'), after.get('range'), after.get('saved')]).toEqual(['bimoji-monthly-01', 'publish', 'handwriting', '7d', 'price']);
+    await expect(drawer.getByRole('tab', { name: '공개 설정' })).toHaveAttribute('aria-selected', 'true');
+    expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
+    await expect(row.getByRole('cell').nth(1)).toContainText('₩1,800'); // the list behind is refreshed
+    // A refused save is explained inside the drawer, which stays open with the typed value.
+    await drawer.getByLabel('가격(원)').fill('abc');
+    await drawer.getByRole('button', { name: '가격 저장' }).click();
+    await expect(drawer.getByRole('alert')).toContainText('가격');
+    await expect(drawer).toBeVisible();
+    // Readiness in the drawer links to the tab that fixes it.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/studio/products?category=handwriting&edit=bimoji-monthly-01&tab=publish');
+    drawer = page.getByRole('dialog');
+    await expect(drawer.getByRole('region', { name: '공개 준비' })).toContainText('구매 안내');
+    await page.screenshot({ path: info.outputPath('drawer-publish-1440.png') });
+    await drawer.getByRole('button', { name: '닫기' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+
+    // Mobile: full screen, header and footer visible, body scrolls, no sideways overflow.
+    await page.setViewportSize({ width: 360, height: 740 });
+    await page.goto(list);
+    drawer = await openDrawer(page.getByRole('row').filter({ hasText: '1월호' }));
+    const mobile = (await drawer.boundingBox())!;
+    expect([Math.round(mobile.x), Math.round(mobile.width), Math.round(mobile.height)]).toEqual([0, 360, 740]);
+    await expect(drawer.getByRole('button', { name: '닫기' })).toBeInViewport();
+    await expect(drawer.getByRole('button', { name: '정보 저장' })).toBeInViewport();
+    expect(await drawer.evaluate((node) => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
+    await page.screenshot({ path: info.outputPath('drawer-basic-360.png') });
+    await drawer.getByRole('tab', { name: '공개 설정' }).click();
+    await page.screenshot({ path: info.outputPath('drawer-publish-360.png') });
+
+    // Review pass: every tab and the discard confirmation at each width; tabs fit or scroll, nothing overflows.
+    // TEST ONLY: a long unbroken title and a diary with every field filled, to prove wrapping at each width.
+    await control({ shop: { patchProduct: { slug: 'bimoji-monthly-01', category: 'diary', issue_month: null,
+      title: '합성 다이어리 TEST ONLY 아주긴제목이줄바꿈없이이어지는경우에도드로어밖으로넘치지않아야합니다ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789',
+      dated: true, duration_months: 12, year_from: 2027, month_from: 1, year_to: 2027, month_to: 12, colour: '세이지 그린 (아주 연한 녹색 계열)' } } });
+    for (const viewport of [{ width: 1440, height: 900 }, { width: 1280, height: 800 }, { width: 360, height: 740 }]) {
+      await page.setViewportSize(viewport);
+      await page.goto(`${list}&edit=bimoji-monthly-01&tab=basic`);
+      const review = page.getByRole('dialog');
+      await review.evaluate((node) => Promise.all(node.getAnimations().map((animation) => animation.finished)));
+      expect(Math.round((await review.boundingBox())!.width)).toBe(Math.min(560, viewport.width));
+      expect(await review.evaluate((node) => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
+      const tabs = review.getByRole('tablist');
+      const fits = await tabs.evaluate((node) => node.scrollWidth <= node.clientWidth + 1);
+      if (!fits) expect(await tabs.evaluate((node) => getComputedStyle(node).overflowX)).toBe('auto');
+      for (const name of ['기본 정보', '이미지·미리보기', 'PDF·검증', '공개 설정']) {
+        await review.getByRole('tab', { name }).click();
+        await expect(review.getByRole('tab', { name })).toBeInViewport();
+        // The active tab is fully inside the (possibly scrolled) tab strip.
+        expect(await review.getByRole('tab', { name }).evaluate((tab) => { const strip = tab.parentElement!.getBoundingClientRect(), own = tab.getBoundingClientRect();
+          return own.left >= strip.left - 1 && own.right <= strip.right + 1; })).toBe(true);
+        // Nothing in the drawer body scrolls sideways (long titles, URLs, upload controls, diary fields wrap).
+        expect(await review.locator('[role="tabpanel"]:not([hidden])').evaluate((panel) => panel.parentElement!.scrollWidth <= panel.parentElement!.clientWidth + 1)).toBe(true);
+        expect(await review.evaluate((node) => [...node.querySelectorAll<HTMLElement>('[role="tabpanel"]:not([hidden]) *')].every((child) => child.getBoundingClientRect().right <= node.getBoundingClientRect().right + 1))).toBe(true);
+        await page.screenshot({ path: info.outputPath(`review-${viewport.width}-${name.replace(/[^가-힣A-Z]/g, '')}.png`) });
+      }
+      await review.getByRole('tab', { name: '기본 정보' }).click();
+      await expect(review.getByLabel('끝 월')).toBeVisible();
+      await review.getByLabel('표시 순서').fill('7');
+      await review.getByRole('button', { name: '닫기' }).click();
+      await expect(review.getByRole('alertdialog')).toBeVisible();
+      await page.screenshot({ path: info.outputPath(`review-${viewport.width}-discard.png`) });
+      await review.getByRole('button', { name: '변경 버리고 닫기' }).click();
+      await expect(page.getByRole('dialog')).toHaveCount(0);
     }
     await context.close();
   } finally {
@@ -2486,8 +2686,8 @@ test('CATALOG-03: categories in Studio settings; /diaries and /products from the
     expect(await (await request.get(`${app}/diaries`)).text()).not.toContain('합성 다이어리 2027'); // still a draft
     await page.goto('/studio/products?category=diary');
     const row = page.getByRole('row').filter({ hasText: '합성 다이어리 2027' });
-    await row.getByText('관리').click();
-    await row.getByRole('button', { name: '공개(으)로 변경' }).click();
+    const drawer = await openDrawer(row, '공개 설정');
+    await drawer.getByRole('button', { name: '공개(으)로 변경' }).click();
     await expect.poll(async () => (await mockState()).shop.shopProducts.find((p: { slug: string }) => p.slug === 'diary-000001').status).toBe('published');
     for (const viewport of [{ width: 1440, height: 900 }, { width: 360, height: 740 }]) {
       await page.setViewportSize(viewport);

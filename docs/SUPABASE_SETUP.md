@@ -147,7 +147,7 @@ Not applied. It adds `products.description`, `cover_path` and `sort_order`; a pu
    - No wildcard is needed: the app never adds a query string to `redirectTo` (the return path is kept in a 10-minute HttpOnly `cn_auth_next` cookie scoped to `/auth/callback`). Vercel preview login is not supported by default. If staging login is wanted later, use a separate staging Supabase project and a stable staging domain listed exactly; a pattern such as `https://*-<team>.vercel.app/auth/callback` would admit any preview deployment of the team and is not recommended for the production project.
 
 ## 4. Vercel project
-1. Import `lunalism/coconenne`. Framework: Next.js. Node.js 24.x (matches `engines`). Install command `pnpm install --frozen-lockfile`.
+1. Import `lunalism/coconenne`. Framework: Next.js. Node.js 26.x (matches `engines` `26.x`; DEC-057). Install command `pnpm install --frozen-lockfile`.
 2. Add the variables from the table per environment. Mark `SUPABASE_SECRET_KEY` sensitive and scope it to Production (and Preview only if previews use a separate staging Supabase project). Do not set `COCONENNE_SITE_URL` for Preview unless it points at a staging project's exact URL.
 3. Do not set `COCONENNE_DEMO`. `/demo/*` and `/api/demo/receipt` return 404 on Vercel regardless.
 4. Production URL: `https://coconenne.net` (DEC-036); set `COCONENNE_SITE_URL=https://coconenne.net` exactly. Keep `www.coconenne.net` as a redirect to the apex. `lunalism.com` is unchanged.

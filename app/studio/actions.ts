@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { cleanLabel } from '@/lib/admin/labels';
-import { studioBase, studioPath, studioPaymentAccountsPath, studioSecurityPath } from '@/lib/admin/paths';
+import { productsReturnUrl, studioBase, studioPath, studioPaymentAccountsPath, studioSecurityPath } from '@/lib/admin/paths';
 import { requireAdmin } from '@/lib/auth/session';
 import { errorCode } from '@/lib/commerce/errors';
 import { isUuid } from '@/lib/commerce/labels';
@@ -34,15 +34,17 @@ export async function confirmPayment(id: string, form: FormData) {
 }
 
 /** New price for new orders only; existing orders keep their price and payment snapshot. */
+// Product actions return to the same list state (filters, open drawer, tab) through productsReturnUrl:
+// only known list keys survive the `return` field, and the path is always /studio/products.
 export async function setProductPrice(slug: string, form: FormData) {
-  const back = studioPath('products');
-  const { supabase } = await requireAdmin(back);
+  const { supabase } = await requireAdmin(studioPath('products'));
+  const back = form.get('return');
   const price = wonAmount(form.get('price'));
-  if (price === null) redirect(`${back}?error=CN_PRICE_INVALID`);
+  if (price === null) redirect(productsReturnUrl(back, { error: 'CN_PRICE_INVALID' }));
   const { error } = await supabase.rpc('studio_set_product_price', { p_slug: slug, p_price_krw: price });
-  if (error) redirect(`${back}?error=${errorCode(error)}`);
+  if (error) redirect(productsReturnUrl(back, { error: errorCode(error) }));
   revalidatePath('/', 'layout');
-  redirect(back);
+  redirect(productsReturnUrl(back, { saved: 'price' }));
 }
 
 // Payment accounts (Studio → 설정 → 입금 계좌). Every function re-checks full Studio authorization in SQL.
@@ -77,13 +79,13 @@ export async function deletePaymentAccount(id: string) {
   await accountCall('studio_payment_account_delete', { p_id: id }, 'deleted');
 }
 
-export async function setProductStatus(slug: string, status: 'draft' | 'published' | 'archived') {
-  const back = studioPath('products');
-  const { supabase } = await requireAdmin(back);
+export async function setProductStatus(slug: string, status: 'draft' | 'published' | 'archived', form?: FormData) {
+  const { supabase } = await requireAdmin(studioPath('products'));
+  const back = form?.get('return');
   const { error } = await supabase.rpc('set_product_status', { p_slug: slug, p_status: status });
-  if (error) redirect(`${back}?error=${errorCode(error)}`);
+  if (error) redirect(productsReturnUrl(back, { error: errorCode(error) }));
   revalidatePath(studioBase, 'layout');
-  redirect(back);
+  redirect(productsReturnUrl(back, { saved: 'status' }));
 }
 
 /**
@@ -92,13 +94,13 @@ export async function setProductStatus(slug: string, status: 'draft' | 'publishe
  * asset_verifications has no API write privilege. Publishing requires the
  * latest verification of the current asset version to pass.
  */
-export async function verifyAsset(assetId: string) {
-  const back = studioPath('products');
-  const { supabase, viewer } = await requireAdmin(back);
-  if (!isUuid(assetId)) redirect(`${back}?error=CN_PRODUCT_NOT_FOUND`);
+export async function verifyAsset(assetId: string, form?: FormData) {
+  const { supabase, viewer } = await requireAdmin(studioPath('products'));
+  const back = form?.get('return');
+  if (!isUuid(assetId)) redirect(productsReturnUrl(back, { error: 'CN_PRODUCT_NOT_FOUND' }));
   const result = await verifyStoredAsset(supabase, viewer.id, assetId);
   revalidatePath(studioBase, 'layout');
-  redirect(result.ok ? back : `${back}?error=${result.code}`);
+  redirect(productsReturnUrl(back, result.ok ? { saved: 'verify' } : { error: result.code }));
 }
 
 /**

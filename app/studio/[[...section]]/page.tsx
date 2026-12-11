@@ -10,14 +10,14 @@ import {
 } from '@/components/studio-views';
 import { auditKinds } from '@/lib/admin/audit';
 import type { StudioMetrics } from '@/lib/admin/metrics';
-import { studioPath, studioSections } from '@/lib/admin/paths';
+import { productListQuery, studioPath, studioSections } from '@/lib/admin/paths';
 import { lastPage, pageRows, parsePage, parseSort } from '@/lib/admin/list';
 import { parseRange, rangeQuery } from '@/lib/admin/range';
 import { analyticsStatus, visitorAnalytics } from '@/lib/analytics/server';
 import { AnalyticsStatusView, VisitorCountries, VisitorsView } from '@/components/studio-visitors';
 import { requireAdmin } from '@/lib/auth/session';
 import { studioCategories } from '@/lib/admin/categories';
-import { siteOrigin } from '@/lib/supabase/config';
+import { siteOrigin, supabaseConfig } from '@/lib/supabase/config';
 import { errorMessage } from '@/lib/commerce/errors';
 import { attemptStateLabel } from '@/lib/commerce/labels';
 import { orderStatus } from '@/lib/labels';
@@ -35,7 +35,7 @@ const descriptions: Record<string, string> = {
   audit: '운영·주문·인증 기록 (읽기 전용).',
 };
 
-type Query = { error?: string; created?: string; category?: string; format?: string; year?: string; colour?: string; kind?: string; range?: string; from?: string; to?: string; product?: string; status?: string; open?: string; page?: string; sort?: string };
+type Query = { error?: string; saved?: string; edit?: string; tab?: string; created?: string; category?: string; format?: string; year?: string; colour?: string; kind?: string; range?: string; from?: string; to?: string; product?: string; status?: string; open?: string; page?: string; sort?: string };
 type Tone = AttemptListRow['tone'];
 const code = (error: { code?: string; message?: string } | null) =>
   /CN_[A-Z_]+/.exec(error?.message ?? '')?.[0] ?? error?.code ?? 'unknown';
@@ -53,6 +53,12 @@ async function paged<T>(page: number, run: (from: number, to: number) => Promise
   }
   return { ...result, page: current };
 }
+/** Edit drawer state from the query (DEC-056): only a well-formed slug and a known tab; errors show inside the drawer. */
+const drawerProps = (query: Query) => {
+  const state = productListQuery(query as Record<string, string | undefined>);
+  return { edit: state.get('edit') ?? '', tab: state.get('tab') ?? 'basic', saved: typeof query.saved === 'string' ? query.saved : undefined,
+    problem: state.get('edit') ? errorMessage(query.error) : undefined };
+};
 const attemptTone = (state: string, expiresAt: string, now = Date.now()): Tone =>
   state === 'receipt_verified' ? 'ok' : state === 'failed' || state === 'ambiguous' || Date.parse(expiresAt) <= now ? 'danger' : 'info';
 
@@ -66,7 +72,7 @@ export default async function Studio({ params, searchParams }: { params: Promise
   const query = await searchParams;
   // Authorization above decides the status (307 to login, 403, or the second-factor step) before anything
   // streams. The data below streams behind a layout-matched skeleton; the sidebar and heading stay put.
-  return <StudioShell title={active.name} path={studioPath(active.key)} access={access} problem={errorMessage(query.error)} description={descriptions[active.key]}>
+  return <StudioShell title={active.name} path={studioPath(active.key)} access={access} problem={active.key === 'products' && query.edit ? undefined : errorMessage(query.error)} description={descriptions[active.key]}>
     <Suspense fallback={<StudioSkeleton section={active.key} />}>
       <StudioData section={active.key} supabase={supabase} query={query} />
     </Suspense>
@@ -152,7 +158,8 @@ async function StudioData({ section: key, supabase, query }: { section: string; 
     body = <ProductsView base={base} range={range} result={metrics} details={details} accounts={accounts} uploads categories={categoryRows} filter={filter} origin={origin}
       created={typeof query.created === 'string' ? query.created.slice(0, 63) : undefined}
       verify={(assetId) => verifyAsset.bind(null, assetId)} setStatus={(slug, next) => setProductStatus.bind(null, slug, next)}
-      setPrice={(slug) => setProductPrice.bind(null, slug)} update={(slug) => updateProduct.bind(null, slug)} />;
+      setPrice={(slug) => setProductPrice.bind(null, slug)} update={(slug) => updateProduct.bind(null, slug)}
+      {...drawerProps(query)} coverBase={supabaseConfig()?.url} />;
   }
 
   if (active.key === 'downloads') {

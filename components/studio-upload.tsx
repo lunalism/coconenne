@@ -3,6 +3,7 @@
 import { Button } from '@mantine/core';
 import { useRouter } from 'next/navigation';
 import { useId, useState } from 'react';
+import { useEditDrawer } from '@/components/studio-drawer';
 import { finishUpload, prepareUpload } from '@/app/studio/products/actions';
 import { coverIssue, pdfIssue } from '@/lib/admin/products';
 import s from '@/app/site.module.css';
@@ -49,19 +50,26 @@ export function ProductFileUpload({ slug, kind, disabled = false }: { slug: stri
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
   const label = kind === 'cover' ? '표지 이미지' : '교재 PDF';
+  // Inside the edit drawer: the drawer cannot be closed while this upload runs, and a chosen but not yet
+  // uploaded file counts as an unsaved change (scope `upload-<kind>`) until it finishes.
+  const drawer = useEditDrawer();
+  const scope = `upload-${kind}`;
   const run = async () => {
     if (!file || busy) return;
     setBusy(true);
+    drawer?.setBusy(scope, true);
     const outcome = await uploadProductFile(slug, kind, file, setStatus).catch(() => ({ ok: false as const, message: '처리하지 못했습니다. 다시 시도해 주세요.' }));
     setStatus(outcome.ok ? (kind === 'pdf' ? '올리기와 서버 검증을 마쳤습니다.' : '표지를 등록했습니다.') : outcome.message);
     setBusy(false);
-    if (outcome.ok) { setFile(null); router.refresh(); }
+    drawer?.setBusy(scope, false);
+    if (outcome.ok) { setFile(null); drawer?.clean(scope); router.refresh(); }
   };
-  return <div className={s.uploadRow}>
+  return <div className={s.uploadRow} data-scope={scope}>
     <label htmlFor={id}>{label}</label>
     <input id={id} type="file" accept={kind === 'cover' ? 'image/jpeg,image/png,image/webp' : 'application/pdf,.pdf'} disabled={disabled || busy}
       onChange={(event) => { setFile(event.currentTarget.files?.[0] ?? null); setStatus(''); }} />
     <Button size="xs" variant="default" onClick={run} disabled={disabled || !file} loading={busy}>{kind === 'cover' ? '표지 올리기' : 'PDF 올리고 검증'}</Button>
+    {busy && <><progress aria-label={`${label} 처리 중`} className={s.uploadProgress} /><span hidden data-drawer-busy={scope} /></>}
     <span role="status" aria-live="polite" className={s.cellNote}>{status}</span>
   </div>;
 }

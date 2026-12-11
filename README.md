@@ -148,7 +148,7 @@ TPK의 학습 안내, 워크룸 프레스의 표지 중심 구성, 오이뮤의 
 
 ## 개발 시작
 
-Node.js 24와 pnpm 11이 필요합니다. 저장소 루트에서 실행합니다.
+Node.js 26(`.nvmrc`: 26.15.0, `engines`: 26.x)과 pnpm 11이 필요합니다. 저장소 루트에서 실행합니다.
 
 ```bash
 pnpm install --frozen-lockfile

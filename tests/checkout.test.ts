@@ -153,3 +153,14 @@ test('Studio paths: settings tabs, product registration pages and safe returns',
   assert.equal(safeStudioPath('/studio/products/evil'), '/studio');
   assert.equal(auditLabel('payment_account_updated'), '입금 계좌 정보 변경');
 });
+
+test('Studio product list state: only known keys survive a drawer save, the path never changes', async () => {
+  const { productListQuery, productsReturnUrl } = await import('../lib/admin/paths.ts');
+  assert.equal(productsReturnUrl('?category=diary&colour=sage&edit=diary-000001&tab=pdf', { saved: 'price' }),
+    '/studio/products?category=diary&colour=sage&edit=diary-000001&tab=pdf&saved=price');
+  assert.equal(productsReturnUrl('?edit=../../admin&tab=evil&next=https://x.test&range=30d', { error: 'CN_PRICE_INVALID' }),
+    '/studio/products?range=30d&error=CN_PRICE_INVALID');
+  assert.equal(productsReturnUrl(null), '/studio/products');
+  assert.equal(productsReturnUrl(`?colour=${'x'.repeat(81)}`), '/studio/products');
+  assert.equal(productListQuery({ edit: 'a', tab: 'pdf', from: '2026-12-01', to: '2026-12-11' }, ['edit', 'tab']).toString(), 'from=2026-12-01&to=2026-12-11');
+});

@@ -50,3 +50,37 @@ export function safeStudioPath(value: unknown): string {
   const match = studioSections.find(({ key }) => studioPath(key) === value);
   return match ? studioPath(match.key) : studioBase;
 }
+
+/**
+ * Studio → 상품 list state carried through the edit drawer and its server actions: filters, range,
+ * the open product (`edit`) and drawer tab. Only these keys survive, each value capped, so a forged
+ * `return` field can neither change the path nor smuggle other parameters. Outcome keys (saved/error)
+ * are added by the caller.
+ */
+export const productListKeys = ['range', 'from', 'to', 'category', 'format', 'year', 'colour', 'edit', 'tab'] as const;
+export const productDrawerTabs = ['basic', 'images', 'pdf', 'publish'] as const;
+export type ProductDrawerTab = (typeof productDrawerTabs)[number];
+export function productListQuery(input: string | URLSearchParams | Record<string, string | undefined> | null | undefined,
+  drop: readonly string[] = []): URLSearchParams {
+  const source = input instanceof URLSearchParams ? input
+    : typeof input === 'string' ? new URLSearchParams(input.startsWith('?') ? input.slice(1) : input)
+    : new URLSearchParams(Object.entries(input ?? {}).filter((entry): entry is [string, string] => typeof entry[1] === 'string'));
+  const out = new URLSearchParams();
+  for (const key of productListKeys) {
+    if (drop.includes(key)) continue;
+    const value = source.get(key);
+    if (value === null || value === '' || value.length > 80) continue;
+    if (key === 'tab' && !(productDrawerTabs as readonly string[]).includes(value)) continue;
+    if (key === 'edit' && !/^[a-z0-9-]{1,63}$/.test(value)) continue;
+    out.set(key, value);
+  }
+  return out;
+}
+/** Where a product action returns: /studio/products with the kept list state plus the outcome. */
+export function productsReturnUrl(raw: unknown, outcome: { saved?: string; error?: string } = {}): string {
+  const query = productListQuery(typeof raw === 'string' ? raw : null);
+  if (outcome.saved) query.set('saved', outcome.saved);
+  if (outcome.error) query.set('error', outcome.error);
+  const text = query.toString();
+  return `${studioPath('products')}${text ? `?${text}` : ''}`;
+}

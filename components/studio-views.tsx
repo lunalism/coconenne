@@ -1,8 +1,9 @@
-import { NativeSelect, TextInput } from '@mantine/core';
+import { NativeSelect, Textarea, TextInput } from '@mantine/core';
 import Form from 'next/form';
 import Link from 'next/link';
 import { CopyButton } from '@/components/copy-button';
 import { PendingButton } from '@/components/pending-button';
+import { DrawerPending, DrawerSubmit, EditDrawer } from '@/components/studio-drawer';
 import { ProductFileUpload } from '@/components/studio-upload';
 import type { ReactNode } from 'react';
 import { DayColumns, DownloadColumns, RankBars } from '@/components/studio-charts';
@@ -11,13 +12,14 @@ import { LABEL_MAX } from '@/lib/admin/labels';
 import { exactKst, issueTitle, lastPage, PAGE_SIZE, shortKst, sorts, type ListName } from '@/lib/admin/list';
 import {
   count, duration, percent, readiness, since, unverifiedOutcomes, unverifiedTotal,
-  type OrderStatus, type StudioMetrics,
+  type OrderStatus, type ProductMetrics, type StudioMetrics,
 } from '@/lib/admin/metrics';
 import { rangeLabel, rangeQuery, type StudioRange } from '@/lib/admin/range';
 import { seoul, won } from '@/lib/catalog';
 import { orderStatus } from '@/lib/labels';
 import type { CategoryRow } from '@/lib/admin/products';
-import { catalogPathFor, productPath } from '@/lib/commerce/readiness';
+import { catalogPathFor, coverUrl, productPath } from '@/lib/commerce/readiness';
+import { productListQuery, type ProductDrawerTab } from '@/lib/admin/paths';
 import s from '@/app/site.module.css';
 
 // Page bodies for the Studio dashboard. They render data they are given and authorize nothing:
@@ -372,26 +374,44 @@ export function matchesProductFilter(detail: ProductDetail | undefined, filter: 
 /** Diary details in the 관리 form (diary categories only). */
 function DiaryFields({ detail, disabled }: { detail: ProductDetail; disabled: boolean }) {
   return <fieldset className={s.fieldset} disabled={disabled}><legend>다이어리 정보 (선택 · 주소에는 들어가지 않음)</legend>
-    <NativeSelect name="dated" label="날짜" size="xs" defaultValue={detail.dated === true ? 'dated' : detail.dated === false ? 'undated' : ''}
-      data={[{ value: '', label: '정하지 않음' }, { value: 'dated', label: '날짜 있음' }, { value: 'undated', label: '날짜 없음' }]} />
-    <TextInput name="duration" label="기간(개월)" size="xs" inputMode="numeric" defaultValue={detail.duration_months ?? ''} description="날짜 범위와 맞아야 함" />
-    <TextInput name="yearFrom" label="시작 연도" size="xs" inputMode="numeric" defaultValue={detail.year_from ?? ''} />
-    <TextInput name="monthFrom" label="시작 월" size="xs" inputMode="numeric" defaultValue={detail.month_from ?? ''} description="월을 알 때만 (끝 월과 함께)" />
-    <TextInput name="yearTo" label="끝 연도" size="xs" inputMode="numeric" defaultValue={detail.year_to ?? ''} />
-    <TextInput name="monthTo" label="끝 월" size="xs" inputMode="numeric" defaultValue={detail.month_to ?? ''} />
-    <TextInput name="colour" label="색상" size="xs" maxLength={40} defaultValue={detail.colour ?? ''} />
+    {/* Short values side by side (they wrap on narrow screens); the shared rules sit once below. */}
+    <div className={s.fieldRow}>
+      <NativeSelect name="dated" label="날짜" size="xs" defaultValue={detail.dated === true ? 'dated' : detail.dated === false ? 'undated' : ''}
+        data={[{ value: '', label: '정하지 않음' }, { value: 'dated', label: '날짜 있음' }, { value: 'undated', label: '날짜 없음' }]} />
+      <TextInput name="duration" label="기간(개월)" size="xs" inputMode="numeric" defaultValue={detail.duration_months ?? ''} />
+      <TextInput name="colour" label="색상" size="xs" maxLength={40} defaultValue={detail.colour ?? ''} />
+    </div>
+    <div className={s.fieldRow}>
+      <TextInput name="yearFrom" label="시작 연도" size="xs" inputMode="numeric" defaultValue={detail.year_from ?? ''} />
+      <TextInput name="monthFrom" label="시작 월" size="xs" inputMode="numeric" defaultValue={detail.month_from ?? ''} />
+      <TextInput name="yearTo" label="끝 연도" size="xs" inputMode="numeric" defaultValue={detail.year_to ?? ''} />
+      <TextInput name="monthTo" label="끝 월" size="xs" inputMode="numeric" defaultValue={detail.month_to ?? ''} />
+    </div>
+    <p className={s.fieldNote}>기간은 날짜 범위와 맞아야 합니다. 월은 알 때만 시작 월과 끝 월을 함께 적습니다.</p>
   </fieldset>;
 }
 
 /** Workbook issue details in the 관리 form (workbook categories only). */
 function IssueFields({ detail, disabled }: { detail: ProductDetail; disabled: boolean }) {
   return <fieldset className={s.fieldset} disabled={disabled}><legend>월호 정보 (선택 · 주소에는 들어가지 않음)</legend>
-    <TextInput name="issueMonth" label="월호(월)" size="xs" inputMode="numeric" defaultValue={detail.issue_month ?? ''} />
-    <TextInput name="issueYear" label="연도" size="xs" inputMode="numeric" defaultValue={detail.issue_year ?? ''} description="내용에 연도가 적힌 경우만" />
+    <div className={s.fieldRow}>
+      <TextInput name="issueMonth" label="월호(월)" size="xs" inputMode="numeric" defaultValue={detail.issue_month ?? ''} />
+      <TextInput name="issueYear" label="연도" size="xs" inputMode="numeric" defaultValue={detail.issue_year ?? ''} />
+    </div>
+    <p className={s.fieldNote}>연도는 교재 내용에 연도가 적힌 경우에만 적습니다.</p>
   </fieldset>;
 }
 
-export function ProductsView({ base, range, result, verify, setStatus, setPrice, update, details, accounts, uploads = false, created, categories = [], filter = noProductFilter, origin = '' }: {
+/** Outcome of a drawer save (`saved=`), shown inside the drawer. */
+const savedText: Record<string, string> = {
+  details: '기본 정보를 저장했습니다.', price: '가격을 저장했습니다. 새 주문부터 적용됩니다.',
+  status: '공개 상태를 바꿨습니다.', verify: '저장된 파일의 크기·해시 검증을 마쳤습니다.',
+};
+const productChecks = new Set(['가격', '소개', '표지', '파일', '파일 검증']);
+const tabFor: Record<string, ProductDrawerTab> = { 가격: 'publish', 소개: 'basic', 표지: 'images', 파일: 'pdf', '파일 검증': 'pdf' };
+
+export function ProductsView({ base, range, result, verify, setStatus, setPrice, update, details, accounts, uploads = false, created, categories = [], filter = noProductFilter, origin = '',
+  edit = '', tab = 'basic', saved, problem, coverBase }: {
   base: string; range: StudioRange; result: Metrics; verify?: (assetId: string) => Action; setStatus?: (slug: string, status: 'draft' | 'published' | 'archived') => Action;
   setPrice?: (slug: string) => Action; update?: (slug: string) => Action; details?: ReadonlyMap<string, ProductDetail>; accounts?: number | null;
   uploads?: boolean; created?: string;
@@ -399,7 +419,19 @@ export function ProductsView({ base, range, result, verify, setStatus, setPrice,
   categories?: readonly CategoryRow[]; filter?: ProductFilter;
   /** Public origin for the full product URL (COCONENNE_SITE_URL); the path is shown without it if unset. */
   origin?: string;
+  /** Edit drawer (DEC-056): the open product, its tab, and the outcome of the last save in it. */
+  edit?: string; tab?: string; saved?: string; problem?: string;
+  /** Supabase URL for cover previews of uploaded covers. */
+  coverBase?: string;
 }) {
+  const path = `${base}/products`;
+  const listState = productListQuery({ ...rangeQuery(range), category: filter.category || undefined, format: filter.format || undefined,
+    year: filter.year ? String(filter.year) : undefined, colour: filter.colour || undefined });
+  const listHref = `${path}${listState.size ? `?${listState}` : ''}`;
+  const editHref = (slug: string, open: ProductDrawerTab = 'basic') => {
+    const query = new URLSearchParams(listState); query.set('edit', slug); query.set('tab', open);
+    return `${path}?${query}`;
+  };
   const categoryName = (code: string | undefined) => categories.find((item) => item.code === code)?.name ?? code ?? '';
   const categoryOptions = (current: string) => categories.filter((item) => item.status === 'active' || item.code === current)
     .map((item) => ({ value: item.code, label: `${item.name} (${item.code})` }));
@@ -408,8 +440,8 @@ export function ProductsView({ base, range, result, verify, setStatus, setPrice,
       <Link className={s.studioAction} href={`${base}/products/new`}>상품 등록</Link>
       <Link className={s.studioAction} href={`${base}/products/bulk`}>여러 상품 등록</Link>
     </div>
-    {created && <p className={s.note} role="status">‘{created}’ 상품을 준비 중 상태로 등록했습니다. 아래 ‘관리’에서 표지와 교재 PDF를 올리세요.</p>}
-    <Toolbar path={`${base}/products`} range={range}
+    {created && <p className={s.note} role="status">‘{created}’ 상품을 준비 중 상태로 등록했습니다. 목록의 ‘관리’에서 표지와 교재 PDF를 올리세요.</p>}
+    <Toolbar path={path} range={range}
       keep={{ category: filter.category || undefined, format: filter.format || undefined, year: filter.year ? String(filter.year) : undefined, colour: filter.colour || undefined }}
       filters={categories.length > 0 ? <>
         <Select label="분류" name="category" value={filter.category} all="모든 분류"
@@ -422,68 +454,130 @@ export function ProductsView({ base, range, result, verify, setStatus, setPrice,
       </> : undefined} />
     {!result.ok ? <LoadError what="상품 집계" code={result.code} /> : (() => {
       const m = result.metrics;
-      const states = m.products.filter((product) => !details || matchesProductFilter(details.get(product.slug), filter)).map((product) => {
+      const stateOf = (product: ProductMetrics) => {
         const detail = details?.get(product.slug);
-        return { product, detail, ...readiness(product, m.notices, details ? { description: !!detail?.description, cover: !!detail?.cover_path, accounts: accounts ?? null } : undefined) };
-      });
+        const all = readiness(product, m.notices, details ? { description: !!detail?.description, cover: !!detail?.cover_path, accounts: accounts ?? null } : undefined);
+        const own = all.checks.filter((check) => productChecks.has(check.label));
+        return { product, detail, ready: all.ready, checks: all.checks, own, ownOk: own.filter((check) => check.ok).length };
+      };
+      const states = m.products.filter((product) => !details || matchesProductFilter(details.get(product.slug), filter)).map(stateOf);
+      // The drawer may edit a product the filter no longer shows (e.g. after a category change).
+      const open = edit ? m.products.find((product) => product.slug === edit) : undefined;
+      const global = [
+        { label: '구매 안내', ok: m.notices.purchase !== null, text: m.notices.purchase ? `적용 중 · ${m.notices.purchase.id}` : '없음 · 주문을 받을 수 없습니다' },
+        { label: '다운로드 안내', ok: m.notices.download !== null, text: m.notices.download ? `적용 중 · ${m.notices.download.id}` : '없음 · 다운로드를 열 수 없습니다' },
+        ...(details ? [{ label: '사용 중인 입금 계좌', ok: (accounts ?? 0) > 0, text: accounts === null || accounts === undefined ? '확인 불가' : accounts > 0 ? `${accounts}개` : '없음 · 주문을 받을 수 없습니다',
+          href: `${base}/settings/payment-accounts` }] : []),
+      ];
       return <>
-        <StatGroup label="공개 준비">{[
-          <Stat key="ready" label="공개 준비 완료" value={`${states.filter((state) => state.ready).length} / ${states.length}`}
-            help="가격, 현재 파일 버전, 그 파일의 최근 크기·해시 검증 통과, 적용 중인 구매·다운로드 안내를 모두 갖춘 교재 수입니다. 데이터베이스는 가격·파일·검증 없이는 공개를 거부합니다." detail="가격 · 파일 · 검증 · 두 안내" />,
-          ...(['purchase', 'download'] as const).map((kind) => <Stat key={kind} label={kind === 'purchase' ? '구매 안내' : '다운로드 안내'}
-            value={m.notices[kind] ? '적용 중' : '없음'}
-            detail={m.notices[kind] ? `${m.notices[kind]!.id} · ${seoul(m.notices[kind]!.activated_at)}` : '없으면 주문·다운로드를 받을 수 없습니다'} />),
-        ]}</StatGroup>
+        <section aria-labelledby="prereq-title" className={s.prereq}>
+          <h2 id="prereq-title" className={s.prereqTitle}>모든 상품 공통 조건</h2>
+          <ul>{global.map((item) => <li key={item.label} data-ok={item.ok ? 'true' : 'false'}>
+            <span aria-hidden="true">{item.ok ? '✓' : '✕'} </span>{item.label} <span className={s.meta}>{item.text}</span>
+            {'href' in item && !item.ok && <> · <Link href={item.href as string}>설정</Link></>}</li>)}</ul>
+          <span className={s.scope}>상품별 공개 준비 ‘{states.filter((state) => state.ready).length} / {states.length}’ · 아래 숫자는 상품마다 갖출 다섯 항목(가격·소개·표지·파일·검증)</span>
+        </section>
         <section aria-labelledby="products-title" className={s.studioSection}>
           <div className={s.chartHead}><h2 id="products-title">상품별 공개 준비와 성과</h2><span className={s.scope}>성과는 선택 기간 기준</span></div>
-          {states.length === 0 ? <Empty>등록된 상품이 없습니다. 상품·가격·파일 등록 절차는 docs/SUPABASE_SETUP.md를 따릅니다.</Empty>
+          {states.length === 0 ? <Empty>등록된 상품이 없습니다. ‘상품 등록’ 또는 ‘여러 상품 등록’으로 준비 중 상품을 만드세요.</Empty>
             : <div className={s.scroll}><table className={s.table}>
               <thead><tr><th scope="col">상품</th><th scope="col">상태</th><th scope="col" className={s.num}>가격</th><th scope="col">공개 준비</th>
-                <th scope="col" className={s.num}>새 주문</th><th scope="col" className={s.num}>입금 확인</th><th scope="col" className={s.num}>수신 확인</th><th scope="col">관리</th></tr></thead>
-              <tbody>{states.map(({ product, detail, checks, ready }) => <tr key={product.slug}>
-                <th scope="row"><Issue title={product.title} /><span className={s.cellNote}>{detail ? `${categoryName(detail.category)} · ` : ''}{productPath(product.slug)}</span></th>
-                <td><Pill tone={productTone[product.status]}>{productStatus[product.status]}</Pill></td>
-                <td className={s.num}>{product.price_krw === null ? <span className={s.meta}>가격 미정</span> : won(product.price_krw)}</td>
-                <td>{ready ? <span className={s.check}>✓ 준비됨</span> : <ul className={s.checklist}>{checks.filter((check) => !check.ok).map((check) =>
-                  <li key={check.label}><span aria-hidden="true">✕ </span>{check.missing}</li>)}</ul>}</td>
-                <td className={s.num}>{count(product.orders_created)}</td>
-                <td className={s.num}>{count(product.confirmed_count)}<span className={s.cellNote}>{won(product.confirmed_krw)}</span></td>
-                <td className={s.num}>{count(product.verified_downloads)}</td>
-                <td><details className={s.rowAction}><summary>관리</summary><div className={s.stack}>
-                  <p className={s.meta}>{product.asset_check ? `파일 검증 ${product.asset_check.ok ? '통과' : '실패'} · ${exactKst(product.asset_check.checked_at)}` : product.has_asset ? '파일 미검증' : '파일 버전 없음'}</p>
-                  <form action={setPrice?.(product.slug)} className={s.inline}>
-                    <TextInput name="price" label="가격(원)" size="xs" inputMode="numeric" defaultValue={product.price_krw ?? ''} required disabled={!setPrice}
-                      description="새 주문부터 적용 · 기존 주문 금액은 그대로" />
-                    <PendingButton variant="default" size="xs" disabled={!setPrice}>가격 저장</PendingButton>
-                  </form>
-                  <p className={s.meta}>주소 <span className={s.savedUrl}><code>{origin}{productPath(product.slug)}</code><CopyButton value={`${origin}${productPath(product.slug)}`} label="상품 주소" /></span>
-                    {product.status === 'published' && detail && catalogPathFor(detail.category) === null && ' · 공개 목록이 없는 분류'}</p>
-                  {detail && <form action={update?.(product.slug)} className={s.stack}>
-                    {categories.length > 0 && <NativeSelect name="category" label="분류" size="xs" data={categoryOptions(detail.category)} defaultValue={detail.category} disabled={!update}
-                      description="분류를 바꿔도 상품 주소는 바뀌지 않습니다. 다이어리 정보는 다이어리 분류에서만 저장됩니다." />}
-                    <TextInput name="title" label="제목" size="xs" defaultValue={product.title} required maxLength={200} disabled={!update}
-                      description="제목을 바꿔도 주소와 기존 주문의 제목은 그대로입니다." />
-                    <TextInput name="description" label="소개" size="xs" defaultValue={detail.description ?? ''} maxLength={2000} disabled={!update} />
-                    <TextInput name="order" label="표시 순서" size="xs" inputMode="numeric" defaultValue={detail.sort_order} disabled={!update} />
-                    {categories.find((item) => item.code === detail.category)?.kind === 'diary' && <DiaryFields detail={detail} disabled={!update} />}
-                    {categories.find((item) => item.code === detail.category)?.kind === 'workbook' && <IssueFields detail={detail} disabled={!update} />}
-                    <div><PendingButton variant="default" size="xs" disabled={!update}>정보 저장</PendingButton></div>
-                  </form>}
-                  <ProductFileUpload slug={product.slug} kind="cover" disabled={!uploads} />
-                  <ProductFileUpload slug={product.slug} kind="pdf" disabled={!uploads} />
-                  {product.asset_version_id && <form action={verify?.(product.asset_version_id)}>
-                    <PendingButton variant="default" size="xs" disabled={!verify}>저장된 파일 크기·해시 검증</PendingButton>
-                  </form>}
-                  <div className={s.inline}>{(['published', 'archived', 'draft'] as const).filter((next) => next !== product.status).map((next) =>
-                    <form key={next} action={setStatus?.(product.slug, next)}>
-                      <PendingButton variant="default" size="xs" disabled={!setStatus}>{productStatus[next]}(으)로 변경</PendingButton>
-                    </form>)}</div>
-                  {!setStatus && <p className={s.meta}>{disabledNote}</p>}
-                </div></details></td>
-              </tr>)}</tbody>
+                <th scope="col" className={s.num}>새 주문</th><th scope="col" className={s.num}>입금 확인</th><th scope="col" className={s.num}>수신 확인</th><th scope="col"><span className={s.srOnly}>편집</span></th></tr></thead>
+              <tbody>{states.map(({ product, detail, own, ownOk }) => {
+                const missing = own.filter((check) => !check.ok);
+                return <tr key={product.slug} data-editing={product.slug === edit ? 'true' : undefined}>
+                  <th scope="row"><Issue title={product.title} /><span className={s.cellNote}>{detail ? `${categoryName(detail.category)} · ` : ''}{productPath(product.slug)}</span></th>
+                  <td><Pill tone={productTone[product.status]}>{productStatus[product.status]}</Pill></td>
+                  <td className={s.num}>{product.price_krw === null ? <span className={s.meta}>가격 미정</span> : won(product.price_krw)}</td>
+                  <td>{missing.length === 0 ? <span className={s.check}>✓ {ownOk}/{own.length}</span>
+                    : <span className={s.readyCount}><span className={s.num}>{ownOk}/{own.length}</span>
+                      <span className={s.cellNote} aria-hidden="true">{missing[0].missing}{missing.length > 1 ? ` 외 ${missing.length - 1}` : ''}</span>
+                      <span className={s.srOnly}>빠진 항목: {missing.map((check) => check.missing).join(', ')}</span></span>}</td>
+                  <td className={s.num}>{count(product.orders_created)}</td>
+                  <td className={s.num}>{count(product.confirmed_count)}<span className={s.cellNote}>{won(product.confirmed_krw)}</span></td>
+                  <td className={s.num}>{count(product.verified_downloads)}</td>
+                  <td><Link href={editHref(product.slug)} scroll={false} className={s.rowEdit} data-drawer-trigger={product.slug} aria-haspopup="dialog"
+                    aria-label={`${product.title} 관리`}>관리</Link></td>
+                </tr>;
+              })}</tbody>
             </table></div>}
         </section>
         <p className={s.footnote}>새 주문은 주문 생성 시각, 입금 확인은 입금 확인 시각, 수신 확인은 시도 생성 시각 기준입니다. {help.payments} {days}</p>
+        {open && (() => {
+          const state = stateOf(open);
+          const detail = state.detail;
+          const kind = categories.find((item) => item.code === detail?.category)?.kind;
+          const url = `${origin}${productPath(open.slug)}`;
+          const publicHref = open.status === 'published' ? productPath(open.slug) : undefined;
+          const formId = (name: string) => `product-${name}`;
+          const ret = <input type="hidden" name="return" defaultValue={`?${new URLSearchParams([...listState, ['edit', open.slug], ['tab', tab]])}`} />;
+          const cover = detail?.cover_path ? (detail.cover_path.startsWith('/') ? detail.cover_path : coverUrl(detail.cover_path, coverBase)) : null;
+          const fileLine = open.asset_check ? `파일 검증 ${open.asset_check.ok ? '통과' : '실패'} · ${exactKst(open.asset_check.checked_at)}` : open.has_asset ? '현재 파일 버전이 있지만 아직 검증하지 않았습니다.' : '올린 파일 버전이 없습니다.';
+          const notice = problem ? <p className={s.note} role="alert">{problem}</p> : saved && savedText[saved] ? <p className={s.note} role="status">{savedText[saved]}</p> : null;
+          return <EditDrawer key={open.slug} trigger={open.slug} title={open.title} closeHref={listHref} tab={tab} notice={notice}
+            status={<span className={s.drawerMeta}><Pill tone={productTone[open.status]}>{productStatus[open.status]}</Pill>
+              <span className={s.meta}>{detail ? categoryName(detail.category) : ''}</span></span>}
+            tabs={[
+              { key: 'basic', label: '기본 정보', footer: detail ? <DrawerSubmit form={formId('details')} disabled={!update}>정보 저장</DrawerSubmit> : undefined,
+                panel: <>
+                  <div className={s.urlRow}><span className={s.meta}>상품 주소 (고정)</span>
+                    <code>{url}</code><CopyButton value={url} label="상품 주소" />
+                    {publicHref ? <a href={publicHref} target="_blank" rel="noopener noreferrer">열기 ↗</a> : <span className={s.meta}>공개 후 열 수 있음</span>}</div>
+                  {detail ? <form id={formId('details')} data-scope={formId('details')} action={update?.(open.slug)} className={s.drawerForm}>
+                    {ret}<DrawerPending scope={formId('details')} />
+                    {categories.length > 0 && <NativeSelect name="category" label="분류" data={categoryOptions(detail.category)} defaultValue={detail.category} disabled={!update}
+                      description="분류를 바꿔도 상품 주소는 바뀌지 않습니다. 다이어리 정보는 다이어리 분류에서만 저장됩니다." />}
+                    <TextInput name="title" label="제목" defaultValue={open.title} required maxLength={200} disabled={!update}
+                      description="제목을 바꿔도 주소와 기존 주문의 제목은 그대로입니다." />
+                    <Textarea name="description" label="소개" defaultValue={detail.description ?? ''} maxLength={2000} disabled={!update} autosize minRows={4} maxRows={12}
+                      description="공개하려면 소개가 필요합니다. 최대 2,000자." />
+                    <div className={s.fieldRow}>
+                      <TextInput name="order" label="표시 순서" inputMode="numeric" defaultValue={detail.sort_order} disabled={!update} description="작을수록 앞" />
+                    </div>
+                    {kind === 'diary' && <DiaryFields detail={detail} disabled={!update} />}
+                    {kind === 'workbook' && <IssueFields detail={detail} disabled={!update} />}
+                  </form> : <p className={s.meta}>상품 정보를 불러오지 못했습니다.</p>}
+                </> },
+              { key: 'images', label: '이미지·미리보기', panel: <>
+                <div className={s.coverPreview}>{cover ? <img src={cover} alt={`${open.title} 현재 표지`} /> : <p className={s.meta}>등록된 표지가 없습니다.</p>}</div>
+                <ProductFileUpload slug={open.slug} kind="cover" disabled={!uploads} />
+                <p className={s.meta}>표지는 JPEG·PNG·WebP, 2MB 이하. 올리면 바로 현재 표지가 됩니다. 본문 미리보기 이미지는 이 화면에서 아직 관리하지 않습니다.</p>
+              </> },
+              { key: 'pdf', label: 'PDF·검증', panel: <>
+                <p>{fileLine}</p>
+                <ProductFileUpload slug={open.slug} kind="pdf" disabled={!uploads} />
+                {open.asset_version_id && <form action={verify?.(open.asset_version_id)} data-scope={formId('verify')}>
+                  {ret}<DrawerPending scope={formId('verify')} />
+                  <PendingButton variant="default" size="xs" disabled={!verify} pendingLabel="검증 중…">저장된 파일 크기·해시 다시 검증</PendingButton>
+                </form>}
+                <p className={s.meta}>PDF는 이 브라우저에서 저장소로 바로 올라가고, 서버가 저장된 파일의 크기와 SHA-256을 다시 확인합니다. 검증을 통과한 현재 파일만 공개와 다운로드에 쓰입니다.</p>
+              </> },
+              { key: 'publish', label: '공개 설정', panel: <>
+                <section aria-label="공개 준비" className={s.stack}>
+                  <h3 className={s.drawerSub}>공개 준비 {state.ready ? '· 모두 갖춤' : ''}</h3>
+                  <ul className={s.readyList}>{state.checks.map((check) => <li key={check.label} data-ok={check.ok ? 'true' : 'false'}>
+                    <span aria-hidden="true">{check.ok ? '✓' : '✕'} </span>{check.label}{check.ok ? '' : ` — ${check.missing}`}
+                    {!check.ok && tabFor[check.label] && <> · <a href={editHref(open.slug, tabFor[check.label])} data-drawer-tab={tabFor[check.label]}>고치기</a></>}
+                    {!check.ok && check.label === '입금 계좌' && <> · <Link href={`${base}/settings/payment-accounts`}>입금 계좌 설정</Link></>}
+                  </li>)}</ul>
+                </section>
+                <form action={setPrice?.(open.slug)} className={s.drawerInline} data-scope={formId('price')}>
+                  {ret}<DrawerPending scope={formId('price')} />
+                  <TextInput name="price" label="가격(원)" inputMode="numeric" defaultValue={open.price_krw ?? ''} required disabled={!setPrice} w={160} />
+                  <PendingButton variant="default" size="sm" disabled={!setPrice}>가격 저장</PendingButton>
+                  <p className={s.fieldNote} style={{ flexBasis: '100%', marginTop: 0 }}>새 주문부터 적용되며, 기존 주문 금액은 그대로입니다.</p>
+                </form>
+                <div className={s.inline}>{(['published', 'archived', 'draft'] as const).filter((next) => next !== open.status).map((next) =>
+                  <form key={next} action={setStatus?.(open.slug, next)} data-scope={formId(`status-${next}`)}>
+                    {ret}<DrawerPending scope={formId(`status-${next}`)} />
+                    <PendingButton variant="default" size="xs" disabled={!setStatus}>{productStatus[next]}(으)로 변경</PendingButton>
+                  </form>)}</div>
+                <p className={s.meta}>공개는 데이터베이스가 가격·소개·표지·검증된 파일·두 안내·사용 중인 입금 계좌를 다시 확인한 뒤에만 됩니다.
+                  {open.status === 'published' && detail && catalogPathFor(detail.category) === null && ' 이 분류에는 공개 목록이 없습니다.'}</p>
+                {!setStatus && <p className={s.meta}>{disabledNote}</p>}
+              </> },
+            ]} />;
+        })()}
       </>;
     })()}
   </div>;

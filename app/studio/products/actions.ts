@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { verifyStoredAsset } from '@/lib/admin/assets';
-import { studioCategoriesPath, studioPath } from '@/lib/admin/paths';
+import { productsReturnUrl, studioCategoriesPath, studioPath } from '@/lib/admin/paths';
 import { COVER_MAX_BYTES, COVER_TYPES, detailFields, detailsPayload, draftIssues, parseOrder, parsePrice, PDF_MAX_BYTES, productDetails, type CategoryKind, type ProductDraft } from '@/lib/admin/products';
 import { requireAdmin } from '@/lib/auth/session';
 import { errorCode, errorMessage } from '@/lib/commerce/errors';
@@ -102,22 +102,23 @@ export async function finishUpload(slug: string, kind: Kind, path: string, bytes
 
 /** Category, title, description, display order and diary details (Studio → 상품 → 관리). The URL never changes. */
 export async function updateProduct(slug: string, form: FormData) {
-  const back = studioPath('products');
-  const { supabase } = await requireAdmin(back);
+  const { supabase } = await requireAdmin(studioPath('products'));
+  const ret = form.get('return');
+  const fail = (code: string): never => redirect(productsReturnUrl(ret, { error: code }));
   const order = parseOrder(String(form.get('order') ?? ''));
   const code = text(form.get('category'));
   const { data: category } = await supabase.from('product_categories').select('kind').eq('code', code).maybeSingle<{ kind: CategoryKind }>();
-  if (!category) redirect(`${back}?error=CN_CATEGORY_NOT_FOUND`);
+  if (!category) return fail('CN_CATEGORY_NOT_FOUND');
   const draft = Object.fromEntries(detailFields.map((field) => [field, text(form.get(field))])) as Pick<ProductDraft, (typeof detailFields)[number]>;
   const details = productDetails(draft, category.kind);
-  if (details.issues.length) redirect(`${back}?error=${detailsCode(details.issues.map((issue) => issue.field))}`);
+  if (details.issues.length) fail(detailsCode(details.issues.map((issue) => issue.field)));
   const { error } = await supabase.rpc('studio_update_product', {
     p_slug: slug, p_category: code, p_title: text(form.get('title')), p_description: text(form.get('description')) || null,
     p_sort_order: order === 'invalid' ? -1 : order, p_details: detailsPayload(details.values, category.kind),
   });
-  if (error) redirect(`${back}?error=${errorCode(error)}`);
+  if (error) fail(errorCode(error));
   revalidatePath('/', 'layout');
-  redirect(back);
+  redirect(productsReturnUrl(ret, { saved: 'details' }));
 }
 
 // ---------------------------------------------------------------------------------------------

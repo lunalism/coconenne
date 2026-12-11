@@ -6,7 +6,7 @@ import { ProductRegistration } from '@/components/studio-bulk-products';
 import { CategoriesView } from '@/components/studio-categories';
 import { AuditView, DownloadsView, href, OrdersView, parseProductFilter, ProductsView, SecurityView, SummaryView } from '@/components/studio-views';
 import { auditKinds } from '@/lib/admin/audit';
-import { studioSections } from '@/lib/admin/paths';
+import { productListQuery, studioSections } from '@/lib/admin/paths';
 import { parsePage, parseSort } from '@/lib/admin/list';
 import { parseRange, rangeQuery } from '@/lib/admin/range';
 import { localHost } from '@/lib/demo/session';
@@ -27,7 +27,7 @@ export const metadata = { title: '운영 화면 검토 (합성 데이터)', robo
  */
 export default async function DemoStudio({ params, searchParams }: {
   params: Promise<{ scenario: string; section?: string[] }>;
-  searchParams: Promise<{ range?: string; from?: string; to?: string; product?: string; status?: string; open?: string; kind?: string; page?: string; sort?: string; replace?: string; analytics?: string; category?: string; format?: string; year?: string; colour?: string }>;
+  searchParams: Promise<{ range?: string; from?: string; to?: string; product?: string; status?: string; open?: string; kind?: string; page?: string; sort?: string; replace?: string; analytics?: string; category?: string; format?: string; year?: string; colour?: string; edit?: string; tab?: string }>;
 }) {
   if (!await localHost()) notFound();
   const { scenario, section = [] } = await params;
@@ -69,7 +69,8 @@ export default async function DemoStudio({ params, searchParams }: {
   if (active.key === 'products') body = <ProductsView base={base} range={range} result={fixture.metrics(range)} accounts={fixture.accounts.ok ? fixture.accounts.rows.filter((row) => row.status === 'active').length : null}
     categories={fixture.categories.ok ? fixture.categories.rows : []}
     filter={parseProductFilter(query, fixture.categories.ok ? fixture.categories.rows.map((item) => item.code) : [])}
-    details={demoProductDetails(scenario as Scenario, fixture.products.map((item) => item.slug))} />;
+    details={demoProductDetails(scenario as Scenario, fixture.products.map((item) => item.slug))}
+    edit={productListQuery(query as Record<string, string | undefined>).get('edit') ?? ''} tab={productListQuery(query as Record<string, string | undefined>).get('tab') ?? 'basic'} />;
   if (active.key === 'settings/categories') body = <CategoriesView result={fixture.categories} />;
   if (active.key === 'settings/payment-accounts') body = <PaymentAccountsView result={fixture.accounts} />;
   if (active.key === 'products/bulk' || active.key === 'products/new') {

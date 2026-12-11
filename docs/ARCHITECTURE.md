@@ -3,7 +3,7 @@ Status 2026-12-11: stack chosen by the owner (DEC-024/025), foundation implement
 
 ## Stack
 - Next.js App Router 16.5 + React 19.3 + TypeScript, Mantine for controls and theme, CSS Modules for layout. No shadcn (DEC-019/025).
-- Hosting: Vercel (Node.js 24 runtime).
+- Hosting: Vercel (Node.js 26.x runtime; `engines` 26.x, DEC-057).
 - Supabase: Postgres for transactional state, Auth with Google as the only customer provider, Storage with a private `paid-workbooks` bucket.
 - Single deployable app with modules catalog, identity, orders, payments, entitlements/downloads, notifications (outbox only), admin. Public preview assets stay separate from paid files.
 
