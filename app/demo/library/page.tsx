@@ -4,7 +4,8 @@ import { logout } from '@/app/demo/actions';
 import { ActionLink, Intro } from '@/components/storefront';
 import { requireProfile } from '@/lib/demo/session';
 import { store } from '@/lib/demo/store';
-import { findBook, seoul } from '@/lib/catalog';
+import { seoul } from '@/lib/catalog';
+import { findDemoBook as findBook } from '@/lib/demo/catalog';
 import { orderStatus } from '@/lib/labels';
 import s from '@/app/site.module.css';
 
@@ -13,7 +14,7 @@ export default async function Library() {
   const orders = store().customerOrders(profile);
   return <><Intro label={profile.name} title="내 서재">입금 상태, 전체 파일 수신 횟수와 최근 수신 시각을 확인하세요.</Intro>
     <div className={s.stack}>
-      {orders.length === 0 && <div className={s.card}><p>서재에 표시할 주문이 없습니다.</p><ActionLink href="/books" light>교재 둘러보기</ActionLink></div>}
+      {orders.length === 0 && <div className={s.card}><p>서재에 표시할 주문이 없습니다.</p><ActionLink href="/demo/books" light>데모 교재 둘러보기</ActionLink></div>}
       {orders.map((order) => {
         const history = store().history(order.id, profile).filter((entry) => entry.state === 'receipt_verified');
         const latest = history.map(({ received }) => received ?? '').sort().at(-1);

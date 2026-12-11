@@ -19,7 +19,7 @@ Browser â†’ Next.js server (route handlers, server actions, server components) â
 ## Routes
 | Path | Purpose |
 |---|---|
-| `/`, `/books`, `/books/[slug]`, `/samples`, `/fonts/fumiune` | Public storefront (F layout, synthetic catalog). Ordering appears only for a published Supabase product with a price |
+| `/`, `/books`, `/books/[slug]`, `/samples`, `/fonts/fumiune` | Public storefront (F layout, real catalog of 12 monthly issues + free workbook; DEC-037). Covers in `public/covers`. Sale state from published Supabase rows only (`lib/commerce/sale.ts`); free workbook by direct storage URL. Synthetic seasonal catalog only at `/demo/books` |
 | `/login` | Google sign-in (server action `signInWithGoogle`, PKCE) |
 | `/auth/callback` | Code exchange, Google check, allowlisted redirect |
 | `POST /auth/logout` | Same-origin sign-out (scope local) |

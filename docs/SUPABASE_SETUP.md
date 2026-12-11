@@ -26,7 +26,7 @@ All are server-side; there are no `NEXT_PUBLIC_*` variables. See [.env.example](
    - Functions read `auth.sessions` as their owner (`postgres`); `verify.sql` checks that read works. Do not add storage policies for `paid-workbooks`.
 4. **Project Settings → API Keys**: copy the publishable key and the secret key into Vercel and `.env.local`.
 5. Recommended: **Authentication → JWT Keys / Signing Keys**: use asymmetric (ES256) signing keys so `getClaims()` verifies tokens locally. Optionally shorten the access-token lifetime (Supabase advises not below 5 minutes). See “Logged-out tokens” below for what remains possible until expiry.
-6. **Storage → Settings**: the global upload limit on the Free plan cannot exceed 50 MB. The candidate files found locally are 4.57–22.3 MB per month plus one 57.0 MB volume (`Bimoji_Vol01_83p_Full_Reaudit.pdf`, 57,033,615 bytes), so that volume needs the Pro plan with a global limit of at least 60 MB, or a smaller file. Leave the bucket without its own lower limit.
+6. **Storage → Settings**: the global upload limit on the Free plan cannot exceed 50 MB. The paid monthly issues are 4,574,595–22,296,508 bytes. The free workbook distribution copy is 20,082,209 bytes (the 57 MB original is not distributed; DEC-037). All fit the Free plan limit. Leave `paid-workbooks` without its own lower limit.
 
 ## 2. Google Cloud OAuth client
 1. Google Cloud Console → **APIs & Services → OAuth consent screen**: user type External, app name `coconenne`, the owner's real support email and privacy policy URL, and scopes `openid`, `email`, `profile` only. Publish the app when ready. Testing mode limits sign-in to listed test users.
@@ -80,9 +80,9 @@ update public.consent_documents set status = 'retired' where id = '<old id>';
 Text and kind cannot change after insert; non-draft documents cannot be deleted; only one active document per kind. A staging project may use clearly labeled test text; do not activate test text in the production project.
 
 ## 7. Products and paid files (only with owner-approved data)
-No product, price, workbook metadata or file is seeded. The storefront pages still use the labeled synthetic catalog in `lib/catalog.ts`; a book page offers ordering only when a **published** `public.products` row with the same slug (`spring`, `summer`, `autumn` until the catalog is database-driven) has a price and a current file version.
-1. Upload the final PDF in **Storage → paid-workbooks** at `<slug>/<label>.pdf`, for example `spring/v1.pdf`.
-2. Locally compute the exact size and digest of the same file: `stat -f%z spring-v1.pdf` and `shasum -a 256 spring-v1.pdf`.
+No product, price or file is seeded. The storefront shows the real catalog from `lib/catalog.ts` (12 monthly issues, slugs `bimoji-monthly-01`…`bimoji-monthly-12`). An issue page offers ordering only when a **published** `public.products` row with the same slug has a price and a current file version, and an active purchase notice exists. Optional first step: run `supabase/drafts/monthly_products_draft.sql` to register the 12 issues as unpriced drafts.
+1. Upload the final PDF in **Storage → paid-workbooks** at `<slug>/<label>.pdf`, for example `bimoji-monthly-01/v1.pdf`.
+2. Locally compute the exact size and digest of the same file: `stat -f%z 1월.pdf` and `shasum -a 256 1월.pdf` (expected values are in the archive's `Bimoji_Manifest.json`).
 3. Register it (values come from the owner; nothing here is a real price):
    ```sql
    insert into public.products (slug, title, price_krw) values ('<slug>', '<owner title>', <owner-approved KRW integer>);
@@ -94,6 +94,13 @@ No product, price, workbook metadata or file is seeded. The storefront pages sti
    ```
 4. In `/admin/products`, press “저장된 파일 크기·해시 검증”. The server streams the stored object through SHA-256 and records the result. Publishing is refused without a price, a file version and a passing verification of that version. Asset versions are immutable; a corrected file is a new label and version.
 5. Customers download directly from Storage with a 60-second signed URL issued after the database authorizes the attempt; the browser verifies size and SHA-256 and the server counts the receipt only on an exact match.
+
+### 7.1 Free workbook (public, no login)
+The free workbook is not a product. Only with owner approval to publish it:
+1. Run `supabase/drafts/free_workbook_bucket.sql` (public bucket `free-workbooks`, PDF only, 25 MiB).
+2. Upload the distribution copy `Bimoji_Vol01_83p_Free_Optimized.pdf` (20,082,209 bytes, SHA-256 `418e2caf7a9a786eb887dd3dd80633072ada214f1ad46a5937d62a7af6103e3e`), for example as `bimoji-vol01-free-v1.pdf`. Never upload a paid issue here.
+3. Check the public URL: `curl -sI <url>` shows `content-length: 20082209`, and `curl -s <url> | shasum -a 256` matches.
+4. Set `COCONENNE_FREE_WORKBOOK_URL=<url>` in Vercel Production and redeploy. `/samples` then shows a direct download link, and the footer says “무료 교정 워크북 배포 중”. The file never passes through Vercel.
 
 ## 8. Logged-out tokens: what is enforced where
 - **Provider (Supabase Auth):** sign-out deletes the session row and revokes its refresh token, but an access token cannot be revoked before `exp` (default 1 hour). The Data API and Storage check only signature and expiry.
@@ -110,7 +117,8 @@ Record results in HANDOFF with date, environment and commit.
 - Logout returns to `/`; reopening `/library` requires sign-in.
 - In staging only: sign in, copy the access token from the `sb-…-auth-token` cookie in devtools, sign out, then call the Data API with that token and the publishable key: `POST $SUPABASE_URL/rest/v1/rpc/request_refund` must fail with `CN_SESSION_REVOKED`, and `GET rest/v1/orders` must return `[]`.
 - In a staging project with a synthetic test PDF: verify the file in `/admin/products`, activate test consent text, confirm payment from `/admin/orders`, download from the order page, and see one verified receipt in history. Then request a refund and confirm downloads stop.
-- With the largest real file (57 MB), confirm that the browser download from Storage works cross-origin (CORS) on the target browsers and finishes within the size-based lease (about 9.4 minutes at 128 KiB/s).
+- With the largest paid file (3월호, 22,296,508 bytes), confirm that the browser download from Storage works cross-origin (CORS) on the target browsers and finishes within the size-based lease.
+- Free workbook: the `/samples` link downloads the 20,082,209-byte copy directly from Storage, and its SHA-256 matches.
 
 ## Optional
 - Generate database types after linking: `supabase gen types typescript --linked > lib/supabase/database.types.ts`, then replace the hand-written row types in `lib/commerce/types.ts`.

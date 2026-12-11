@@ -155,7 +155,7 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-[로컬 스토어](http://127.0.0.1:3000)를 열어 무료 샘플과 교재를 탐색할 수 있습니다.
+[로컬 스토어](http://127.0.0.1:3000)를 열어 무료 워크북과 월간 교재 12권을 탐색할 수 있습니다. 가격이 정해지기 전에는 모두 "판매 준비 중"으로 표시됩니다.
 
 운영 로그인·서재·관리자(`/login`, `/library`, `/admin`)는 Supabase와 Google OAuth 설정이 필요합니다.
 `.env.example`을 `.env.local`로 복사해 값을 채우고 [Supabase 설정 안내](docs/SUPABASE_SETUP.md)를 따르세요.

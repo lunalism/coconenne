@@ -14,7 +14,7 @@ const kid = 'mock-key';
 const jwk = { ...publicKey.export({ format: 'jwk' }), kid, alg: 'ES256', use: 'sig' };
 
 const state = {
-  provider: 'google', admin: false, withOrder: false, consent: false,
+  provider: 'google', admin: false, withOrder: false, consent: false, products: [],
   authorize: [], exchanges: [], logouts: [], rpc: [], storage: [], challenges: new Map(), sessions: new Map(), signed: new Map(),
 };
 // Synthetic paid file (6 MiB of deterministic bytes) — larger than the 4.5 MB
@@ -136,6 +136,15 @@ createServer(async (request, response) => {
     return response.end(pdf);
   }
 
+  // Like RLS for anon: published products are readable without a session.
+  // TEST ONLY rows (synthetic slugs/prices) are set through /__control.
+  if (path === '/rest/v1/products' && request.method === 'GET') return send(response, 200, state.products);
+  // Active consent texts are readable by anon and authenticated (grant + policy); filtered by kind.
+  if (path === '/rest/v1/consent_documents' && request.method === 'GET') {
+    const kind = url.searchParams.get('kind');
+    return send(response, 200, state.consent && (!kind || kind === `eq.${consentDoc.kind}`) ? [consentDoc] : []);
+  }
+
   if (path.startsWith('/rest/v1/')) {
     const session = bearer(request);
     if (!session || session.revoked) return send(response, 401, { message: 'JWT invalid' });
@@ -153,7 +162,6 @@ createServer(async (request, response) => {
       return send(response, 404, { message: 'unknown rpc' });
     }
     if (path === '/rest/v1/orders' && state.withOrder) return send(response, 200, [order()]);
-    if (path === '/rest/v1/consent_documents' && state.consent) return send(response, 200, [consentDoc]);
     return send(response, 200, []);
   }
 

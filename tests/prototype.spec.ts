@@ -2,7 +2,19 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 
-test('T01: storefront, sample and FUMIUNE work on desktop and 360px', async ({ page }, info) => {
+/** Every cover <img> on the page decoded (served through next/image) and keeps the A4 ratio. */
+async function expectCoversLoaded(page: import('@playwright/test').Page) {
+  const covers = page.locator('img[src*="covers"]');
+  expect(await covers.count()).toBeGreaterThan(0);
+  for (const cover of await covers.all()) {
+    await cover.scrollIntoViewIfNeeded();
+    await expect.poll(() => cover.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
+    const ratio = await cover.evaluate((img: HTMLImageElement) => img.getBoundingClientRect().height / img.getBoundingClientRect().width);
+    expect(Math.abs(ratio - 1273 / 900)).toBeLessThan(0.02); // uncropped, undistorted
+  }
+}
+
+test('T01: storefront, real catalog, free workbook and FUMIUNE work on desktop and 360px', async ({ page }, info) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   for (const width of [1440, 360]) {
@@ -10,28 +22,48 @@ test('T01: storefront, sample and FUMIUNE work on desktop and 360px', async ({ p
     await page.goto('/');
     await expect(page.getByRole('heading', { level: 1 })).toContainText('쓰는 즐거움');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    await expectCoversLoaded(page);
     await page.screenshot({ path: info.outputPath(`storefront-${width}.png`), fullPage: true });
     await page.keyboard.press('Tab');
     await expect(page.getByRole('link', { name: '본문 바로가기' })).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(page.locator('main')).toBeFocused();
-    await page.getByRole('link', { name: '가을 교재 내지 미리보기', exact: true }).click();
-    await expect(page).toHaveURL(/\/books\/autumn$/);
+    await expect(page.locator('#books')).toContainText('판매 준비 중');
+    await expect(page.locator('#books')).not.toContainText('₩');
+    await page.getByRole('link', { name: /^\d{1,2}월호 살펴보기$/ }).click();
+    await expect(page).toHaveURL(/\/books\/bimoji-monthly-\d{2}$/);
     await page.goto('/');
-    await page.getByRole('link', { name: '무료 체험본 살펴보기', exact: true }).click();
+    await page.getByRole('link', { name: '무료 워크북 살펴보기', exact: true }).click();
     await expect(page).toHaveURL(/\/samples$/);
     await page.goto('/');
-    await page.locator('#books').getByRole('link', { name: '교재 안내', exact: true }).click();
+    await page.locator('#books').getByRole('link', { name: '12권 모두 보기', exact: true }).click();
     await expect(page).toHaveURL(/\/books$/);
-    await page.getByRole('link', { name: /봄을 쓰는 시간/ }).click();
-    await expect(page.getByRole('heading', { name: '봄을 쓰는 시간', exact: true })).toBeVisible();
+    await expect(page.locator('main').getByRole('link', { name: /월호/ })).toHaveCount(12);
+    await expectCoversLoaded(page);
+    await page.screenshot({ path: info.outputPath(`books-${width}.png`), fullPage: true });
+    await page.getByRole('link', { name: /^1월호/ }).click();
+    await expect(page.getByRole('heading', { name: '365日の美文字習慣 — 1월호', level: 1 })).toBeVisible();
+    await expect(page.getByText('A4 PDF · 95쪽 (연습 93쪽)')).toBeVisible();
+    await expect(page.getByRole('heading', { name: '판매 준비 중' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /주문/ })).toHaveCount(0);
+    await expectCoversLoaded(page);
+    await page.screenshot({ path: info.outputPath(`issue-${width}.png`), fullPage: true });
     await page.getByRole('link', { name: '무료 체험', exact: true }).first().click();
-    const sample = page.waitForEvent('download');
-    await page.getByRole('link', { name: '무료 샘플 PDF 받기' }).click();
-    expect((await sample).suggestedFilename()).toBe('coconenne-demo-sample.pdf');
+    await expect(page.getByRole('heading', { name: '大人の美文字練習帳', level: 1 })).toBeVisible();
+    await expect(page.getByText('A4 PDF · 83쪽 · 20.1 MB')).toBeVisible();
+    await expect(page.getByRole('heading', { name: '배포 준비 중' })).toBeVisible();
+    await expect(page.getByRole('link', { name: /PDF 받기/ })).toHaveCount(0);
+    await expectCoversLoaded(page);
+    await page.screenshot({ path: info.outputPath(`free-workbook-${width}.png`), fullPage: true });
     await page.getByRole('link', { name: 'FUMIUNE', exact: true }).click();
     await expect(page.getByRole('heading', { name: '개발 현황' })).toBeVisible();
   }
+  expect((await page.goto('/books/spring'))?.status()).toBe(404);
+  expect((await page.goto('/api/sample'))?.status()).toBe(404);
+  // The synthetic seasonal catalog exists only under /demo.
+  await page.goto('/demo/books/autumn');
+  await expect(page.getByRole('button', { name: '데모 주문하기' })).toBeVisible();
+  await expect(page.getByText('가상 가격')).toBeVisible();
   expect(errors).toEqual([]);
 });
 
@@ -130,11 +162,21 @@ test('AUTH-01: production mode without Supabase fails closed and never exposes t
   const callback = await api.get('/auth/callback?code=forged&next=https://evil.example', { maxRedirects: 0 });
   expect(callback.status()).toBe(303);
   expect(callback.headers().location).toBe('/login?error=unconfigured');
-  await page.goto('/books/spring');
-  await expect(page.getByText('판매 준비 중인 교재입니다.')).toBeVisible();
-  await expect(page.getByRole('button', { name: /주문하기/ })).toHaveCount(0);
-  await page.goto('/');
-  await expect(page.locator('footer').getByRole('link', { name: '로그인', exact: true })).toBeVisible();
+  await page.goto('/books/bimoji-monthly-01');
+  await expect(page.getByText('가격이 정해지지 않아 아직 주문을 받지 않습니다.')).toBeVisible();
+  await expect(page.getByRole('button', { name: /주문/ })).toHaveCount(0);
+  await page.goto('/samples');
+  await expect(page.getByRole('heading', { name: '배포 준비 중' })).toBeVisible();
+  for (const path of ['/', '/books']) {
+    await page.goto(path);
+    const footer = page.locator('footer');
+    await expect(footer.getByRole('link', { name: '로그인', exact: true })).toBeVisible();
+    await expect(footer).toContainText('월간 교재 12권 판매 준비 중 (가격 미정) · 무료 교정 워크북 배포 준비 중');
+    await expect(footer).not.toContainText('프로토타입');
+    await expect(footer).not.toContainText('데모');
+    await expect(footer).not.toContainText('합성');
+  }
+  await expect(page.locator('body')).not.toContainText('데모');
   await page.context().browser()?.close();
 });
 
@@ -153,6 +195,11 @@ test('AUTH-01/T18: Google OAuth PKCE flow, HttpOnly session, admin grant and rev
   await expect(page).toHaveURL(`${app}/library`);
   await expect(page.getByRole('heading', { name: '내 서재' })).toBeVisible();
   await expect(page.getByText('서재에 표시할 주문이 없습니다.')).toBeVisible();
+  // Footer follows the verified session: account links, no sign-in link.
+  const footer = page.locator('footer');
+  await expect(footer.getByRole('link', { name: '내 서재', exact: true })).toBeVisible();
+  await expect(footer.getByRole('button', { name: '로그아웃' })).toBeVisible();
+  await expect(footer.getByRole('link', { name: '로그인', exact: true })).toHaveCount(0);
 
   const recorded = await (await fetch(`${mock}/__state`)).json();
   expect(recorded.authorize).toHaveLength(1);
@@ -176,8 +223,10 @@ test('AUTH-01/T18: Google OAuth PKCE flow, HttpOnly session, admin grant and rev
 
   const stolen = await context.cookies();
   await page.goto('/library');
-  await page.getByRole('button', { name: '로그아웃' }).click();
+  await page.locator('main').getByRole('button', { name: '로그아웃' }).click();
   await expect(page).toHaveURL(`${app}/`);
+  await expect(page.locator('footer').getByRole('link', { name: '로그인', exact: true })).toBeVisible();
+  await expect(page.locator('footer').getByRole('button', { name: '로그아웃' })).toHaveCount(0);
   expect((await (await fetch(`${mock}/__state`)).json()).logouts).toEqual([{ scope: 'local', revoked: true }]);
   await page.goto('/library');
   await expect(page).toHaveURL(`${app}/login?next=%2Flibrary`);
@@ -201,6 +250,14 @@ test('AUTH-01/T18: Google OAuth PKCE flow, HttpOnly session, admin grant and rev
   await page.goto('/login?next=https%3A%2F%2Fevil.example%2F');
   await page.getByRole('button', { name: 'Google로 계속하기' }).click();
   await expect(page).toHaveURL(`${app}/library`);
+
+  // The footer sign-out works from the F homepage too.
+  await page.goto('/');
+  await page.locator('footer').getByRole('button', { name: '로그아웃' }).click();
+  await expect(page).toHaveURL(`${app}/`);
+  await expect(page.locator('footer').getByRole('link', { name: '로그인', exact: true })).toBeVisible();
+  await page.goto('/library');
+  await expect(page).toHaveURL(`${app}/login?next=%2Flibrary`);
   await browser.close();
 });
 
@@ -243,3 +300,35 @@ test('DL-01: paid PDF larger than 4.5 MB goes browser -> signed Storage URL, nev
   expect((await import('node:fs')).statSync((await saved.path())!).size).toBe(6 * 1024 * 1024);
   await context.close();
 });
+
+test('CAT-01: sale state follows Supabase; the free workbook downloads straight from storage (local mock)', async ({ browser }) => {
+  const app = 'http://127.0.0.1:3277';
+  const mock = 'http://127.0.0.1:54329';
+  const control = (body: object) => fetch(`${mock}/__control`, { method: 'POST', body: JSON.stringify(body) });
+  const page = await browser.newPage({ baseURL: app });
+  try {
+    await control({ products: [], consent: false });
+    await page.goto('/samples');
+    const link = page.getByRole('link', { name: '무료 워크북 PDF 받기 (20.1 MB)' });
+    // Direct link to storage: the PDF never passes through the app.
+    await expect(link).toHaveAttribute('href', `${mock}/free/test-free-workbook.pdf`);
+    await expect(page.getByRole('heading', { name: '배포 준비 중' })).toHaveCount(0);
+    await expect(page.locator('footer')).toContainText('월간 교재 12권 판매 준비 중 (가격 미정) · 무료 교정 워크북 배포 중');
+
+    // TEST ONLY: a synthetic published row with a placeholder price of 1 KRW.
+    await control({ products: [{ slug: 'bimoji-monthly-02', price_krw: 1 }] });
+    await page.goto('/books/bimoji-monthly-02');
+    await expect(page.getByText('구매 안내가 확정되지 않아 아직 주문을 받지 않습니다.')).toBeVisible();
+    await expect(page.getByRole('button', { name: /주문/ })).toHaveCount(0);
+    await expect(page.locator('footer')).toContainText('월간 교재 1권 판매 중 · 11권 준비 중');
+    await page.goto('/books');
+    await expect(page.getByRole('link', { name: /^2월호/ })).toContainText('₩1');
+    await expect(page.getByRole('link', { name: /^3월호/ })).toContainText('판매 준비 중');
+    await page.goto('/books/bimoji-monthly-03');
+    await expect(page.getByText('가격이 정해지지 않아 아직 주문을 받지 않습니다.')).toBeVisible();
+  } finally {
+    await control({ products: [], consent: false });
+    await page.close();
+  }
+});
+

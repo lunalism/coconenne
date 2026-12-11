@@ -52,6 +52,11 @@
 .tile:hover h3 { text-decoration: underline; }
 .tile h3 { margin-top: 13px; }
 .tileArt { padding: 12% 24%; background: #efeee8; }
+.coverImage { display: block; width: 100%; height: auto; box-shadow: 0 1px 4px rgb(0 0 0 / 18%); }
+.facts { display: grid; gap: 6px; margin-top: 10px; }
+.facts p { margin: 0; }
+.topics { margin: 10px 0 0; padding-left: 1.2em; columns: 2; column-gap: 24px; font-size: 0.92rem; }
+@media (max-width: 520px) { .topics { columns: 1; } }
 .meta { margin-top: 4px; color: #52574b; font-size: 0.89rem; }
 .split { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); gap: clamp(20px, 5vw, 64px); align-items: start; }
 .visual { max-width: 430px; padding: 12%; background: #efeee8; }
@@ -85,7 +90,11 @@
   .section { margin-block: 38px; }
 }
 
-.homeOnly, .demoFooter, .mobileBar { display: none; }
+.homeOnly, .placeholderFooter, .mobileBar { display: none; }
+.footerAuth { display: flex; gap: 14px; align-items: center; }
+.footerAuth form { display: contents; }
+.linkButton { all: unset; cursor: pointer; text-decoration: underline; }
+.linkButton:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 
 body:has([data-concept="f"]) {
   background: #fff;
@@ -111,8 +120,10 @@ body:has([data-concept="f"]) .footer a { text-decoration: none; }
 body:has([data-concept="f"]) .footer a:hover { text-decoration: underline; }
 body:has([data-concept="f"]) .footer .brand { font-size: 24px; }
 body:has([data-concept="f"]) .footer p { margin: 13px 0; font-size: 13px; color: #717771; }
-body:has([data-concept="f"]) .footer a[href="/login"] { font-size: 13px; }
-body:has([data-concept="f"]) .demoFooter {
+body:has([data-concept="f"]) .footerAuth { font-size: 13px; }
+body:has([data-concept="f"]) .footerAuth .linkButton { text-decoration: none; }
+body:has([data-concept="f"]) .footerAuth .linkButton:hover { text-decoration: underline; }
+body:has([data-concept="f"]) .placeholderFooter {
   display: block; background: #f1f2ed; color: #686d66; text-align: center; padding: 12px; font-size: 12px;
 }
 @media (max-width: 650px) {

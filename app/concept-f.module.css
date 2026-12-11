@@ -25,39 +25,7 @@
 }
 .button.light { background: #fff; color: #181b18; }
 .panel .button { width: 100%; margin-top: auto; }
-.trialSheet { width: min(245px, 100%); background: #fff; border: 1px solid #ccd3c5; padding: 20px; }
-.writingGrid {
-  background-image: linear-gradient(#ced8ce 1px, transparent 1px), linear-gradient(90deg, #ced8ce 1px, transparent 1px);
-  background-size: 34px 34px; height: 180px; line-height: 34px; font-size: 30px; letter-spacing: 9px;
-  padding-left: 5px; color: #7c887d;
-}
-.writingGrid span { opacity: 0.35; }
-.cover {
-  width: 176px; aspect-ratio: .72; padding: 25px 22px 17px;
-  border-left: 2px solid #bcb09a; display: flex; flex-direction: column; overflow: hidden;
-  background: #e8dbc5;
-}
-.coverBrand { font: 11px Georgia, serif; letter-spacing: 2px; }
-.coverSeason { font: 48px/1 Georgia, serif; margin-top: 12px; }
-.coverSeason small { font-size: 14px; }
-.coverTitle { font: 24px "AppleMyungjo", Georgia, serif; margin-top: 10px; letter-spacing: 3px; }
-.coverSub { font-size: 11px; margin-top: 9px; }
-.coverFoot { font-size: 10px; letter-spacing: 2px; margin-top: 12px; }
-.landscape {
-  margin: 12px -22px 0; flex: 1; min-height: 80px;
-  position: relative; background: linear-gradient(#c7d3cd, #e4caa5); overflow: hidden;
-}
-.landscape::before, .landscape::after { content: ""; position: absolute; height: 100%; border-radius: 50%; }
-.landscape::before { width: 140%; background: #3f635b; top: 46%; left: -40%; transform: rotate(20deg); }
-.landscape::after { width: 100%; background: #8f9b85; top: 61%; right: -40%; transform: rotate(-20deg); }
-.spring { background: #f0d9b9; }
-.spring .landscape { background: linear-gradient(#e9c7a1, #f5d8ae); }
-.spring .landscape::before { background: #9e5d37; }
-.spring .landscape::after { background: #d59a50; }
-.summer { background: #e1e7df; }
-.summer .landscape { background: linear-gradient(#97b4b2, #d5dfcf); }
-.summer .landscape::before { background: #3c5e56; }
-.summer .landscape::after { background: #e8e5d8; }
+.panelArt .panelCover { width: auto; height: 100%; max-width: 100%; object-fit: contain; }
 .flow { display: flex; gap: 28px; justify-content: space-between; padding: 17px 5%; border-bottom: 1px solid #d2d7ce; font-size: 14px; color: #656c63; }
 .flow b { font-weight: 500; color: #1c251c; }
 .wrap { padding: 55px 5%; }
@@ -67,10 +35,7 @@
 .products, .journal { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; }
 .productArt { height: 315px; padding: 28px; background: #f3f3ef; display: flex; align-items: center; justify-content: center; }
 .product a:hover .productArt { background: #eaece5; }
-.product .cover { width: 180px; padding: 17px 15px 12px; border-color: #b5aa95; }
-.product .coverSeason { font-size: 34px; }
-.product .coverTitle { font-size: 18px; }
-.product .landscape { margin-inline: -15px; }
+.productArt .productCover { width: auto; height: 100%; max-width: 100%; object-fit: contain; }
 .product h3 { font-size: 18px; font-weight: 500; margin: 15px 0 4px; }
 .product p { color: #6c746b; font-size: 14px; }
 .buyRow { display: flex; gap: 8px; align-items: center; justify-content: space-between; margin-top: 14px; padding-top: 14px; border-top: 1px solid #d7dbd2; }
@@ -101,9 +66,6 @@
   .panel { padding: 25px 22px; }
   .sample { border-right: 0; border-bottom: 1px solid #20271e; }
   .panelArt { height: 235px; margin: 17px 0; }
-  .panelArt .cover { width: 150px; }
-  .trialSheet { width: min(220px, 100%); padding: 16px; }
-  .writingGrid { height: 150px; }
   .flow { gap: 12px; flex-wrap: wrap; font-size: 13px; padding: 16px 6%; }
   .wrap { padding: 38px 6%; }
   .sectionHead h2 { font-size: 24px; }

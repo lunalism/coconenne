@@ -3,7 +3,7 @@ Read README.md, docs/HANDOFF.md, docs/DECISIONS.md and the relevant feature spec
 
 ## Scope and autonomy
 - Owner authorized initial project documentation and routine implementation choices without repetitive approvals. Complete reversible, authorized work and report concrete results.
-- Do not invent approvals. Owner-confirmed (2026-12-11, DEC-024/025): homepage follows variant F of LUNALISM_CD_Hybrids.html (preserve the reviewed layout); Next.js + TypeScript + Mantine + CSS Modules, no shadcn; Vercel hosting; Supabase database/auth/private storage; Google-only customer login. Production URL https://coconenne.net (DEC-036). Prices, workbook metadata, cover art, bank, seller and notification details remain explicitly unresolved.
+- Do not invent approvals. Owner-confirmed (2026-12-11, DEC-024/025): homepage follows variant F of LUNALISM_CD_Hybrids.html (preserve the reviewed layout); Next.js + TypeScript + Mantine + CSS Modules, no shadcn; Vercel hosting; Supabase database/auth/private storage; Google-only customer login. Production URL https://coconenne.net (DEC-036). Catalog (DEC-037): 12 paid monthly issues of 365日の美文字習慣 and the free workbook 大人の美文字練習帳; covers are page 1 of the verified PDFs. Prices, bank, seller and notification details remain explicitly unresolved; never invent a price.
 - Do not interpret a launch checklist as a new conversational approval gate. Verify prerequisites; report actual missing inputs.
 - No site deployment, pushes, purchases, customer messaging or DNS changes without an explicit owner request.
 - The SQLite commerce demo is isolated under /demo (COCONENNE_DEMO=1, loopback only, never on Vercel). Never substitute demo identities or SQLite for Supabase in production paths.

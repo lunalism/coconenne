@@ -35,6 +35,8 @@ export default defineConfig({
       env: {
         COCONENNE_DEMO: '0', SUPABASE_URL: 'http://127.0.0.1:54329', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_mock',
         SUPABASE_SECRET_KEY: 'sb_secret_mock', COCONENNE_SITE_URL: 'http://127.0.0.1:3277',
+        // TEST ONLY: stands in for the public storage URL of the free workbook.
+        COCONENNE_FREE_WORKBOOK_URL: 'http://127.0.0.1:54329/free/test-free-workbook.pdf',
       },
       url: 'http://127.0.0.1:3277',
     },

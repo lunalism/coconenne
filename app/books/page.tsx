@@ -1,11 +1,19 @@
-import { BookGrid, Intro } from '@/components/storefront';
-import { books } from '@/lib/catalog';
-import { demoArchivedSlugs } from '@/lib/demo/visibility';
+import Link from 'next/link';
+import { IssueGrid, Intro } from '@/components/storefront';
+import { freeWorkbook, issues, seriesTitle } from '@/lib/catalog';
+import { saleState } from '@/lib/commerce/sale';
+import s from '@/app/site.module.css';
 
-export const dynamic = 'force-dynamic';
+export const metadata = { title: '월간 교재' };
 
 export default async function Books() {
-  const archived = await demoArchivedSlugs();
-  return <><Intro label="PDF 교재" title="계절별 손글씨 교재">합성 표지와 가격으로 교재 탐색과 주문을 체험할 수 있습니다.</Intro>
-    <BookGrid items={books.filter((book) => !archived.has(book.slug))} /></>;
+  const { prices } = await saleState();
+  return <><Intro label="월간 교재 12권" title={seriesTitle}>
+      1월호부터 12월호까지, 하루 3쪽씩 따라 쓰는 일본어 손글씨 월간 교재입니다. 가격이 정해지면 판매를 시작합니다.
+    </Intro>
+    <IssueGrid items={issues} prices={prices} />
+    <section className={s.section}><div className={s.sectionHead}><h2>먼저 써 보고 싶다면</h2></div>
+      <p><Link href="/samples">{freeWorkbook.title}</Link> · {freeWorkbook.label} ({freeWorkbook.pages}쪽)</p>
+    </section>
+  </>;
 }

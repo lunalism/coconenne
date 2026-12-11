@@ -62,7 +62,7 @@ export async function placeOrder(slug: string) {
     id = store().placeOrder(profile, slug);
   } catch (error) {
     if (!(error instanceof DemoError)) throw error;
-    redirect(`/books/${encodeURIComponent(slug)}?error=${encodeURIComponent(error.message)}`);
+    redirect(`/demo/books/${encodeURIComponent(slug)}?error=${encodeURIComponent(error.message)}`);
   }
   revalidatePath('/', 'layout');
   redirect(`/demo/orders/${id}`);

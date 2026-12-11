@@ -1,0 +1,10 @@
+# Draft SQL (not migrations)
+
+Files here are **not** applied by `supabase db push` and must not be run until the owner decides to. Each is idempotent and is exercised in PGlite by `tests/database.test.ts`.
+
+| File | Purpose | Run when |
+|---|---|---|
+| `monthly_products_draft.sql` | Registers the 12 monthly issues as `draft` products with **no price**. Drafts are invisible to customers (RLS), cannot be ordered (`place_order` → `CN_PRODUCT_UNAVAILABLE`) and cannot be published without a price and a verified file (`set_product_status`). | Optional, before uploading paid files, so the admin product list matches the catalog |
+| `free_workbook_bucket.sql` | Creates a public `free-workbooks` bucket (PDF only, 25 MiB limit) for the free workbook distribution copy. | When the owner approves free public distribution from Supabase Storage |
+
+Slugs and titles must match `lib/catalog.ts`; the test enforces it.

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import { books, findBook, won } from '@/lib/catalog';
+import { won } from '@/lib/catalog';
+import { demoBooks as books, findDemoBook as findBook } from '@/lib/demo/catalog';
 import { orderStatus } from '@/lib/labels';
 import { attemptLabel, type Attempt, type Order } from '@/lib/demo/store';
 import s from '@/app/site.module.css';

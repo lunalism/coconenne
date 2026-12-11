@@ -19,7 +19,7 @@ Use authentic licensed cover/interior assets when available. Current HTML previe
 | / | Understand offer; try sample or inspect workbook |
 | /books | List available/planned workbooks; category/status filter |
 | /books/:slug | Real cover/interiors, description, difficulty, format, page count, price, use rights, refund disclosure; order |
-| /samples | Real free sample; no unnecessary forced signup |
+| /samples | Free workbook 大人の美文字練習帳 (real cover and metadata; direct download when configured); no forced signup |
 | /journal and /journal/:slug | Reviewed educational articles linked to relevant product |
 | /fonts/fumiune | Accurate development status, future multilingual scope |
 | /login | Google sign-in only (DEC-025); fixed error messages; allowlisted return path |

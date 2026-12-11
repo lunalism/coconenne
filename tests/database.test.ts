@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PGlite } from '@electric-sql/pglite';
+import { freeWorkbook, issues } from '../lib/catalog.ts';
 
 const root = join(import.meta.dirname, '..');
 const stub = readFileSync(join(root, 'tests/support/supabase-stub.sql'), 'utf8');
@@ -342,5 +343,40 @@ test('Ledger rows are immutable and the paid bucket is private', async () => {
   await fails(db.query(`update public.audit_events set kind = 'changed'`), 'CN_IMMUTABLE');
   await fails(db.query(`delete from public.audit_events`), 'CN_IMMUTABLE');
   assert.deepEqual((await db.query(`select public from storage.buckets where id = 'paid-workbooks'`)).rows, [{ public: false }]);
+  await db.close();
+});
+
+test('Draft SQL: 12 monthly issues register as unpriced drafts that cannot be seen, ordered or published', async () => {
+  const { db, as } = await fixture();
+  const draft = readFileSync(join(root, 'supabase/drafts/monthly_products_draft.sql'), 'utf8');
+  await db.exec(draft);
+  await db.exec(draft); // idempotent
+  const rows = (await db.query<{ slug: string; title: string; status: string; price_krw: number | null }>(
+    `select slug, title, status, price_krw from public.products where slug like 'bimoji-monthly-%' order by slug`)).rows;
+  // Same slugs and titles as the storefront catalog.
+  assert.deepEqual(rows.map(({ slug, title }) => ({ slug, title })), issues.map(({ slug, title }) => ({ slug, title })));
+  assert.ok(rows.every((row) => row.status === 'draft' && row.price_krw === null));
+  // Customers and anonymous visitors cannot see drafts, so the storefront shows “판매 준비 중”.
+  assert.deepEqual((await as(null, `select slug from public.products where slug like 'bimoji-%'`)), []);
+  assert.deepEqual((await as(google(reader), `select slug from public.products where slug like 'bimoji-%'`)), []);
+  await fails(as(google(reader), `select public.place_order('bimoji-monthly-01', $1)`, [BUY]), 'CN_PRODUCT_UNAVAILABLE');
+  await fails(as(google(admin), `select public.set_product_status('bimoji-monthly-01', 'published')`), 'CN_PRODUCT_INCOMPLETE');
+  // The free workbook is never a product.
+  assert.equal((await db.query(`select 1 from public.products where title = $1`, [freeWorkbook.title])).rows.length, 0);
+  await db.close();
+});
+
+test('Draft SQL: free-workbook bucket is public, PDF-only and sized for the distribution copy', async () => {
+  const { db } = await fixture();
+  const draft = readFileSync(join(root, 'supabase/drafts/free_workbook_bucket.sql'), 'utf8');
+  await db.exec(draft);
+  await db.exec(draft);
+  const bucket = (await db.query<{ public: boolean; file_size_limit: string; allowed_mime_types: string[] }>(
+    `select public, file_size_limit, allowed_mime_types from storage.buckets where id = 'free-workbooks'`)).rows[0];
+  assert.equal(bucket.public, true);
+  assert.deepEqual(bucket.allowed_mime_types, ['application/pdf']);
+  assert.ok(Number(bucket.file_size_limit) >= freeWorkbook.file.bytes && Number(bucket.file_size_limit) < 50 * 1024 * 1024);
+  // Paid files stay private.
+  assert.equal((await db.query<{ public: boolean }>(`select public from storage.buckets where id = 'paid-workbooks'`)).rows[0].public, false);
   await db.close();
 });

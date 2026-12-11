@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { findBook } from '../catalog.ts';
+import { findDemoBook as findBook } from './catalog.ts';
 import { demoPdf } from '../pdf.ts';
 
 export const profiles = [
