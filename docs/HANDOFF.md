@@ -1,6 +1,42 @@
 # Handoff
 
-Updated 2026-12-11 (Asia/Seoul), twelfth session.
+Updated 2026-12-11 (Asia/Seoul), thirteenth session.
+
+## Session 13: one palette and one header on every route
+The owner reviewed and approved the homepage width, the ivory palette and the unified header and navigation. These changes and their docs were committed on top of `41304b6` with the owner's noreply identity and no co-author trailer, pushed normally to `origin/main` and deployed (authorized). The hash, deployment status and live results were reported to the owner and will be recorded here with the next change (no docs-only commits). Pre-commit scan: in-scope files only, no secrets, personal data or binaries; Node, Google Sans loading, the live database, prices and admin access were not changed.
+
+**Session 12 results (observed after the push).** `41304b6` was pushed as a fast-forward from `c5c2c54`, with the owner's noreply identity and no trailer. Vercel status `success` (“Deployment has completed”). Live checks, signed out, headless Chrome on macOS, no accounts used:
+- `/login` at 1440×900, 1280×600, 360×740 and 360×568: the block is centred (400 px wide, 322 px at 360) with centred text, a two-line balanced description and a centred free-workbook link. No horizontal overflow.
+- Google button computed styles: white fill, 1 px `#747775`, `#1F1F1F`, 500 14/20, 20×20 G with a 10 px gap, G and text centred together, Google Sans loaded.
+- `?error=oauth`: the alert is left-aligned inside the block at all four sizes.
+- The footer sits at the viewport bottom on short pages (`/login`, `/fonts/fumiune` at 1440×900 and 360×740) and follows the content on taller ones.
+- OAuth start, stopped at Supabase's authorize request so it never reached Google: provider `google`, `redirect_to=https://coconenne.net/auth/callback`, PKCE S256 challenge, return path `/books/bimoji-monthly-12` in an HttpOnly cookie scoped to `/auth/callback`, HttpOnly verifier cookies.
+- Unverified: a full Google sign-in through the new button, signed-in pages after the change, iOS Safari, Windows/Android, screen readers.
+
+**Palette and layout tokens** (`app/base.css`): `--color-page` (ivory `#faf9f5`), `--color-text`, `--color-muted`, `--color-border`, `--color-ink`, `--color-surface`/`-hover`, `--color-accent`, `--color-focus`; `--page-max` 1184 px, `--page-gutter` 32 px (19 px at ≤780 px), `--page-inset` (puts a full-width block's content on the container edges), `--header-height` 74 px. A low-specificity default focus ring (`:where(a, button, summary, [tabindex]):focus-visible`, 2 px green outline) applies where a component has no ring of its own.
+
+**Homepage.**
+- It now uses the shared ivory background, text, muted text and subtle borders. The F structure is unchanged: its sections inset to the shared container, so they line up with the header and footer (at 1440 px the content now starts at 128 px rather than 72 px).
+- The green and neutral feature panels keep their fills. The dark panel frame and section rules stay, now using the ink token.
+- Cover backdrops use the same surface as the catalog. The homepage's orange focus ring was replaced by the shared ring.
+- All homepage-specific header and footer overrides are gone (81 px height, 5% padding, dark bottom border, 14 px/400 links, 26 px phone wordmark, hidden ↗, permanent underline under 내 서재, footer width, colours and link styles). What remains is content only: the full-width shell, the extra footer lines, the sample-content notice and the phone CTA, which now has an ivory background.
+
+**Header states.**
+- Current route: `aria-current` from the path only, `"page"` on the page itself and `"true"` for a page inside a section (an issue under 손글씨 교재). It shows as green text with a 2 px bar under it, or a 3 px left bar in the open phone menu. `/login?next=/library` does not mark 내 서재; the header 로그인 is `aria-current="page"` on `/login` (new client component `login-link.tsx`).
+- Hover: a thin underline. Keyboard focus: an outline ring. A focused current link shows both, ring and bar.
+- The Google button styling is unchanged.
+
+**Checks:**
+- New browser test UI-05 (local mock) runs at 1440×900 and 360×740 on `/`, `/free-workbook`, `/books`, the 12월호 page, `/fonts/fumiune` and `/login?next=%2Flibrary`. It checks:
+  - the page and text colours and the header border
+  - that header height, container edges, wordmark size, font and position, nav type, nav gap and the footer are identical to `/`
+  - no border or underline under 내 서재, and the expected `aria-current` on each route
+  - no horizontal overflow, and that the homepage heading lines up with the wordmark and the panels keep their fills
+  - the current, hover and focus styles on desktop, and the left bar in the phone menu
+- `pnpm test` 30/30, `pnpm typecheck` passed, clean `pnpm build` passed, `pnpm test:browser` 11/11. Screenshots reviewed.
+
+**Follow-up recorded, not done (MAINT-01, MAINT-02 in TASKS):** the Node version alignment and the Google Sans fallback-metrics warning seen in Vercel's build. Node was not upgraded in this session.
+
 
 ## Session 12: full-height page frame and the login page
 The owner approved the centred login design and the page frame. These changes and their docs were committed on top of `c5c2c54` with the owner's noreply identity and no co-author trailer, pushed normally to `origin/main`, and deployed (authorized). The commit hash, deployment status and live checks were reported to the owner and will be recorded here with the next change (no docs-only commits). Pre-commit review: in-scope files only; the secret, personal-data and binary scan found nothing; the G SVG has no scripts or external links. Profile-data handling, prices, product status, admin access and the live database were not changed.

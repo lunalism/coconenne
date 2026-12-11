@@ -40,14 +40,16 @@ export function SiteNav() {
     return () => { document.removeEventListener('keydown', onKey); document.removeEventListener('pointerdown', onPointer); };
   }, [open]);
 
-  const current = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
+  // Current route from the path only (never from a query such as /login?next=/library): the page itself
+  // is aria-current="page"; a page inside a section (an issue under /books) marks the section "true".
+  const current = (href: string) => pathname === href ? 'page' : pathname.startsWith(`${href}/`) ? 'true' : undefined;
   return <nav ref={root} className={s.nav} aria-label="주 메뉴">
     <button ref={toggle} type="button" className={s.menuToggle} aria-expanded={open} aria-controls={listId} onClick={() => setOpen(!open)}>
       <span aria-hidden className={s.menuIcon} />메뉴
     </button>
     <ul id={listId} className={s.navList} data-open={open || undefined}>
       {links.map((link) => <li key={link.href}>
-        <Link href={link.href} className={'library' in link ? s.libraryLink : undefined} aria-current={current(link.href) ? 'page' : undefined}
+        <Link href={link.href} className={'library' in link ? s.libraryLink : undefined} aria-current={current(link.href)}
           onClick={() => setOpen(false)}>
           {link.label}{'library' in link && <span aria-hidden>↗</span>}
         </Link>

@@ -663,6 +663,94 @@ test('UI-04: footer stays at the bottom of short pages and follows long ones, wi
   expect(seen.long).toBeGreaterThan(0);
 });
 
+test('UI-05: one palette and one header on every public route; current route, hover and focus stay distinct (local mock)', async ({ browser }, info) => {
+  const app = 'http://127.0.0.1:3277';
+  const context = await browser.newContext({ baseURL: app });
+  const page = await context.newPage();
+  // Route → the nav link (or 로그인) that should be current, and its aria-current value.
+  const routes: Array<[string, string | null, string | null]> = [
+    ['/', null, null],
+    ['/free-workbook', '무료 체험', 'page'],
+    ['/books', '손글씨 교재', 'page'],
+    ['/books/bimoji-monthly-12', '손글씨 교재', 'true'],
+    ['/fonts/fumiune', '폰트', 'page'],
+    ['/login?next=%2Flibrary', '로그인', 'page'],
+  ];
+  const headerOf = () => page.evaluate(() => {
+    const css = (element: Element | null) => getComputedStyle(element!);
+    const header = document.querySelector('header')!, inner = header.firstElementChild!, brand = header.querySelector('a[href="/"]')!;
+    const box = (element: Element) => { const r = element.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right)]; };
+    const library = [...header.querySelectorAll('nav a')].find((a) => a.getAttribute('href') === '/library')!;
+    return {
+      page: [css(document.body).backgroundColor, css(document.body).color, css(document.documentElement).backgroundColor],
+      header: [Math.round(header.getBoundingClientRect().height), css(header).borderBottom, css(header).backgroundColor],
+      container: box(inner), brand: [css(brand).fontSize, css(brand).fontFamily, box(brand)[0]],
+      nav: [...header.querySelectorAll('nav a')].map((a) => `${css(a).fontSize} ${css(a).fontWeight}`),
+      navGap: css(header.querySelector('nav ul')).columnGap,
+      library: [css(library).borderBottomWidth, css(library).textDecorationLine, css(library).boxShadow],
+      current: [...header.querySelectorAll('[aria-current]')].map((a) => `${a.textContent?.replace('↗', '').trim()}=${a.getAttribute('aria-current')}`),
+      footer: [css(document.querySelector('footer')).borderTopColor, box(document.querySelector('footer')!)],
+    };
+  });
+  for (const viewport of [{ width: 1440, height: 900 }, { width: 360, height: 740 }]) {
+    await page.setViewportSize(viewport);
+    let reference: Awaited<ReturnType<typeof headerOf>> | undefined;
+    for (const [path, label, value] of routes) {
+      await page.goto(path);
+      const header = await headerOf();
+      expect(header.page, path).toEqual(['rgb(250, 249, 245)', 'rgb(36, 39, 31)', 'rgb(250, 249, 245)']);
+      expect(header.header[1], path).toBe('1px solid rgb(222, 222, 211)');
+      // 내 서재 has no permanent underline or border; only the current route gets the bar.
+      expect(header.library, path).toEqual(['0px', 'none', 'none']);
+      expect(header.current, path).toEqual(label ? [`${label}=${value}`] : []);
+      const { current, ...shared } = header;
+      if (!reference) reference = header;
+      else { const { current: _c, ...expected } = reference; expect(shared, `${path} matches / at ${viewport.width}`).toEqual(expected); }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), path).toBe(true);
+      if (path === '/') {
+        // Homepage content lines up with the header container.
+        const [contentLeft, brandLeft] = await page.evaluate(() => [document.querySelector('main h1')!.getBoundingClientRect().left, document.querySelector('header a[href="/"]')!.getBoundingClientRect().left].map(Math.round));
+        expect(Math.abs(contentLeft - brandLeft)).toBeLessThanOrEqual(1);
+        // Feature panels keep their green and neutral fills.
+        expect(await page.locator('article').evaluateAll((panels) => panels.slice(0, 2).map((p) => getComputedStyle(p).backgroundColor))).toEqual(['rgb(237, 242, 233)', 'rgb(242, 241, 236)']);
+      }
+      await page.screenshot({ path: info.outputPath(`route${path.replace(/[/?=%]+/g, '-')}-${viewport.width}.png`) });
+    }
+  }
+
+  // Desktop states on an issue page: current (bar, no outline), hover (underline), keyboard focus (outline ring).
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/books/bimoji-monthly-12');
+  const nav = page.getByRole('navigation', { name: '주 메뉴' });
+  const style = (name: string) => nav.getByRole('link', { name }).evaluate((a) => { const c = getComputedStyle(a); return { color: c.color, bar: c.boxShadow, line: c.textDecorationLine, outline: c.outlineStyle }; });
+  const current = await style('손글씨 교재');
+  expect(current).toMatchObject({ color: 'rgb(56, 90, 42)', line: 'none', outline: 'none' });
+  expect(current.bar).toContain('inset');
+  await nav.getByRole('link', { name: '폰트' }).hover();
+  expect(await style('폰트')).toMatchObject({ line: 'underline', bar: 'none', outline: 'none' });
+  await page.mouse.move(0, 400);
+  await page.locator('body').click({ position: { x: 5, y: 400 } });
+  await page.keyboard.press('Tab');
+  let guard = 0;
+  while (!(await page.evaluate(() => document.activeElement?.textContent?.trim() === '무료 체험')) && guard++ < 10) await page.keyboard.press('Tab');
+  const focused = await style('무료 체험');
+  expect(focused).toMatchObject({ outline: 'solid', bar: 'none', line: 'none' });
+  await page.screenshot({ path: info.outputPath('states-focus-1440.png'), clip: { x: 700, y: 0, width: 740, height: 80 } });
+  // Focus on the current link shows both: the ring for focus, the bar for the route.
+  await page.keyboard.press('Tab');
+  const both = await style('손글씨 교재');
+  expect(both.outline).toBe('solid');
+  expect(both.bar).toContain('inset');
+
+  // Phone: the open menu shows the current route as a left bar; 로그인 is current on /login only.
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto('/books/bimoji-monthly-12');
+  await page.getByRole('button', { name: '메뉴', exact: true }).click();
+  expect(await style('손글씨 교재')).toMatchObject({ color: 'rgb(56, 90, 42)', bar: expect.stringContaining('3px 0px 0px 0px inset') });
+  await page.screenshot({ path: info.outputPath('menu-open-360.png') });
+  await context.close();
+});
+
 test('LOGIN-01: login block layout, Google button specs, keyboard OAuth start with return target, pending and errors (local mock)', async ({ browser }, info) => {
   const app = 'http://127.0.0.1:3277';
   const mock = 'http://127.0.0.1:54329';

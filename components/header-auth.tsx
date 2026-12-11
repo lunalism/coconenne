@@ -1,7 +1,6 @@
-import Link from 'next/link';
 import { getSession } from '@/lib/auth/session';
 import { AccountMenu } from '@/components/account-menu';
-import s from '@/app/site.module.css';
+import { LoginLink } from '@/components/login-link';
 
 /**
  * Header sign-in state from the same server-validated session as protected
@@ -11,7 +10,7 @@ import s from '@/app/site.module.css';
  */
 export async function HeaderAuth() {
   const session = await getSession().catch(() => null);
-  if (!session) return <Link className={s.loginLink} href="/login">로그인</Link>;
+  if (!session) return <LoginLink />;
   const { name, email, avatarUrl } = session.viewer;
   return <AccountMenu name={name} email={email} avatarUrl={avatarUrl} />;
 }

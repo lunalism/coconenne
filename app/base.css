@@ -15,9 +15,28 @@
   --weight-regular: 400;
   --weight-medium: 500;
   --weight-strong: 600;
+
+  /* Colour tokens, shared by every public page (the homepage included). */
+  --color-page: #faf9f5;          /* warm ivory page background */
+  --color-text: #24271f;
+  --color-muted: #52574b;         /* secondary text */
+  --color-border: #deded3;        /* subtle rules and dividers */
+  --color-ink: #181b18;           /* solid buttons and the F homepage's structural frame */
+  --color-surface: #efeee8;       /* neutral backdrop behind covers and pages */
+  --color-surface-hover: #e7e6de;
+  --color-accent: #385a2a;        /* green: current route, links */
+  --color-focus: #385a2a;         /* keyboard focus ring (an outline, never the current-route bar) */
+
+  /* Layout tokens: one container for header, footer, inner pages and the homepage. */
+  --page-max: 1184px;
+  --page-gutter: 32px;
+  /* Inline inset that puts a full-width block's content on the container edges. */
+  --page-inset: max(var(--page-gutter), (100% - var(--page-max)) / 2);
+  --header-height: 74px;
 }
-html { background: #faf9f5; }
-body { margin: 0; color: #24271f; background: #faf9f5; font-family: var(--font-sans); font-kerning: normal; }
+@media (max-width: 780px) { :root { --page-gutter: 19px; } }
+html { background: var(--color-page); }
+body { margin: 0; color: var(--color-text); background: var(--color-page); font-family: var(--font-sans); font-kerning: normal; }
 /* Page frame: header, main and footer stack in a column at least one viewport tall. Main takes the spare
    height, so a short page keeps its footer at the bottom and a long page puts it after the content.
    Nothing is fixed or absolutely positioned; safe-area insets apply only with viewport-fit=cover. */
@@ -28,6 +47,8 @@ body {
 body > main { flex: 1 0 auto; }
 :lang(ja) { font-family: var(--font-sans-ja); word-break: normal; line-break: strict; }
 b, strong { font-weight: var(--weight-strong); }
+/* Default keyboard focus ring; components with their own ring (more specific selectors) keep it. */
+:where(a, button, summary, [tabindex]):focus-visible { outline: 2px solid var(--color-focus); outline-offset: 3px; }
 a { color: inherit; text-underline-offset: 0.24em; }
 a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid #385a2a; outline-offset: 3px; }
 h1, h2, h3, p { margin-block: 0; }
