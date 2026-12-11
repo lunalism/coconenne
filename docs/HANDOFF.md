@@ -1,6 +1,43 @@
 # Handoff
 
-Updated 2026-12-11 (Asia/Seoul), eleventh session.
+Updated 2026-12-11 (Asia/Seoul), twelfth session.
+
+## Session 12: full-height page frame and the login page
+The owner approved the centred login design and the page frame. These changes and their docs were committed on top of `c5c2c54` with the owner's noreply identity and no co-author trailer, pushed normally to `origin/main`, and deployed (authorized). The commit hash, deployment status and live checks were reported to the owner and will be recorded here with the next change (no docs-only commits). Pre-commit review: in-scope files only; the secret, personal-data and binary scan found nothing; the G SVG has no scripts or external links. Profile-data handling, prices, product status, admin access and the live database were not changed.
+
+**Pending follow-up (PRIV-01):** a personal-data inventory and an accurate login disclosure, requested by the owner and not started. No statement that no personal information is collected may be made.
+
+**Session 11 results (observed after the push).** `c5c2c54` was pushed as a fast-forward from `4ceae4d`, with the owner's noreply identity and no trailer. Vercel status `success` (“Deployment has completed”). Live checks, signed out, headless Chrome on macOS:
+- `/`, `/books`, the 12월호 page, `/free-workbook`, `/fonts/fumiune` and `/login` return 200.
+- `/samples` returns 308 to `/free-workbook`, keeping the query string, and `/library` returns 307 to `/login?next=%2Flibrary`.
+- Header order and 로그인 are correct, with 메뉴 at 360 px; Pretendard 400/500/600 loads; there is no horizontal overflow.
+- The viewer fits the whole page at 1440 and 360 px with 6 thumbnails, and ArrowRight moves to 2/6.
+- The free PDF is 20,082,209 bytes with SHA-256 `418e2caf…3e3e` (unchanged).
+
+**Owner-observed in production (not automated):** the signed-in header account menu and logout from it work.
+
+**Page frame.**
+- `body` is a flex column at least `100dvh` tall (`100vh` fallback), and `main` takes the spare height (`app/base.css`). Short pages end with the footer at the viewport bottom; long pages put it right after the content. Nothing is fixed or absolutely positioned and there are no spacer heights.
+- `viewport-fit=cover` (layout `viewport` export) enables safe-area insets. `body` pads left and right; the footer, the F homepage notice (above 650 px) and the sticky mobile CTA pad the bottom.
+- Before the fix, `/login` at 1440×900 ended its footer at 529 px.
+- Browser test UI-04 checks `/`, `/login`, `/fonts/fumiune`, the 12월호 page and `/free-workbook` at 1440×900, 1280×600, 360×740 and 360×568. The page height must equal max(viewport, natural content height), measured by briefly turning off `main`'s growth. Blocks must not overlap, the last block must end the page, and on short pages it must sit at the viewport bottom. On the phone homepage the sticky CTA must end up below the notice. AUTH-01/T18 checks the empty library at four sizes. UI-04 failed on the old build and passes now.
+
+**Login page.**
+- Content: a borderless, shadow-free block, at most 400 px wide and centred in the space between header and footer. Eyebrow “MY LIBRARY”, h1 “내 서재로 들어가기” (28–32 px, 600), the description, a full-width Google button, “처음 이용하시면 계정이 함께 만들어집니다.” and “무료 워크북 먼저 둘러보기 ↗” → `/free-workbook`. No terms link or consent wording.
+- Errors (`role="alert"`) and the not-configured message appear inside the block. The return path (`next`, allowlisted), the signed-in redirect and the Supabase OAuth/PKCE server action are unchanged.
+- Google button, following Google's branding guidelines (developers.google.com/identity/branding-guidelines, Light theme):
+  - Style: white fill, 1 px `#747775` border, `#1F1F1F` Google Sans Medium 14/20 (self-hosted by `next/font/google` at build time; the Korean part falls back to Pretendard), at least 40 px tall, 12 px before the G, 10 px after it.
+  - The G is the standard multicolor G from Google's `signin-assets.zip` (bundle dated 2026-04-15). Only the SVG's size and viewBox were changed, to drop the 40 px outline; provenance is in `assets/brand/google/README.md`. It renders identically to Google's `g-logo.png`. The G is never faded or recolored.
+- Pending: `useFormStatus` disables the button, sets `aria-busy`, changes the label to “Google로 이동하는 중…” and announces it in a polite status.
+- Browser test LOGIN-01 (local mock) checks:
+  - layout at 1440×900, 1280×600, 360×740 and 360×568 (≤400 px, centred, borderless, heading size and weight, full-width button, page frame, no overflow)
+  - the button's computed colors, border, font, padding, G size and 10 px gap, and that Google Sans loads
+  - the error alert staying inside the block
+  - Tab reaching the button and Enter starting OAuth, with the server action held back so the pending state shows; a second Enter and a forced click are ignored and the mock records exactly one authorize request
+  - the return to `/books/bimoji-monthly-12`, and a signed-in visit to `/login?next=/library` going straight on
+- Results: `pnpm test` 30/30, `pnpm typecheck` passed, `pnpm build` (clean) passed, `pnpm test:browser` 10/10. Screenshots reviewed.
+- **Alignment refinement.** The eyebrow, heading, description, sign-up hint and free-workbook link are centred. The Google button stays full width with its G and text centred, and error messages stay left-aligned inside the block. The description wraps with `text-wrap: balance` (no hard break): two even lines at 1440, 1280 and 360 px. LOGIN-01 checks centred text, the centred link and button group, a two-line description whose shorter line is at least 75% of the longer, and a left-aligned error at 1440 and 360 px with the page frame intact. Vertical position, the footer fix and OAuth behaviour are unchanged.
+- **Unverified:** production; a real Google sign-in through the new button; iOS Safari safe areas, the toolbar and `dvh`; Windows and Android fonts. Google Sans has no fallback metrics in next/font (build warning), so the button text can shift slightly when the font arrives.
 
 ## Session 11: header navigation and sign-in state; commit and deploy of sessions 6–11
 - **Header (DEC-041).** `components/site-nav.tsx` (client) renders 무료 체험 → 손글씨 교재 → 폰트 → 내 서재 with `aria-current` on the current section. At ≤720 px it collapses to a “메뉴” disclosure button (`aria-expanded`/`aria-controls`); Escape or an outside click closes it and returns focus, and the panel links are 16 px. `components/header-auth.tsx` (server) shows the bordered “로그인” link after 내 서재 when signed out. When signed in, `components/account-menu.tsx` shows an avatar button (`계정 메뉴: <name>`, Mantine Menu) whose menu lists the name, email and a POST 로그아웃. The avatar is the Google photo when its URL is an https `lh*.googleusercontent.com` address (`googleAvatar` in `lib/auth/policy.ts`, unit-tested), loaded with `referrerPolicy=no-referrer`; otherwise it's the initial. `getSession()` is React-`cache`d, so the header and footer share one verified check per request. The home-only “글씨 이야기” header link was removed to follow the requested order.

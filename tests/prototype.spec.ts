@@ -108,6 +108,36 @@ async function expectSignedOutHeader(page: import('@playwright/test').Page, widt
   await expect(nav.getByRole('link', { name: '무료 체험', exact: true })).toBeHidden();
 }
 
+/**
+ * Page frame: the document is exactly max(viewport, natural content height): a short page fills the viewport
+ * with the footer at the bottom and no scrolling, a long page ends right after its last block. Header, main,
+ * footer, notice and mobile CTA follow each other without overlap. Returns whether the page was short.
+ */
+async function expectPageFrame(page: import('@playwright/test').Page, label: string) {
+  const frame = await page.evaluate(() => {
+    const main = document.querySelector('main')!;
+    const height = () => document.documentElement.scrollHeight;
+    main.style.flexGrow = '0';
+    const natural = height();
+    main.style.flexGrow = '';
+    // Measure at the end of the page, where a sticky bottom CTA sits at its place in the flow.
+    window.scrollTo(0, height());
+    const blocks = [...document.body.children].filter((node) => node instanceof HTMLElement && ['HEADER', 'MAIN', 'FOOTER', 'DIV'].includes(node.tagName)
+      && getComputedStyle(node).display !== 'none' && getComputedStyle(node).position !== 'fixed' && node.getBoundingClientRect().height > 0)
+      .map((node) => { const box = node.getBoundingClientRect(); return { name: node.tagName.toLowerCase() + (node.className ? `.${String(node.className).split('_').pop()}` : ''), top: box.top + scrollY, bottom: box.bottom + scrollY }; });
+    const footer = document.querySelector('footer')!.getBoundingClientRect();
+    return { natural, actual: height(), viewport: innerHeight, blocks, footerBottom: footer.bottom + scrollY };
+  });
+  const detail = `${label}: ${JSON.stringify(frame)}`;
+  expect(Math.abs(frame.actual - Math.max(frame.viewport, frame.natural)), detail).toBeLessThanOrEqual(1);
+  for (let index = 1; index < frame.blocks.length; index++) expect(frame.blocks[index].top, detail).toBeGreaterThanOrEqual(frame.blocks[index - 1].bottom - 1);
+  expect(Math.abs(frame.blocks.at(-1)!.bottom - frame.actual), detail).toBeLessThanOrEqual(1);
+  const short = frame.natural <= frame.viewport;
+  // Short page: the footer group sits at the bottom of the viewport.
+  if (short) expect(Math.abs(frame.blocks.at(-1)!.bottom - frame.viewport), detail).toBeLessThanOrEqual(1);
+  return short;
+}
+
 async function expectTypography(page: import('@playwright/test').Page) {
   const fonts = await page.evaluate(async () => {
     await document.fonts.ready;
@@ -287,7 +317,7 @@ test('AUTH-01: production mode without Supabase fails closed and never exposes t
   for (const path of ['/library', '/admin', '/orders/5d6c9a43-8c7b-4a7f-9d3c-0d1e2f3a4b5c']) {
     await page.goto(path);
     await expect(page).toHaveURL((url) => url.pathname === '/login' && url.searchParams.get('next') === path);
-    await expect(page.getByRole('heading', { name: '로그인', level: 1 })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '내 서재로 들어가기', level: 1 })).toBeVisible();
     await expect(page.getByText('로그인 서비스가 아직 설정되지 않았습니다.')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Google로 계속하기' })).toHaveCount(0);
     await expect(page.getByRole('link', { name: '데모 로그인' })).toHaveCount(0);
@@ -337,6 +367,12 @@ test('AUTH-01/T18: Google OAuth PKCE flow, HttpOnly session, admin grant and rev
   await expect(page).toHaveURL(`${app}/library`);
   await expect(page.getByRole('heading', { name: '내 서재' })).toBeVisible();
   await expect(page.getByText('서재에 표시할 주문이 없습니다.')).toBeVisible();
+  // The empty library is a short page: footer at the bottom, no scroll, at desktop and phone sizes.
+  for (const viewport of [{ width: 1280, height: 720 }, { width: 1280, height: 600 }, { width: 360, height: 740 }, { width: 360, height: 568 }]) {
+    await page.setViewportSize(viewport);
+    await expectPageFrame(page, `empty library at ${viewport.width}×${viewport.height}`);
+  }
+  await page.setViewportSize({ width: 1280, height: 720 });
   // Footer follows the verified session: account links, no sign-in link.
   const footer = page.locator('footer');
   await expect(footer.getByRole('link', { name: '내 서재', exact: true })).toBeVisible();
@@ -602,4 +638,158 @@ test('UI-02: preview viewer fits whole pages, thumbnails select, arrow keys stop
     await expect(dialog).toHaveCount(0);
   }
   expect(errors).toEqual([]);
+});
+
+test('UI-04: footer stays at the bottom of short pages and follows long ones, without overlap (desktop, short, mobile)', async ({ page }) => {
+  const seen = { short: 0, long: 0 };
+  for (const viewport of [{ width: 1440, height: 900 }, { width: 1280, height: 600 }, { width: 360, height: 740 }, { width: 360, height: 568 }]) {
+    await page.setViewportSize(viewport);
+    for (const path of ['/', '/login', '/fonts/fumiune', '/books/bimoji-monthly-12', '/free-workbook']) {
+      await page.goto(path);
+      await page.evaluate(() => document.fonts.ready);
+      const short = await expectPageFrame(page, `${path} at ${viewport.width}×${viewport.height}`);
+      seen[short ? 'short' : 'long']++;
+      if (path === '/' && viewport.width <= 650) {
+        // Phone homepage: at the end of the page the sticky CTA sits below the footer and notice, not over them.
+        await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+        const [bar, notice] = await Promise.all([page.locator('div[class*="mobileBar"]').boundingBox(), page.locator('div[class*="placeholderFooter"]').boundingBox()]);
+        expect(bar!.y).toBeGreaterThanOrEqual(notice!.y + notice!.height - 1);
+        expect(bar!.y + bar!.height).toBeLessThanOrEqual(viewport.height + 1);
+      }
+    }
+  }
+  // Both cases were exercised: /login and /fonts/fumiune are short at most sizes, the catalog pages are long.
+  expect(seen.short).toBeGreaterThan(0);
+  expect(seen.long).toBeGreaterThan(0);
+});
+
+test('LOGIN-01: login block layout, Google button specs, keyboard OAuth start with return target, pending and errors (local mock)', async ({ browser }, info) => {
+  const app = 'http://127.0.0.1:3277';
+  const mock = 'http://127.0.0.1:54329';
+  const control = (body: object) => fetch(`${mock}/__control`, { method: 'POST', body: JSON.stringify(body) });
+  await control({ provider: 'google', admin: false, withOrder: false, consent: false, authorize: [], exchanges: [], logouts: [], rpc: [], storage: [] });
+  const context = await browser.newContext({ baseURL: app });
+  const page = await context.newPage();
+  const target = '/books/bimoji-monthly-12';
+  const block = page.locator('section[aria-labelledby="login-title"]');
+  const button = block.getByRole('button', { name: 'Google로 계속하기' });
+
+  for (const viewport of [{ width: 1440, height: 900 }, { width: 1280, height: 600 }, { width: 360, height: 740 }, { width: 360, height: 568 }]) {
+    await page.setViewportSize(viewport);
+    await page.goto(`/login?next=${encodeURIComponent(target)}`);
+    await page.evaluate(() => document.fonts.ready);
+    await expect(block.getByText('MY LIBRARY', { exact: true })).toBeVisible();
+    await expect(block.getByRole('heading', { name: '내 서재로 들어가기', level: 1 })).toBeVisible();
+    await expect(block).toContainText('Google 계정으로 로그인하고 구매한 교재와 이용 내역을 확인하세요.');
+    await expect(block).toContainText('처음 이용하시면 계정이 함께 만들어집니다.');
+    await expect(block.getByRole('link', { name: /무료 워크북 먼저 둘러보기/ })).toHaveAttribute('href', '/free-workbook');
+    await expect(block.locator('input[name="next"]')).toHaveValue(target);
+    const layout = await block.evaluate((node) => {
+      const box = node.getBoundingClientRect(), main = document.querySelector('main')!.getBoundingClientRect();
+      const style = getComputedStyle(node), heading = getComputedStyle(node.querySelector('h1')!);
+      const buttonBox = node.querySelector('button')!.getBoundingClientRect();
+      return { width: box.width, center: box.left + box.width / 2, mainCenter: main.left + main.width / 2, border: style.borderTopWidth, shadow: style.boxShadow,
+        headingSize: parseFloat(heading.fontSize), headingWeight: heading.fontWeight, buttonWidth: buttonBox.width, contentWidth: node.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+        top: box.top - main.top, bottom: main.bottom - box.bottom };
+    });
+    expect(layout.width).toBeLessThanOrEqual(400);
+    expect(Math.abs(layout.center - layout.mainCenter)).toBeLessThanOrEqual(1);
+    expect(layout).toMatchObject({ border: '0px', shadow: 'none', headingWeight: '600' });
+    expect(layout.headingSize).toBeGreaterThanOrEqual(28);
+    expect(layout.headingSize).toBeLessThanOrEqual(32);
+    expect(Math.abs(layout.buttonWidth - layout.contentWidth)).toBeLessThanOrEqual(1); // full width
+    expect(layout.top).toBeGreaterThan(0);
+    expect(layout.bottom).toBeGreaterThan(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(viewport.width);
+    await expectPageFrame(page, `login at ${viewport.width}×${viewport.height}`);
+    // Content is centred: each text element is centred in the block, and the free-workbook link sits in the middle.
+    const alignment = await block.evaluate((node) => {
+      const center = (element: Element) => { const box = element.getBoundingClientRect(); return box.left + box.width / 2; };
+      const blockCenter = center(node);
+      const lines = (element: Element) => {
+        const range = document.createRange(); range.selectNodeContents(element);
+        const rows = new Map<number, number>();
+        for (const rect of range.getClientRects()) rows.set(Math.round(rect.top), (rows.get(Math.round(rect.top)) ?? 0) + rect.width);
+        return [...rows.values()];
+      };
+      const text = [...node.querySelectorAll('p, h1')].filter((element) => !element.matches('[role="status"]'));
+      return {
+        aligns: text.map((element) => getComputedStyle(element).textAlign),
+        linkOffset: Math.abs(center(node.querySelector('a[href="/free-workbook"]')!) - blockCenter),
+        ledeLines: lines(node.querySelector('h1 + p')!),
+        buttonGroupOffset: (() => { const button = node.querySelector('button')!, logo = button.querySelector('img')!.getBoundingClientRect(), label = button.querySelector('span')!.getBoundingClientRect(); return Math.abs((logo.left + label.right) / 2 - center(button)); })(),
+      };
+    });
+    expect(new Set(alignment.aligns)).toEqual(new Set(['center']));
+    expect(alignment.linkOffset).toBeLessThanOrEqual(1);
+    expect(alignment.buttonGroupOffset).toBeLessThanOrEqual(1);
+    // Balanced description: two lines of similar length (no hard break), at every size checked.
+    expect(alignment.ledeLines).toHaveLength(2);
+    expect(Math.min(...alignment.ledeLines) / Math.max(...alignment.ledeLines)).toBeGreaterThan(0.75);
+    await page.screenshot({ path: info.outputPath(`login-${viewport.width}x${viewport.height}.png`), fullPage: true });
+  }
+
+  // Google Light button as specified by Google's branding guidelines.
+  const spec = await button.evaluate((node) => {
+    const style = getComputedStyle(node), logo = node.querySelector('img')!, text = node.querySelector('span')!;
+    const [box, logoBox, textBox] = [node.getBoundingClientRect(), logo.getBoundingClientRect(), text.getBoundingClientRect()];
+    return { background: style.backgroundColor, border: `${style.borderTopWidth} ${style.borderTopColor}`, color: style.color, font: `${style.fontWeight} ${style.fontSize}/${style.lineHeight}`,
+      family: style.fontFamily, padding: style.paddingLeft, height: box.height, logo: [logoBox.width, logoBox.height], logoLoaded: logo.complete && logo.naturalWidth > 0,
+      gap: textBox.left - logoBox.right, logoSrc: logo.getAttribute('src') };
+  });
+  expect(spec).toMatchObject({ background: 'rgb(255, 255, 255)', border: '1px rgb(116, 119, 117)', color: 'rgb(31, 31, 31)', font: '500 14px/20px', padding: '12px', logo: [20, 20], logoLoaded: true });
+  expect(spec.family).toMatch(/Google Sans/);
+  expect(spec.height).toBeGreaterThanOrEqual(40);
+  expect(Math.abs(spec.gap - 10)).toBeLessThanOrEqual(0.5);
+  expect(spec.logoSrc).toMatch(/g-logo.*\.svg$/);
+  expect(await page.evaluate(() => [...document.fonts].some((face) => /Google Sans/.test(face.family) && face.status === 'loaded'))).toBe(true);
+
+  // Error states stay inside the login block, are announced and read left-aligned.
+  for (const viewport of [{ width: 1440, height: 900 }, { width: 360, height: 740 }]) {
+    await page.setViewportSize(viewport);
+    await page.goto('/login?error=signout_incomplete');
+    const alert = block.getByRole('alert');
+    await expect(alert).toContainText('서버의 세션 종료를 확인하지 못했습니다');
+    const [alertBox, blockBox] = [await alert.boundingBox(), await block.boundingBox()];
+    expect(alertBox!.x).toBeGreaterThanOrEqual(blockBox!.x - 0.5);
+    expect(alertBox!.x + alertBox!.width).toBeLessThanOrEqual(blockBox!.x + blockBox!.width + 0.5);
+    expect(await alert.evaluate((node) => getComputedStyle(node).textAlign)).toBe('left');
+    await expectPageFrame(page, `login error at ${viewport.width}×${viewport.height}`);
+    await page.screenshot({ path: info.outputPath(`login-error-${viewport.width}.png`), fullPage: true });
+  }
+  await page.goto('/login?error=oauth');
+  await expect(block.getByRole('alert')).toContainText('Google 로그인이 완료되지 않았습니다');
+
+  // Keyboard: Tab reaches the button; Enter starts OAuth once even when pressed again while pending;
+  // the visitor returns to the page they asked for.
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto(`/login?next=${encodeURIComponent(target)}`);
+  let reached = false;
+  for (let step = 0; step < 25 && !reached; step++) {
+    await page.keyboard.press('Tab');
+    reached = await button.evaluate((node) => node === document.activeElement);
+  }
+  expect(reached).toBe(true);
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await page.route('**/login?**', async (route) => {
+    if (route.request().method() === 'POST') await held;
+    await route.continue();
+  });
+  await page.keyboard.press('Enter');
+  const pending = block.getByRole('button', { name: 'Google로 이동하는 중…' });
+  await expect(pending).toBeDisabled();
+  await expect(pending).toHaveAttribute('aria-busy', 'true');
+  await expect(block.getByRole('status')).toHaveText('Google 로그인 화면으로 이동하고 있습니다.');
+  await page.keyboard.press('Enter');
+  await pending.click({ force: true });
+  await page.screenshot({ path: info.outputPath('login-pending.png') });
+  release();
+  await expect(page).toHaveURL(`${app}${target}`);
+  await page.unroute('**/login?**');
+  expect((await (await fetch(`${mock}/__state`)).json()).authorize).toHaveLength(1);
+  // Signed in: /login sends the visitor straight on to the requested page.
+  await page.goto(`/login?next=${encodeURIComponent('/library')}`);
+  await expect(page).toHaveURL(`${app}/library`);
+  await context.close();
 });

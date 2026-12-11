@@ -1,7 +1,7 @@
 import '@mantine/core/styles.css';
 import './base.css';
 import { ColorSchemeScript, MantineProvider, mantineHtmlProps } from '@mantine/core';
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import Link from 'next/link';
 import { FooterAuth } from '@/components/footer-auth';
 import { FooterStatus } from '@/components/footer-status';
@@ -16,6 +16,9 @@ export const metadata: Metadata = {
   description: '계절의 문장을 따라 쓰는 일본어 손글씨 교재와 FUMIUNE 개발 이야기.',
   robots: { index: false, follow: false },
 };
+
+// viewport-fit=cover lets env(safe-area-inset-*) work; base.css and the footer, notice and mobile CTA pad for it.
+export const viewport: Viewport = { width: 'device-width', initialScale: 1, viewportFit: 'cover' };
 
 export default function Layout({ children }: { children: React.ReactNode }) {
   return <html lang="ko" className={pretendard.variable} {...mantineHtmlProps}>

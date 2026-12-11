@@ -18,6 +18,14 @@
 }
 html { background: #faf9f5; }
 body { margin: 0; color: #24271f; background: #faf9f5; font-family: var(--font-sans); font-kerning: normal; }
+/* Page frame: header, main and footer stack in a column at least one viewport tall. Main takes the spare
+   height, so a short page keeps its footer at the bottom and a long page puts it after the content.
+   Nothing is fixed or absolutely positioned; safe-area insets apply only with viewport-fit=cover. */
+body {
+  min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column;
+  padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
+}
+body > main { flex: 1 0 auto; }
 :lang(ja) { font-family: var(--font-sans-ja); word-break: normal; line-break: strict; }
 b, strong { font-weight: var(--weight-strong); }
 a { color: inherit; text-underline-offset: 0.24em; }
