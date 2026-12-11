@@ -1,5 +1,5 @@
-// Multi-connection check of the studio MFA attempt limit (public.studio_mfa_attempt) on a real
-// PostgreSQL server. PGlite has one connection, so tests/database.test.ts cannot show that
+// Multi-connection check of the studio MFA attempt limit (public.studio_mfa_attempt) and the
+// authenticator replacement (migration 6) on a real PostgreSQL server. PGlite has one connection, so tests/database.test.ts cannot show that
 // simultaneous attempts from separate connections serialize; this script does.
 //
 // Run ONLY against a disposable local cluster (see docs/VALIDATION.md, "Studio throttle on real
@@ -136,6 +136,58 @@ try {
   await first.query('rollback');
   assert.equal((await counts()).attempts, 1, 'rolled-back attempt is not kept (PostgreSQL semantics)');
   results.push('D an attempt inside a caller-rolled-back transaction is not kept (documented boundary)');
+
+  // E. Authenticator replacement (migration 6): simultaneous begins open one replacement; simultaneous
+  //    registrations of the new factor consume the single-use authorization once and keep the limit of two.
+  const service = async (client, sql, params) => {
+    await client.query('begin');
+    await client.query('set local role service_role');
+    try { const rows = (await client.query(sql, params)).rows; await client.query('commit'); return rows; }
+    catch (error) { await client.query('rollback'); throw error; }
+  };
+  const operator = async (client, sid, sql, params) => {
+    await client.query('begin');
+    await client.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ sub: admin, role: 'authenticated', session_id: sid, aal: 'aal2',
+      app_metadata: { provider: 'google', providers: ['google'] }, amr: [{ method: 'totp', timestamp: 2 }, { method: 'oauth', timestamp: 1 }] })]);
+    await client.query('set local role authenticated');
+    try { const rows = (await client.query(sql, params)).rows; await client.query('commit'); return rows; }
+    catch (error) { await client.query('rollback'); throw error; }
+  };
+  const keep = randomUUID();
+  const old = randomUUID();
+  const fresh = randomUUID();
+  await setup.query(`update public.admin_grants set enroll_until = now() + interval '10 minutes' where user_id = $1`, [admin]);
+  for (const factor of [keep, old]) {
+    const sid = randomUUID();
+    await setup.query(`insert into auth.mfa_factors (id, user_id, factor_type, status) values ($1, $2, 'totp', 'verified')`, [factor, admin]);
+    await setup.query(`insert into auth.sessions (id, user_id, aal, factor_id) values ($1, $2, 'aal2', $3)`, [sid, admin, factor]);
+    await service(setup, 'select public.studio_mfa_register($1, $2, $3)', [admin, sid, factor]);
+  }
+  await setup.query(`update public.admin_grants set enroll_until = null where user_id = $1`, [admin]);
+  const bound = randomUUID();
+  await setup.query(`insert into auth.sessions (id, user_id, aal, factor_id) values ($1, $2, 'aal2', $3)`, [bound, admin, keep]);
+  await service(setup, 'select public.studio_mfa_register($1, $2, $3)', [admin, bound, keep]);
+  const begins = await Promise.allSettled(clients.map((client) =>
+    service(client, 'select public.studio_replacement_begin($1, $2, $3, $4) as id', [admin, bound, keep, old])));
+  const begun = begins.filter((result) => result.status === 'fulfilled');
+  assert.equal(begun.length, 1, 'exactly one simultaneous begin succeeds');
+  assert.ok(begins.filter((result) => result.status === 'rejected').every((result) => /CN_REPLACE_OPEN/.test(result.reason.message)), 'the others are refused as already open');
+  const replacementId = begun[0].value[0].id;
+  assert.equal(Number((await setup.query(`select count(*) from private.studio_replacements where user_id = $1`, [admin])).rows[0].count), 1);
+  // Simultaneous revokes: one revocation, every caller sees the same stage.
+  const revokes = await Promise.all(clients.map((client) => operator(client, bound, 'select public.studio_replacement_revoke($1) as s', [replacementId])));
+  assert.ok(revokes.every((rows) => rows[0].s === 'revoked'));
+  assert.equal(Number((await setup.query(`select count(*) from public.audit_events where kind = 'studio_mfa_factor_revoked'`)).rows[0].count), 1, 'revoked once');
+  await setup.query(`delete from auth.mfa_factors where id = $1`, [old]);
+  await operator(setup, bound, 'select public.studio_replacement_removed($1)', [replacementId]);
+  await setup.query(`insert into auth.mfa_factors (id, user_id, factor_type, status) values ($1, $2, 'totp', 'verified')`, [fresh, admin]);
+  await setup.query(`update auth.sessions set factor_id = $2 where id = $1`, [bound, fresh]);
+  const registers = await Promise.allSettled(clients.map((client) => service(client, 'select public.studio_mfa_register($1, $2, $3)', [admin, bound, fresh])));
+  assert.ok(registers.every((result) => result.status === 'fulfilled'), 'the first approves, the rest re-register the now approved factor');
+  assert.equal(Number((await setup.query(`select count(*) from public.audit_events where kind = 'studio_mfa_factor_approved' and detail ->> 'factor' = $1`, [fresh])).rows[0].count), 1, 'approved once');
+  assert.equal((await setup.query(`select stage from private.studio_replacements where id = $1`, [replacementId])).rows[0].stage, 'completed');
+  assert.equal(Number((await setup.query(`select count(*) from private.studio_factors where user_id = $1 and revoked_at is null`, [admin])).rows[0].count), 2, 'still two approved factors');
+  results.push(`E replacement: ${CONNECTIONS} simultaneous begins -> 1 open replacement; ${CONNECTIONS} simultaneous revokes -> 1 revocation; ${CONNECTIONS} simultaneous registrations -> 1 approval, completed, 2 approved factors`);
 
   console.log(`PostgreSQL ${version}, default isolation ${isolation}, ${CONNECTIONS} connections`);
   for (const line of results) console.log(`PASS ${line}`);

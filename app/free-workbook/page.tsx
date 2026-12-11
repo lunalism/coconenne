@@ -1,6 +1,6 @@
-import { Button } from '@mantine/core';
 import type { Metadata } from 'next';
 import { connection } from 'next/server';
+import { FreePdfLink } from '@/components/free-pdf-link';
 import { PreviewGallery } from '@/components/preview-gallery';
 import { CoverImage, Intro } from '@/components/storefront';
 import { freeWorkbook, megabytes } from '@/lib/catalog';
@@ -15,8 +15,8 @@ export const metadata: Metadata = {
 
 const size = megabytes(freeWorkbook.file.bytes);
 
-function DownloadButton({ url }: { url: string }) {
-  return <Button component="a" href={url} rel="noopener">무료 워크북 PDF 받기 ({size})</Button>;
+function DownloadButton({ url, placement }: { url: string; placement: 'top' | 'bottom' }) {
+  return <FreePdfLink url={url} placement={placement}>무료 워크북 PDF 받기 ({size})</FreePdfLink>;
 }
 
 /**
@@ -42,7 +42,7 @@ export default async function FreeWorkbook() {
         </section>
         {url ? <section className={s.card}><h2>무료로 받기</h2>
           <p className={s.meta}>로그인 없이 바로 받을 수 있습니다.</p>
-          <div className={s.inline} style={{ marginTop: 16 }}><DownloadButton url={url} /></div>
+          <div className={s.inline} style={{ marginTop: 16 }}><DownloadButton url={url} placement="top" /></div>
         </section> : <section className={s.note} aria-labelledby="free-status"><h3 id="free-status">배포 준비 중</h3>
           <p>파일 배포를 준비하고 있습니다. 준비가 끝나면 이 페이지에서 바로 받을 수 있습니다.</p></section>}
       </div>
@@ -56,7 +56,7 @@ export default async function FreeWorkbook() {
     </section>
     <section className={s.ctaBand} aria-labelledby="free-cta"><div><h2 id="free-cta">오늘 한 장부터 시작해 보세요</h2>
       <p>{url ? `A4 PDF ${freeWorkbook.pages}쪽 · ${size} · 로그인 없이 무료` : '배포 준비 중입니다. 준비가 끝나면 여기에서 바로 받을 수 있습니다.'}</p></div>
-      {url && <DownloadButton url={url} />}
+      {url && <DownloadButton url={url} placement="bottom" />}
     </section>
   </>;
 }

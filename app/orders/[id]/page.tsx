@@ -1,8 +1,8 @@
-import { Button } from '@mantine/core';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { requestRefund } from '@/app/orders/actions';
 import { Download } from '@/components/download';
+import { PendingButton } from '@/components/pending-button';
 import { Intro } from '@/components/storefront';
 import { requireCustomer } from '@/lib/auth/session';
 import { refundCopy, seoul, won } from '@/lib/catalog';
@@ -57,7 +57,7 @@ export default async function Order({ params, searchParams }: {
             {!verified && <option value="change">단순 변심</option>}
             <option value="remedy">안내와 다르거나 정상 제공되지 않음</option>
           </select>
-          <Button type="submit" variant="default">요청 접수</Button>
+          <PendingButton variant="default" pendingLabel="접수 중…">요청 접수</PendingButton>
         </form>
       </section>}
       <div className={s.inline}><Link href="/library">내 서재</Link><Link href={`/library/${order.id}/history`}>다운로드 내역</Link></div>

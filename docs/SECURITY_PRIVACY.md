@@ -66,7 +66,7 @@ Sources:
 - `sb-<ref>-auth-token` (possibly chunked, `.0`, `.1`, …): the Supabase session JSON. It holds the access token (with the metadata above, photo URL included), the refresh token and the user object. HttpOnly means page scripts cannot read it, but it is stored in the browser and sent with every request to coconenne.net [code + provider source].
 - `sb-<ref>-auth-token-code-verifier` and the flow variants: the PKCE verifier while a sign-in is in progress.
 - `cn_auth_next`: the return path (`/auth/callback` only, 10 minutes) [code].
-- No analytics, advertising or tracking scripts, cookies, localStorage or sessionStorage in the app code [code].
+- No advertising scripts, and no cookies, localStorage or sessionStorage written by the app [code]. **Visitor analytics (Umami, DEC-050) exists in code but is off by default**; see “Visitor analytics” below. When on, the tracker sets no cookie and only reads a `umami.disabled` localStorage flag.
 
 ### Received and used by the app (R, server side) [code]
 - `getSession()` verifies the token and calls `getUser()`, so the server receives the full user record, photo fields included, on every signed-in request.
@@ -94,6 +94,15 @@ Sources:
 - **Supabase:** API, Auth and Storage logs (IP, user agent, path and time). Free-workbook downloads go straight from the public `free-workbooks` bucket, so Supabase (not coconenne) sees those requests without a login. Paid downloads use 60-second signed URLs after `begin_download`.
 - **Google:** records that the user signed in to coconenne and lists it in the user's third-party connections.
 
+### Visitor analytics (Umami; code ready, collection OFF until the owner enables it) [code + Umami docs]
+- **Who:** Umami Cloud, Hobby plan (DEC-051; US or EU region, chosen once). Not active in production; no account exists yet.
+- **Received by Umami (only on public catalog pages):** IP address and User-Agent of the request (used to derive the session hash and country; Umami says the IP is not stored as a field but may appear in operational/security logs), page URL as origin + path, screen size, browser language, external referrer origin on arrival, `free_pdf_click` with `top`/`bottom`.
+- **Stored by Umami:** session (hash with a monthly-rotating salt), visit, pageview and event rows; derived country/region/city, browser, OS, device. Retention on Hobby: 6 months.
+- **Never sent (enforced and tested):** query strings, hashes, page titles, names, emails, user/order ids, tokens, form values; anything from `/studio`, `/demo`, `/login`, `/auth`, `/library`, `/orders`, `/api`. No identify, no cross-device linking, no session replay, no performance/error capture, no cookies.
+- **Read back:** on Hobby only by the owner in Umami's own dashboard (Umami login). Studio shows configuration status and a link, no figures, and makes no Umami requests. (A future API mode would read aggregates server-side with a secret key, only for the verified Studio operator.)
+- **Accuracy:** visitors and countries are estimates (see ANALYTICS); VPNs and shared IPs mislead country; it is not a customer count.
+- **Before enabling:** privacy-policy text (section 6 and the provider table), overseas-transfer review for the chosen region.
+
 ### Remaining photo-related items (not done; do not claim otherwise)
 - Supabase still stores and refreshes the photo URL in `raw_user_meta_data` and the identity data, and it travels inside the HttpOnly session cookie.
 - Removing it would need changes on the provider side: for example a Supabase Auth hook, or a database cleanup that runs after each sign-in, or an approach Supabase supports for trimming JWT claims. Each needs design and testing, and a one-off cleanup of existing users would be overwritten at the next sign-in.
@@ -106,4 +115,5 @@ Sources:
 - Account-deletion procedure: today there is no self-service deletion, and orders block deleting the auth user.
 - A rule for `evidence_ref` and payer labels.
 - Log retention settings, the effective date, and legal review.
+- Visitor analytics: Umami Cloud Hobby is chosen; still needed: region (US/EU), privacy wording, and when to enable it.
 

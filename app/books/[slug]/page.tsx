@@ -1,8 +1,9 @@
-import { Button } from '@mantine/core';
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { Suspense } from 'react';
 import { notFound } from 'next/navigation';
 import { placeOrder } from '@/app/orders/actions';
+import { PendingButton } from '@/components/pending-button';
 import { PreviewGallery } from '@/components/preview-gallery';
 import { ActionLink, CoverImage, ErrorNote, Intro } from '@/components/storefront';
 import { findIssue, freeWorkbook, issueSummary, printedSeriesTitle, won } from '@/lib/catalog';
@@ -20,6 +21,30 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   return issue ? { title: issue.title, description: `${issue.shortTitle} · ${issue.theme} · A4 PDF ${issue.pages}쪽, ${issue.days}일 과정. ${issueSummary}` } : {};
 }
 
+
+/** Price and purchase notice from Supabase; without both, no order form (the server action and SQL refuse anyway). */
+async function Purchase({ slug }: { slug: string }) {
+  const sale = await saleState();
+  const price = sale.prices.get(slug);
+  const supabase = price === undefined ? null : await createSupabaseServerClient();
+  const consent = supabase ? await activeConsent(supabase, 'purchase') : null;
+  return <>
+    {price !== undefined && consent ? <>
+          <p>판매 가격 {won(price)} · Google 계정 로그인 후 주문할 수 있습니다.</p>
+          <form action={placeOrder.bind(null, slug)} className={s.stack}>
+            <section className={s.note} aria-labelledby="purchase-consent"><h3 id="purchase-consent">{consent.title}</h3>
+              <p style={{ whiteSpace: 'pre-wrap' }}>{consent.body}</p><p className={s.meta}>안내 버전 {consent.id}</p></section>
+            <input type="hidden" name="consentDocument" value={consent.id} />
+            <label><input type="checkbox" name="agree" required /> 위 안내(버전 {consent.id})를 확인하고 주문합니다.</label>
+            <div><PendingButton pendingLabel="주문 처리 중…">주문하기</PendingButton></div>
+          </form>
+        </> : <section className={s.note} aria-labelledby="sale-status"><h3 id="sale-status">판매 준비 중</h3>
+          <p>{!sale.known ? '지금은 판매 정보를 확인할 수 없어 주문을 받지 않습니다.'
+            : price === undefined ? '가격이 정해지지 않아 아직 주문을 받지 않습니다.'
+            : '구매 안내가 확정되지 않아 아직 주문을 받지 않습니다.'}</p></section>}
+  </>;
+}
+
 /**
  * Facts come from the real catalog; the sale price only from a published
  * Supabase product row, and the purchase notice only from an owner-activated
@@ -31,10 +56,6 @@ export default async function IssuePage({ params, searchParams }: Params & { sea
   const issue = findIssue(slug);
   if (!issue) notFound();
   const { error } = await searchParams;
-  const sale = await saleState();
-  const price = sale.prices.get(slug);
-  const supabase = price === undefined ? null : await createSupabaseServerClient();
-  const consent = supabase ? await activeConsent(supabase, 'purchase') : null;
   const previews = issuePreviews(issue);
 
   return <><Intro label={`월간 교재 · ${issue.shortTitle}`} title={issue.title}><span lang={issue.themeLang}>{issue.theme}</span></Intro>
@@ -50,19 +71,10 @@ export default async function IssuePage({ params, searchParams }: Params & { sea
             <p className={s.meta}>표지 제목 <span lang="ja">{printedSeriesTitle} {issue.month}月号</span></p>
           </div>
         </div>
-        {price !== undefined && consent ? <>
-          <p>판매 가격 {won(price)} · Google 계정 로그인 후 주문할 수 있습니다.</p>
-          <form action={placeOrder.bind(null, slug)} className={s.stack}>
-            <section className={s.note} aria-labelledby="purchase-consent"><h3 id="purchase-consent">{consent.title}</h3>
-              <p style={{ whiteSpace: 'pre-wrap' }}>{consent.body}</p><p className={s.meta}>안내 버전 {consent.id}</p></section>
-            <input type="hidden" name="consentDocument" value={consent.id} />
-            <label><input type="checkbox" name="agree" required /> 위 안내(버전 {consent.id})를 확인하고 주문합니다.</label>
-            <div><Button type="submit">주문하기</Button></div>
-          </form>
-        </> : <section className={s.note} aria-labelledby="sale-status"><h3 id="sale-status">판매 준비 중</h3>
-          <p>{!sale.known ? '지금은 판매 정보를 확인할 수 없어 주문을 받지 않습니다.'
-            : price === undefined ? '가격이 정해지지 않아 아직 주문을 받지 않습니다.'
-            : '구매 안내가 확정되지 않아 아직 주문을 받지 않습니다.'}</p></section>}
+        {/* Sale state streams in; the 404 above is decided before this boundary. Same-shape placeholder. */}
+        <Suspense fallback={<section className={s.note} aria-hidden="true" data-loading="sale"><h3>판매 정보 확인 중</h3><p>잠시만 기다려 주세요.</p></section>}>
+          <Purchase slug={slug} />
+        </Suspense>
       </div>
     </div>
     <section className={s.section} aria-labelledby="issue-preview"><div className={s.sectionHead}><h2 id="issue-preview">{issue.shortTitle} 미리 보기</h2></div>

@@ -20,7 +20,9 @@ All are server-side; there are no `NEXT_PUBLIC_*` variables. See [.env.example](
    2. [`supabase/migrations/20261212000000_sessions_consent_delivery.sql`](../supabase/migrations/20261212000000_sessions_consent_delivery.sql)
    3. [`supabase/migrations/20261213000000_studio_mfa_audit.sql`](../supabase/migrations/20261213000000_studio_mfa_audit.sql). **New in session 15; applied to the live project by the owner on 2026-12-11 (owner-observed: state check `true, 3, 3, 3, true, 0`; `verify.sql` permission values matched, per the owner's screenshots; not observed by the agent).** It adds studio MFA, the enrolment window, the attempt throttle and the append-only audit (DEC-043). Apply it before deploying the `/studio` code: the new app calls `studio_access`, which the live database doesn't have yet. Once it is applied, the live project refuses operator access to every session that hasn't verified through the new step. That is intended, and nobody holds a grant today.
    4. [`supabase/migrations/20261214000000_studio_factor_labels.sql`](../supabase/migrations/20261214000000_studio_factor_labels.sql). **New in session 16.** It adds authenticator labels (DEC-045), applied by the owner on 2026-12-11 (owner-observed). See §1.2.
-   5. [`supabase/verify.sql`](../supabase/verify.sql) (read-only). Expected one row: `tables 12`, `tables_without_rls 0`, `bucket_public false`, `functions 13`, `anon_reads_orders false`, `authenticated_writes_orders false`, `service_role_inserts_verifications true`, `definer_reads_auth_sessions true`, `studio_tables 3`, `definer_reads_mfa_factors true`, `authenticated_registers_mfa false`, `service_role_registers_mfa true`, `anon_reads_studio_state false`, `authenticated_records_attempts false`, `anon_records_attempts false`, `service_role_records_attempts true`, `api_privileges_on_studio_tables 0`, `authenticated_renames_factors true`, `anon_renames_factors false` (19 values). (Before the third migration, the query fails: it names functions that don't exist yet. Use the rollout steps in §1.1.)
+   5. [`supabase/migrations/20261215000000_studio_metrics.sql`](../supabase/migrations/20261215000000_studio_metrics.sql). **New in session 18 (queue extended in session 19), not applied.** Read-only dashboard aggregates (DEC-047). See §1.3.
+   6. [`supabase/migrations/20261216000000_studio_factor_replacement.sql`](../supabase/migrations/20261216000000_studio_factor_replacement.sql). **New in session 19, not applied.** Authenticator replacement (DEC-048). See §1.4.
+   7. [`supabase/verify.sql`](../supabase/verify.sql) (read-only). Expected one row: `tables 12`, `tables_without_rls 0`, `bucket_public false`, `functions 14`, `anon_reads_orders false`, `authenticated_writes_orders false`, `service_role_inserts_verifications true`, `definer_reads_auth_sessions true`, `studio_tables 3`, `definer_reads_mfa_factors true`, `authenticated_registers_mfa false`, `service_role_registers_mfa true`, `anon_reads_studio_state false`, `authenticated_records_attempts false`, `anon_records_attempts false`, `service_role_records_attempts true`, `api_privileges_on_studio_tables 0`, `authenticated_renames_factors true`, `anon_renames_factors false`, `authenticated_reads_metrics true`, `anon_reads_metrics false`, `metrics_security_invoker true`, `authenticated_begins_replacement false`, `service_role_begins_replacement true`, `authenticated_revokes_replaced true`, `anon_revokes_replaced false` (26 values, after migrations 5 and 6: `functions` **19**, `studio_tables` **4**). Before migration 6 the query fails on the functions it names; between 5 and 6 use `supabase/checks/studio_metrics_state.sql`. The 19 values the owner confirmed after migration 4 were the set without the last seven. (Before the third migration, the query fails: it names functions that don't exist yet. Use the rollout steps in §1.1.)
    If a file fails, stop and keep the error text; a multi-statement run normally executes as one implicit transaction, but confirm with `verify.sql` before re-running anything.
 ### 1.1 Rollout of migration 3 (studio MFA) on the live project
 **Status:** steps 1–4 were run by the owner on 2026-12-11. The owner reported the state check result as `true, 3, 3, 3, true, 0` and said the `verify.sql` permission values matched the expected ones (screenshots). These are owner-observed, not observed by the agent. Steps 5–6 are the session 15 deployment (see HANDOFF). Nobody holds an admin grant.
@@ -68,6 +70,20 @@ All are server-side; there are no `NEXT_PUBLIC_*` variables. See [.env.example](
 - **`label_column true` but `verify.sql` differs:** re-run only the last three revoke/grant lines of migration 4.
 - **Never revert `studio_access()` to an earlier body to recover.** The new body keeps every check, so there is nothing to undo for safety.
 
+### 1.3 Rollout of migration 5 (dashboard aggregates)
+**Applied by the owner on 2026-12-11 (owner-observed; see §1.4 for the combined verify.sql result).** It adds one read-only function and changes no table, policy, grant or existing function.
+- **Order:** apply it before or after deploying the session 18 code. Without it, the dashboard shows "불러오지 못했습니다: 대시보드 집계" with code `PGRST202` in place of the numbers, while order confirmation, product actions, the download list and the audit log keep working (tested). Applying it first avoids that window.
+1. **Pre-check (read-only):** run `supabase/checks/studio_metrics_state.sql` → `applied false` (the other three empty).
+2. **Apply:** run `supabase/migrations/20261215000000_studio_metrics.sql` whole, once.
+3. **Check:** the same file → `applied true`, `authenticated_reads_metrics true`, `anon_reads_metrics false`, `metrics_security_invoker true`.
+4. **Do not run `verify.sql` yet:** it names migration 6's functions and fails with `function public.studio_replacement_begin(...) does not exist` until migration 6 is applied (tested). Run it after §1.4.
+5. **Deploy**, then open `/studio` after the second-factor step. Today's production data should show zeros and empty states (no orders yet), 12 products with "가격 미정".
+
+**If it fails:**
+- The pre-check still says `false`: nothing changed; keep the error text.
+- `verify.sql` shows `anon_reads_metrics true` or `metrics_security_invoker false`: re-run only the last two lines of the migration (revoke/grant), or report it; do not widen any grant.
+- Nothing needs rolling back for safety: the function only reads, under row-level security, for operators. To remove it: `drop function public.studio_metrics(date, date, text);` (the dashboard then shows the error panel again).
+
 3. Project settings compatibility (tested in PGlite with the same configuration, `tests/database.test.ts`):
    - **Automatic table grants disabled**: supported. The migrations grant exactly what is needed: `SELECT` for `anon` on `products` and `consent_documents`; `SELECT` for `authenticated` on the readable tables; `SELECT, INSERT` for `service_role` on `asset_verifications`; `EXECUTE` on the RPC functions. No INSERT/UPDATE/DELETE goes to `anon`/`authenticated`.
    - **Automatic RLS enabled**: supported. The migrations enable RLS on every table themselves; the automatic setting is redundant, not conflicting.
@@ -75,6 +91,21 @@ All are server-side; there are no `NEXT_PUBLIC_*` variables. See [.env.example](
 4. **Project Settings → API Keys**: copy the publishable key and the secret key into Vercel and `.env.local`.
 5. Recommended: **Authentication → JWT Keys / Signing Keys**: use asymmetric (ES256) signing keys so `getClaims()` verifies tokens locally. Optionally shorten the access-token lifetime (Supabase advises not below 5 minutes). See “Logged-out tokens” below for what remains possible until expiry.
 6. **Storage → Settings**: the global upload limit on the Free plan cannot exceed 50 MB. The paid monthly issues are 4,574,595–22,296,508 bytes. The free workbook distribution copy is 20,082,209 bytes (the 57 MB original is not distributed; DEC-037). All fit the Free plan limit. Leave `paid-workbooks` without its own lower limit.
+
+### 1.4 Rollout of migration 6 (authenticator replacement)
+**Applied by the owner on 2026-12-11 after migration 5; all 26 `verify.sql` values matched exactly (owner-observed, not seen by Claude).** It adds `private.studio_replacements` and five functions, and replaces `public.studio_access` and `public.studio_mfa_register` (every earlier check kept; adds: a revoked approval is never restored, and a replacement may approve one new factor in its own session). No existing row changes.
+- **Order:** after migration 5 (file order), ideally before deploying the session 19 code. If the code goes first, everything else keeps working: `studio_access` simply has no replacement fields, so no replacement panel or leftover list appears; pressing 확인하고 교체 시작 verifies the kept app, then `studio_replacement_begin` is missing, the session is re-registered with the kept factor and the page shows an error. Nothing is revoked or removed in that case.
+1. **Pre-check (read-only):** `select to_regclass('private.studio_replacements') is not null as applied;` → `false`.
+2. **Apply:** run `supabase/migrations/20261216000000_studio_factor_replacement.sql` whole, once.
+3. **Check:** the pre-check returns `true`, and `select count(*) from private.studio_replacements;` → `0`.
+4. **Verify:** `supabase/verify.sql` → the 26 values in §1 item 7, and `supabase/checks/studio_metrics_state.sql` still `true, true, false, true`.
+5. **Deploy**, then (operator) open 설정 → 보안: both authenticators show **이 인증 앱 교체**; nothing else changes until one is used.
+
+**If it fails:**
+- Pre-check still `false`: nothing changed; keep the error text and report it.
+- `authenticated_begins_replacement true` or `anon_revokes_replaced true`: re-run only the migration's final `revoke`/`grant` block. Never grant `studio_replacement_begin` to `authenticated`: it must stay secret-key only.
+- Partial state (table exists but a function is missing): do not restore the older `studio_access`/`studio_mfa_register` by hand and do not drop the table; studio access rules are unchanged by a partial state. Keep the output and prepare a forward fix.
+- No rollback is needed for safety. A replacement that is stuck after its old factor was revoked (stage `revoked`) does not expire; the operator finishes it with **제거 다시 시도** or cancels it, and the revoked factor stays unapproved either way (ADMIN “Replacing an authenticator”).
 
 ## 2. Google Cloud OAuth client
 1. Google Cloud Console → **APIs & Services → OAuth consent screen**: user type External, app name `coconenne`, the owner's real support email and privacy policy URL, and scopes `openid`, `email`, `profile` only. Publish the app when ready. Testing mode limits sign-in to listed test users.
@@ -97,6 +128,7 @@ All are server-side; there are no `NEXT_PUBLIC_*` variables. See [.env.example](
 3. Do not set `COCONENNE_DEMO`. `/demo/*` and `/api/demo/receipt` return 404 on Vercel regardless.
 4. Production URL: `https://coconenne.net` (DEC-036); set `COCONENNE_SITE_URL=https://coconenne.net` exactly. Keep `www.coconenne.net` as a redirect to the apex. `lunalism.com` is unchanged.
 5. Pushing to `main` triggers the connected Vercel production deployment; push only when the owner asks.
+6. Optional visitor analytics (DEC-050/051, Umami Cloud Hobby): `UMAMI_WEBSITE_ID`, `UMAMI_SCRIPT_URL`, `UMAMI_DASHBOARD_URL` (and `UMAMI_HOST_URL` only if the snippet has it) per ANALYTICS “Setup steps”. No API key on Hobby. Collection stays off unless `COCONENNE_ANALYTICS_TRACKING=1`; leave it unset until the privacy policy is published.
 
 ## 5. Administrator bootstrap
 Status 2026-12-11: the administrator is the owner's existing Google account (DEC-044, replacing DEC-036's administrator part). The owner grants it in the SQL Editor by its User UID; no other account gets a grant. Until then `/studio` returns 403 for every signed-in user, and `/admin` is a 404.

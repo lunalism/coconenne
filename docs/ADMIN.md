@@ -1,4 +1,8 @@
 # Operator workspace
+**Session 18 (local, uncommitted; DEC-047):** `/studio` is an operational dashboard. Sidebar (요약 · 주문·입금 · 상품 · 다운로드 · 감사 기록 · 설정); a disclosure menu on narrow screens. Every page except settings has 7-day/30-day/custom Seoul date ranges; orders and downloads also filter by product, orders by status. Numbers come from `public.studio_metrics` (migration 5, definitions in ANALYTICS “Studio metrics v1”), lists from row-level-secured queries with exact totals (showing the latest 100–200 rows). Empty data shows empty states; a failed aggregate shows an error panel with its code while order handling keeps working. Not yet: members, refund settlement, notifications, exports, visit analytics.
+
+**Local review without a grant:** with `COCONENNE_DEMO=1` on a loopback host, `/demo/studio/populated`, `/demo/studio/empty` and `/demo/studio/error` show every Studio screen with synthetic fixtures (buttons disabled). It is absent everywhere else and never reads the database.
+
 Implemented 2026-12-11 (not live): the operator console at `/studio` (moved from `/admin` in session 15, DEC-043) for `admin_grants` holders who also pass a TOTP second factor, with a summary table, payment confirmation with an evidence reference, product status changes, download attempts and a read-only audit log. Members, analytics graphs on real data, notifications and exports remain. The `/demo/admin` screen is a separate synthetic demo. This document specifies the owner-authorized target.
 
 ## Navigation
@@ -60,7 +64,7 @@ How the app routes each case:
 - **Granted but not yet verified** (any of 2–4 missing): sent to `/studio/mfa?next=…`.
 
 ### Second-factor step (`/studio/mfa`)
-Same centred frame as `/login` (DEC-045). Each authenticator has an operator-chosen name, entered at enrolment and renamable in `/studio` (요약 → 인증 앱) after full authentication. Factors are always identified by id; the name is display text only.
+Same centred frame as `/login` (DEC-045). Each authenticator has an operator-chosen name, entered at enrolment and renamable in Studio Settings → Security (`/studio/settings/security`, the 설정 tab) after full authentication. Factors are always identified by id; the name is display text only.
 
 **Enrolment**
 - Offered only while `admin_grants.enroll_until` is in the future, and only while fewer than 2 factors are approved.
@@ -114,7 +118,7 @@ select id, created_at from auth.users order by created_at desc limit 5;
 insert into public.admin_grants (user_id, granted_by, enroll_until)
 values ('<admin-user-uuid>', 'owner bootstrap <yyyy-mm-dd>', now() + interval '1 hour');
 ```
-3. The operator opens `/studio`, enrols an authenticator app, then uses "예비 인증 앱 추가" to enrol a second device (the recovery path).
+3. The operator opens `/studio`, enrols an authenticator app, then uses "예비 인증 앱 추가" in 설정 → 보안 (`/studio/settings/security`), shown only while the enrolment window is open and fewer than two authenticators are approved, to enrol a second device (the recovery path).
 4. Close the window:
 ```sql
 update public.admin_grants set enroll_until = null where user_id = '<admin-user-uuid>';
@@ -122,7 +126,13 @@ update public.admin_grants set enroll_until = null where user_id = '<admin-user-
 
 **Unapproved factor warning:** the operator didn't add it. Remove it at the provider, as in "Lost authenticator" step 2, and revoke the grant if a session theft is suspected.
 
-**Lost authenticator, a second approved device remains:** sign in with the remaining device. Then follow "Lost authenticator" steps 1–2 for the lost factor, and enrol a replacement during a new window.
+**Replacing an authenticator** (migration 6, DEC-048; in the app, no SQL): with two approved authenticators, open 설정 → 보안, choose **이 인증 앱 교체** on the one to replace, and enter the current code of the one you **keep**. The app counts the attempt (same 5 per 15 minutes), Supabase verifies the kept app, and the database binds a 15-minute, single-use replacement to this login session. Then, in order: this app's approval of the old factor is revoked (its studio sessions end at once; the kept app keeps working), Supabase removes the old factor (`mfa.unenroll`, which needs aal2 and downgrades only sessions upgraded with that factor), and the database confirms it is gone. **새 인증 앱 등록하기** then allows exactly one new authenticator, only in this session and before the deadline; no enrolment window is opened.
+- If removal at Supabase fails, the panel shows **제거 다시 시도**. The old factor is already unapproved and cannot open the studio. This step never expires, so the leftover cannot be forgotten silently. Retries and two tabs at once are safe (each step is idempotent; one removal is recorded).
+- **교체 취소** closes the replacement; a revoked factor is never approved again. If it is still registered at Supabase it appears under “승인 해제됐지만 인증 서버에 남은 인증 앱” with **인증 서버에서 제거**.
+- The last approved authenticator is never offered for replacement or removal. Every step is audited by ids only (인증 앱 교체 시작 / 승인 해제 / 인증 서버에서 인증 앱 제거 / 교체 완료 · 취소 · 만료).
+- **Deleting the entry in the phone app does not remove it from Supabase.** The server registration stays until it is replaced here (or removed with the Admin API below).
+
+**Lost authenticator, a second approved device remains:** sign in with the remaining device and use **Replacing an authenticator** above (after migration 6). Before migration 6: follow "Lost authenticator" steps 1–2 for the lost factor, and enrol a replacement during a new window.
 
 **Lost authenticator (all devices):**
 ```sql

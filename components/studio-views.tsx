@@ -1,0 +1,552 @@
+import { TextInput } from '@mantine/core';
+import Form from 'next/form';
+import Link from 'next/link';
+import { PendingButton } from '@/components/pending-button';
+import type { ReactNode } from 'react';
+import { DayColumns, DownloadColumns, RankBars } from '@/components/studio-charts';
+import { auditKinds, auditLabel } from '@/lib/admin/audit';
+import { LABEL_MAX } from '@/lib/admin/labels';
+import { exactKst, issueTitle, lastPage, PAGE_SIZE, shortKst, sorts, type ListName } from '@/lib/admin/list';
+import {
+  count, duration, percent, readiness, since, unverifiedOutcomes, unverifiedTotal,
+  type OrderStatus, type StudioMetrics,
+} from '@/lib/admin/metrics';
+import { rangeLabel, rangeQuery, type StudioRange } from '@/lib/admin/range';
+import { seoul, won } from '@/lib/catalog';
+import { orderStatus } from '@/lib/labels';
+import s from '@/app/site.module.css';
+
+// Page bodies for the Studio dashboard. They render data they are given and authorize nothing:
+// the /studio pages pass database results after requireAdmin(); the local review copy under
+// /demo/studio passes synthetic fixtures and no actions (its buttons are disabled).
+
+export type Metrics = { ok: true; metrics: StudioMetrics } | { ok: false; code: string };
+/** One page of a server-paged list; total is the exact count for the filters, independent of the page. */
+export type List<T> = { ok: true; rows: T[]; total: number; page: number } | { ok: false; code: string };
+type Action = (form: FormData) => Promise<void>;
+type Tone = 'ok' | 'warn' | 'danger' | 'muted' | 'info';
+
+export type OrderListRow = {
+  id: string; order_number: string; title_snapshot: string; status: OrderStatus; price_krw: number;
+  created_at: string; paid_at: string | null; refund_requested_at: string | null; refund_reason: string | null; purchase_notice: string | null;
+};
+export type AttemptListRow = { id: string; order_number: string; title: string; outcome: string; tone: Tone; created_at: string; received_at: string | null };
+export type AuditListRow = { id: number; occurred_at: string; kind: string; actor: string | null; order: string | null; detail: Record<string, unknown> };
+
+const productStatus = { draft: '준비 중', published: '공개', archived: '보관' } as const;
+const productTone: Record<keyof typeof productStatus, Tone> = { draft: 'muted', published: 'ok', archived: 'info' };
+const orderTone: Record<OrderStatus, Tone> = { awaiting_payment: 'warn', paid: 'ok', cancelled: 'muted', refund_requested: 'danger' };
+const disabledNote = '검토용 합성 화면에서는 실행되지 않습니다.';
+const short = (id: unknown) => (typeof id === 'string' && id.length >= 8 ? `${id.slice(0, 8)}…` : '—');
+export const href = (path: string, params: Record<string, string | undefined>) => {
+  const query = new URLSearchParams(Object.entries(params).filter((entry): entry is [string, string] => !!entry[1])).toString();
+  return query ? `${path}?${query}` : path;
+};
+
+// ---------------------------------------------------------------------------------------------
+// Small pieces
+
+export function Pill({ tone, children }: { tone: Tone; children: ReactNode }) {
+  return <span className={s.pill} data-tone={tone}>{children}</span>;
+}
+
+/** Short KST time; the exact KST time is in the title and the datetime attribute. */
+function Time({ at }: { at: string | null }) {
+  if (!at) return <span className={s.meta}>—</span>;
+  return <time dateTime={at} title={exactKst(at)} className={s.num}>{shortKst(at)}</time>;
+}
+
+/** Issue first ("12월호"), the full product title as secondary detail. */
+function Issue({ title }: { title: string }) {
+  const { issue, series } = issueTitle(title);
+  return <span className={s.issue}><strong>{issue}</strong>{series && <span className={s.issueSeries}>{series}</span>}</span>;
+}
+
+/** Contextual help: a short definition behind a "?" button, without leaving the page. */
+export function Help({ label, children }: { label: string; children: ReactNode }) {
+  return <details className={s.help}>
+    <summary aria-label={`${label} 정의`} title={`${label} 정의`}>?</summary>
+    <div className={s.helpBody} role="note">{children}</div>
+  </details>;
+}
+
+export function Stat({ label, value, detail, help, primary }: { label: string; value: string; detail?: ReactNode; help?: ReactNode; primary?: boolean }) {
+  return <div className={s.stat} data-primary={primary ? 'true' : undefined}>
+    <p className={s.statLabel}>{label}{help && <Help label={label}>{help}</Help>}</p>
+    <p className={s.statValue}>{value}</p>
+    {detail && <p className={s.statDetail}>{detail}</p>}
+  </div>;
+}
+
+/** A row of statistics that share one scope; columns match the number of items (two on phones). */
+export function StatGroup({ label, children }: { label: string; children: ReactNode[] }) {
+  return <div className={s.statGroup} role="group" aria-label={label} style={{ ['--stat-count' as string]: children.length }}>{children}</div>;
+}
+
+/** The data could not be loaded: say so, with the code only (never raw error text). */
+export function LoadError({ what, code, hint }: { what: string; code: string; hint?: string }) {
+  return <div className={s.loadError} role="alert">
+    <strong>불러오지 못했습니다: {what}</strong>
+    <p>{hint ?? '잠시 후 새로 고쳐 주세요. 계속되면 운영 문서의 대시보드 집계 적용 절차를 확인하세요.'} 오류 코드: <code>{code}</code></p>
+  </div>;
+}
+
+export function Empty({ children }: { children: ReactNode }) {
+  return <p className={s.empty}>{children}</p>;
+}
+
+/**
+ * Page toolbar: 7 days / 30 days / custom (date inputs appear only for a custom range), then the
+ * page's own filters. Changing anything starts again at page 1.
+ */
+export function Toolbar({ path, range, keep = {}, filters }: {
+  path: string; range: StudioRange; keep?: Record<string, string | undefined>; filters?: ReactNode;
+}) {
+  const hidden = (values: Record<string, string | undefined>) => Object.entries(values).filter(([, value]) => value)
+    .map(([name, value]) => <input key={name} type="hidden" name={name} value={value} />);
+  return <div className={s.toolbar}>
+    <div className={s.segmented} role="group" aria-label="기간">
+      {(['7d', '30d'] as const).map((key) => <Link key={key} href={href(path, { ...keep, range: key })}
+        aria-current={range.key === key ? 'true' : undefined}>{key === '7d' ? '7일' : '30일'}</Link>)}
+      <details className={s.customRange} open={range.key === 'custom' || undefined}>
+        <summary aria-current={range.key === 'custom' ? 'true' : undefined}>직접 선택</summary>
+        <Form action={path} className={s.customForm}>
+          {hidden(keep)}
+          <label>시작일 <input type="date" name="from" defaultValue={range.from} required /></label>
+          <label>종료일 <input type="date" name="to" defaultValue={range.to} required /></label>
+          <PendingButton size="compact-sm" pendingLabel="적용 중…">적용</PendingButton>
+        </Form>
+      </details>
+    </div>
+    {filters && <Form action={path} className={s.toolbarFilters}>
+      {hidden(rangeQuery(range))}
+      {filters}
+      <PendingButton size="compact-sm" variant="default" pendingLabel="적용 중…">필터 적용</PendingButton>
+    </Form>}
+    <p className={s.rangeNote}>{rangeLabel(range)}{range.invalid && <span role="status"> · 입력한 기간을 읽을 수 없어 최근 30일을 표시합니다 (최대 367일, 시작일 ≤ 종료일).</span>}</p>
+  </div>;
+}
+
+function Select({ label, name, value, options }: { label: string; name: string; value: string; options: [string, string][] }) {
+  return <label className={s.toolbarSelect}><span>{label}</span><select name={name} defaultValue={value}>
+    <option value="">전체</option>
+    {options.map(([key, text]) => <option key={key} value={key}>{text}</option>)}
+  </select></label>;
+}
+const productOptions = (products: { slug: string; title: string }[]) =>
+  products.map((product): [string, string] => [product.slug, issueTitle(product.title).issue]);
+
+/** Column header that sorts on the server; aria-sort tells the current order. */
+function SortHeader({ label, list, asc, desc, current, path, params, numeric }: {
+  label: string; list: ListName; asc: string; desc: string; current: string; path: string; params: Record<string, string | undefined>; numeric?: boolean;
+}) {
+  const state = current === asc ? 'ascending' : current === desc ? 'descending' : undefined;
+  const next = current === desc ? asc : desc;
+  const nextLabel = (sorts[list] as { key: string; label: string }[]).find((option) => option.key === next)?.label;
+  return <th scope="col" aria-sort={state ?? 'none'} className={numeric ? s.num : undefined}>
+    <Link href={href(path, { ...params, sort: next })} className={s.sortLink} title={`${nextLabel}으로 정렬`}>
+      {label}<span aria-hidden="true">{state === 'ascending' ? ' ↑' : state === 'descending' ? ' ↓' : ' ↕'}</span>
+      <span className={s.srOnly}>, {nextLabel}으로 정렬</span>
+    </Link>
+  </th>;
+}
+
+/** Server-side pages: previous/next and a short window of page numbers. */
+function Pager({ path, params, page, total }: { path: string; params: Record<string, string | undefined>; page: number; total: number }) {
+  const last = lastPage(total);
+  const first = total === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
+  const end = Math.min(total, page * PAGE_SIZE);
+  const numbers = Array.from(new Set([1, page - 1, page, page + 1, last])).filter((n) => n >= 1 && n <= last).sort((a, b) => a - b);
+  const link = (n: number) => href(path, { ...params, page: n > 1 ? String(n) : undefined });
+  return <nav className={s.pager} aria-label="목록 페이지">
+    <span className={s.meta}><span className={s.num}>{first.toLocaleString('ko-KR')}–{end.toLocaleString('ko-KR')}</span> / 총 <span className={s.num}>{count(total)}</span></span>
+    {last > 1 && <span className={s.pagerLinks}>
+      {page > 1 ? <Link href={link(page - 1)} rel="prev">이전</Link> : <span aria-disabled="true">이전</span>}
+      {numbers.map((n, index) => <span key={n}>{index > 0 && n - numbers[index - 1] > 1 && <span aria-hidden="true">…</span>}
+        <Link href={link(n)} aria-current={n === page ? 'page' : undefined} aria-label={`${n}쪽`}>{n}</Link></span>)}
+      {page < last ? <Link href={link(page + 1)} rel="next">다음</Link> : <span aria-disabled="true">다음</span>}
+    </span>}
+  </nav>;
+}
+
+const help = {
+  payments: '운영자가 은행 내역과 대조해 기록한 입금 금액의 합계입니다. 입금 확인 시각 기준. 환불 완료 기록이 아직 없어 차감하지 않으므로 매출·순매출이 아닙니다.',
+  paymentCount: '이 기간에 입금 확인한 주문 수입니다(주문당 한 번). 현재 환불 검토 중인 주문도 포함하고 따로 표시합니다.',
+  newOrders: '이 기간에 생성된 주문 수입니다. 입금 확인 비율 = 이 중 지금까지 입금 확인된 주문 / 이 기간에 생성된 주문. 분모가 0이면 “해당 없음”.',
+  received: '유료 교재 다운로드 시도 중, 받은 파일의 크기와 SHA-256이 원본과 일치한 시도입니다. 시도 생성 시각 기준. 버튼 클릭이나 시도 발급만으로는 세지 않습니다.',
+  wait: '이 기간에 입금 확인된 주문의 주문 생성부터 입금 확인까지 걸린 시간입니다.',
+  rate: '수신 확인 / (전체 시도 − 아직 기한 안의 확인 대기). 분모가 0이면 “해당 없음”.',
+  unresolved: '지금 기준입니다. 입금 확인된 주문 중 다운로드 시도가 모두 수신 확인 없이 끝났고(실패·확인 불가·만료) 진행 중인 시도도 없는 주문 수입니다.',
+};
+const days = '모든 날짜는 한국 시간(Asia/Seoul) 자정 기준이며, 기간은 시작일 00:00부터 종료일 다음 날 00:00 전까지입니다.';
+
+// ---------------------------------------------------------------------------------------------
+// 요약
+
+/** Open work now: unaffected by the date range. */
+function QueueStrip({ base, queue, now }: { base: string; queue: StudioMetrics['queue']; now: Date }) {
+  const items = [
+    { key: 'awaiting', label: '입금 대기', value: queue.awaiting_payment, oldest: queue.awaiting_oldest, wait: '가장 오래된 주문',
+      link: href(`${base}/orders`, { status: 'awaiting_payment', open: '1' }), action: '확인하기' },
+    { key: 'refund', label: '환불 검토', value: queue.refund_requested, oldest: queue.refund_oldest, wait: '가장 오래된 요청',
+      link: href(`${base}/orders`, { status: 'refund_requested', open: '1' }), action: '검토하기' },
+    { key: 'download', label: '다운로드 미해결', value: queue.download_unresolved, oldest: queue.download_oldest, wait: '가장 오래된 마지막 시도',
+      link: `${base}/downloads`, action: '시도 보기', help: help.unresolved },
+  ];
+  return <section className={s.queue} aria-labelledby="queue-title">
+    <h2 id="queue-title" className={s.queueTitle}>지금 처리할 일 <span className={s.scope}>현재 기준 · 기간과 무관</span></h2>
+    <ul className={s.queueList}>{items.map((item) => <li key={item.key} data-empty={item.value === 0 ? 'true' : undefined}>
+      <span className={s.queueLabel}>{item.label}{item.help && <Help label={item.label}>{item.help}</Help>}</span>
+      <span className={s.queueValue}>{count(item.value)}</span>
+      <span className={s.queueDetail}>{item.value ? `${item.wait} ${since(item.oldest, now)} 대기` : '없음'}</span>
+      {item.value > 0 && <Link href={item.link} className={s.queueAction}>{item.action} <span aria-hidden="true">→</span></Link>}
+    </li>)}</ul>
+  </section>;
+}
+
+export function SummaryView({ base, range, result, visitors, now = new Date() }: { base: string; range: StudioRange; result: Metrics; visitors?: ReactNode; now?: Date }) {
+  const keep = rangeQuery(range);
+  if (!result.ok) return <div className={s.studioBody}><Toolbar path={base} range={range} /><LoadError what="대시보드 집계" code={result.code} />{visitors}</div>;
+  const m = result.metrics;
+  const top = m.products.filter((product) => product.confirmed_count > 0)
+    .sort((a, b) => b.confirmed_krw - a.confirmed_krw || a.slug.localeCompare(b.slug)).slice(0, 5);
+  return <div className={s.studioBody}>
+    <QueueStrip base={base} queue={m.queue} now={now} />
+    <Toolbar path={base} range={range} />
+    <section aria-labelledby="period-title" className={s.studioSection}>
+      <h2 id="period-title" className={s.srOnly}>선택 기간 지표</h2>
+      <StatGroup label="선택 기간 지표">{[
+        <Stat key="pay" primary label="입금 확인액" value={won(m.payments.amount_krw)} help={help.payments} detail="환불 미차감 · 매출 아님" />,
+        <Stat key="count" label="입금 확인" value={count(m.payments.count)} help={help.paymentCount}
+          detail={m.payments.now_refund_requested ? `이 중 현재 환불 검토 ${count(m.payments.now_refund_requested)}` : '확인 시각 기준'} />,
+        <Stat key="orders" label="새 주문" value={count(m.orders.created)} help={help.newOrders} detail={`입금 확인 비율 ${percent(m.orders.paid_rate)}`} />,
+        <Stat key="dl" label="파일 수신 확인" value={count(m.downloads.verified)} help={help.received}
+          detail={`다운로드 시도 ${count(m.downloads.total)} 중`} />,
+      ]}</StatGroup>
+    </section>
+    <div className={s.chartGrid}>
+      <DayColumns id="chart-payments" title="일별 입금 확인액" unit="입금 확인 시각 기준" format={won}
+        points={m.payments.daily.map((day) => ({ day: day.day, value: day.amount_krw }))} empty="선택 기간에 입금 확인 기록이 없습니다." />
+      <RankBars id="chart-top" title="교재별 입금 확인액" note="상위 5개" format={won} empty="선택 기간에 입금 확인된 교재가 없습니다."
+        rows={top.map((product) => ({ name: product.title, value: product.confirmed_krw, extra: count(product.confirmed_count) }))} />
+    </div>
+    <section aria-labelledby="recent-title" className={s.studioSection}>
+      <div className={s.chartHead}><h2 id="recent-title">최근 주문</h2><Link href={href(`${base}/orders`, keep)}>주문 전체 보기</Link></div>
+      {m.recent_orders.length ? <div className={s.scroll}><table className={s.table}>
+        <thead><tr><th scope="col">주문</th><th scope="col">교재</th><th scope="col">상태</th><th scope="col" className={s.num}>금액</th><th scope="col">주문 시각</th></tr></thead>
+        <tbody>{m.recent_orders.map((order) => <tr key={order.id}>
+          <th scope="row" className={s.mono}>{order.order_number}</th><td><Issue title={order.title} /></td>
+          <td><Pill tone={orderTone[order.status]}>{orderStatus[order.status]}</Pill></td>
+          <td className={s.num}>{won(order.price_krw)}</td><td><Time at={order.created_at} /></td>
+        </tr>)}</tbody>
+      </table></div> : <Empty>아직 주문이 없습니다. 교재 가격이 정해지고 공개되면 주문이 여기에 표시됩니다.</Empty>}
+    </section>
+    {visitors}
+    <p className={s.footnote}>{days} 위의 주문·입금·다운로드는 데이터베이스 기록이고, 방문 국가는 Umami 추정치입니다.</p>
+  </div>;
+}
+
+// ---------------------------------------------------------------------------------------------
+// 주문·입금
+function waiting(order: OrderListRow, now: Date) {
+  if (order.status === 'awaiting_payment') return `입금 대기 ${since(order.created_at, now)}`;
+  if (order.status === 'refund_requested') return `검토 대기 ${since(order.refund_requested_at, now)}`;
+  if (order.paid_at) return `확인까지 ${duration((Date.parse(order.paid_at) - Date.parse(order.created_at)) / 1000)}`;
+  return '—';
+}
+
+export function OrdersView({ base, range, result, products, product, status, open, sort, list, confirm, now = new Date() }: {
+  base: string; range: StudioRange; result: Metrics; products: { slug: string; title: string }[];
+  product: string; status: string; open: boolean; sort: string; list: List<OrderListRow>; confirm?: (id: string) => Action; now?: Date;
+}) {
+  const path = `${base}/orders`;
+  const filters = { ...(open ? {} : rangeQuery(range)), product, status, open: open ? '1' : undefined };
+  const listParams = { ...filters, sort };
+  return <div className={s.studioBody}>
+    <Toolbar path={path} range={range} keep={{ product, status }} filters={<>
+      <Select label="교재" name="product" value={product} options={productOptions(products)} />
+      <Select label="상태" name="status" value={status} options={Object.entries(orderStatus)} />
+    </>} />
+    {!result.ok ? <LoadError what="주문 집계" code={result.code} /> : <section aria-labelledby="order-counts" className={s.studioSection}>
+      <h2 id="order-counts" className={s.sectionTitle}>상태별 주문 <span className={s.scope}>이 기간에 생성된 주문의 현재 상태</span></h2>
+      <nav className={s.statusChips} aria-label="상태로 거르기">
+        <Link href={href(path, { ...rangeQuery(range), product })} aria-current={!status && !open ? 'true' : undefined}>
+          전체 <span className={s.num}>{count(result.metrics.orders.created)}</span></Link>
+        {(Object.keys(orderStatus) as OrderStatus[]).map((key) => <Link key={key} href={href(path, { ...rangeQuery(range), product, status: key })}
+          aria-current={status === key && !open ? 'true' : undefined} data-tone={orderTone[key]}>
+          {orderStatus[key]} <span className={s.num}>{count(result.metrics.orders[key])}</span></Link>)}
+      </nav>
+      <StatGroup label="입금 처리 지표">{[
+        <Stat key="rate" label="입금 확인 비율" value={percent(result.metrics.orders.paid_rate)} help={help.newOrders} detail={`새 주문 ${count(result.metrics.orders.created)} 기준`} />,
+        <Stat key="median" label="입금 확인까지 (중앙값)" value={duration(result.metrics.payments.wait_median_seconds)} help={help.wait}
+          detail={`최장 ${duration(result.metrics.payments.wait_max_seconds)} · 확인 ${count(result.metrics.payments.count)}`} />,
+        <Stat key="queue" label="지금 입금 대기" value={count(result.metrics.queue.awaiting_payment)}
+          detail={<Link href={href(path, { status: 'awaiting_payment', open: '1', product })}>기간과 무관하게 전체 보기</Link>} />,
+      ]}</StatGroup>
+    </section>}
+    <section aria-labelledby="order-list" className={s.studioSection}>
+      <div className={s.chartHead}>
+        <h2 id="order-list">{open ? `지금 ${orderStatus[status as OrderStatus] ?? ''} 주문` : '주문 목록'}</h2>
+        <span className={s.scope}>{open ? '현재 기준 · 기간과 무관' : '주문 생성 시각 기준'}</span>
+      </div>
+      {open && <p className={s.meta}><Link href={href(path, { ...rangeQuery(range), status, product })}>선택 기간 목록으로 돌아가기</Link></p>}
+      {!list.ok ? <LoadError what="주문 목록" code={list.code} /> : list.total === 0
+        ? <Empty>{status || product ? '조건에 맞는 주문이 없습니다.' : '선택 기간에 생성된 주문이 없습니다.'}</Empty>
+        : <>
+          <div className={s.scroll}><table className={s.table}>
+            <thead><tr><th scope="col">주문</th><th scope="col">교재</th><th scope="col">상태</th>
+              <SortHeader label="금액" list="orders" asc="amount_asc" desc="amount_desc" current={sort} path={path} params={filters} numeric />
+              <SortHeader label="주문 시각" list="orders" asc="created_asc" desc="created_desc" current={sort} path={path} params={filters} />
+              <th scope="col">대기·처리</th><th scope="col">처리</th></tr></thead>
+            <tbody>{list.rows.map((order) => <tr key={order.id}>
+              <th scope="row" className={s.mono}>{order.order_number}</th>
+              <td><Issue title={order.title_snapshot} /></td>
+              <td><Pill tone={orderTone[order.status]}>{orderStatus[order.status]}</Pill>
+                {order.refund_reason && <span className={s.cellNote}>{order.refund_reason === 'change' ? '단순 변심' : '안내와 다르거나 정상 제공되지 않음'}</span>}</td>
+              <td className={s.num}>{won(order.price_krw)}</td>
+              <td><Time at={order.created_at} /></td>
+              <td>{waiting(order, now)}</td>
+              <td>{order.status === 'awaiting_payment' ? <details className={s.rowAction}>
+                <summary>입금 확인</summary>
+                <form action={confirm?.(order.id)} className={s.stack}>
+                  <p className={s.meta}>주문 {exactKst(order.created_at)} · 구매 안내 동의 버전: {order.purchase_notice ?? '기록 없음'}</p>
+                  <TextInput name="evidence" required maxLength={200} label="입금 확인 참조" disabled={!confirm}
+                    description="은행 거래 참조 번호 등 내부 메모. 계좌번호나 입금자 실명을 적지 마세요." autoComplete="off" />
+                  <label><input type="checkbox" name="matched" required disabled={!confirm} /> 입금 금액 {won(order.price_krw)}과 주문이 일치합니다</label>
+                  <div><PendingButton size="xs" disabled={!confirm}>입금 확인</PendingButton></div>
+                  {!confirm && <p className={s.meta}>{disabledNote}</p>}
+                </form>
+              </details> : <span className={s.meta}>—</span>}</td>
+            </tr>)}</tbody>
+          </table></div>
+          <Pager path={path} params={listParams} page={list.page} total={list.total} />
+        </>}
+    </section>
+  </div>;
+}
+
+// ---------------------------------------------------------------------------------------------
+// 상품
+export function ProductsView({ base, range, result, verify, setStatus }: {
+  base: string; range: StudioRange; result: Metrics; verify?: (assetId: string) => Action; setStatus?: (slug: string, status: 'draft' | 'published' | 'archived') => Action;
+}) {
+  return <div className={s.studioBody}>
+    <Toolbar path={`${base}/products`} range={range} />
+    {!result.ok ? <LoadError what="상품 집계" code={result.code} /> : (() => {
+      const m = result.metrics;
+      const states = m.products.map((product) => ({ product, ...readiness(product, m.notices) }));
+      return <>
+        <StatGroup label="공개 준비">{[
+          <Stat key="ready" label="공개 준비 완료" value={`${states.filter((state) => state.ready).length} / ${states.length}`}
+            help="가격, 현재 파일 버전, 그 파일의 최근 크기·해시 검증 통과, 적용 중인 구매·다운로드 안내를 모두 갖춘 교재 수입니다. 데이터베이스는 가격·파일·검증 없이는 공개를 거부합니다." detail="가격 · 파일 · 검증 · 두 안내" />,
+          ...(['purchase', 'download'] as const).map((kind) => <Stat key={kind} label={kind === 'purchase' ? '구매 안내' : '다운로드 안내'}
+            value={m.notices[kind] ? '적용 중' : '없음'}
+            detail={m.notices[kind] ? `${m.notices[kind]!.id} · ${seoul(m.notices[kind]!.activated_at)}` : '없으면 주문·다운로드를 받을 수 없습니다'} />),
+        ]}</StatGroup>
+        <section aria-labelledby="products-title" className={s.studioSection}>
+          <div className={s.chartHead}><h2 id="products-title">교재별 공개 준비와 성과</h2><span className={s.scope}>성과는 선택 기간 기준</span></div>
+          {states.length === 0 ? <Empty>등록된 상품이 없습니다. 상품·가격·파일 등록 절차는 docs/SUPABASE_SETUP.md를 따릅니다.</Empty>
+            : <div className={s.scroll}><table className={s.table}>
+              <thead><tr><th scope="col">교재</th><th scope="col">상태</th><th scope="col" className={s.num}>가격</th><th scope="col">공개 준비</th>
+                <th scope="col" className={s.num}>새 주문</th><th scope="col" className={s.num}>입금 확인</th><th scope="col" className={s.num}>수신 확인</th><th scope="col">관리</th></tr></thead>
+              <tbody>{states.map(({ product, checks, ready }) => <tr key={product.slug}>
+                <th scope="row"><Issue title={product.title} /><span className={s.cellNote}>{product.slug}</span></th>
+                <td><Pill tone={productTone[product.status]}>{productStatus[product.status]}</Pill></td>
+                <td className={s.num}>{product.price_krw === null ? <span className={s.meta}>가격 미정</span> : won(product.price_krw)}</td>
+                <td>{ready ? <span className={s.check}>✓ 준비됨</span> : <ul className={s.checklist}>{checks.filter((check) => !check.ok).map((check) =>
+                  <li key={check.label}><span aria-hidden="true">✕ </span>{check.missing}</li>)}</ul>}</td>
+                <td className={s.num}>{count(product.orders_created)}</td>
+                <td className={s.num}>{count(product.confirmed_count)}<span className={s.cellNote}>{won(product.confirmed_krw)}</span></td>
+                <td className={s.num}>{count(product.verified_downloads)}</td>
+                <td><details className={s.rowAction}><summary>관리</summary><div className={s.stack}>
+                  <p className={s.meta}>{product.asset_check ? `파일 검증 ${product.asset_check.ok ? '통과' : '실패'} · ${exactKst(product.asset_check.checked_at)}` : product.has_asset ? '파일 미검증' : '파일 버전 없음'}</p>
+                  {product.asset_version_id && <form action={verify?.(product.asset_version_id)}>
+                    <PendingButton variant="default" size="xs" disabled={!verify}>저장된 파일 크기·해시 검증</PendingButton>
+                  </form>}
+                  <div className={s.inline}>{(['published', 'archived', 'draft'] as const).filter((next) => next !== product.status).map((next) =>
+                    <form key={next} action={setStatus?.(product.slug, next)}>
+                      <PendingButton variant="default" size="xs" disabled={!setStatus}>{productStatus[next]}(으)로 변경</PendingButton>
+                    </form>)}</div>
+                  {!setStatus && <p className={s.meta}>{disabledNote}</p>}
+                </div></details></td>
+              </tr>)}</tbody>
+            </table></div>}
+        </section>
+        <p className={s.footnote}>새 주문은 주문 생성 시각, 입금 확인은 입금 확인 시각, 수신 확인은 시도 생성 시각 기준입니다. {help.payments} {days}</p>
+      </>;
+    })()}
+  </div>;
+}
+
+// ---------------------------------------------------------------------------------------------
+// 다운로드
+export function DownloadsView({ base, range, result, products, product, sort, list, now = new Date() }: {
+  base: string; range: StudioRange; result: Metrics; products: { slug: string; title: string }[]; product: string; sort: string; list: List<AttemptListRow>; now?: Date;
+}) {
+  const path = `${base}/downloads`;
+  const filters = { ...rangeQuery(range), product };
+  return <div className={s.studioBody}>
+    <Toolbar path={path} range={range} keep={{ product }} filters={<Select label="교재" name="product" value={product} options={productOptions(products)} />} />
+    {!result.ok ? <LoadError what="다운로드 집계" code={result.code} /> : (() => {
+      const d = result.metrics.downloads;
+      const q = result.metrics.queue;
+      return <>
+        <p className={s.currentLine} data-empty={q.download_unresolved === 0 ? 'true' : undefined}>
+          <span className={s.scope}>현재 기준</span>
+          다운로드 미해결 주문 <strong className={s.num}>{count(q.download_unresolved)}</strong>
+          {q.download_unresolved > 0 && ` · 가장 오래된 마지막 시도 ${since(q.download_oldest, now)} 전`}
+          <Help label="다운로드 미해결">{help.unresolved}</Help>
+        </p>
+        <StatGroup label="선택 기간 다운로드 지표">{[
+          <Stat key="total" label="다운로드 시도" value={count(d.total)} help="유료 교재의 파일 받기 요청마다 발급되는 2분짜리 1회용 시도입니다. 시도 생성 시각 기준." />,
+          <Stat key="verified" primary label="파일 수신 확인" value={count(d.verified)} help={help.received} detail={`주문 ${count(d.verified_orders)}`} />,
+          <Stat key="unverified" label="확인 없이 종료" value={count(unverifiedTotal(d))} detail={d.pending ? `확인 대기 ${count(d.pending)} 제외` : '원인 범주는 아래 표'} />,
+          <Stat key="rate" label="수신 확인 비율" value={percent(d.success_rate)} help={help.rate} />,
+        ]}</StatGroup>
+        <DownloadColumns points={d.daily} />
+        <section aria-labelledby="reasons-title" className={s.studioSection}>
+          <h2 id="reasons-title" className={s.sectionTitle}>확인 없이 끝난 이유 <span className={s.scope}>선택 기간</span></h2>
+          {unverifiedTotal(d) === 0 ? <Empty>선택 기간에 확인 없이 끝난 시도가 없습니다.</Empty> : <div className={s.scroll}><table className={s.table}>
+            <thead><tr><th scope="col">구분</th><th scope="col" className={s.num}>건수</th><th scope="col">기록으로 알 수 있는 것</th></tr></thead>
+            <tbody>{unverifiedOutcomes.map((outcome) => <tr key={outcome.key}><th scope="row"><Pill tone="danger">{outcome.label}</Pill></th>
+              <td className={s.num}>{count(d[outcome.key])}</td><td className={s.wrapCell}>{outcome.detail}</td></tr>)}</tbody>
+          </table></div>}
+          <p className={s.footnote}>네트워크, 저장 공간 같은 세부 원인은 기록하지 않습니다. 저장된 상태로 구분할 수 있는 범주만 표시합니다.</p>
+        </section>
+      </>;
+    })()}
+    <section aria-labelledby="attempts-title" className={s.studioSection}>
+      <div className={s.chartHead}><h2 id="attempts-title">시도 목록</h2><span className={s.scope}>시도 생성 시각 기준</span></div>
+      {!list.ok ? <LoadError what="다운로드 시도 목록" code={list.code} /> : list.total === 0 ? <Empty>선택 기간에 유료 교재 다운로드 시도가 없습니다.</Empty>
+        : <>
+          <div className={s.scroll}><table className={s.table}>
+            <thead><tr><th scope="col">주문</th><th scope="col">교재</th>
+              <SortHeader label="시도 시각" list="downloads" asc="created_asc" desc="created_desc" current={sort} path={path} params={filters} />
+              <th scope="col">결과</th><th scope="col">수신 확인 시각</th></tr></thead>
+            <tbody>{list.rows.map((row) => <tr key={row.id}><th scope="row" className={s.mono}>{row.order_number}</th><td><Issue title={row.title} /></td>
+              <td><Time at={row.created_at} /></td><td><Pill tone={row.tone}>{row.outcome}</Pill></td><td><Time at={row.received_at} /></td></tr>)}</tbody>
+          </table></div>
+          <Pager path={path} params={{ ...filters, sort }} page={list.page} total={list.total} />
+        </>}
+    </section>
+    <p className={s.footnote}>무료 워크북 PDF는 저장소 링크로 바로 받으므로 클릭도 완료도 집계하지 않습니다. {days}</p>
+  </div>;
+}
+
+// ---------------------------------------------------------------------------------------------
+// 감사 기록
+export function AuditView({ base, range, kind, sort, list }: { base: string; range: StudioRange; kind: string; sort: string; list: List<AuditListRow> }) {
+  const path = `${base}/audit`;
+  const filters = { ...rangeQuery(range), kind };
+  return <div className={s.studioBody}>
+    <Toolbar path={path} range={range} keep={{ kind }} filters={<Select label="종류" name="kind" value={kind} options={auditKinds.map((value) => [value, auditLabel(value)])} />} />
+    <p className={s.footnote}>읽기 전용 · 발생 시각 기준 · 사용자와 주문은 내부 ID 앞부분만 표시합니다. 기록은 수정하거나 삭제할 수 없습니다.</p>
+    {!list.ok ? <LoadError what="감사 기록" code={list.code} /> : list.total === 0 ? <Empty>조건에 맞는 기록이 없습니다.</Empty> : <>
+      <div className={s.scroll}><table className={`${s.table} ${s.auditTable}`}>
+        <thead><tr><SortHeader label="시각" list="audit" asc="occurred_asc" desc="occurred_desc" current={sort} path={path} params={filters} />
+          <th scope="col">종류</th><th scope="col">실행자</th><th scope="col">주문</th><th scope="col">내용</th></tr></thead>
+        <tbody>{list.rows.map((row) => {
+          const entries = Object.entries(row.detail ?? {});
+          return <tr key={row.id}>
+            <td><Time at={row.occurred_at} /></td><td>{auditLabel(row.kind)}</td><td className={s.mono}>{short(row.actor)}</td><td className={s.mono}>{row.order ?? '—'}</td>
+            <td>{entries.length ? <details className={s.rowAction}><summary>내용 {entries.length}개</summary><dl className={s.detailList}>
+              <div><dt>시각</dt><dd>{exactKst(row.occurred_at)}</dd></div>
+              {entries.map(([key, value]) =>
+                <div key={key}><dt>{key}</dt><dd>{typeof value === 'string' && /^[0-9a-f-]{36}$/.test(value) ? short(value) : typeof value === 'object' ? JSON.stringify(value) : String(value)}</dd></div>)}
+            </dl></details> : '—'}</td>
+          </tr>;
+        })}</tbody>
+      </table></div>
+      <Pager path={path} params={{ ...filters, sort }} page={list.page} total={list.total} />
+    </>}
+  </div>;
+}
+
+// ---------------------------------------------------------------------------------------------
+// 설정 · 보안
+type Factor = { id: string; label: string; approved_at: string };
+export type Replacement = { id: string; stage: 'verified' | 'revoked' | 'removed'; retained: string; target: string; expires_at: string; this_session: boolean; can_enroll: boolean };
+
+export function SecurityView({ factors, enrollOpen, enrollUntil, renamed, rename, addHref, replacement, revoked = [], replace, retry, cancel, removeRevoked, replaceHref, replaceTarget }: {
+  factors: Factor[]; enrollOpen: boolean; enrollUntil?: string | null; renamed: boolean; rename?: (id: string) => Action; addHref: string;
+  replacement?: Replacement | null; revoked?: { id: string; label: string; revoked_at: string }[];
+  replace?: (id: string) => Action; retry?: (id: string) => Action; cancel?: (id: string) => Action; removeRevoked?: (id: string) => Action;
+  replaceHref: string; replaceTarget?: string;
+}) {
+  const canAdd = enrollOpen && factors.length < 2;
+  const label = (id: string) => factors.find((factor) => factor.id === id)?.label ?? `인증 앱 ${short(id)}`;
+  return <div className={s.studioBody}>
+    <section className={s.studioSection} aria-labelledby="factors-title">
+      <h2 id="factors-title" className={s.sectionTitle}>인증 앱</h2>
+      <p className={s.meta}>2단계 인증에서 고르는 이름입니다. 이름만 바뀌고 인증 앱 등록과 코드는 그대로입니다.</p>
+      {renamed && <p className={s.meta} role="status">인증 앱 이름을 바꿨습니다.</p>}
+      {factors.length === 0 && <Empty>승인된 인증 앱이 없습니다.</Empty>}
+      {factors.map((factor) => <article className={s.card} key={factor.id} data-factor-id={factor.id}>
+        <div className={s.row}><h3>{factor.label}</h3><span className={s.meta}>등록 <Time at={factor.approved_at} /> · ID {short(factor.id)}</span></div>
+        <form action={rename?.(factor.id)} className={s.inline}>
+          <TextInput name="label" label="새 이름" aria-label={`${factor.label}의 새 이름`} defaultValue={factor.label} required maxLength={LABEL_MAX}
+            autoComplete="off" maw={320} w="100%" disabled={!rename} />
+          <PendingButton variant="default" size="xs" style={{ alignSelf: 'flex-end' }} disabled={!rename}>이름 저장</PendingButton>
+        </form>
+        {/* Replacement: only when two are approved and none is in progress; the other factor is kept and verifies the change. */}
+        {factors.length === 2 && !replacement && <details className={s.replace} open={replaceTarget === factor.id || undefined}>
+          <summary>이 인증 앱 교체</summary>
+          <form action={replace?.(factor.id)} className={s.stack}>
+            <p className={s.meta}><strong>{label(factors.find((other) => other.id !== factor.id)!.id)}</strong>은(는) 그대로 유지되고 계속 쓸 수 있습니다.
+              그 앱의 현재 코드로 본인임을 확인하면 <strong>{factor.label}</strong>의 운영 화면 승인이 바로 해제되고 인증 서버에서도 제거됩니다.
+              이어서 15분 안에 새 인증 앱 하나를 등록할 수 있습니다.</p>
+            <TextInput name="code" label={`유지할 인증 앱(${label(factors.find((other) => other.id !== factor.id)!.id)})의 6자리 코드`} inputMode="numeric"
+              autoComplete="one-time-code" pattern="[0-9 ]{6,7}" maxLength={7} required maw={260} disabled={!replace} />
+            <div><PendingButton size="xs" color="red" variant="light" disabled={!replace}>확인하고 교체 시작</PendingButton></div>
+            {!replace && <p className={s.meta}>{disabledNote}</p>}
+          </form>
+        </details>}
+      </article>)}
+      {replacement && <ReplacementPanel replacement={replacement} label={label} retry={retry} cancel={cancel} replaceHref={replaceHref} />}
+      {enrollOpen && !replacement && (canAdd
+        ? <p className={s.meta}>인증 앱 등록 기간이 열려 있습니다{enrollUntil ? ` (${seoul(enrollUntil)} KST까지)` : ''}. <Link href={addHref}>예비 인증 앱 추가</Link></p>
+        : <p className={s.meta}>인증 앱 등록 기간이 열려 있지만, 이미 최대 2개가 등록되어 있습니다.</p>)}
+      {factors.length === 1 && !replacement && !enrollOpen && <p className={s.meta}>예비 인증 앱이 없습니다. 하나를 잃어버리면 들어올 수 없으니, 운영 문서(docs/ADMIN.md)에 따라 등록 기간을 열고 예비 인증 앱을 추가하세요.</p>}
+    </section>
+    {revoked.length > 0 && <section className={s.studioSection} aria-labelledby="revoked-title">
+      <h2 id="revoked-title" className={s.sectionTitle}>승인 해제됐지만 인증 서버에 남은 인증 앱</h2>
+      <p className={s.meta}>운영 화면에는 들어올 수 없습니다. 인증 서버에서도 제거해 정리하세요.</p>
+      {revoked.map((factor) => <article className={s.card} key={factor.id}>
+        <div className={s.row}><h3>{factor.label}</h3><span className={s.meta}>승인 해제 <Time at={factor.revoked_at} /> · ID {short(factor.id)}</span></div>
+        <form action={removeRevoked?.(factor.id)}><PendingButton size="xs" variant="default" disabled={!removeRevoked}>인증 서버에서 제거</PendingButton></form>
+      </article>)}
+    </section>}
+    <aside className={s.notice} aria-labelledby="phone-note">
+      <h2 id="phone-note" className={s.sectionTitle}>휴대폰 앱에서 지우면?</h2>
+      <p>인증 앱(휴대폰)에서 항목을 지워도 이 계정의 인증 서버 등록은 그대로 남습니다. 교체하거나 정리할 때는 이 화면의 <strong>이 인증 앱 교체</strong>를 쓰세요.
+        휴대폰을 잃어버렸다면 남은 인증 앱으로 교체하고, 둘 다 잃어버렸다면 운영 문서(docs/ADMIN.md)의 복구 절차를 따르세요.</p>
+    </aside>
+  </div>;
+}
+
+function ReplacementPanel({ replacement, label, retry, cancel, replaceHref }: {
+  replacement: Replacement; label: (id: string) => string; retry?: (id: string) => Action; cancel?: (id: string) => Action; replaceHref: string;
+}) {
+  const steps = [
+    { done: true, text: `${label(replacement.retained)} 코드로 본인 확인` },
+    { done: replacement.stage !== 'verified', text: '이전 인증 앱 운영 승인 해제' },
+    { done: replacement.stage === 'removed', text: '인증 서버에서 이전 인증 앱 제거' },
+    { done: false, text: '새 인증 앱 등록 (한 개)' },
+  ];
+  return <section className={s.replacePanel} aria-labelledby="replace-title" role="region">
+    <h3 id="replace-title">인증 앱 교체 진행 중</h3>
+    <ol className={s.steps}>{steps.map((step) => <li key={step.text} data-done={step.done ? 'true' : undefined}>
+      <span aria-hidden="true">{step.done ? '✓' : '○'}</span> {step.text}<span className={s.srOnly}>{step.done ? ' (완료)' : ' (남음)'}</span></li>)}</ol>
+    {replacement.stage === 'removed' && (replacement.can_enroll
+      ? <p><Link href={replaceHref} className={s.primaryLink}>새 인증 앱 등록하기</Link> <span className={s.meta}>{seoul(replacement.expires_at)} KST까지 · 한 번만 쓸 수 있습니다</span></p>
+      : <p className={s.meta}>{replacement.this_session ? '등록 허용 시간이 지났습니다.' : '교체를 시작한 로그인 세션에서만 새 인증 앱을 등록할 수 있습니다.'} 취소한 뒤 등록 기간을 열어 추가하세요.</p>)}
+    {replacement.stage !== 'removed' && <p className={s.meta}>{replacement.stage === 'revoked'
+      ? '이전 인증 앱의 운영 승인은 해제되었지만 인증 서버에서 아직 제거하지 못했습니다. 다시 시도해 주세요.'
+      : '이전 인증 앱 승인 해제가 끝나지 않았습니다. 계속 진행해 주세요.'}</p>}
+    <div className={s.inline}>
+      {replacement.stage !== 'removed' && <form action={retry?.(replacement.id)}><PendingButton size="xs" disabled={!retry}>{replacement.stage === 'revoked' ? '제거 다시 시도' : '계속 진행'}</PendingButton></form>}
+      <form action={cancel?.(replacement.id)}><PendingButton size="xs" variant="default" disabled={!cancel}>교체 취소</PendingButton></form>
+    </div>
+    <p className={s.footnote}>취소해도 이미 승인 해제된 인증 앱은 다시 승인되지 않습니다. {label(replacement.retained)}은(는) 그대로 쓸 수 있습니다.</p>
+  </section>;
+}

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { isGoogleOAuthSession, safeNextPath, siteOriginFrom, supabaseConfigFrom, viewerFromUser } from '../lib/auth/policy.ts';
 import { errorCode, errorMessage, errorStatus } from '../lib/commerce/errors.ts';
-import { safeStudioPath, studioMfaPath, studioPath } from '../lib/admin/paths.ts';
+import { safeStudioPath, studioMfaPath, studioNav, studioPath, studioSecurityPath } from '../lib/admin/paths.ts';
 
 test('T18: post-login redirect accepts only allowlisted same-origin paths', () => {
   assert.equal(safeNextPath('/library'), '/library');
@@ -23,9 +23,17 @@ test('STUDIO paths: one base, and the second-factor step returns only to studio 
   assert.equal(studioPath(), '/studio');
   assert.equal(studioPath('audit'), '/studio/audit');
   assert.equal(studioMfaPath, '/studio/mfa');
-  for (const ok of ['/studio', '/studio/orders', '/studio/products', '/studio/downloads', '/studio/audit']) assert.equal(safeStudioPath(ok), ok);
+  for (const ok of ['/studio', '/studio/orders', '/studio/products', '/studio/downloads', '/studio/audit', '/studio/settings/security']) assert.equal(safeStudioPath(ok), ok);
+  assert.equal(studioSecurityPath, '/studio/settings/security');
+  // Navigation: operations sections, then 설정, which is current on any settings page and only there.
+  assert.deepEqual(studioNav.map((item) => item.name), ['요약', '주문·입금', '상품', '다운로드', '방문 분석', '감사 기록', '설정']);
+  const current = (path: string) => studioNav.filter((item) => item.current(path)).map((item) => item.name);
+  assert.deepEqual(current('/studio'), ['요약']);
+  assert.deepEqual(current('/studio/settings/security'), ['설정']);
+  assert.deepEqual(current('/studio/settings'), ['설정']);
+  assert.deepEqual(current('/studio/settingsx'), []);
   for (const other of ['/studio/mfa', '/studio/unknown', '/admin', '/admin/orders', '/library', 'https://evil.example/studio',
-    '//evil.example/studio', '/studio/orders?x=1', '/studio/../library', '', null, 42]) {
+    '//evil.example/studio', '/studio/orders?x=1', '/studio/../library', '/studio/settings', '/studio/settings/security/x', '', null, 42]) {
     assert.equal(safeStudioPath(other), '/studio', String(other));
   }
 });

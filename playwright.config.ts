@@ -37,8 +37,24 @@ export default defineConfig({
         SUPABASE_SECRET_KEY: 'sb_secret_mock', COCONENNE_SITE_URL: 'http://127.0.0.1:3277',
         // TEST ONLY: stands in for the public storage URL of the free workbook.
         COCONENNE_FREE_WORKBOOK_URL: 'http://127.0.0.1:54329/free/test-free-workbook.pdf',
+        // TEST ONLY: visitor analytics on, against the mock's Umami stand-in (real tracker, local endpoints).
+        COCONENNE_ANALYTICS_TRACKING: '1', UMAMI_SCRIPT_URL: 'http://127.0.0.1:54329/umami/script.js', UMAMI_HOST_URL: 'http://127.0.0.1:54329/umami',
+        UMAMI_WEBSITE_ID: '4b7d2f1e-1c2b-4a5d-9e8f-0a1b2c3d4e5f', UMAMI_API_URL: 'http://127.0.0.1:54329/umami/v1', UMAMI_API_KEY: 'umami_test_key_0123456789',
       },
       url: 'http://127.0.0.1:3277',
+    },
+    // Production mode in Umami Hobby (dashboard) mode: real Studio auth against the mock, no reader key.
+    // UMAMI_API_URL points at the mock so any accidental API read would be recorded; UMAMI_SCRIPT_URL is
+    // deliberately missing to show a "missing" setting. Tracking is off.
+    {
+      command: 'pnpm start --port 3278',
+      env: {
+        COCONENNE_DEMO: '0', SUPABASE_URL: 'http://127.0.0.1:54329', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_mock',
+        SUPABASE_SECRET_KEY: 'sb_secret_mock', COCONENNE_SITE_URL: 'http://127.0.0.1:3278',
+        UMAMI_WEBSITE_ID: '4b7d2f1e-1c2b-4a5d-9e8f-0a1b2c3d4e5f', UMAMI_API_URL: 'http://127.0.0.1:54329/umami/v1',
+        UMAMI_DASHBOARD_URL: 'https://cloud.umami.is/analytics/us/websites/4b7d2f1e-1c2b-4a5d-9e8f-0a1b2c3d4e5f',
+      },
+      url: 'http://127.0.0.1:3278',
     },
   ],
 });

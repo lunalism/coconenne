@@ -1,0 +1,95 @@
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { StudioShell } from '@/components/studio-shell';
+import { AuditView, DownloadsView, href, OrdersView, ProductsView, SecurityView, SummaryView } from '@/components/studio-views';
+import { auditKinds } from '@/lib/admin/audit';
+import { studioSections } from '@/lib/admin/paths';
+import { parsePage, parseSort } from '@/lib/admin/list';
+import { parseRange, rangeQuery } from '@/lib/admin/range';
+import { localHost } from '@/lib/demo/session';
+import { scenarios, studioFixture, type Scenario } from '@/lib/demo/studio-fixtures';
+import { visitorFixture } from '@/lib/demo/visitor-fixtures';
+import { AnalyticsStatusView, VisitorCountries, VisitorsView } from '@/components/studio-visitors';
+import { analyticsStatusFrom } from '@/lib/analytics/policy';
+import { orderStatus } from '@/lib/labels';
+import s from '@/app/site.module.css';
+
+export const metadata = { title: '운영 화면 검토 (합성 데이터)', robots: { index: false, follow: false } };
+
+/**
+ * LOCAL REVIEW ONLY. Renders the Studio dashboard views with synthetic fixtures so every screen and state
+ * can be reviewed without an operator grant. It is not the Studio: it reads no database, has no actions
+ * (buttons are disabled) and exists only with COCONENNE_DEMO=1 on a loopback host (app/demo/layout.tsx
+ * plus the check below). Production authorization is unchanged; /studio still requires grant + aal2.
+ */
+export default async function DemoStudio({ params, searchParams }: {
+  params: Promise<{ scenario: string; section?: string[] }>;
+  searchParams: Promise<{ range?: string; from?: string; to?: string; product?: string; status?: string; open?: string; kind?: string; page?: string; sort?: string; replace?: string; analytics?: string }>;
+}) {
+  if (!await localHost()) notFound();
+  const { scenario, section = [] } = await params;
+  const current = scenarios.find((item) => item.key === scenario);
+  if (!current) notFound();
+  const base = `/demo/studio/${scenario}`;
+  const settings = section.length === 2 && section[0] === 'settings' && section[1] === 'security';
+  const active = settings ? { key: 'settings/security', name: '보안 설정' } : section.length <= 1 ? studioSections.find((tab) => tab.key === (section[0] ?? '')) : undefined;
+  if (!active) notFound();
+  const path = active.key ? `${base}/${active.key}` : base;
+  const query = await searchParams;
+  const range = parseRange(query);
+  const page = parsePage(query.page);
+  const fixture = studioFixture(scenario as Scenario);
+  const product = fixture.products.some((item) => item.slug === query.product) ? query.product! : '';
+
+  let body: React.ReactNode = null;
+  // Visitor analytics. Default: Hobby ('dashboard' mode, what production uses), with synthetic settings
+  // (?analytics=hobby-off: nothing set). ?analytics=api: the future API mode with synthetic figures.
+  const apiMode = query.analytics === 'api';
+  const hobby = analyticsStatusFrom(query.analytics === 'hobby-off' ? {} : {
+    UMAMI_WEBSITE_ID: '00000000-0000-4000-8000-000000000000', UMAMI_SCRIPT_URL: 'https://cloud.umami.is/script.js',
+    UMAMI_DASHBOARD_URL: 'https://cloud.umami.is/',
+  });
+  const visitors = visitorFixture(scenario as Scenario, range);
+  if (active.key === '') body = <SummaryView base={base} range={range} result={fixture.metrics(range)}
+    visitors={apiMode ? <VisitorCountries result={visitors} href={href(`${base}/analytics`, { ...rangeQuery(range), analytics: 'api' })} /> : undefined} />;
+  if (active.key === 'analytics') body = apiMode ? <VisitorsView path={path} range={range} result={visitors} keep={{ analytics: 'api' }} /> : <AnalyticsStatusView status={hobby} />;
+  if (active.key === 'orders') {
+    const status = query.status && query.status in orderStatus ? query.status : '';
+    const open = query.open === '1' && (status === 'awaiting_payment' || status === 'refund_requested');
+    const sort = parseSort('orders', query.sort, open ? 'created_asc' : undefined);
+    body = <OrdersView base={base} range={range} result={fixture.metrics(range, product)} products={fixture.products} product={product}
+      status={status} open={open} sort={sort.key} list={fixture.orders(range, product, status, open, sort, page)} />;
+  }
+  if (active.key === 'products') body = <ProductsView base={base} range={range} result={fixture.metrics(range)} />;
+  if (active.key === 'downloads') {
+    const sort = parseSort('downloads', query.sort);
+    body = <DownloadsView base={base} range={range} result={fixture.metrics(range, product)}
+      products={fixture.products} product={product} sort={sort.key} list={fixture.attempts(range, product, sort, page)} />;
+  }
+  if (active.key === 'audit') {
+    const kind = auditKinds.includes(query.kind ?? '') ? query.kind! : '';
+    const sort = parseSort('audit', query.sort);
+    body = <AuditView base={base} range={range} kind={kind} sort={sort.key} list={fixture.audit(range, kind, sort, page)} />;
+  }
+  // Security review states: populated = two factors (replace form), empty = one factor and no spare,
+  // error = a replacement stuck after revocation plus a revoked factor still registered (partial failure).
+  if (settings) body = <SecurityView factors={fixture.factors} enrollOpen={false} renamed={false} addHref={base} replaceHref={base}
+    replacement={fixture.replacement} revoked={fixture.revoked} replaceTarget={query.replace} />;
+
+  return <>
+    <nav className={s.reviewBar} aria-label="검토 상태">
+      <strong>합성 데이터 검토 화면</strong>
+      {scenarios.map((item) => <Link key={item.key} href={`/demo/studio/${item.key}${active.key ? `/${active.key}` : ''}`}
+        aria-current={item.key === scenario ? 'page' : undefined}>{item.name}</Link>)}
+      {(active.key === '' || active.key === 'analytics') && <>
+        <strong>방문 분석</strong>
+        {([['', 'Hobby (운영 방식)'], ['hobby-off', 'Hobby · 미설정'], ['api', 'API 모드 (향후)']] as const).map(([mode, name]) =>
+          <Link key={mode} href={`${path}${mode ? `?analytics=${mode}` : ''}`} aria-current={(query.analytics ?? '') === mode ? 'page' : undefined}>{name}</Link>)}
+      </>}
+    </nav>
+    <StudioShell base={base} badge="합성 데이터" title={active.name} path={path}
+      description="로컬 검토용 합성 데이터입니다. 실제 주문·고객·지표가 아니며 버튼은 실행되지 않습니다.">
+      {body}
+    </StudioShell>
+  </>;
+}

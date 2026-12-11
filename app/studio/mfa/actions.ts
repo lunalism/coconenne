@@ -24,7 +24,8 @@ export async function startEnrollment(_previous: EnrollState, form: FormData): P
   const { supabase } = await requireCustomer(studioMfaPath);
   const access = await studioAccess(supabase);
   if (!access.granted) forbidden();
-  if (!access.enroll_open) return { error: errorMessage('CN_ENROLL_CLOSED') };
+  // The owner-set window, or this session's single-use replacement authorization (migration 6).
+  if (!access.enroll_open && !access.replacement?.can_enroll) return { error: errorMessage('CN_ENROLL_CLOSED') };
   if ((access.approved_factors?.length ?? 0) >= 2) return { error: errorMessage('CN_MFA_FACTOR_LIMIT') };
   // The operator's own name for this authenticator, stored by Supabase as the factor's friendly_name.
   const label = cleanLabel(form.get('label'));
@@ -70,7 +71,7 @@ export async function verifyCode(_previous: VerifyState, form: FormData): Promis
   const { supabase, viewer } = await requireCustomer(studioMfaPath);
   const access = await studioAccess(supabase);
   if (!access.granted) forbidden();
-  if (enrolling ? !access.enroll_open : !(access.approved_factors ?? []).includes(factorId)) {
+  if (enrolling ? !(access.enroll_open || access.replacement?.can_enroll) : !(access.approved_factors ?? []).includes(factorId)) {
     return { error: enrolling ? errorMessage('CN_ENROLL_CLOSED') : '확인할 수 없는 인증 앱입니다.' };
   }
   // The session id does not change when Supabase raises the session to aal2.

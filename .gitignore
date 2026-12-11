@@ -156,11 +156,25 @@ vite.config.ts.timestamp-*
 .nx/workspace-data
 .nx/migrate-runs
 
-# Generated Next.js types and local prototype state
+# Generated Next.js types and local prototype state (synthetic demo SQLite store)
 next-env.d.ts
 .coconenne/
+
+# Generated test output: Playwright results, screenshots, traces, videos and reports
 playwright-report/
 test-results/
+blob-report/
+playwright/.cache/
+*.trace.zip
+
+# Local tooling state: Supabase CLI working files, throwaway Postgres clusters and SQLite files.
+# Migrations, verify.sql, checks, drafts, test sources and synthetic fixtures stay tracked.
+supabase/.temp/
+supabase/.branches/
+supabase/.env
+tests/**/pgdata/
+tests/**/*.sqlite
+tests/**/*.db
 
 # macOS Finder metadata
 .DS_Store

@@ -3,9 +3,13 @@ import './base.css';
 import { ColorSchemeScript, MantineProvider, mantineHtmlProps } from '@mantine/core';
 import type { Metadata, Viewport } from 'next';
 import Link from 'next/link';
+import { Suspense } from 'react';
 import { FooterAuth } from '@/components/footer-auth';
 import { FooterStatus } from '@/components/footer-status';
 import { HeaderAuth } from '@/components/header-auth';
+import { NavigationProgress } from '@/components/navigation-progress';
+import { VisitorTracker } from '@/components/visitor-tracker';
+import { trackingConfig } from '@/lib/analytics/server';
 import { SiteNav } from '@/components/site-nav';
 import { theme } from '@/components/theme';
 import { pretendard } from '@/lib/typography';
@@ -21,10 +25,15 @@ export const metadata: Metadata = {
 export const viewport: Viewport = { width: 'device-width', initialScale: 1, viewportFit: 'cover' };
 
 export default function Layout({ children }: { children: React.ReactNode }) {
+  const analytics = trackingConfig();
   return <html lang="ko" className={pretendard.variable} {...mantineHtmlProps}>
     <head><ColorSchemeScript forceColorScheme="light" /></head>
     <body>
       <MantineProvider theme={theme} forceColorScheme="light">
+        {/* useSearchParams inside: its own Suspense boundary so static rendering is unaffected. */}
+        <Suspense fallback={null}><NavigationProgress /></Suspense>
+        {/* Visitor analytics (Umami): off unless COCONENNE_ANALYTICS_TRACKING=1 and its settings are valid (DEC-050). */}
+        {analytics && <VisitorTracker config={analytics} />}
         <a className={s.skip} href="#main">본문 바로가기</a>
         <header className={s.header}>
           <div className={s.headerInner}>

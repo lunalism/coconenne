@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { cleanLabel } from '@/lib/admin/labels';
-import { studioBase, studioPath } from '@/lib/admin/paths';
+import { studioBase, studioPath, studioSecurityPath } from '@/lib/admin/paths';
 import { requireAdmin } from '@/lib/auth/session';
 import { errorCode } from '@/lib/commerce/errors';
 import { isUuid } from '@/lib/commerce/labels';
@@ -85,7 +85,7 @@ export async function verifyAsset(assetId: string) {
  * display label changes: no factor, secret or session is touched.
  */
 export async function renameFactor(factorId: string, form: FormData) {
-  const back = studioPath('');
+  const back = studioSecurityPath;
   const { supabase } = await requireAdmin(back);
   if (!isUuid(factorId)) redirect(`${back}?error=CN_MFA_FACTOR_INVALID`);
   const label = cleanLabel(form.get('label'));
@@ -94,4 +94,94 @@ export async function renameFactor(factorId: string, form: FormData) {
   if (error) redirect(`${back}?error=${errorCode(error)}`);
   revalidatePath(studioBase, 'layout');
   redirect(`${back}?renamed=1`);
+}
+
+// ---------------------------------------------------------------------------
+// Authenticator replacement (migration 6, DEC-048). Order and checks:
+//  1. the operator's code for the authenticator they KEEP is counted (studio_mfa_attempt, secret key)
+//     and verified by Supabase, so this session is freshly upgraded with the kept factor;
+//  2. studio_replacement_begin (secret key) binds a 15-minute replacement to this session;
+//  3. studio_replacement_revoke ends this app's approval of the replaced factor (SQL keeps the kept one);
+//  4. Supabase removes the replaced factor (mfa.unenroll; aal2 needed), and studio_replacement_removed
+//     confirms in SQL that it is gone. Then /studio/mfa may approve ONE new factor in this session.
+// Every step is retry-safe; a failure after step 3 leaves the old factor unable to open the studio.
+// No codes, secrets or tokens are logged or stored.
+// ---------------------------------------------------------------------------
+
+async function advanceReplacement(supabase: Awaited<ReturnType<typeof requireAdmin>>['supabase'], id: string, target: string) {
+  const { data: stage, error } = await supabase.rpc('studio_replacement_revoke', { p_id: id });
+  if (error) return errorCode(error);
+  if (stage === 'revoked') {
+    const { error: unenrollError } = await supabase.auth.mfa.unenroll({ factorId: target });
+    // Already gone counts as removed; the database checks auth.mfa_factors itself.
+    if (unenrollError && unenrollError.code !== 'mfa_factor_not_found') return 'CN_REPLACE_UNENROLL_FAILED';
+    const { error: removedError } = await supabase.rpc('studio_replacement_removed', { p_id: id });
+    if (removedError) return errorCode(removedError);
+  }
+  return null;
+}
+
+export async function beginReplacement(targetId: string, form: FormData) {
+  const back = studioSecurityPath;
+  const { supabase, viewer, access } = await requireAdmin(back);
+  const approved = access.approved_factors ?? [];
+  // Only one of this operator's two approved factors; the other one is kept. Never the last factor.
+  if (!isUuid(targetId) || !approved.includes(targetId) || approved.length !== 2) redirect(`${back}?error=CN_MFA_FACTOR_INVALID`);
+  if (access.replacement) redirect(`${back}?error=CN_REPLACE_OPEN`);
+  const retained = approved.find((id) => id !== targetId)!;
+  const code = String(form.get('code') ?? '').replace(/\s+/g, '');
+  if (!/^\d{6}$/.test(code)) redirect(`${back}?error=CN_MFA_CODE_FORMAT&replace=${targetId}`);
+  const { data: verified } = await supabase.auth.getClaims();
+  const sessionId = verified?.claims?.session_id;
+  const service = createServiceClient();
+  if (typeof sessionId !== 'string' || !isUuid(sessionId) || !service) redirect(`${back}?error=CN_MFA_SESSION_INVALID`);
+  const { data: gate, error: gateError } = await service.rpc('studio_mfa_attempt', { p_user: viewer.id, p_session: sessionId });
+  if (gateError) redirect(`${back}?error=${errorCode(gateError)}`);
+  if (!(gate as { allowed: boolean }).allowed) redirect(`${back}?error=CN_MFA_LOCKED`);
+  const { error: verifyError } = await supabase.auth.mfa.challengeAndVerify({ factorId: retained, code });
+  if (verifyError) redirect(`${back}?error=CN_MFA_CODE_WRONG&replace=${targetId}`);
+  const { data: id, error: beginError } = await service.rpc('studio_replacement_begin', {
+    p_user: viewer.id, p_session: sessionId, p_retained: retained, p_target: targetId,
+  });
+  if (beginError) {
+    // The session is now upgraded with the kept factor; register it under that (approved) factor so it stays a studio session.
+    await service.rpc('studio_mfa_register', { p_user: viewer.id, p_session: sessionId, p_factor: retained });
+    redirect(`${back}?error=${errorCode(beginError)}`);
+  }
+  const problem = await advanceReplacement(supabase, String(id), targetId);
+  revalidatePath(studioBase, 'layout');
+  redirect(problem ? `${back}?error=${problem}` : back);
+}
+
+export async function retryReplacement(id: string) {
+  const back = studioSecurityPath;
+  const { supabase, access } = await requireAdmin(back);
+  const open = access.replacement;
+  if (!open || open.id !== id) redirect(`${back}?error=CN_REPLACE_NOT_FOUND`);
+  const problem = await advanceReplacement(supabase, open.id, open.target);
+  revalidatePath(studioBase, 'layout');
+  redirect(problem ? `${back}?error=${problem}` : back);
+}
+
+export async function cancelReplacement(id: string) {
+  const back = studioSecurityPath;
+  const { supabase } = await requireAdmin(back);
+  if (!isUuid(id)) redirect(`${back}?error=CN_REPLACE_NOT_FOUND`);
+  const { error } = await supabase.rpc('studio_replacement_cancel', { p_id: id });
+  if (error) redirect(`${back}?error=${errorCode(error)}`);
+  revalidatePath(studioBase, 'layout');
+  redirect(back);
+}
+
+/** Removes from Supabase Auth a factor whose studio approval was already revoked; only ids the database lists. */
+export async function removeRevokedFactor(factorId: string) {
+  const back = studioSecurityPath;
+  const { supabase, access } = await requireAdmin(back);
+  if (!(access.revoked_factors ?? []).some((factor) => factor.id === factorId)) redirect(`${back}?error=CN_MFA_FACTOR_INVALID`);
+  const { error: unenrollError } = await supabase.auth.mfa.unenroll({ factorId });
+  if (unenrollError && unenrollError.code !== 'mfa_factor_not_found') redirect(`${back}?error=CN_REPLACE_UNENROLL_FAILED`);
+  const { error } = await supabase.rpc('studio_revoked_factor_removed', { p_factor: factorId });
+  if (error) redirect(`${back}?error=${errorCode(error)}`);
+  revalidatePath(studioBase, 'layout');
+  redirect(back);
 }

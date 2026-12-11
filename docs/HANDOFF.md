@@ -1,6 +1,94 @@
 # Handoff
 
-Updated 2026-12-11 (Asia/Seoul), sixteenth session.
+Updated 2026-12-11 (Asia/Seoul), session 21.
+
+## Session 22: release of sessions 17–21
+- **Owner-observed (2026-12-11, not seen by Claude):** production migrations 5 (`20261215000000_studio_metrics.sql`) and 6 (`20261216000000_studio_factor_replacement.sql`) applied in order; all 26 `supabase/verify.sql` values matched exactly (`functions 19`, `studio_tables 4`, `authenticated_begins_replacement false`, …).
+- **Release:** sessions 17–21 committed together and pushed to `origin/main` (commit and live results recorded with the next change). Umami tracking stays off (no `COCONENNE_ANALYTICS_TRACKING`); no prices, publication, bank details, grants or authenticators changed. The owner checks the signed-in dashboard and 설정 → 보안; authenticator replacement is not exercised on production.
+- **Next task (not started):** workbook pricing and manual bank-transfer checkout.
+
+## Session 21: Umami Hobby mode, metric wording, repository tracking (local, uncommitted)
+- **Follow-up (same session):** new browser test ANALYTICS-02 runs the real protected `/studio/analytics` on a Hobby-mode server (port 3278: website ID and dashboard URL set, script URL missing, API URL set but no key): signed-out 307, no grant 403, aal1 → `/studio/mfa`, aal2 → status page with configured/missing/optional settings, the private dashboard link (new tab, `noopener noreferrer`, no iframe), no figures, no summary country card, and **zero** Umami API requests or collection sends. API mode no longer derives “그 밖의 국가” or “알 수 없음” by subtraction (additivity of per-country distinct counts is not documented); only listed countries are shown, each ÷ total visitors on a fixed scale. New `supabase/checks/studio_metrics_state.sql` for checking migration 5 before 6 (verify.sql needs migration 6; tested 4 → 5 → 6 on PGlite). Checks: `pnpm test` 56/56, typecheck clean, build passes, `pnpm test:browser` 17/17.
+- **Owner decision (DEC-051):** Umami Cloud Hobby, no paid plan. Production Studio → 방문 분석 shows configuration status, Hobby limits, counted pages and a link to the owner's Umami dashboard (`UMAMI_DASHBOARD_URL`; https; `/share/` refused; nothing embedded). No summary country card, no server Umami requests. API views kept as API mode (only with a reader key). Tracking stays off.
+- **Definitions checked:** the docs' `openapi.json` (stats `visitors` = “Unique visitor counts”; metrics `y` = “Count of views/events or unique visitors”, no per-type list) and Umami v3.5.1 source (country/device/path/referrer `count(distinct session_id)`, empty values excluded; events `count(*)`). UI: visitors as plain numbers (no 명, not called sessions); country bars on a fixed 0–100% scale of total visitors (derived rows later removed, see follow-up); device/page/referrer tables marked 잠정 (the old “많이 본 페이지 · 페이지뷰” label was wrong per the source).
+- **Demo:** `/demo/studio/<scenario>/analytics` = Hobby with synthetic settings; `?analytics=hobby-off` = nothing set; `?analytics=api` = API mode with synthetic figures (populated/empty/error).
+- **Repository tracking:** reviewed `supabase/`, `tests/`, `test-results/`. Nothing generated was tracked (`git ls-files -ci` empty); `test-results/` and `playwright-report/` were already ignored. `.gitignore` now also ignores `blob-report/`, `playwright/.cache/`, `*.trace.zip`, `supabase/.temp/`, `supabase/.branches/`, `supabase/.env`, `tests/**/pgdata/`, `tests/**/*.sqlite|*.db`. Migrations, `verify.sql`, checks, drafts, test sources, the mock, the Postgres stub and the vendored tracker stay tracked. Scan: only synthetic identifiers (`example.test`, test UUIDs), no keys, tokens, sessions or personal paths.
+- **Checks:** `tests/analytics.test.ts` 8/8; typecheck clean; build passes; final full runs: `pnpm test` 55/55, `pnpm test:browser` 16/16. Postgres tests not rerun (no SQL change).
+
+## Session 20: Umami visitor analytics, off by default (DEC-050; local, uncommitted)
+Builds on the uncommitted sessions 17–19. No Umami account or paid service created, no production collection, nothing committed, pushed, deployed or applied.
+
+- **Research (official sources, 2026-12-11):** umami.is/pricing and docs.umami.is. Cloud Hobby US$0 (100K events, 6-month retention, **no API**); Pro US$20/month (1M events, API, 2-year retention); region US or EU fixed at sign-up; no cookies; visitors = hash(website, IP, User-Agent, monthly salt); country from IP geolocation, IP not stored as a field. Self-hosting: v3.5.1, Node 20.19+, PostgreSQL ≥ 12.14, `DATABASE_URL` + `APP_SECRET`. Not confirmed from docs: the exact Cloud script URL (copy it from the dashboard) and the per-type meaning of metrics `y`.
+- **Recommendation:** Umami Cloud Pro; setup steps in ANALYTICS “Setup steps”.
+- **Code:** `lib/analytics/policy.ts` (allowlist, sanitizer, config), `lib/analytics/umami.ts` (reader: Seoul windows, 5 s timeout, error codes without the key), `lib/analytics/server.ts`, `components/visitor-tracker.tsx` (root layout; loads only on countable pages), `components/free-pdf-link.tsx`, `components/studio-visitors.tsx` (Studio → 방문 분석 and the summary card), `lib/demo/visitor-fixtures.ts` (populated/empty/error, `?analytics=off`). New Studio section `analytics` (nav, skeleton, demo). Test-only: the mock serves the real Umami tracker (`tests/support/vendor/`, MIT, hash recorded) plus collection and read endpoints.
+- **Bug found by the browser test and fixed:** with auto-tracking off, the real tracker keeps the URL/referrer from page load after client navigation, so events were attributed to the wrong page; the site now supplies the current path for every payload and drops the referrer after the first pageview.
+- **Checks:** `pnpm test` 53/53; typecheck clean; clean build (known Google Sans warning only); `pnpm test:browser` 16/16 including new ANALYTICS-01 and analytics parts of STUDIO-UI and STUDIO-REVIEW. Postgres tests not rerun (no SQL change).
+- **Docs:** ANALYTICS (hosting comparison, definitions, configuration, setup), SECURITY_PRIVACY (inventory section), PRIVACY_POLICY_DRAFT (marked inputs for analytics; still not for publication), SUPABASE_SETUP §4, DECISIONS DEC-050, TASKS METRIC-01.
+- **Not verified:** a real Umami account, API responses from Umami Cloud (the reader was tested against a local stand-in shaped from the docs), production behaviour, ad-blocker effects.
+
+## Session 19: compact Studio, authenticator replacement, navigation feedback (local, uncommitted)
+Builds on the uncommitted sessions 17–18. Nothing committed, pushed, deployed or applied; no live data, authenticators, grants, enrolment window, prices or provider settings changed. Deployed state is still `278265e` (session 16).
+
+- **Studio layout (DEC-049):** ≈28 px titles, 14 px body, 28/32 px metric values, one content grid. The summary reads: current queues (입금 대기, 환불 검토, **다운로드 미해결**; “현재 기준 · 기간과 무관”) → period toolbar (7일 / 30일 / 직접 선택, dates only for custom) → one statistics row → charts → recent orders. The download card no longer mixes current and period counts: migration 5's `queue` gained `download_unresolved` / `download_oldest` (ANALYTICS). Status pills with text, issue-first product cells, right-aligned tabular amounts, short times with the exact KST time in `title`/`datetime`, server-side paging (25) and sorting for orders, attempts and audit (totals independent of the page), chart read-outs on hover/focus/touch (tables kept), definitions in “?” help. The “관리자 ·” prefix is gone from page headings (browser titles keep it).
+- **Authenticator replacement (DEC-048):** 설정 → 보안 → 이 인증 앱 교체, verified with the code of the app that is kept; 15-minute single-use authorization bound to the session; revoke → Supabase unenroll → database confirmation → one new factor. Partial failure leaves the old factor unapproved and shows 제거 다시 시도 (never expires); cancel never restores approval; leftovers can be removed from the same page; the last factor is never offered. New migration 6, `supabase/migrations/20261216000000_studio_factor_replacement.sql`, **not applied** (rollout SUPABASE_SETUP §1.4; `verify.sql` now 26 values, `functions 19`, `studio_tables 4`). Runbook: ADMIN “Replacing an authenticator”.
+- **Navigation feedback (DEC-049):** `instrumentation-client.ts` (`onRouterTransitionStart`) → `components/navigation-progress.tsx` (180 ms delay, indeterminate, ends when the committed URL changes, reduced motion, one announcement). Studio data streams in a Suspense boundary after `requireAdmin` (`components/studio-skeleton.tsx`); prices (`components/issue-price.tsx`) and the issue page's purchase panel stream after `notFound`, so 307/403/404 are unchanged (no `loading.tsx` above those routes). `components/pending-button.tsx` on Studio actions, filters (`next/form`), the order and refund forms.
+- **Mock:** `tests/support/mock-supabase.mjs` mirrors migration 6 (begin/revoke/removed/cancel/leftover, provider unenroll with an injectable failure and session downgrade), audit paging with `Content-Range`, and the new queue fields.
+- **Checks (2026-12-11, macOS arm64, Node 24.22.3, Chrome):** `pnpm test` 47/47 (incl. PGlite STUDIO-08 queue scope and STUDIO-09 replacement lifecycle); `pnpm typecheck` clean; clean `pnpm build` (only the known Google Sans warning, MAINT-02); `pnpm test:browser` 15/15, new NAV-01 (delayed RSC responses: no bar on fast navigation, bar only after ≥150 ms, failed navigation falls back without a stuck bar, rapid clicks, back/forward, query-only, modifier-click, pending filter sends one request, reduced motion) and NAV-02 (status codes), STUDIO-UI extended with the replacement flow (wrong code, provider failure while the kept app works, two simultaneous retries → one removal, expiry, single use, other-session refusal, cancel, leftover removal, audit ids only), STUDIO-REVIEW extended (queue identical for 7d/30d, chart keyboard read-out, page 2 without overlap, amount sort with `aria-sort`, tabular right-aligned amounts, exact KST titles, demo security states). `pnpm test:postgres` on a fresh local PostgreSQL 17.12 (private Unix socket, no TCP; stopped cleanly afterwards): sections A–D unchanged and new section E — 25 simultaneous begins → exactly 1; 25 simultaneous revokes → all “revoked”, one audit row; 25 simultaneous registrations → exactly 1 approval, 2 approved factors.
+- **Screenshots** (demo, 1440 and 360 px, all three scenarios, no horizontal overflow): scratchpad `shots24/`.
+- **Not verified:** migrations 5 and 6 on the live project; this code on production; the replacement flow against real Supabase and a real authenticator app; real phones, screen readers, Windows/Android.
+- **Owner next steps:** review at the local preview; then apply migrations 5 and 6 (SUPABASE_SETUP §1.3, §1.4) before deploying; after deployment, rename the two authenticators in 설정 → 보안 if not yet done.
+
+## Session 18: Studio operational dashboard (DEC-047), local, uncommitted
+Includes the uncommitted session 17 work (authenticators under 설정 → 보안). Nothing committed, pushed, deployed or applied; no live data, prices, grants or provider settings changed. No tracker added.
+
+- **Data:**
+  - New migration 5, `20261215000000_studio_metrics.sql`: `public.studio_metrics(from, to, product)`. It aggregates all rows on Asia/Seoul days, is SECURITY INVOKER (row-level security still applies), refuses non-operators with `CN_ADMIN_REQUIRED`, and is read-only.
+  - `verify.sql` now returns 22 values.
+  - Rollout and recovery are in SUPABASE_SETUP §1.3. **Not applied.** Until it is, the dashboard shows an error panel (`PGRST202`) in place of the numbers, and order handling keeps working.
+- **Definitions:** ANALYTICS “Studio metrics v1”.
+  - 입금 확인액 is labelled as such, never revenue, because there is no refund ledger.
+  - Download attempts and verified receipts are counted separately.
+  - Unverified outcomes are only the categories the stored state can tell apart.
+  - Free-workbook clicks are not tracked.
+- **Pages:**
+  - 요약: queues for pending payments and refund reviews (current state, oldest waiting), unverified downloads, confirmed payments by day, top products, recent orders.
+  - 주문·입금: status counts, filters, waiting time; the "open queue" view ignores the date range.
+  - 상품: readiness checklist and per-product results; verify and status actions moved into a 관리 disclosure.
+  - 다운로드: cards, a stacked daily chart, outcome table and attempt list.
+  - 감사 기록: date and event filters, expandable details.
+  - 설정 → 보안.
+  - Layout: sidebar on desktop, disclosure menu under 900 px; `/studio/mfa` unchanged.
+- **Review copy:** with `COCONENNE_DEMO=1` on loopback, `/demo/studio/populated|empty|error/...` shows the same views with synthetic fixtures (`lib/demo/studio-fixtures.ts`). Buttons are disabled and no database is read. It returns 404 in production mode (tested on both non-demo servers).
+- **Checks:**
+  - `pnpm test`: 45/45. STUDIO-08 checks aggregate correctness on real SQL: the 10,000 + 12,000 + 8,000 fixture, the 23:59:59 and 00:00 KST edges, month rollover, 245 rows beyond any 200-row sample, cohort rate, waiting times, download outcomes, the product filter, invalid ranges, and refusal for anon, customers and aal1. New `tests/studio-dashboard.test.ts` covers ranges, wording, readiness, navigation and fixture consistency.
+  - Typecheck clean; clean build (only the known Google Sans warning).
+  - `pnpm test:browser`: 13/13.
+    - STUDIO-UI now checks the `studio_metrics` arguments for the default, 7-day, custom, invalid and product-filtered ranges, unknown product values being dropped, the error panel with order handling still working, and the mobile menu.
+    - New STUDIO-REVIEW checks every section in all three scenarios at 1440 and 360 px (200, heading, no sideways scroll, disabled buttons, error panels), that the chart table matches its card total, the 7-day preset, the empty-state wording and expandable audit details.
+  - `pnpm test:postgres` was not rerun; the throttle is unchanged.
+- **Next:** Umami or other visit analytics needs a hosting decision and a privacy review first (ANALYTICS “Next step”, TASKS METRIC-01). A refund ledger is needed before net figures.
+
+## Session 17: authenticators moved to Studio Settings → Security (local, uncommitted)
+- **Session 16 deployment:** commit `278265e` (authenticator labels and the centred `/studio/mfa`) was pushed to `origin/main` and Vercel reported "Deployment has completed". Agent-observed signed-out checks:
+  - `/`, `/login` and `/free-workbook` return 200;
+  - `/admin` and `/admin/mfa` return 404 with no redirect;
+  - `/studio`, `/studio/orders` and `/studio/mfa` redirect to `/login?next=…`.
+  - The signed-in MFA page and rename were not checked by the agent; the owner renames through Studio.
+- **Change:** the 인증 앱 section left the summary for a new page, `/studio/settings/security` (title "관리자 · 보안 설정"), reached from a new 설정 item in the Studio navigation. The summary now shows only operations.
+  - `/studio/settings` runs `requireAdmin` first and then redirects to the security page, so it reveals nothing to visitors without access.
+  - Viewing and renaming work as before (rename by factor id through `studio_factor_rename`). After a rename, the page returns to the security page.
+  - "예비 인증 앱 추가" appears only on the security page, and only while the enrolment window is open and fewer than two authenticators are approved. With the window open and two approved, the page says so instead. The link carries `next=/studio/settings/security`, so enrolment returns there.
+  - Shared frame: `components/studio-shell.tsx` (heading, Studio navigation, error line, unapproved-factor warning) is used by both pages. It authorizes nothing itself; each page calls `requireAdmin` first.
+  - No change to SQL, migrations, MFA, grants or the attempt limit.
+- **Checks:**
+  - `pnpm test` 39/39; the path test covers the security path, the 설정 nav item and its current-page rule.
+  - Typecheck clean; clean build.
+  - `pnpm test:browser` 12/12. STUDIO-UI now checks:
+    - the security page signed out (to login), without a grant (403), at aal1 (to `/studio/mfa?next=/studio/settings/security`, including from `/studio/settings`), and after revocation (403);
+    - nothing about authenticators on the summary;
+    - the 설정 link, its `aria-current` and the `/studio/settings` redirect;
+    - the spare link appearing only while the window is open and fewer than two are approved;
+    - rename on the new page; no sideways scrolling at 360 px.
 
 ## Session 16: administrator account changed (DEC-044); authenticator labels and MFA page layout (DEC-045)
 **Owner-observed (2026-12-11; reported by the owner, not observed by the agent):** migration 4 applied in production. All 19 `verify.sql` values matched, including `functions 13`, `studio_tables 3`, `api_privileges_on_studio_tables 0`, `authenticated_renames_factors true` and `anon_renames_factors false`. The owner will rename the two authenticators through `/studio` after deployment; the agent changes no live label or authentication setting.
@@ -12,7 +100,7 @@ Updated 2026-12-11 (Asia/Seoul), sixteenth session.
   - Renames are audited by factor id.
   - The selector shows labels with enrolment times and submits factor ids.
 - **No re-enrolment:** existing factors keep their ids and secrets. Until renamed, they show their enrolment names.
-- **The owner's two factors:** they currently show "coconenne studio …07:51" and "…07:53". The owner renames them in `/studio` → 요약 → 인증 앱 after migration 4 and this deployment. The agent changed no live label.
+- **The owner's two factors:** they currently show "coconenne studio …07:51" and "…07:53". The owner renames them in Studio 설정 → 보안 (`/studio/settings/security`) after migration 4 and this deployment. The agent changed no live label.
 - **Layout:** `/studio/mfa` now uses the login page's centred frame, with a 440 px block and the heading "관리자 2단계 인증". The same frame covers the closed, enrolment (name, then QR code), verification and lockout states.
 - **Migration 4:** `20261214000000_studio_factor_labels.sql`, rollout in SUPABASE_SETUP §1.2. It was applied by the owner before this deployment (above).
 - **Checks:**

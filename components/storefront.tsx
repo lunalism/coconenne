@@ -4,6 +4,8 @@ import type { Issue } from '@/lib/catalog';
 import { won } from '@/lib/catalog';
 import s from '@/app/site.module.css';
 
+import { IssuePrice } from './issue-price';
+
 export { ActionLink } from './action-link';
 
 export function Intro({ label, title, children }: { label: string; title: string; children?: React.ReactNode }) {
@@ -22,12 +24,12 @@ export function priceLabel(price: number | undefined) {
   return price === undefined ? '판매 준비 중' : won(price);
 }
 
-export function IssueGrid({ items, prices }: { items: readonly Issue[]; prices: ReadonlyMap<string, number> }) {
+export function IssueGrid({ items }: { items: readonly Issue[] }) {
   return <div className={s.grid}>{items.map((issue) => <Link key={issue.slug} href={`/books/${issue.slug}`} className={s.tile}>
     <div className={s.tileArt}><CoverImage src={issue.cover} alt="" sizes="(max-width: 650px) 60vw, 220px" /></div>
     <h3>{issue.shortTitle}</h3>
     <p className={s.meta} lang={issue.themeLang}>{issue.theme}</p>
-    <p className={s.meta}>PDF · {issue.pages}쪽 · {priceLabel(prices.get(issue.slug))}</p>
+    <p className={s.meta}>PDF · {issue.pages}쪽 · <IssuePrice slug={issue.slug} /></p>
   </Link>)}</div>;
 }
 

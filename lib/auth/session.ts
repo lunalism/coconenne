@@ -51,6 +51,13 @@ export type StudioAccess = {
   /** Approved factors with display labels, oldest first. Identified by id only. */
   factors?: { id: string; label: string; approved_at: string }[];
   unapproved_factors?: number;
+  /** Factors this app approved and later revoked that are still registered in Supabase Auth. */
+  revoked_factors?: { id: string; label: string; revoked_at: string }[];
+  /** The operator's open authenticator replacement (migration 6), bound to one session. */
+  replacement?: {
+    id: string; stage: 'verified' | 'revoked' | 'removed'; retained: string; target: string; expires_at: string;
+    this_session: boolean; can_enroll: boolean;
+  } | null;
   locked_until?: string | null;
 };
 

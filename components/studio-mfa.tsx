@@ -14,8 +14,8 @@ type Factor = { id: string; name: string; approvedAt: string };
  * The QR code and key exist only in this page's memory while enrolling; nothing is
  * stored in the browser or logged.
  */
-export function StudioMfa({ mode, factors, next, enrollUntil, adding }: {
-  mode: 'enroll' | 'challenge'; factors: Factor[]; next: string; enrollUntil: string | null; adding: boolean;
+export function StudioMfa({ mode, factors, next, enrollUntil, adding, replacing = false }: {
+  mode: 'enroll' | 'challenge'; factors: Factor[]; next: string; enrollUntil: string | null; adding: boolean; replacing?: boolean;
 }) {
   const [enrolment, startAction, starting] = useActionState<EnrollState, FormData>(startEnrollment, {});
   const [verification, verifyAction, verifying] = useActionState<VerifyState, FormData>(verifyCode, {});
@@ -43,8 +43,8 @@ export function StudioMfa({ mode, factors, next, enrollUntil, adding }: {
 
   if (!enrolment.factorId) {
     return <form action={startAction} className={s.mfaForm} aria-busy={starting || undefined}>
-      <p>{adding ? '예비 인증 앱을 등록합니다.' : '인증 앱(Microsoft Authenticator, Google Authenticator 등)을 등록합니다.'}
-        {enrollUntil && ` 등록 기간: ${enrollUntil} KST까지.`}</p>
+      <p>{replacing ? '교체할 새 인증 앱을 등록합니다. 한 개만 등록할 수 있습니다.' : adding ? '예비 인증 앱을 등록합니다.' : '인증 앱(Microsoft Authenticator, Google Authenticator 등)을 등록합니다.'}
+        {enrollUntil && (replacing ? ` ${enrollUntil} KST까지 마쳐 주세요.` : ` 등록 기간: ${enrollUntil} KST까지.`)}</p>
       <TextInput name="label" label="인증 앱 이름" required maxLength={LABEL_MAX} autoComplete="off" disabled={starting}
         description="여러 기기를 구분할 수 있게 적어 주세요. 예: 아이폰 · Microsoft Authenticator" />
       {!adding && <p className={s.mfaHint}>분실에 대비해 두 번째 기기에도 등록해 두세요(최대 2개).</p>}

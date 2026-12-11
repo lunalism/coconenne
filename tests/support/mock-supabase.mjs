@@ -5,6 +5,7 @@
 // signed with a throwaway key served from a JWKS endpoint, so the app's real
 // signature verification path (getClaims) runs.
 import { createHash, generateKeyPairSync, randomUUID, sign } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { base32Secret, verifyTotp } from './totp.mjs';
 
@@ -15,9 +16,16 @@ const kid = 'mock-key';
 const jwk = { ...publicKey.export({ format: 'jwk' }), kid, alg: 'ES256', use: 'sig' };
 
 const state = {
-  provider: 'google', withOrder: false, consent: false, products: [],
+  provider: 'google', withOrder: false, consent: false, products: [], metricsFail: false,
   authorize: [], exchanges: [], logouts: [], rpc: [], storage: [], challenges: new Map(), sessions: new Map(), signed: new Map(),
+  // TEST ONLY Umami stand-in (DEC-050): payloads the real tracker sent, API calls the app made (no key recorded), failure mode.
+  umamiSends: [], umamiCalls: [], umamiMode: 'ok',
 };
+const UMAMI_KEY = 'umami_test_key_0123456789';
+const UMAMI_WEBSITE = '4b7d2f1e-1c2b-4a5d-9e8f-0a1b2c3d4e5f';
+const umamiTracker = readFileSync(new URL('./vendor/umami-script.js', import.meta.url));
+const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'POST, OPTIONS',
+  'Access-Control-Allow-Headers': 'content-type, x-umami-website-id, x-umami-hostname, x-umami-cache' };
 // Studio MFA state. Mirrors the SQL contract of supabase/migrations/20261213000000_studio_mfa_audit.sql
 // (the PGlite tests in tests/database.test.ts are the authority for the SQL itself) and the
 // provider behaviour read in Supabase Auth's source (internal/api/mfa.go).
@@ -25,6 +33,9 @@ const state = {
 const freshMfa = () => ({
   grant: null, factors: new Map(), approved: new Set(), approvedAt: new Map(), labels: new Map(), registered: new Map(), mfaChallenges: new Map(),
   throttle: null, audit: [],
+  // Migration 6 (studio_replacements): one open replacement, revoked approvals, and a switch that makes
+  // the provider's unenroll fail (to test partial failure). The PGlite/PostgreSQL tests own the SQL.
+  replacement: null, revoked: new Map(), unenrollFail: false,
 });
 Object.assign(state, freshMfa());
 const WINDOW_MS = 15 * 60 * 1000;
@@ -95,15 +106,50 @@ createServer(async (request, response) => {
   const path = url.pathname;
 
   if (path === '/health') return send(response, 200, { ok: true });
+
+  // --- Umami (TEST ONLY): the vendored real tracker, its collection endpoint, and the read API ---
+  if (path === '/umami/script.js') {
+    response.writeHead(200, { 'Content-Type': 'application/javascript' });
+    return response.end(umamiTracker);
+  }
+  if (path === '/umami/api/send') {
+    if (request.method === 'OPTIONS') { response.writeHead(204, cors); return response.end(); }
+    const parsed = JSON.parse(body || '{}');
+    state.umamiSends.push({ type: parsed.type, payload: parsed.payload, websiteHeader: request.headers['x-umami-website-id'] ?? null });
+    return send(response, 200, { cache: 'test-cache' }, cors);
+  }
+  const umamiApi = /^\/umami\/v1\/websites\/([0-9a-f-]{36})\/(stats|pageviews|metrics)$/.exec(path);
+  if (umamiApi) {
+    const params = Object.fromEntries(url.searchParams);
+    state.umamiCalls.push({ path: umamiApi[2], params, authorized: request.headers.authorization === `Bearer ${UMAMI_KEY}` });
+    if (request.headers.authorization !== `Bearer ${UMAMI_KEY}`) return send(response, 401, { error: 'Unauthorized' });
+    if (umamiApi[1] !== UMAMI_WEBSITE) return send(response, 404, { error: 'Not found' });
+    if (state.umamiMode === 'fail') return send(response, 503, { error: 'TEST ONLY outage' });
+    if (state.umamiMode === 'unauthorized') return send(response, 401, { error: 'Unauthorized' });
+    const empty = state.umamiMode === 'empty';
+    if (umamiApi[2] === 'stats') return send(response, 200, empty ? { pageviews: 0, visitors: 0, visits: 0, bounces: 0, totaltime: 0 } : { pageviews: 240, visitors: 100, visits: 130, bounces: 40, totaltime: 9000 });
+    if (umamiApi[2] === 'pageviews') {
+      const day = new Date(Number(params.endAt) + 9 * 3600_000).toISOString().slice(0, 10);
+      return send(response, 200, { pageviews: empty ? [] : [{ x: `${day} 00:00:00`, y: 240 }], sessions: empty ? [] : [{ x: `${day} 00:00:00`, y: 100 }] });
+    }
+    const rows = {
+      country: [{ x: 'KR', y: 60 }, { x: 'JP', y: 20 }, { x: 'US', y: 8 }, { x: 'TW', y: 5 }, { x: 'DE', y: 3 }, { x: 'FR', y: 2 }],
+      referrer: [{ x: 'search.naver.com', y: 12 }], path: [{ x: '/', y: 120 }, { x: '/free-workbook', y: 70 }], device: [{ x: 'mobile', y: 58 }, { x: 'desktop', y: 42 }],
+      event: [{ x: 'free_pdf_click', y: 9 }],
+    }[params.type] ?? [];
+    return send(response, 200, empty ? [] : rows);
+  }
   if (path === '/__state') return send(response, 200, {
     ...state, challenges: undefined, mfaChallenges: undefined,
     sessions: [...state.sessions.values()].map(({ id, revoked, aal }) => ({ id, revoked, aal })),
     factors: [...state.factors.values()].map(({ id, status, friendly_name: name }) => ({ id, status, name, approved: state.approved.has(id), label: state.labels.get(id) ?? null })),
-    labels: undefined, approvedAt: undefined,
+    labels: undefined, approvedAt: undefined, revoked: [...state.revoked.keys()],
+    replacement: state.replacement && { ...state.replacement },
     approved: [...state.approved], registered: [...state.registered].map(([session, entry]) => ({ session, factor: entry.factor })),
   });
   if (path === '/__control' && request.method === 'POST') {
-    const { resetMfa, deleteFactors, ageThrottle, ...rest } = JSON.parse(body);
+    const { resetMfa, deleteFactors, ageThrottle, ageReplacement, ...rest } = JSON.parse(body);
+    if (ageReplacement && state.replacement) state.replacement.expires = Date.now() - 1000;
     if (resetMfa) Object.assign(state, freshMfa());
     if (deleteFactors) for (const id of [...state.factors.keys()]) { state.factors.delete(id); state.approved.delete(id); }
     if (ageThrottle && state.throttle) state.throttle.start -= WINDOW_MS + 1000;
@@ -182,7 +228,11 @@ createServer(async (request, response) => {
     if (!factor || factor.user_id !== userId) return send(response, 404, { code: 'mfa_factor_not_found', msg: 'Factor not found' });
     if (request.method === 'DELETE' && !step) {
       if (factor.status === 'verified' && session.aal !== 'aal2') return send(response, 403, { code: 'insufficient_aal', msg: 'AAL2 required' });
+      state.rpc.push({ name: 'auth:unenroll', args: { factor: factor.id, failed: state.unenrollFail } });
+      if (state.unenrollFail) return send(response, 500, { code: 'unexpected_failure', msg: 'TEST ONLY: provider unavailable' });
       state.factors.delete(factor.id);
+      // Supabase: sessions that were upgraded with this factor go back to aal1 (DowngradeSessionsToAAL1).
+      for (const other of state.sessions.values()) if (other.factor_id === factor.id) { other.aal = 'aal1'; other.factor_id = null; }
       return send(response, 200, { id: factor.id });
     }
     if (step === 'challenge') {
@@ -276,9 +326,17 @@ createServer(async (request, response) => {
     const factor = state.factors.get(factorId);
     if (!factor || factor.user_id !== user || factor.status !== 'verified') return fail('CN_MFA_FACTOR_INVALID');
     let fresh = false;
+    if (state.revoked.has(factorId)) return fail('CN_MFA_FACTOR_INVALID'); // a revoked approval is never restored
     if (!state.approved.has(factorId)) {
-      if (!state.grant.enroll_until || Date.parse(state.grant.enroll_until) <= Date.now()) return fail('CN_ENROLL_CLOSED');
+      expireReplacement(user);
+      const r = state.replacement;
+      const via = r && r.stage === 'removed' && r.session === sessionId && r.expires > Date.now() && Date.parse(factor.created_at) >= r.created ? r : null;
+      if (!via && (!state.grant.enroll_until || Date.parse(state.grant.enroll_until) <= Date.now())) return fail('CN_ENROLL_CLOSED');
       if (state.approved.size >= 2) return fail('CN_MFA_FACTOR_LIMIT');
+      if (via) {
+        via.stage = 'completed'; via.new_factor = factorId; state.replacement = null;
+        audit(user, 'studio_mfa_replacement_completed', { replacement: via.id, factor: factorId, replaced: via.target });
+      }
       state.approved.add(factorId);
       state.approvedAt.set(factorId, new Date().toISOString());
       fresh = true;
@@ -288,6 +346,29 @@ createServer(async (request, response) => {
     if (state.throttle) state.throttle.attempts = 0;
     audit(user, 'studio_mfa_verified', { factor: factorId, new_factor: fresh });
     return send(response, 200, null);
+  }
+
+  // Secret-key-only (service_role in SQL): binds a replacement to the session freshly verified with the kept factor.
+  if (path === '/rest/v1/rpc/studio_replacement_begin') {
+    if (request.headers.authorization !== 'Bearer sb_secret_mock') return send(response, 401, { code: '42501', message: 'permission denied for function studio_replacement_begin' });
+    const { p_user: user, p_session: sessionId, p_retained: retained, p_target: target } = JSON.parse(body || '{}');
+    state.rpc.push({ name: 'studio_replacement_begin', args: { user, retained, target } });
+    const fail = (code) => send(response, 400, { code: 'P0001', message: code });
+    if (!state.grant || state.grant.revoked) return fail('CN_ADMIN_REQUIRED');
+    const live = state.sessions.get(sessionId);
+    if (!live || live.revoked || live.user.id !== user || live.aal !== 'aal2' || live.factor_id !== retained) return fail('CN_MFA_SESSION_INVALID');
+    if (!state.registered.has(sessionId)) return fail('CN_ADMIN_REQUIRED');
+    if (retained === target) return fail('CN_REPLACE_SAME');
+    const usable = (id) => state.approved.has(id) && state.factors.get(id)?.status === 'verified' && state.factors.get(id)?.user_id === user;
+    if (!usable(retained) || !state.approved.has(target)) return fail('CN_MFA_FACTOR_INVALID');
+    expireReplacement(user);
+    if (state.replacement) return fail('CN_REPLACE_OPEN');
+    const id = randomUUID();
+    state.replacement = { id, user, session: sessionId, retained, target, stage: 'verified', created: Date.now(), expires: Date.now() + 15 * 60_000, new_factor: null };
+    state.registered.set(sessionId, { factor: retained, at: Date.now() });
+    if (state.throttle) state.throttle.attempts = 0;
+    audit(user, 'studio_mfa_replacement_started', { replacement: id, retained, target });
+    return send(response, 200, id);
   }
 
   if (path.startsWith('/rest/v1/')) {
@@ -308,9 +389,60 @@ createServer(async (request, response) => {
       }
       const factors = approved.map((id) => ({ id, label: state.labels.get(id) ?? (state.factors.get(id).friendly_name || '인증 앱'),
         approved_at: state.approvedAt.get(id) }));
+      if (operator) expireReplacement(userId);
+      const r = state.replacement;
+      const revokedFactors = [...state.revoked].filter(([id]) => state.factors.has(id))
+        .map(([id, at]) => ({ id, label: state.labels.get(id) ?? (state.factors.get(id).friendly_name || '인증 앱'), revoked_at: at }));
       return send(response, 200, { granted: true, admin: operator, factors,
         enroll_open: !!state.grant.enroll_until && Date.parse(state.grant.enroll_until) > Date.now(),
-        enroll_until: state.grant.enroll_until, approved_factors: approved, unapproved_factors: unapproved, locked_until: locked });
+        enroll_until: state.grant.enroll_until, approved_factors: approved, unapproved_factors: unapproved, locked_until: locked,
+        revoked_factors: revokedFactors,
+        replacement: r ? { id: r.id, stage: r.stage, retained: r.retained, target: r.target, expires_at: new Date(r.expires).toISOString(),
+          this_session: r.session === session.id, can_enroll: r.stage === 'removed' && r.session === session.id && r.expires > Date.now() } : null });
+    }
+
+    // Replacement steps (authenticated, re-checked like SQL): the operator's own open row, in the session
+    // that started it, still upgraded with the kept factor. Revoke and removed are idempotent.
+    const replacementRpc = /^\/rest\/v1\/rpc\/(studio_replacement_(?:revoke|removed|cancel)|studio_revoked_factor_removed)$/.exec(path);
+    if (replacementRpc) {
+      const name = replacementRpc[1];
+      const args = JSON.parse(body || '{}');
+      state.rpc.push({ name, args });
+      const fail = (code) => send(response, 400, { code: 'P0001', message: code });
+      if (!operator) return fail('CN_ADMIN_REQUIRED');
+      const userId = session.user.id;
+      if (name === 'studio_revoked_factor_removed') {
+        if (!state.revoked.has(args.p_factor) || state.factors.has(args.p_factor)) return fail('CN_REPLACE_FACTOR_PRESENT');
+        audit(userId, 'studio_mfa_factor_unenrolled', { factor: args.p_factor });
+        return send(response, 200, null);
+      }
+      const r = state.replacement;
+      if (!r || r.id !== args.p_id || r.user !== userId) return name === 'studio_replacement_cancel' ? send(response, 200, null) : fail('CN_REPLACE_NOT_FOUND');
+      if (r.session !== session.id || session.factor_id !== r.retained) return fail('CN_REPLACE_SESSION');
+      if (name === 'studio_replacement_cancel') {
+        audit(userId, 'studio_mfa_replacement_cancelled', { replacement: r.id, stage: r.stage });
+        state.replacement = null;
+        return send(response, 200, null);
+      }
+      if (name === 'studio_replacement_revoke') {
+        if (r.stage === 'revoked' || r.stage === 'removed') return send(response, 200, r.stage);
+        if (r.expires <= Date.now()) { expireReplacement(userId); return fail('CN_REPLACE_EXPIRED'); }
+        if (!state.approved.has(r.retained) || state.factors.get(r.retained)?.status !== 'verified') return fail('CN_MFA_FACTOR_INVALID');
+        state.approved.delete(r.target);
+        state.revoked.set(r.target, new Date().toISOString());
+        for (const [id, entry] of [...state.registered]) if (entry.factor === r.target) state.registered.delete(id);
+        audit(userId, 'studio_mfa_factor_revoked', { replacement: r.id, factor: r.target });
+        if (state.factors.has(r.target)) r.stage = 'revoked';
+        else { r.stage = 'removed'; audit(userId, 'studio_mfa_factor_unenrolled', { replacement: r.id, factor: r.target }); }
+        return send(response, 200, r.stage);
+      }
+      // studio_replacement_removed
+      if (r.stage === 'removed') return send(response, 200, null);
+      if (r.stage !== 'revoked') return fail('CN_REPLACE_CLOSED');
+      if (state.factors.has(r.target)) return fail('CN_REPLACE_FACTOR_PRESENT');
+      r.stage = 'removed';
+      audit(userId, 'studio_mfa_factor_unenrolled', { replacement: r.id, factor: r.target });
+      return send(response, 200, null);
     }
 
     if (path === '/rest/v1/rpc/studio_factor_rename') {
@@ -328,9 +460,35 @@ createServer(async (request, response) => {
       audit(session.user.id, 'studio_mfa_factor_renamed', { factor: factorId });
       return send(response, 200, null);
     }
+    // Dashboard aggregates (public.studio_metrics): operator only, like the SQL; empty synthetic shape.
+    if (path === '/rest/v1/rpc/studio_metrics') {
+      const args = JSON.parse(body || '{}');
+      state.rpc.push({ name: 'studio_metrics', args });
+      if (!operator) return send(response, 400, { code: 'P0001', message: 'CN_ADMIN_REQUIRED' });
+      if (state.metricsFail) return send(response, 404, { code: 'PGRST202', message: 'Could not find the function public.studio_metrics' });
+      const days = [];
+      for (let day = args.p_from; day <= args.p_to; day = new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10)) days.push(day);
+      return send(response, 200, {
+        version: 1, timezone: 'Asia/Seoul', generated_at: new Date().toISOString(),
+        range: { from: args.p_from, to: args.p_to, start: `${args.p_from}T00:00:00+09:00`, end: null, product: args.p_product ?? null },
+        queue: { awaiting_payment: 0, awaiting_oldest: null, refund_requested: 0, refund_oldest: null, download_unresolved: 0, download_oldest: null },
+        payments: { count: 0, amount_krw: 0, now_refund_requested: 0, wait_median_seconds: null, wait_max_seconds: null, daily: days.map((day) => ({ day, count: 0, amount_krw: 0 })) },
+        orders: { created: 0, awaiting_payment: 0, paid: 0, cancelled: 0, refund_requested: 0, paid_rate: null },
+        downloads: { total: 0, verified: 0, verified_orders: 0, failed: 0, ambiguous: 0, expired_unstarted: 0, expired_transfer: 0, pending: 0, success_rate: null,
+          daily: days.map((day) => ({ day, verified: 0, unverified: 0, pending: 0 })) },
+        notices: { purchase: null, download: null }, products: [], recent_orders: [],
+      });
+    }
     if (path === '/rest/v1/audit_events' && request.method === 'GET') {
+      // PostgREST shape: ?kind=eq.…, ?order=id.desc|asc, ?offset=&limit=, and with Prefer: count=exact a Content-Range total.
       const kind = url.searchParams.get('kind')?.replace(/^eq\./, '');
-      return send(response, 200, operator ? [...state.audit].reverse().filter((row) => !kind || row.kind === kind).slice(0, 200) : []);
+      const rows = operator ? state.audit.filter((row) => !kind || row.kind === kind) : [];
+      if (!/\bid\.asc\b/.test(url.searchParams.get('order') ?? '')) rows.reverse();
+      const offset = Number(url.searchParams.get('offset') ?? 0);
+      const limit = Number(url.searchParams.get('limit') ?? 200);
+      const page = rows.slice(offset, offset + limit);
+      const range = page.length ? `${offset}-${offset + page.length - 1}/${rows.length}` : `*/${rows.length}`;
+      return send(response, 200, page, { 'Content-Range': range });
     }
     if (path.startsWith('/rest/v1/rpc/')) {
       const args = JSON.parse(body || '{}');
@@ -354,6 +512,16 @@ createServer(async (request, response) => {
 
   send(response, 404, { error: 'not found' });
 }).listen(port, '127.0.0.1');
+
+// Like private.studio_replacements_expire: an open row past its deadline closes, except one whose old
+// factor was already revoked (stage 'revoked' stays until the provider removal is confirmed).
+function expireReplacement(user) {
+  const r = state.replacement;
+  if (r && r.user === user && (r.stage === 'verified' || r.stage === 'removed') && r.expires <= Date.now()) {
+    audit(user, 'studio_mfa_replacement_expired', { replacement: r.id, stage: r.stage });
+    state.replacement = null;
+  }
+}
 
 function userWithFactors(user) {
   const factors = [...state.factors.values()].filter((factor) => factor.user_id === user.id)

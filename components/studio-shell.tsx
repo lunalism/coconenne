@@ -1,0 +1,49 @@
+import Link from 'next/link';
+import type { ReactNode } from 'react';
+import { SignOut } from '@/components/sign-out';
+import { studioNavFor, studioBase } from '@/lib/admin/paths';
+import type { StudioAccess } from '@/lib/auth/session';
+import s from '@/app/site.module.css';
+
+/**
+ * Dashboard frame for every authenticated Studio page (not the /studio/mfa step, which keeps the
+ * login page's centred frame): a sidebar on wide screens, a compact disclosure menu on narrow ones,
+ * a compact heading, the page's error line and the unapproved-factor warning.
+ * It authorizes nothing: callers must already have passed requireAdmin(). The local synthetic
+ * review copy passes base="/demo/studio" and no access.
+ */
+export function StudioShell({ title, description, path, access, problem, base = studioBase, badge, children }: {
+  title: string; description?: ReactNode; path: string; access?: StudioAccess; problem?: string;
+  base?: string; badge?: string; children: ReactNode;
+}) {
+  const nav = studioNavFor(base);
+  const current = nav.find((item) => item.current(path));
+  const links = <ul>{nav.map((item) => <li key={item.href}>
+    <Link href={item.href} aria-current={item.current(path) ? 'page' : undefined}>{item.name}</Link>
+  </li>)}</ul>;
+  const signOut = access ? <SignOut size="xs" /> : null;
+  return <div className={s.studio}>
+    <aside className={s.studioSide}>
+      <p className={s.studioSideLabel}>운영{badge ? ` · ${badge}` : ''}</p>
+      <nav aria-label="운영 메뉴" className={s.studioNav}>{links}</nav>
+      {signOut && <div className={s.studioSideEnd}>{signOut}</div>}
+    </aside>
+    {/* key: a new page starts with the menu closed. */}
+    <details className={s.studioMenu} key={path}>
+      <summary>운영 메뉴<span className={s.menuCurrent}>{current?.name ?? title}</span></summary>
+      <nav aria-label="운영 메뉴" className={s.studioNav}>{links}</nav>
+      {signOut && <div className={s.studioSideEnd}>{signOut}</div>}
+    </details>
+    <div className={s.studioMain}>
+      <header className={s.studioHead}>
+        <h1>{title}{badge && <span className={s.badge}>{badge}</span>}</h1>
+        {description && <p className={s.studioLede}>{description}</p>}
+      </header>
+      {problem && <p className={s.note} role="alert">{problem}</p>}
+      {!!access?.unapproved_factors && <p className={s.note} role="alert">
+        이 계정에 이 화면에서 승인하지 않은 인증 요소가 {access.unapproved_factors}개 있습니다. 직접 등록하지 않았다면 즉시 운영 설정에서 제거하세요. 해당 요소로는 운영 화면에 들어올 수 없습니다.
+      </p>}
+      {children}
+    </div>
+  </div>;
+}

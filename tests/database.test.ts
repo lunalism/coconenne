@@ -376,12 +376,14 @@ test('supabase/verify.sql returns the documented expected values', async () => {
   const { db } = await fixture();
   const [row] = (await db.query<Record<string, unknown>>(readFileSync(join(root, 'supabase/verify.sql'), 'utf8'))).rows;
   assert.deepEqual({ ...row, tables: Number(row.tables), tables_without_rls: Number(row.tables_without_rls), functions: Number(row.functions), studio_tables: Number(row.studio_tables), api_privileges_on_studio_tables: Number(row.api_privileges_on_studio_tables) }, {
-    tables: 12, tables_without_rls: 0, bucket_public: false, functions: 13, anon_reads_orders: false,
+    tables: 12, tables_without_rls: 0, bucket_public: false, functions: 19, anon_reads_orders: false,
     authenticated_writes_orders: false, service_role_inserts_verifications: true, definer_reads_auth_sessions: true,
-    studio_tables: 3, definer_reads_mfa_factors: true, authenticated_registers_mfa: false, service_role_registers_mfa: true,
+    studio_tables: 4, definer_reads_mfa_factors: true, authenticated_registers_mfa: false, service_role_registers_mfa: true,
     anon_reads_studio_state: false, authenticated_records_attempts: false, anon_records_attempts: false,
     service_role_records_attempts: true, api_privileges_on_studio_tables: 0, authenticated_renames_factors: true,
-    anon_renames_factors: false,
+    anon_renames_factors: false, authenticated_reads_metrics: true, anon_reads_metrics: false, metrics_security_invoker: true,
+    authenticated_begins_replacement: false, service_role_begins_replacement: true, authenticated_revokes_replaced: true,
+    anon_revokes_replaced: false,
   });
   await db.close();
 });
@@ -643,6 +645,19 @@ test('STUDIO-06: with Supabase-style default privileges, API roles still get not
   assert.equal(await can('anon', 'public.studio_factor_rename(uuid, text)'), false);
   assert.equal(await can('authenticated', 'public.studio_factor_rename(uuid, text)'), true);
   assert.equal(await can('authenticated', 'public.studio_access()'), true);
+  // Dashboard aggregates: never anon, even with default grants (the function also refuses non-operators).
+  assert.equal(await can('anon', 'public.studio_metrics(date, date, text)'), false);
+  assert.equal(await can('authenticated', 'public.studio_metrics(date, date, text)'), true);
+  // Replacement: begin is secret-key only (it trusts the app's fresh verification); the rest need an operator session.
+  for (const role of ['anon', 'authenticated']) assert.equal(await can(role, 'public.studio_replacement_begin(uuid, uuid, uuid, uuid)'), false, `${role} begin`);
+  for (const fn of ['studio_replacement_revoke(uuid)', 'studio_replacement_removed(uuid)', 'studio_replacement_cancel(uuid)', 'studio_revoked_factor_removed(uuid)']) {
+    assert.equal(await can('anon', `public.${fn}`), false, `anon ${fn}`);
+    assert.equal(await can('authenticated', `public.${fn}`), true, `authenticated ${fn}`);
+  }
+  for (const fn of ['private.studio_replace_ttl()', 'private.studio_replacements_expire(uuid)', 'private.studio_replacement_for_update(uuid)']) {
+    for (const role of ['anon', 'authenticated']) assert.equal(await can(role, fn), false, `${role} ${fn}`);
+  }
+  assert.equal(await can('service_role', 'public.studio_replacement_begin(uuid, uuid, uuid, uuid)'), true);
   assert.equal(await can('service_role', 'public.studio_mfa_attempt(uuid, uuid)'), true);
   assert.equal(await can('service_role', 'public.studio_mfa_register(uuid, uuid, uuid)'), true);
   const tablePrivileges = (await db.query<{ grantee: string; t: string; p: string }>(`select grantee, table_name as t, privilege_type as p
@@ -703,6 +718,241 @@ test('STUDIO-07: authenticator labels: set at enrolment, renamed by id by a full
   await db.close();
 });
 
+test('STUDIO-08: dashboard metrics aggregate every row on Asia/Seoul days, for a verified operator only', async () => {
+  const { db, as, one, operator, asset } = await fixture();
+  const productId = (await db.query<{ id: string }>(`select id from public.products where slug = 'test-workbook'`)).rows[0].id;
+  // Synthetic buyers (one open order per user and product is enforced).
+  const buyers = Array.from({ length: 260 }, () => randomUUID());
+  await db.query(`insert into auth.users (id, email) select unnest($1::uuid[]), 'buyer@example.test'`, [buyers]);
+  let n = 0;
+  const addOrder = async (status: string, createdKst: string, extra: { paidKst?: string; amount?: number; refundKst?: string } = {}) => {
+    const user = buyers[n++];
+    const id = (await db.query<{ id: string }>(`insert into public.orders (user_id, product_id, asset_version_id, title_snapshot, price_krw, status, created_at, paid_at, refund_requested_at)
+      values ($1, $2, $3, 'Synthetic test workbook', $4, $5, $6::timestamp at time zone 'Asia/Seoul', $7::timestamp at time zone 'Asia/Seoul', $8::timestamp at time zone 'Asia/Seoul') returning id`,
+    [user, productId, asset, extra.amount ?? 1234, status, createdKst, extra.paidKst ?? null, extra.refundKst ?? null])).rows[0].id;
+    if (extra.paidKst) {
+      await db.query(`insert into public.payment_confirmations (order_id, amount_krw, confirmed_by, confirmed_at, evidence_ref)
+        values ($1, $2, $3, $4::timestamp at time zone 'Asia/Seoul', 'synthetic')`, [id, extra.amount ?? 1234, admin, extra.paidKst]);
+    }
+    return { id, user };
+  };
+  const attempt = async (order: { id: string; user: string }, state: string, createdKst: string, expiresKst: string) => db.query(
+    `insert into public.download_attempts (order_id, user_id, session_id, asset_version_id, state, created_at, expires_at, received_at, byte_length, sha256)
+     values ($1, $2, gen_random_uuid(), $3, $4, $5::timestamp at time zone 'Asia/Seoul', $6::timestamp at time zone 'Asia/Seoul',
+       case when $4 = 'receipt_verified' then $5::timestamp at time zone 'Asia/Seoul' + interval '30 seconds' end, 10, $7)`,
+    [order.id, order.user, asset, state, createdKst, expiresKst, digest]);
+
+  // ANALYTICS fixture: 3 confirmations 10000 + 12000 + 8000 in range, plus boundary rows outside it.
+  const a = await addOrder('paid', '2026-12-01 10:00', { paidKst: '2026-12-01 12:00', amount: 10000 });     // 2 h wait
+  await addOrder('paid', '2026-12-02 00:00', { paidKst: '2026-12-02 00:00', amount: 12000 });                // midnight KST, inside
+  await addOrder('refund_requested', '2026-12-03 08:00', { paidKst: '2026-12-03 20:00', amount: 8000, refundKst: '2026-12-04 09:00' }); // 12 h wait
+  await addOrder('paid', '2026-11-30 23:59:59', { paidKst: '2026-11-30 23:59:59', amount: 5000 });            // month rollover, outside
+  await addOrder('paid', '2026-12-10 09:00', { paidKst: '2026-12-11 00:00:00', amount: 7000 });               // first second after range end
+  // 240 awaiting orders created in range: more than any "newest 200 rows" sample.
+  for (let i = 0; i < 240; i++) await addOrder('awaiting_payment', `2026-12-0${1 + (i % 9)} 1${i % 10}:00`);
+  await addOrder('cancelled', '2026-12-05 10:00');
+  // Download attempts on order a: one of each outcome, all created in range.
+  await attempt(a, 'receipt_verified', '2026-12-01 13:00', '2026-12-01 13:02');
+  await attempt(a, 'receipt_verified', '2026-12-02 13:00', '2026-12-02 13:02');
+  await attempt(a, 'failed', '2026-12-02 14:00', '2026-12-02 14:02');
+  await attempt(a, 'ambiguous', '2026-12-03 14:00', '2026-12-03 14:02');
+  await attempt(a, 'issued', '2026-12-04 14:00', '2026-12-04 14:02');
+  await attempt(a, 'transferring', '2026-12-05 14:00', '2026-12-05 14:02');
+  await attempt(a, 'receipt_verified', '2026-11-30 23:59', '2026-12-01 00:01'); // outside (previous day KST)
+  // Download queue (current state, any date): a paid order whose only attempts ended unverified counts;
+  // one with an attempt still in progress does not. Both were created before the range.
+  const stuck = await addOrder('paid', '2026-11-20 09:00', { paidKst: '2026-11-20 10:00', amount: 3000 });
+  await attempt(stuck, 'failed', '2026-11-20 11:00', '2026-11-20 11:02');
+  await attempt(stuck, 'issued', '2026-11-20 12:00', '2026-11-20 12:02'); // expired before starting
+  const busy = await addOrder('paid', '2026-11-21 09:00', { paidKst: '2026-11-21 10:00', amount: 3000 });
+  await attempt(busy, 'ambiguous', '2026-11-21 11:00', '2026-11-21 11:02');
+  await db.query(`insert into public.download_attempts (order_id, user_id, session_id, asset_version_id, state, created_at, expires_at, byte_length, sha256)
+    values ($1, $2, gen_random_uuid(), $3, 'transferring', now(), now() + interval '2 minutes', 10, $4)`, [busy.id, busy.user, asset, digest]);
+
+  const metrics = (who: Claims, from = '2026-12-01', to = '2026-12-10', product: string | null = null) =>
+    one<Record<string, any>>(who, `select public.studio_metrics($1::date, $2::date, $3)`, [from, to, product]);
+  // Authorization: signed out, customers and aal1 operators are refused; no partial aggregates leak.
+  await fails(as(null, `select public.studio_metrics('2026-12-01', '2026-12-10')`), 'permission denied');
+  await fails(metrics(google(reader)), 'CN_ADMIN_REQUIRED');
+  await fails(metrics(google(admin)), 'CN_ADMIN_REQUIRED');
+  const staff = await operator();
+  const m = await metrics(staff);
+
+  // Range: [Dec 1 00:00 KST, Dec 11 00:00 KST) = [Nov 30 15:00 UTC, Dec 10 15:00 UTC).
+  assert.equal(new Date(m.range.start).toISOString(), '2026-11-30T15:00:00.000Z');
+  assert.equal(new Date(m.range.end).toISOString(), '2026-12-10T15:00:00.000Z');
+  // Payments by confirmed_at: exactly the three in range; refunds are not subtracted but are reported.
+  assert.equal(m.payments.count, 3);
+  assert.equal(m.payments.amount_krw, 30000);
+  assert.equal(m.payments.now_refund_requested, 1);
+  assert.equal(m.payments.wait_median_seconds, 2 * 3600);
+  assert.equal(m.payments.wait_max_seconds, 12 * 3600);
+  assert.equal(m.payments.daily.length, 10);
+  assert.deepEqual(m.payments.daily.slice(0, 3).map((d: any) => [d.day, d.count, d.amount_krw]),
+    [['2026-12-01', 1, 10000], ['2026-12-02', 1, 12000], ['2026-12-03', 1, 8000]]);
+  assert.equal(m.payments.daily.reduce((sum: number, d: any) => sum + d.amount_krw, 0), m.payments.amount_krw);
+  // Orders by created_at and current status: all 245 in range, not a 200-row sample.
+  assert.deepEqual([m.orders.created, m.orders.awaiting_payment, m.orders.paid, m.orders.refund_requested, m.orders.cancelled], [245, 240, 3, 1, 1]);
+  // Same cohort: created in range and since paid (incl. the Dec 10 order paid Dec 11 and the refund-requested one) / created in range.
+  assert.equal(m.orders.paid_rate, Number((4 / 245).toFixed(4)));
+  // The work queue is current state, independent of the range (the Dec 10 order paid Dec 11 is not waiting).
+  assert.equal(m.queue.awaiting_payment, 240);
+  assert.equal(m.queue.refund_requested, 1);
+  assert.equal(m.queue.download_unresolved, 1); // the Nov 20 order; order a has verified receipts, the Nov 21 one is still in progress
+  assert.equal(new Date(m.queue.download_oldest).toISOString(), '2026-11-20T03:00:00.000Z'); // its latest attempt, 12:00 KST
+  // Downloads: attempts vs verified completions; expiry derived; pending excluded from the rate's denominator.
+  const d = m.downloads;
+  assert.deepEqual([d.total, d.verified, d.verified_orders, d.failed, d.ambiguous, d.expired_unstarted, d.expired_transfer, d.pending], [6, 2, 1, 1, 1, 1, 1, 0]);
+  assert.equal(d.success_rate, Number((2 / 6).toFixed(4)));
+  assert.equal(d.daily.reduce((sum: number, row: any) => sum + row.verified + row.unverified + row.pending, 0), d.total);
+  // Products: every product with readiness inputs and range performance; notices from active versions.
+  const workbook = m.products.find((p: any) => p.slug === 'test-workbook');
+  assert.deepEqual([workbook.confirmed_count, workbook.confirmed_krw, workbook.orders_created, workbook.verified_downloads, workbook.has_asset], [3, 30000, 245, 2, true]);
+  assert.equal(workbook.asset_check, null);
+  const draft = m.products.find((p: any) => p.slug === 'test-draft');
+  assert.deepEqual([draft.price_krw, draft.has_asset, draft.confirmed_count], [null, false, 0]);
+  assert.deepEqual([m.notices.purchase.id, m.notices.download.id], [BUY, GET]);
+  assert.equal(m.recent_orders.length, 8);
+  // A one-day range at the midnight edge, and the product filter.
+  const edge = await metrics(staff, '2026-12-02', '2026-12-02');
+  assert.deepEqual([edge.payments.count, edge.payments.amount_krw], [1, 12000]);
+  assert.deepEqual(edge.queue, m.queue); // queues do not depend on the range
+  const none = await metrics(staff, '2026-12-01', '2026-12-10', 'test-draft');
+  assert.deepEqual([none.payments.count, none.orders.created, none.downloads.total, none.orders.paid_rate, none.downloads.success_rate], [0, 0, 0, null, null]);
+  assert.equal(none.queue.awaiting_payment, 0);
+  // Invalid ranges and unknown products are refused.
+  await fails(metrics(staff, '2026-12-10', '2026-12-01'), 'CN_RANGE_INVALID');
+  await fails(metrics(staff, '2025-01-01', '2026-12-01'), 'CN_RANGE_INVALID');
+  await fails(metrics(staff, '2026-12-01', '2026-12-10', 'no-such-product'), 'CN_PRODUCT_NOT_FOUND');
+  // Read-only: no audit rows or table changes are written by the function.
+  assert.equal(Number((await db.query<Record<string, number>>(`select count(*) from public.audit_events where kind like 'studio_metrics%'`)).rows[0].count), 0);
+  await db.close();
+});
+
+test('STUDIO-09: authenticator replacement: fresh verification with the kept factor, session-bound, single use, never the last factor', async () => {
+  const { db, as, one, service, verifiedSession, operator, adminFactor: first } = await fixture();
+  // Two approved factors, then the owner closes the enrolment window.
+  await operator();
+  const second = randomUUID();
+  await service(`select public.studio_mfa_register($1, $2, $3)`, [admin, (await verifiedSession(admin, second)).session_id, second]);
+  await db.query(`update public.admin_grants set enroll_until = null where user_id = $1`, [admin]);
+  // The operator is signed in with the second factor (session S, registered through the app).
+  const s = await verifiedSession(admin, second);
+  await service(`select public.studio_mfa_register($1, $2, $3)`, [admin, s.session_id, second]);
+  const onSecond = await verifiedSession(admin, second); // another studio session, upgraded with the factor to replace
+  await service(`select public.studio_mfa_register($1, $2, $3)`, [admin, onSecond.session_id, second]);
+  // A factor enrolled earlier (for example straight through the Auth API) and verified, never approved.
+  const early = randomUUID();
+  await db.query(`insert into auth.mfa_factors (id, user_id, factor_type, status, created_at) values ($1, $2, 'totp', 'verified', now() - interval '1 minute')`, [early, admin]);
+  // What Supabase does when the app verifies a code for a factor in session S.
+  const upgrade = (factor: string) => db.query(`update auth.sessions set aal = 'aal2', factor_id = $2 where id = $1`, [s.session_id, factor]);
+  const begin = (session: unknown, retained: string, target: string) =>
+    service<{ id: string }>(`select public.studio_replacement_begin($1, $2, $3, $4) as id`, [admin, session, retained, target]).then((rows) => rows[0].id);
+  const stage = async (id: string) => (await db.query<{ stage: string }>(`select stage from private.studio_replacements where id = $1`, [id])).rows[0].stage;
+  const approved = async () => (await one<Record<string, unknown>>(s, `select public.studio_access()`)).approved_factors;
+
+  // Begin is secret-key only, needs a fresh verification of the kept factor in a registered studio session.
+  await fails(as(s, `select public.studio_replacement_begin($1, $2, $3, $4)`, [admin, s.session_id, first, second]), 'permission denied');
+  await fails(begin(s.session_id, first, second), 'CN_MFA_SESSION_INVALID'); // S is still upgraded with the second factor
+  const unregistered = await verifiedSession(admin, first);
+  await fails(begin(unregistered.session_id, first, second), 'CN_ADMIN_REQUIRED');
+  await upgrade(first);
+  await fails(begin(s.session_id, first, first), 'CN_REPLACE_SAME');
+  await fails(begin(s.session_id, first, early), 'CN_MFA_FACTOR_INVALID'); // not an approved factor
+  await fails(begin(s.session_id, first, randomUUID()), 'CN_MFA_FACTOR_INVALID');
+  const id = await begin(s.session_id, first, second);
+  assert.equal(await stage(id), 'verified');
+  assert.equal(await one(s, `select public.is_admin()`), true); // S stays a studio session, now under the kept factor
+  await fails(begin(s.session_id, first, second), 'CN_REPLACE_OPEN');
+  await fails(db.query(`insert into private.studio_replacements (user_id, session_id, retained_factor, target_factor, expires_at)
+    values ($1, $2, $3, $4, now())`, [admin, s.session_id, first, second]), 'studio_replacements_one_open');
+
+  // Revoke: only the operator, only from the bound session, only while the session is upgraded with the kept factor.
+  await fails(as(google(reader), `select public.studio_replacement_revoke($1)`, [id]), 'CN_ADMIN_REQUIRED');
+  await fails(as(onSecond, `select public.studio_replacement_revoke($1)`, [id]), 'CN_REPLACE_SESSION');
+  assert.equal(await one(s, `select public.studio_replacement_revoke($1)`, [id]), 'revoked');
+  assert.equal(await one(s, `select public.studio_replacement_revoke($1)`, [id]), 'revoked'); // retry is harmless
+  assert.equal(await one(onSecond, `select public.is_admin()`), false); // sessions on the replaced factor lose access at once
+  assert.equal(await one(s, `select public.is_admin()`), true); // the kept factor never stops working
+  assert.deepEqual(await approved(), [first]);
+  // Removal from Supabase Auth must be real before enrolment opens.
+  await fails(as(s, `select public.studio_replacement_removed($1)`, [id]), 'CN_REPLACE_FACTOR_PRESENT');
+  await db.query(`delete from auth.mfa_factors where id = $1`, [second]); // what mfa.unenroll does
+  assert.equal(await one(s, `select public.studio_replacement_removed($1)`, [id]), 'removed');
+  const state = await one<Record<string, Record<string, unknown>>>(s, `select public.studio_access()`);
+  assert.equal(state.replacement.can_enroll, true);
+  assert.equal((await one<Record<string, Record<string, unknown>>>(unregistered, `select public.studio_access()`)).replacement.can_enroll, false);
+  assert.equal(state.enroll_open, false); // the owner's window stays closed
+
+  // One new factor, created after the replacement began, verified in the bound session.
+  const register = (claims: Claims, factor: string) => service(`select public.studio_mfa_register($1, $2, $3)`, [admin, claims.session_id, factor]);
+  await upgrade(early);
+  await fails(register(s, early), 'CN_ENROLL_CLOSED'); // older than the replacement
+  const elsewhere = randomUUID();
+  await fails(register(await verifiedSession(admin, elsewhere), elsewhere), 'CN_ENROLL_CLOSED'); // other session
+  const replacement = randomUUID();
+  await db.query(`insert into auth.mfa_factors (id, user_id, factor_type, status) values ($1, $2, 'totp', 'verified')`, [replacement, admin]);
+  await upgrade(replacement);
+  await register(s, replacement);
+  assert.equal(await stage(id), 'completed');
+  assert.deepEqual(await approved(), [first, replacement]);
+  assert.equal(await one(s, `select public.is_admin()`), true);
+  const extra = randomUUID();
+  await db.query(`insert into auth.mfa_factors (id, user_id, factor_type, status) values ($1, $2, 'totp', 'verified')`, [extra, admin]);
+  await upgrade(extra);
+  await fails(register(s, extra), 'CN_ENROLL_CLOSED'); // single use
+  await upgrade(first);
+  await register(s, first);
+
+  // Expiry: an unused authorization closes after 15 minutes, before or after removal.
+  const late = await begin(s.session_id, first, replacement);
+  await db.query(`update private.studio_replacements set expires_at = now() - interval '1 second' where id = $1`, [late]);
+  await fails(as(s, `select public.studio_replacement_revoke($1)`, [late]), 'CN_REPLACE_EXPIRED');
+  assert.equal((await one<Record<string, unknown>>(s, `select public.studio_access()`)).replacement, null);
+  assert.equal(await stage(late), 'expired');
+  assert.deepEqual(await approved(), [first, replacement]); // nothing revoked
+
+  // Partial failure: removal from Supabase Auth fails after revocation. The row stays open (it does not
+  // expire), blocks a new replacement, and cancelling keeps the factor revoked.
+  const stuck = await begin(s.session_id, first, replacement);
+  assert.equal(await one(s, `select public.studio_replacement_revoke($1)`, [stuck]), 'revoked');
+  await db.query(`update private.studio_replacements set expires_at = now() - interval '1 second' where id = $1`, [stuck]);
+  await one(s, `select public.studio_access()`);
+  assert.equal(await stage(stuck), 'revoked');
+  await fails(begin(s.session_id, first, replacement), 'CN_MFA_FACTOR_INVALID'); // the replaced factor is no longer approved
+  await as(s, `select public.studio_replacement_cancel($1)`, [stuck]);
+  assert.equal(await stage(stuck), 'cancelled');
+  const after = await one<Record<string, unknown>>(s, `select public.studio_access()`);
+  assert.deepEqual(after.approved_factors, [first]);
+  assert.equal(after.unapproved_factors, 4); // early, elsewhere, extra, and the revoked factor still registered in Supabase Auth
+  assert.deepEqual((after.revoked_factors as { id: string }[]).map((row) => row.id), [replacement]);
+  // A revoked factor is never approved again, even inside an owner-opened window.
+  await db.query(`update public.admin_grants set enroll_until = now() + interval '10 minutes' where user_id = $1`, [admin]);
+  await upgrade(replacement);
+  await fails(register(s, replacement), 'CN_MFA_FACTOR_INVALID');
+  await db.query(`update public.admin_grants set enroll_until = null where user_id = $1`, [admin]);
+  await upgrade(first);
+  await register(s, first);
+  await fails(as(s, `select public.studio_revoked_factor_removed($1)`, [replacement]), 'CN_REPLACE_FACTOR_PRESENT');
+  await db.query(`delete from auth.mfa_factors where id = $1`, [replacement]);
+  await as(s, `select public.studio_revoked_factor_removed($1)`, [replacement]);
+  await fails(as(s, `select public.studio_revoked_factor_removed($1)`, [first]), 'CN_MFA_FACTOR_INVALID'); // approved factors cannot go this way
+
+  // The last approved factor cannot be replaced: there is nothing to keep.
+  await fails(begin(s.session_id, first, randomUUID()), 'CN_MFA_FACTOR_INVALID');
+  assert.deepEqual(await approved(), [first]);
+  assert.equal(await one(s, `select public.is_admin()`), true);
+  // Cancel needs an operator; audit rows carry ids only.
+  await fails(as(google(reader), `select public.studio_replacement_cancel($1)`, [stuck]), 'CN_ADMIN_REQUIRED');
+  const kinds = (await db.query<{ kind: string; detail: Record<string, unknown> }>(
+    `select kind, detail from public.audit_events where kind like 'studio_mfa_replacement%' or kind in ('studio_mfa_factor_revoked', 'studio_mfa_factor_unenrolled') order by id`)).rows;
+  assert.deepEqual(kinds.map((row) => row.kind), ['studio_mfa_replacement_started', 'studio_mfa_factor_revoked', 'studio_mfa_factor_unenrolled',
+    'studio_mfa_replacement_completed', 'studio_mfa_replacement_started', 'studio_mfa_replacement_expired', 'studio_mfa_replacement_started',
+    'studio_mfa_factor_revoked', 'studio_mfa_replacement_cancelled', 'studio_mfa_factor_unenrolled']);
+  for (const row of kinds) assert.deepEqual(Object.keys(row.detail).filter((key) => !['replacement', 'retained', 'target', 'factor', 'replaced', 'stage'].includes(key)), []);
+  await db.close();
+});
+
 test('STUDIO-05: audit is append-only, records grant changes and is readable only by a verified operator', async () => {
   const { db, as, operator } = await fixture();
   // The fixture's grant insert was recorded.
@@ -724,5 +974,20 @@ test('STUDIO-05: audit is append-only, records grant changes and is readable onl
   // Audit details carry ids, never emails or codes.
   const details = (await db.query<{ detail: unknown }>(`select detail from public.audit_events`)).rows.map((row) => JSON.stringify(row.detail));
   assert.ok(details.every((text) => !/@|code|secret|token/i.test(text)));
+  await db.close();
+});
+
+test('supabase/checks/studio_metrics_state.sql: false before migration 5, documented values after (usable before migration 6)', async () => {
+  const check = readFileSync(join(root, 'supabase/checks/studio_metrics_state.sql'), 'utf8');
+  const db = new PGlite();
+  await db.exec(stub);
+  for (const [index, sql] of migrations.entries()) if (migrationFiles[index] < '20261215000000') await db.exec(sql);
+  assert.deepEqual((await db.query(check)).rows, [{ applied: false, authenticated_reads_metrics: null, anon_reads_metrics: null, metrics_security_invoker: null }]);
+  for (const [index, sql] of migrations.entries()) if (migrationFiles[index].startsWith('20261215')) await db.exec(sql);
+  const expected = [{ applied: true, authenticated_reads_metrics: true, anon_reads_metrics: false, metrics_security_invoker: true }];
+  assert.deepEqual((await db.query(check)).rows, expected);
+  await assert.rejects(db.query(readFileSync(join(root, 'supabase/verify.sql'), 'utf8')), /studio_replacement_begin/); // verify.sql needs migration 6
+  for (const [index, sql] of migrations.entries()) if (migrationFiles[index].startsWith('20261216')) await db.exec(sql);
+  assert.deepEqual((await db.query(check)).rows, expected);
   await db.close();
 });

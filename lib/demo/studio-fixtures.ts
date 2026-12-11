@@ -1,0 +1,240 @@
+// SYNTHETIC review data for the local Studio copy at /demo/studio (DEC-047). Not production
+// metrics: every order, payment, download and audit row here is generated from a fixed seed.
+// Three scenarios: populated (synthetic activity), empty (today's real shape: 12 unpriced drafts,
+// no orders, no notices) and error (the aggregate call failed).
+// Aggregation follows the same definitions as public.studio_metrics (docs/ANALYTICS.md, Studio metrics v1);
+// the SQL itself is what the database tests check.
+// Relative .ts imports so node --test can load it (tests/studio-dashboard.test.ts).
+import { lastPage, pageRows, type SortOption } from '../admin/list.ts';
+import { issues } from '../catalog.ts';
+import type { DailyDownload, DailyPayment, OrderStatus, ProductMetrics, StudioMetrics } from '../admin/metrics.ts';
+import { addDays, seoulDate, seoulStart, seoulToday, type StudioRange } from '../admin/range.ts';
+import type { AttemptListRow, AuditListRow, List, Metrics, OrderListRow } from '../../components/studio-views.tsx';
+
+export type Scenario = 'populated' | 'empty' | 'error';
+export const scenarios: { key: Scenario; name: string }[] = [
+  { key: 'populated', name: '합성 기록 있음' }, { key: 'empty', name: '기록 없음 (현재 운영과 같은 상태)' }, { key: 'error', name: '집계 오류' },
+];
+export const parseScenario = (value: unknown): Scenario => (value === 'empty' || value === 'error' ? value : 'populated');
+
+type Order = OrderListRow & { slug: string };
+type Attempt = { id: string; order_id: string; state: 'issued' | 'transferring' | 'receipt_verified' | 'failed' | 'ambiguous'; created_at: string; expires_at: string; received_at: string | null };
+type Data = { products: (ProductMetrics & { asset_version_id: string | null })[]; orders: Order[]; confirmations: { order_id: string; amount_krw: number; confirmed_at: string }[];
+  attempts: Attempt[]; notices: StudioMetrics['notices']; audit: AuditListRow[] };
+
+function random(seed: number) {
+  return () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const uuid = (n: number) => `00000000-0000-4000-8000-${n.toString(16).padStart(12, '0')}`;
+const iso = (ms: number) => new Date(ms).toISOString();
+
+function generate(scenario: Scenario, now: Date): Data {
+  const products = issues.map((issue) => ({
+    slug: issue.slug, title: issue.title, status: 'draft' as ProductMetrics['status'], price_krw: null as number | null, has_asset: false,
+    asset_version_id: null as string | null, asset_check: null as ProductMetrics['asset_check'],
+    orders_created: 0, confirmed_count: 0, confirmed_krw: 0, verified_downloads: 0,
+  }));
+  if (scenario !== 'populated') return { products, orders: [], confirmations: [], attempts: [], notices: { purchase: null, download: null }, audit: [] };
+
+  const rand = random(20261215);
+  const today = seoulToday(now);
+  const priced = products.slice(0, 6);
+  priced.forEach((product, i) => {
+    product.price_krw = [9900, 9900, 12000, 12000, 8900, 9900][i];
+    product.has_asset = true;
+    product.asset_version_id = uuid(9000 + i);
+    product.status = i < 5 ? 'published' : 'draft';
+    product.asset_check = i < 5 ? { ok: true, checked_at: iso(Date.parse(seoulStart(addDays(today, -50))) + i * 3600_000) }
+      : { ok: false, checked_at: iso(Date.parse(seoulStart(addDays(today, -3)))) };
+  });
+  const orders: Order[] = [];
+  const confirmations: Data['confirmations'] = [];
+  const attempts: Attempt[] = [];
+  const audit: AuditListRow[] = [];
+  let id = 1;
+  for (let day = 44; day >= 0; day--) {
+    const perDay = Math.floor(rand() * 4) + (day < 10 ? 1 : 0);
+    for (let k = 0; k < perDay; k++) {
+      const product = priced[Math.floor(rand() * 5)];
+      const created = Date.parse(seoulStart(addDays(today, -day))) + Math.floor((8 + rand() * 15) * 3600_000);
+      if (created > now.getTime()) continue;
+      const roll = rand();
+      let status: OrderStatus = 'awaiting_payment';
+      let paid: number | null = null;
+      if (day > 1 && roll < 0.72) { status = 'paid'; paid = created + Math.floor((0.5 + rand() * 30) * 3600_000); }
+      else if (roll < 0.8 && day > 1) status = 'cancelled';
+      if (paid && paid > now.getTime()) { status = 'awaiting_payment'; paid = null; }
+      const orderId = uuid(id++);
+      const order: Order = {
+        id: orderId, slug: product.slug, order_number: `CN-SYN-${String(id).padStart(4, '0')}`, title_snapshot: product.title, status,
+        price_krw: product.price_krw!, created_at: iso(created), paid_at: paid ? iso(paid) : null, refund_requested_at: null, refund_reason: null,
+        purchase_notice: 'synthetic-purchase-v1',
+      };
+      if (paid && rand() < 0.08) { order.status = 'refund_requested'; order.refund_requested_at = iso(Math.min(now.getTime() - 3600_000, paid + 86_400_000)); order.refund_reason = 'remedy'; }
+      orders.push(order);
+      audit.push({ id: audit.length + 1, occurred_at: order.created_at, kind: 'order_created', actor: uuid(500 + id), order: order.order_number, detail: { product: product.slug } });
+      if (paid) {
+        confirmations.push({ order_id: orderId, amount_krw: order.price_krw, confirmed_at: iso(paid) });
+        audit.push({ id: audit.length + 1, occurred_at: iso(paid), kind: 'payment_confirmed', actor: uuid(1), order: order.order_number, detail: { amount_krw: order.price_krw } });
+        const tries = 1 + Math.floor(rand() * 2);
+        for (let t = 0; t < tries; t++) {
+          const start = paid + Math.floor((1 + rand() * 40) * 3600_000) + t * 600_000;
+          if (start > now.getTime()) continue;
+          const r = rand();
+          const state: Attempt['state'] = start > now.getTime() - 60_000 ? 'issued'
+            : r < 0.78 ? 'receipt_verified' : r < 0.87 ? 'failed' : r < 0.93 ? 'ambiguous' : r < 0.97 ? 'issued' : 'transferring';
+          const attempt: Attempt = { id: uuid(20000 + attempts.length), order_id: orderId, state, created_at: iso(start), expires_at: iso(start + 120_000),
+            received_at: state === 'receipt_verified' ? iso(start + 40_000) : null };
+          attempts.push(attempt);
+          if (['receipt_verified', 'failed', 'ambiguous'].includes(state)) {
+            audit.push({ id: audit.length + 1, occurred_at: attempt.received_at ?? iso(start + 90_000), kind: `download_${state}`, actor: uuid(500 + id), order: order.order_number, detail: { attempt: attempt.id } });
+          }
+        }
+      }
+    }
+  }
+  audit.push({ id: audit.length + 1, occurred_at: iso(now.getTime() - 2 * 3600_000), kind: 'studio_mfa_verified', actor: uuid(1), order: null, detail: { factor: uuid(77), new_factor: false } });
+  audit.sort((a, b) => a.occurred_at.localeCompare(b.occurred_at)).forEach((row, i) => { row.id = i + 1; });
+  return {
+    products, orders, confirmations, attempts, audit,
+    notices: { purchase: { id: 'synthetic-purchase-v1', activated_at: iso(Date.parse(seoulStart(addDays(today, -60)))) },
+      download: { id: 'synthetic-download-v1', activated_at: iso(Date.parse(seoulStart(addDays(today, -60)))) } },
+  };
+}
+
+function outcome(attempt: Attempt, now: Date) {
+  if (attempt.state === 'receipt_verified') return 'verified';
+  if (attempt.state === 'failed' || attempt.state === 'ambiguous') return attempt.state;
+  if (Date.parse(attempt.expires_at) <= now.getTime()) return attempt.state === 'issued' ? 'expired_unstarted' : 'expired_transfer';
+  return 'pending';
+}
+const outcomeLabel: Record<string, string> = {
+  verified: '전체 파일 수신 확인', failed: '실패 또는 중단', ambiguous: '확인 불가', expired_unstarted: '만료', expired_transfer: '확인 불가', pending: '수신 확인 대기',
+};
+/** Same rule as studio_metrics' download queue: paid orders whose attempts all ended unverified, none in progress. */
+function unresolved(paid: Order[], all: Attempt[], now: Date) {
+  const lasts = paid.map((order) => {
+    const mine = all.filter((a) => a.order_id === order.id).map((a) => outcome(a, now));
+    if (!mine.length || mine.includes('verified') || mine.includes('pending')) return null;
+    return all.filter((a) => a.order_id === order.id).map((a) => a.created_at).sort().at(-1)!;
+  }).filter((at): at is string => !!at);
+  return { download_unresolved: lasts.length, download_oldest: lasts.sort()[0] ?? null };
+}
+const tone = (key: string): AttemptListRow['tone'] => (key === 'verified' ? 'ok' : key === 'pending' ? 'info' : 'danger');
+const inRange = (instant: string | null, range: StudioRange) => !!instant && instant >= range.start && instant < range.end;
+
+/** Same definitions as public.studio_metrics, over the synthetic rows. */
+function aggregate(data: Data, range: StudioRange, product: string, now: Date): StudioMetrics {
+  const scoped = data.orders.filter((order) => !product || order.slug === product);
+  const byId = new Map(data.orders.map((order) => [order.id, order]));
+  const days: string[] = [];
+  for (let day = range.from; day <= range.to; day = addDays(day, 1)) days.push(day);
+  const confirmations = data.confirmations.filter((c) => inRange(c.confirmed_at, range) && scoped.some((o) => o.id === c.order_id));
+  const created = scoped.filter((order) => inRange(order.created_at, range));
+  const attempts = data.attempts.filter((a) => inRange(a.created_at, range) && scoped.some((o) => o.id === a.order_id))
+    .map((a) => ({ ...a, outcome: outcome(a, now), day: seoulDate(a.created_at) }));
+  const waits = confirmations.map((c) => (Date.parse(c.confirmed_at) - Date.parse(byId.get(c.order_id)!.created_at)) / 1000).sort((a, b) => a - b);
+  const median = waits.length ? (waits.length % 2 ? waits[(waits.length - 1) / 2] : (waits[waits.length / 2 - 1] + waits[waits.length / 2]) / 2) : null;
+  const by = (key: string) => attempts.filter((a) => a.outcome === key).length;
+  const total = attempts.length;
+  const pending = by('pending');
+  const verified = by('verified');
+  const oldest = (rows: Order[], key: 'created_at' | 'refund_requested_at') => rows.map((row) => row[key]!).sort()[0] ?? null;
+  const awaiting = scoped.filter((order) => order.status === 'awaiting_payment');
+  const refunds = scoped.filter((order) => order.status === 'refund_requested');
+  const rate = (n: number, d: number) => (d === 0 ? null : Math.round((n / d) * 10000) / 10000);
+  return {
+    version: 1, timezone: 'Asia/Seoul', generated_at: now.toISOString(),
+    range: { from: range.from, to: range.to, start: range.start, end: range.end, product: product || null },
+    queue: { awaiting_payment: awaiting.length, awaiting_oldest: oldest(awaiting, 'created_at'), refund_requested: refunds.length, refund_oldest: oldest(refunds, 'refund_requested_at'),
+      ...unresolved(scoped.filter((order) => order.status === 'paid'), data.attempts, now) },
+    payments: {
+      count: confirmations.length, amount_krw: confirmations.reduce((sum, c) => sum + c.amount_krw, 0),
+      now_refund_requested: confirmations.filter((c) => byId.get(c.order_id)!.status === 'refund_requested').length,
+      wait_median_seconds: median, wait_max_seconds: waits.length ? waits[waits.length - 1] : null,
+      daily: days.map((day): DailyPayment => {
+        const rows = confirmations.filter((c) => seoulDate(c.confirmed_at) === day);
+        return { day, count: rows.length, amount_krw: rows.reduce((sum, c) => sum + c.amount_krw, 0) };
+      }),
+    },
+    orders: {
+      created: created.length, paid_rate: rate(created.filter((o) => o.paid_at).length, created.length),
+      ...Object.fromEntries((['awaiting_payment', 'paid', 'cancelled', 'refund_requested'] as const).map((key) => [key, created.filter((o) => o.status === key).length])) as Record<OrderStatus, number>,
+    },
+    downloads: {
+      total, verified, verified_orders: new Set(attempts.filter((a) => a.outcome === 'verified').map((a) => a.order_id)).size,
+      failed: by('failed'), ambiguous: by('ambiguous'), expired_unstarted: by('expired_unstarted'), expired_transfer: by('expired_transfer'), pending,
+      success_rate: rate(verified, total - pending),
+      daily: days.map((day): DailyDownload => {
+        const rows = attempts.filter((a) => a.day === day);
+        return { day, verified: rows.filter((a) => a.outcome === 'verified').length, pending: rows.filter((a) => a.outcome === 'pending').length,
+          unverified: rows.filter((a) => a.outcome !== 'verified' && a.outcome !== 'pending').length };
+      }),
+    },
+    notices: data.notices,
+    products: data.products.map((product) => {
+      const mine = data.orders.filter((o) => o.slug === product.slug);
+      const paidHere = data.confirmations.filter((c) => inRange(c.confirmed_at, range) && mine.some((o) => o.id === c.order_id));
+      return { ...product, orders_created: mine.filter((o) => inRange(o.created_at, range)).length, confirmed_count: paidHere.length,
+        confirmed_krw: paidHere.reduce((sum, c) => sum + c.amount_krw, 0),
+        verified_downloads: data.attempts.filter((a) => a.state === 'receipt_verified' && inRange(a.created_at, range) && mine.some((o) => o.id === a.order_id)).length };
+    }).sort((a, b) => a.slug.localeCompare(b.slug)),
+    recent_orders: [...scoped].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 8)
+      .map((o) => ({ id: o.id, order_number: o.order_number, title: o.title_snapshot, status: o.status, price_krw: o.price_krw, created_at: o.created_at, paid_at: o.paid_at })),
+  };
+}
+
+const failed = { ok: false as const, code: 'SYNTHETIC_ERROR' };
+
+/** Order like the database query: the chosen column, then id as a tiebreak, in the same direction. */
+function by<T>(sort: SortOption, value: (row: T) => string | number, id: (row: T) => string | number) {
+  const cmp = (a: string | number, b: string | number) => (a < b ? -1 : a > b ? 1 : 0);
+  return (a: T, b: T) => (sort.ascending ? 1 : -1) * (cmp(value(a), value(b)) || cmp(id(a), id(b)));
+}
+/** Same paging as the Studio pages: PAGE_SIZE rows, a page past the end shows the last page. */
+function slice<T>(rows: T[], page: number) {
+  const shown = Math.min(page, lastPage(rows.length));
+  const { from, to } = pageRows(shown);
+  return { ok: true as const, total: rows.length, page: shown, rows: rows.slice(from, to + 1) };
+}
+
+/** Everything a /demo/studio page needs, for one scenario. */
+export function studioFixture(scenario: Scenario, now = new Date()) {
+  const data = generate(scenario, now);
+  return {
+    products: data.products.map(({ slug, title }) => ({ slug, title })),
+    metrics: (range: StudioRange, product = ''): Metrics => (scenario === 'error' ? failed : { ok: true, metrics: aggregate(data, range, product, now) }),
+    orders: (range: StudioRange, product: string, status: string, open: boolean, sort: SortOption, page: number): List<OrderListRow> => {
+      if (scenario === 'error') return failed;
+      const rows = data.orders.filter((o) => (open || inRange(o.created_at, range)) && (!product || o.slug === product) && (!status || o.status === status))
+        .sort(by(sort, (o) => (sort.column === 'price_krw' ? o.price_krw : o.created_at), (o) => o.id));
+      return slice(rows, page);
+    },
+    attempts: (range: StudioRange, product: string, sort: SortOption, page: number): List<AttemptListRow> => {
+      if (scenario === 'error') return failed;
+      const byId = new Map(data.orders.map((order) => [order.id, order]));
+      const rows = data.attempts.filter((a) => inRange(a.created_at, range) && (!product || byId.get(a.order_id)!.slug === product))
+        .sort(by(sort, (a) => a.created_at, (a) => a.id))
+        .map((a) => ({ id: a.id, order_number: byId.get(a.order_id)!.order_number, title: byId.get(a.order_id)!.title_snapshot,
+          outcome: outcomeLabel[outcome(a, now)], tone: tone(outcome(a, now)), created_at: a.created_at, received_at: a.received_at }));
+      return slice(rows, page);
+    },
+    audit: (range: StudioRange, kind: string, sort: SortOption, page: number): List<AuditListRow> => {
+      if (scenario === 'error') return failed;
+      const rows = data.audit.filter((row) => inRange(row.occurred_at, range) && (!kind || row.kind === kind)).sort(by(sort, (row) => row.id, (row) => row.id));
+      return slice(rows, page);
+    },
+    factors: scenario === 'populated'
+      ? [{ id: uuid(77), label: '합성 · 기본 인증 앱', approved_at: iso(now.getTime() - 3 * 86_400_000) }, { id: uuid(78), label: '합성 · 예비 인증 앱', approved_at: iso(now.getTime() - 3 * 86_400_000 + 120_000) }]
+      : [{ id: uuid(77), label: '합성 · 기본 인증 앱', approved_at: iso(now.getTime() - 3 * 86_400_000) }],
+    replacement: scenario === 'error'
+      ? { id: uuid(90), stage: 'revoked' as const, retained: uuid(77), target: uuid(78), expires_at: iso(now.getTime() + 10 * 60_000), this_session: true, can_enroll: false }
+      : null,
+    revoked: scenario === 'error' ? [{ id: uuid(78), label: '합성 · 잃어버린 인증 앱', revoked_at: iso(now.getTime() - 5 * 60_000) }] : [],
+  };
+}

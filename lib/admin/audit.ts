@@ -16,6 +16,12 @@ const labels: Record<string, string> = {
   studio_mfa_verified: '2단계 인증 완료',
   studio_mfa_factor_approved: '인증 앱 승인',
   studio_mfa_factor_renamed: '인증 앱 이름 변경',
+  studio_mfa_replacement_started: '인증 앱 교체 시작',
+  studio_mfa_factor_revoked: '인증 앱 승인 해제',
+  studio_mfa_factor_unenrolled: '인증 서버에서 인증 앱 제거',
+  studio_mfa_replacement_completed: '인증 앱 교체 완료',
+  studio_mfa_replacement_cancelled: '인증 앱 교체 취소',
+  studio_mfa_replacement_expired: '인증 앱 교체 만료',
   studio_unregistered_aal2: '앱 밖에서 올린 인증 세션 거부',
 };
 

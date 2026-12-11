@@ -265,7 +265,7 @@ test('T02/T04/T06/T12/T21: simulated payment, receipt, library and remedy', asyn
   await page.goto('/demo/orders/DEMO-102');
   await page.getByRole('checkbox').check();
   await page.getByRole('button', { name: '교재 파일 받기' }).click();
-  await expect(page.getByRole('status')).toContainText('전체 파일을 수신했습니다');
+  await expect(page.locator('main').getByRole('status')).toContainText('전체 파일을 수신했습니다');
   const pdf = page.waitForEvent('download');
   await page.getByRole('button', { name: 'PDF 저장' }).click();
   expect((await pdf).suggestedFilename()).toBe('coconenne-demo-workbook.pdf');
@@ -321,7 +321,7 @@ test('AUTH-01: production mode without Supabase fails closed and never exposes t
     expect(response.headers().location, path).toBeUndefined();
     expect((await response.text()).toLowerCase(), path).not.toContain('studio');
   }
-  for (const path of ['/library', '/studio', '/studio/mfa', '/orders/5d6c9a43-8c7b-4a7f-9d3c-0d1e2f3a4b5c']) {
+  for (const path of ['/library', '/studio', '/studio/mfa', '/studio/settings/security', '/orders/5d6c9a43-8c7b-4a7f-9d3c-0d1e2f3a4b5c']) {
     await page.goto(path);
     await expect(page).toHaveURL((url) => url.pathname === '/login' && url.searchParams.get('next') === path);
     await expect(page.getByRole('heading', { name: '내 서재로 들어가기', level: 1 })).toBeVisible();
@@ -441,8 +441,7 @@ test('AUTH-01/T18: Google OAuth PKCE flow, HttpOnly session, admin grant and rev
   }
 
   // No operator grant: 403 on the studio and its second-factor step (STUDIO-UI covers granted users).
-  expect((await page.goto('/studio'))?.status()).toBe(403);
-  expect((await page.goto('/studio/mfa'))?.status()).toBe(403);
+  for (const path of ['/studio', '/studio/mfa', '/studio/settings', '/studio/settings/security']) expect((await page.goto(path))?.status(), path).toBe(403);
   expect((await page.goto('/admin'))?.status()).toBe(404);
 
   const stolen = await context.cookies();
@@ -567,10 +566,13 @@ test('STUDIO-UI: /studio needs grant + app-verified TOTP (aal2); enrolment windo
   await expectMfaFrame(page, 'closed');
   await expect(page.locator('main').getByRole('status')).toContainText('등록 기간도 열려 있지 않습니다');
   await expect(page.getByRole('button', { name: '인증 앱 등록 시작' })).toHaveCount(0);
-  for (const path of ['/studio', '/studio/products', '/studio/audit']) {
+  for (const path of ['/studio', '/studio/products', '/studio/audit', '/studio/settings/security']) {
     await page.goto(path);
     await expect(page).toHaveURL(`${app}/studio/mfa?next=${encodeURIComponent(path)}`);
   }
+  // /studio/settings authorizes before redirecting, so it also stops at the second-factor step.
+  await page.goto('/studio/settings');
+  await expect(page).toHaveURL(`${app}/studio/mfa?next=${encodeURIComponent('/studio/settings/security')}`);
   // Direct calls to studio actions at aal1 change nothing: no operator RPC is even attempted.
   for (const [name, args] of [['confirmPayment', ['5d6c9a43-8c7b-4a7f-9d3c-0d1e2f3a4b5c']], ['setProductStatus', ['bimoji-monthly-01', 'published']],
     ['renameFactor', ['5d6c9a43-8c7b-4a7f-9d3c-0d1e2f3a4b5c']]] as const) {
@@ -622,12 +624,12 @@ test('STUDIO-UI: /studio needs grant + app-verified TOTP (aal2); enrolment windo
   await code.fill(totp(secret));
   await page.getByRole('button', { name: '등록 확인' }).click();
   await expect(page).toHaveURL(`${app}/studio/audit`);
-  await expect(page.getByRole('heading', { name: '관리자 · 감사 기록' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '감사 기록', exact: true, level: 1 })).toBeVisible();
   const auditTable = page.locator('table');
   for (const label of ['2단계 인증 시도', '인증 앱 승인', '2단계 인증 완료']) await expect(auditTable).toContainText(label);
   await expect(auditTable).not.toContainText('@');
   await page.getByLabel('종류').selectOption('studio_mfa_factor_approved');
-  await page.getByRole('button', { name: '보기' }).click();
+  await page.getByRole('button', { name: '필터 적용' }).click();
   await expect(page).toHaveURL(/kind=studio_mfa_factor_approved/);
   await expect(auditTable.locator('tbody tr')).toHaveCount(1);
   await page.screenshot({ path: info.outputPath('studio-audit-1440.png'), fullPage: true });
@@ -637,17 +639,117 @@ test('STUDIO-UI: /studio needs grant + app-verified TOTP (aal2); enrolment windo
   await page.setViewportSize({ width: 1440, height: 900 });
   for (const tab of ['요약', '주문·입금', '상품', '다운로드']) {
     await page.getByRole('navigation', { name: '운영 메뉴' }).getByRole('link', { name: tab, exact: true }).click();
-    await expect(page.getByRole('heading', { name: `관리자 · ${tab}` })).toBeVisible();
+    await expect(page.getByRole('heading', { name: tab, exact: true, level: 1 })).toBeVisible();
   }
+
+  // Dashboard aggregates (studio_metrics) for the verified operator, on Asia/Seoul days.
+  const seoulToday = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
+  const shift = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+  const lastMetrics = async () => (await mockState()).rpc.filter((call: { name: string }) => call.name === 'studio_metrics').at(-1)?.args;
+  await page.goto('/studio');
+  expect(await lastMetrics()).toEqual({ p_from: shift(seoulToday, -29), p_to: seoulToday, p_product: null });
+  await expect(page.getByText('선택 기간에 입금 확인 기록이 없습니다.')).toBeVisible(); // honest empty state, no invented numbers
+  await expect(page.getByText('아직 주문이 없습니다.')).toBeVisible();
+  await page.getByRole('group', { name: '기간' }).getByRole('link', { name: '7일' }).click();
+  await expect(page).toHaveURL(`${app}/studio?range=7d`);
+  expect(await lastMetrics()).toEqual({ p_from: shift(seoulToday, -6), p_to: seoulToday, p_product: null });
+  await expect(page.getByLabel('시작일')).toBeHidden(); // date inputs appear only for a custom range
+  await page.getByText('직접 선택', { exact: true }).click();
+  await page.getByLabel('시작일').fill('2026-12-01');
+  await page.getByLabel('종료일').fill('2026-12-01');
+  await page.getByRole('button', { name: '적용', exact: true }).click();
+  await expect(page).toHaveURL(`${app}/studio?from=2026-12-01&to=2026-12-01`);
+  expect(await lastMetrics()).toEqual({ p_from: '2026-12-01', p_to: '2026-12-01', p_product: null });
+  await page.goto('/studio?from=2026-12-10&to=2026-12-01');
+  await expect(page.getByText('입력한 기간을 읽을 수 없어 최근 30일을 표시합니다')).toBeVisible();
+  expect(await lastMetrics()).toEqual({ p_from: shift(seoulToday, -29), p_to: seoulToday, p_product: null });
+  // Product filter: only an existing slug reaches the database; unknown values are dropped.
+  await control({ products: [{ id: '0f0e0d0c-0b0a-4908-8706-050403020100', slug: 'bimoji-monthly-01', title: 'TEST ONLY 1월호' }] });
+  await page.goto('/studio/orders?range=7d&product=bimoji-monthly-01&status=awaiting_payment');
+  expect(await lastMetrics()).toEqual({ p_from: shift(seoulToday, -6), p_to: seoulToday, p_product: 'bimoji-monthly-01' });
+  await expect(page.getByRole('combobox', { name: '교재' })).toHaveValue('bimoji-monthly-01');
+  await expect(page.getByRole('combobox', { name: '상태' })).toHaveValue('awaiting_payment');
+  await page.goto('/studio/downloads?product=../../etc');
+  expect((await lastMetrics()).p_product).toBeNull();
+  await control({ products: [] });
+  // The aggregate call fails (e.g. before its migration): an error panel with the code only; order handling still renders.
+  await control({ metricsFail: true });
+  await page.goto('/studio/orders');
+  await expect(page.locator('main').getByRole('alert').filter({ hasText: '불러오지 못했습니다' })).toContainText('PGRST202');
+  await expect(page.getByRole('heading', { name: '주문 목록' })).toBeVisible();
+  await control({ metricsFail: false });
+  // 방문 분석 (Umami, read server-side with the secret key, only for the verified operator).
+  await control({ umamiCalls: [], umamiMode: 'ok' });
+  await page.goto('/studio');
+  const countries = page.locator('section', { has: page.getByRole('heading', { name: /방문 국가 상위 5/ }) });
+  // API mode (this server has a reader key). Top five on a fixed 0–100% scale of all visitors; nothing derived; no 명.
+  await expect(countries.getByRole('listitem')).toHaveText([/대한민국\s*60 · 60\.0%/, /일본\s*20 · 20\.0%/, /미국/, /대만/, /독일/]);
+  const barWidths = await countries.locator('li [aria-hidden="true"] > span').evaluateAll((bars) => bars.map((bar) => (bar as HTMLElement).style.width));
+  expect(barWidths).toEqual(['60%', '20%', '8%', '5%', '3%']);
+  await expect(countries.getByRole('listitem').filter({ hasText: '알 수 없음' })).toHaveCount(0);
+  await expect(countries.getByRole('listitem').filter({ hasText: '그 밖의 국가' })).toHaveCount(0);
+  await expect(countries).not.toContainText('명');
+  await expect(countries).toContainText('Umami 추정');
+  await page.getByRole('navigation', { name: '운영 메뉴' }).getByRole('link', { name: '방문 분석', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '방문 분석', exact: true, level: 1 })).toBeVisible();
+  await expect(page.locator('main').getByRole('note').filter({ hasText: '추정치' })).toContainText('거래 기록');
+  await expect(page.locator('p', { hasText: '추정 방문자' }).first().locator('xpath=following-sibling::p[1]')).toHaveText('100');
+  await expect(page.locator('p', { hasText: '무료 PDF 버튼 클릭' }).first().locator('xpath=following-sibling::p[2]')).toHaveText('다운로드 완료 아님');
+  const umamiCalls = (await mockState()).umamiCalls as { path: string; params: Record<string, string>; authorized: boolean }[];
+  expect(umamiCalls.every((call) => call.authorized && call.params.timezone === 'Asia/Seoul')).toBe(true);
+  expect(Number(umamiCalls[0].params.startAt)).toBe(Date.parse(`${shift(seoulToday, -29)}T00:00:00+09:00`));
+  expect(Number(umamiCalls[0].params.endAt)).toBe(Date.parse(`${shift(seoulToday, 1)}T00:00:00+09:00`) - 1);
+  for (const table of ['기기 종류', '페이지별', '유입 경로']) await expect(page.getByRole('heading', { name: new RegExp(table) })).toContainText('잠정');
+  await expect(page.locator('main')).not.toContainText('명');
+  await expect(page.locator('main')).not.toContainText('세션');
+  await page.getByRole('group', { name: '기간' }).getByRole('link', { name: '7일' }).click();
+  await expect(page).toHaveURL(`${app}/studio/analytics?range=7d`);
+  expect(Number(((await mockState()).umamiCalls as { params: Record<string, string> }[]).at(-1)!.params.startAt)).toBe(Date.parse(`${shift(seoulToday, -6)}T00:00:00+09:00`));
+  // Outage and empty data: the page explains, Studio keeps working, the summary still renders orders.
+  await control({ umamiMode: 'fail' });
+  await page.reload();
+  await expect(page.locator('main').getByRole('alert')).toContainText('방문 분석 (Umami)');
+  await expect(page.locator('main').getByRole('alert')).toContainText('upstream');
+  await page.goto('/studio');
+  await expect(page.getByRole('heading', { name: '최근 주문' })).toBeVisible();
+  await expect(countries.getByRole('alert')).toContainText('upstream');
+  await control({ umamiMode: 'empty' });
+  await page.goto('/studio/analytics');
+  await expect(page.getByText('선택 기간에 집계된 국가가 없습니다.')).toBeVisible();
+  await control({ umamiMode: 'ok' });
+  expect(JSON.stringify(await mockState())).not.toContain('umami_test_key');
+
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto('/studio');
+  await expect(page.getByRole('navigation', { name: '운영 메뉴' })).toHaveCount(0);
+  await page.getByText('운영 메뉴', { exact: false }).first().click();
+  await page.getByRole('navigation', { name: '운영 메뉴' }).getByRole('link', { name: '다운로드', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '다운로드', exact: true, level: 1 })).toBeVisible();
+  await expect(page.locator('html')).toHaveJSProperty('scrollWidth', 360);
+  await page.setViewportSize({ width: 1440, height: 900 });
   recorded = await mockState();
   expect(recorded.factors).toEqual([expect.objectContaining({ status: 'verified', approved: true })]);
   // The QR code, key and codes never travel to Supabase's database functions or the audit log.
   expect(JSON.stringify(recorded.rpc) + JSON.stringify(recorded.audit)).not.toContain(secret);
 
-  // 3. A spare factor is offered only while the window is open; after it closes, a started enrolment cannot finish.
+  // 3. Authenticators live in 설정 → 보안, not on the operations summary.
+  const security = `${app}/studio/settings/security`;
+  const studioNav = page.getByRole('navigation', { name: '운영 메뉴' });
   await page.goto('/studio');
+  await expect(page.getByRole('heading', { name: '인증 앱' })).toHaveCount(0);
+  await expect(page.locator('article[data-factor-id]')).toHaveCount(0);
+  await expect(page.getByRole('link', { name: '예비 인증 앱 추가' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '이름 저장' })).toHaveCount(0);
+  await studioNav.getByRole('link', { name: '설정', exact: true }).click();
+  await expect(page).toHaveURL(security);
+  await expect(page.getByRole('heading', { name: '보안 설정', exact: true, level: 1 })).toBeVisible();
+  await expect(studioNav.getByRole('link', { name: '설정', exact: true })).toHaveAttribute('aria-current', 'page');
+  await expect(studioNav.locator('[aria-current="page"]')).toHaveCount(1);
+  await page.goto('/studio/settings');
+  await expect(page).toHaveURL(security);
+  // A spare factor is offered only while the window is open; after it closes, a started enrolment cannot finish.
   await page.getByRole('link', { name: '예비 인증 앱 추가' }).click();
-  await expect(page).toHaveURL(`${app}/studio/mfa?add=1`);
+  await expect(page).toHaveURL(`${app}/studio/mfa?add=1&next=${encodeURIComponent('/studio/settings/security')}`);
   await page.getByLabel('인증 앱 이름').fill('임시 기기');
   await page.getByRole('button', { name: '인증 앱 등록 시작' }).click();
   const abandoned = (await page.getByTestId('totp-secret').innerText()).trim();
@@ -655,15 +757,18 @@ test('STUDIO-UI: /studio needs grant + app-verified TOTP (aal2); enrolment windo
   await page.getByLabel('인증 앱의 6자리 코드').fill(totp(abandoned));
   await page.getByRole('button', { name: '등록 확인' }).click();
   await expect(page.locator('main').getByRole('alert')).toContainText('인증 앱 등록 기간이 아닙니다');
-  await page.goto('/studio');
+  await page.goto('/studio/settings/security');
+  await expect(page.locator('article[data-factor-id]')).toHaveCount(1);
   await expect(page.getByRole('link', { name: '예비 인증 앱 추가' })).toHaveCount(0);
+  await expect(page.getByText('인증 앱 등록 기간이 열려 있')).toHaveCount(0);
   await page.goto('/studio/mfa?add=1');
   await expect(page).toHaveURL(`${app}/studio`);
   expect((await mockState()).approved).toHaveLength(1);
 
   // The window reopens: a name already in use is refused; a distinct name enrols the backup.
   await control({ grant: { enroll_until: new Date(Date.now() + 30 * 60_000).toISOString(), revoked: false } });
-  await page.goto('/studio/mfa?add=1');
+  await page.goto('/studio/settings/security');
+  await page.getByRole('link', { name: '예비 인증 앱 추가' }).click();
   await page.getByLabel('인증 앱 이름').fill('COCONENNE studio 2026-12-11T07:51');
   await page.getByRole('button', { name: '인증 앱 등록 시작' }).click();
   await expect(page.locator('main').getByRole('alert')).toContainText('이미 다른 인증 앱에 쓰고 있는 이름입니다');
@@ -672,8 +777,14 @@ test('STUDIO-UI: /studio needs grant + app-verified TOTP (aal2); enrolment windo
   const backup = (await page.getByTestId('totp-secret').innerText()).trim();
   await page.getByLabel('인증 앱의 6자리 코드').fill(totp(backup));
   await page.getByRole('button', { name: '등록 확인' }).click();
-  await expect(page).toHaveURL(`${app}/studio`);
+  await expect(page).toHaveURL(security); // back where the spare was added
+  // Window still open but two factors approved: no add link, a note instead. Then the owner closes the window.
+  await expect(page.locator('article[data-factor-id]')).toHaveCount(2);
+  await expect(page.getByRole('link', { name: '예비 인증 앱 추가' })).toHaveCount(0);
+  await expect(page.getByText('이미 최대 2개가 등록되어 있습니다')).toBeVisible();
   await control({ grant: { enroll_until: null, revoked: false } });
+  await page.reload();
+  await expect(page.getByText('인증 앱 등록 기간이 열려 있')).toHaveCount(0);
   const named = (await mockState()).factors as { id: string; name: string; approved: boolean; status: string }[];
   expect(named.filter((factor) => factor.approved).map((factor) => factor.name).sort())
     .toEqual(['coconenne studio 2026-12-11T07:51', 'coconenne studio 2026-12-11T07:53']);
@@ -681,13 +792,13 @@ test('STUDIO-UI: /studio needs grant + app-verified TOTP (aal2); enrolment windo
   const microsoftId = named.find((factor) => factor.name.endsWith('07:51'))!.id;
   const oracleId = named.find((factor) => factor.name.endsWith('07:53'))!.id;
 
-  // Rename in the fully authenticated studio, each form bound to its factor id (not order or time).
-  await page.goto('/studio');
+  // Rename in 설정 → 보안, each form bound to its factor id (not order or time).
+  await page.goto('/studio/settings/security');
   const card = (id: string) => page.locator(`article[data-factor-id="${id}"]`);
   await expect(page.locator('article[data-factor-id]')).toHaveCount(2);
   await card(oracleId).getByRole('textbox').fill('아이폰 · Oracle Authenticator');
   await card(oracleId).getByRole('button', { name: '이름 저장' }).click();
-  await expect(page).toHaveURL(`${app}/studio?renamed=1`);
+  await expect(page).toHaveURL(`${security}?renamed=1`);
   await expect(page.locator('main').getByRole('status')).toContainText('인증 앱 이름을 바꿨습니다');
   await card(microsoftId).getByRole('textbox').fill('아이폰 · oracle authenticator');
   await card(microsoftId).getByRole('button', { name: '이름 저장' }).click();
@@ -696,7 +807,15 @@ test('STUDIO-UI: /studio needs grant + app-verified TOTP (aal2); enrolment windo
   await card(microsoftId).getByRole('button', { name: '이름 저장' }).click();
   await expect(card(microsoftId).getByRole('heading')).toHaveText('아이폰 · Microsoft Authenticator');
   await expect(card(oracleId).getByRole('heading')).toHaveText('아이폰 · Oracle Authenticator');
-  await page.screenshot({ path: info.outputPath('studio-factors-1440.png'), fullPage: true });
+  await page.screenshot({ path: info.outputPath('studio-security-1440.png'), fullPage: true });
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.reload();
+  await expect(page.getByRole('banner')).toHaveCount(1);
+  await expect(page.locator('html')).toHaveJSProperty('scrollWidth', 360);
+  await page.screenshot({ path: info.outputPath('studio-security-360.png'), fullPage: true });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/studio');
+  await page.screenshot({ path: info.outputPath('studio-summary-1440.png'), fullPage: true });
   const renames = (await mockState()).rpc.filter((call: { name: string }) => call.name === 'studio_factor_rename').map((call: { args: { factor: string } }) => call.args.factor);
   expect(renames).toEqual([oracleId, microsoftId, microsoftId]);
   expect((await mockState()).factors.filter((factor: { approved: boolean }) => factor.approved).map((factor: { id: string; label: string }) => [factor.id, factor.label]).sort())
@@ -784,12 +903,135 @@ test('STUDIO-UI: /studio needs grant + app-verified TOTP (aal2); enrolment windo
   const registered = (await mockState()).registered as { factor: string }[];
   expect(registered.at(-1)?.factor).toBe(oracleId);
 
+  // 6. Replacing an authenticator (migration 6) in 설정 → 보안: keep the Microsoft app (page's session), replace Oracle.
+  const kinds = async () => (await mockState()).audit.map((row: { kind: string }) => row.kind) as string[];
+  const replaceForm = (id: string) => card(id).locator('details').filter({ hasText: '이 인증 앱 교체' });
+  await page.goto('/studio/settings/security');
+  await expect(page.getByRole('heading', { name: '휴대폰 앱에서 지우면?' })).toBeVisible(); // deleting in the phone app does not unregister
+  await replaceForm(oracleId).locator('summary').click();
+  await expect(replaceForm(oracleId).getByLabel('유지할 인증 앱(아이폰 · Microsoft Authenticator)의 6자리 코드')).toBeVisible();
+  // A wrong code for the kept app: nothing starts, the form reopens on the same factor.
+  await replaceForm(oracleId).getByRole('textbox').fill(wrong(totp(secret)));
+  await replaceForm(oracleId).getByRole('button', { name: '확인하고 교체 시작' }).click();
+  await expect(page).toHaveURL(`${security}?error=CN_MFA_CODE_WRONG&replace=${oracleId}`);
+  await expect(page.locator('main').getByRole('alert').first()).toContainText('유지할 인증 앱의 현재 코드');
+  expect((await mockState()).replacement).toBeNull();
+  // The provider removal fails after the approval is revoked: Oracle no longer opens the studio; Microsoft still does.
+  await control({ unenrollFail: true });
+  await replaceForm(oracleId).getByRole('textbox').fill(totp(secret));
+  await replaceForm(oracleId).getByRole('button', { name: '확인하고 교체 시작' }).click();
+  await expect(page).toHaveURL(`${security}?error=CN_REPLACE_UNENROLL_FAILED`);
+  const panel = page.getByRole('region', { name: '인증 앱 교체 진행 중' });
+  await expect(panel).toContainText('인증 서버에서 아직 제거하지 못했습니다');
+  let mock6 = await mockState();
+  expect(mock6.replacement).toMatchObject({ stage: 'revoked', retained: microsoftId, target: oracleId });
+  expect(mock6.approved).toEqual([microsoftId]);
+  expect(mock6.factors.map((factor: { id: string }) => factor.id)).toContain(oracleId);
+  await other.goto('/studio/products');
+  await expect(other).toHaveURL(`${app}/studio/mfa?next=%2Fstudio%2Fproducts`); // the Oracle session lost operator access
+  await page.goto('/studio');
+  await expect(page.getByRole('heading', { name: '요약', exact: true, level: 1 })).toBeVisible(); // the kept app stays usable
+  // A revoked-but-not-removed step does not expire (the old factor must not linger silently).
+  await control({ ageReplacement: true });
+  await page.goto('/studio/settings/security');
+  await expect(panel.getByRole('button', { name: '제거 다시 시도' })).toBeVisible();
+  // Two simultaneous retries from two tabs of the same session: one removal, both end at 'removed'.
+  await control({ unenrollFail: false });
+  const tab = await first.newPage();
+  await tab.goto('/studio/settings/security');
+  await Promise.all([page, tab].map((each) => each.getByRole('region', { name: '인증 앱 교체 진행 중' }).getByRole('button', { name: '제거 다시 시도' }).click()));
+  await Promise.all([page, tab].map((each) => expect(each).toHaveURL(/\/studio\/settings\/security(\?error=CN_REPLACE_(EXPIRED|NOT_FOUND))?$/)));
+  mock6 = await mockState();
+  expect(mock6.factors.map((factor: { id: string }) => factor.id)).not.toContain(oracleId);
+  await tab.close();
+  // The row was aged above: once removed it is past its deadline, so it expires and no enrolment is offered.
+  await page.goto('/studio/settings/security');
+  await expect(panel).toHaveCount(0);
+  expect(await kinds()).toContain('studio_mfa_replacement_expired');
+  expect((await kinds()).filter((kind) => kind === 'studio_mfa_factor_unenrolled')).toHaveLength(1);
+  await page.goto('/studio/mfa?add=1');
+  await expect(page).toHaveURL(`${app}/studio`); // window closed and no replacement: no enrolment
+  // A fresh replacement path: reopen briefly to add a second factor, then replace it end to end.
+  await control({ grant: { enroll_until: new Date(Date.now() + 10 * 60_000).toISOString(), revoked: false } });
+  await page.goto('/studio/mfa?add=1&next=%2Fstudio%2Fsettings%2Fsecurity');
+  await page.getByLabel('인증 앱 이름').fill('태블릿 · 임시');
+  await page.getByRole('button', { name: '인증 앱 등록 시작' }).click();
+  const tablet = (await page.getByTestId('totp-secret').innerText()).trim();
+  await page.getByLabel('인증 앱의 6자리 코드').fill(totp(tablet));
+  await page.getByRole('button', { name: '등록 확인' }).click();
+  await expect(page).toHaveURL(security);
+  await control({ grant: { enroll_until: null, revoked: false } }); // owner closes the window again
+  const tabletId = ((await mockState()).factors as { id: string; name: string }[]).find((factor) => factor.name === '태블릿 · 임시')!.id;
+  // page's session is now upgraded with the tablet factor; it verifies with the kept Microsoft code and is re-bound to it.
+  await page.goto('/studio/settings/security');
+  await replaceForm(tabletId).locator('summary').click();
+  await replaceForm(tabletId).getByRole('textbox').fill(totp(secret));
+  await replaceForm(tabletId).getByRole('button', { name: '확인하고 교체 시작' }).click();
+  await expect(page).toHaveURL(security);
+  await expect(panel.getByRole('link', { name: '새 인증 앱 등록하기' })).toBeVisible();
+  // Single use, this session only. (The Oracle session was downgraded when Oracle was removed, then signed out
+  // when the tablet was verified: Supabase ends a user's aal1 sessions on verify.) A new sign-in sees the step but cannot enrol.
+  expect((await other.goto('/studio'))?.url()).toContain('/login');
+  const { context: third, page: thirdPage } = await signIn('/studio/settings/security');
+  await expect(thirdPage).toHaveURL(/\/studio\/mfa\?next=/);
+  await expect(thirdPage.getByRole('radiogroup', { name: '사용할 인증 앱' })).toHaveCount(0); // only the kept app is approved now
+  await thirdPage.getByLabel('인증 앱의 6자리 코드').fill(totp(secret));
+  await thirdPage.getByRole('button', { name: '확인', exact: true }).click();
+  await expect(thirdPage).toHaveURL(security);
+  await expect(thirdPage.getByRole('region', { name: '인증 앱 교체 진행 중' })).toContainText('교체를 시작한 로그인 세션에서만');
+  await expect(thirdPage.getByRole('link', { name: '새 인증 앱 등록하기' })).toHaveCount(0);
+  await thirdPage.goto('/studio/mfa?add=1');
+  await expect(thirdPage).toHaveURL(`${app}/studio`);
+  await panel.getByRole('link', { name: '새 인증 앱 등록하기' }).click();
+  await expect(page.getByText('교체할 새 인증 앱을 등록합니다. 한 개만 등록할 수 있습니다.')).toBeVisible();
+  await page.getByLabel('인증 앱 이름').fill('새 아이폰 · Oracle Authenticator');
+  await page.getByRole('button', { name: '인증 앱 등록 시작' }).click();
+  const replacementSecret = (await page.getByTestId('totp-secret').innerText()).trim();
+  await page.getByLabel('인증 앱의 6자리 코드').fill(totp(replacementSecret));
+  await page.getByRole('button', { name: '등록 확인' }).click();
+  await expect(page).toHaveURL(security);
+  await expect(panel).toHaveCount(0);
+  mock6 = await mockState();
+  expect(mock6.replacement).toBeNull();
+  expect(mock6.approved).toHaveLength(2);
+  expect(mock6.approved).toContain(microsoftId);
+  expect(mock6.factors.map((factor: { id: string }) => factor.id)).not.toContain(tabletId);
+  await page.goto('/studio/mfa?add=1');
+  await expect(page).toHaveURL(`${app}/studio`); // the authorization was single use
+  // Cancel after a failed removal: the approval stays revoked; the leftover is removed from 설정 → 보안.
+  const newId = mock6.approved.find((id: string) => id !== microsoftId) as string;
+  await control({ unenrollFail: true });
+  await page.goto('/studio/settings/security');
+  await replaceForm(newId).locator('summary').click();
+  await replaceForm(newId).getByRole('textbox').fill(totp(secret));
+  await replaceForm(newId).getByRole('button', { name: '확인하고 교체 시작' }).click();
+  await expect(panel).toBeVisible();
+  await panel.getByRole('button', { name: '교체 취소' }).click();
+  await expect(panel).toHaveCount(0);
+  const leftovers = page.getByRole('region', { name: '승인 해제됐지만 인증 서버에 남은 인증 앱' });
+  await expect(leftovers).toContainText('새 아이폰 · Oracle Authenticator');
+  expect((await mockState()).approved).toEqual([microsoftId]); // never re-approved by cancelling
+  await control({ unenrollFail: false });
+  await leftovers.getByRole('button', { name: '인증 서버에서 제거' }).click();
+  await expect(leftovers).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: '보안 설정', exact: true, level: 1 })).toBeVisible();
+  await expect(page.locator('details').filter({ hasText: '이 인증 앱 교체' })).toHaveCount(0); // the last factor is never offered for replacement
+  const sequence = (await kinds()).filter((kind) => kind.startsWith('studio_mfa_replacement') || kind === 'studio_mfa_factor_revoked' || kind === 'studio_mfa_factor_unenrolled');
+  expect(sequence).toEqual(['studio_mfa_replacement_started', 'studio_mfa_factor_revoked', 'studio_mfa_factor_unenrolled', 'studio_mfa_replacement_expired',
+    'studio_mfa_replacement_started', 'studio_mfa_factor_revoked', 'studio_mfa_factor_unenrolled', 'studio_mfa_replacement_completed',
+    'studio_mfa_replacement_started', 'studio_mfa_factor_revoked', 'studio_mfa_replacement_cancelled', 'studio_mfa_factor_unenrolled']);
+  const replacementDetails = (await mockState()).audit.filter((row: { kind: string }) => row.kind.includes('replacement') || row.kind.endsWith('revoked') || row.kind.endsWith('unenrolled'));
+  for (const row of replacementDetails) expect(Object.keys(row.detail).every((key) => ['replacement', 'retained', 'target', 'factor', 'replaced', 'stage'].includes(key))).toBe(true);
+  expect(JSON.stringify((await mockState()).audit)).not.toContain(replacementSecret);
+
   // 6. Revoking the grant ends studio access for every session at once: 403.
   await control({ grant: { enroll_until: null, revoked: true } });
   expect((await page.goto('/studio'))?.status()).toBe(403);
-  expect((await other.goto('/studio/mfa'))?.status()).toBe(403);
+  expect((await page.goto('/studio/settings/security'))?.status()).toBe(403);
+  expect((await thirdPage.goto('/studio/mfa'))?.status()).toBe(403);
   await first.close();
   await second.close();
+  await third.close();
   await control({ resetMfa: true });
 });
 
@@ -817,7 +1059,7 @@ test('DL-01: paid PDF larger than 4.5 MB goes browser -> signed Storage URL, nev
   await expect(page.getByText('TEST ONLY download notice')).toBeVisible();
   await page.getByRole('checkbox', { name: /mock-download-v1/ }).check();
   await page.getByRole('button', { name: '교재 파일 받기' }).click();
-  await expect(page.getByRole('status')).toContainText('전체 파일을 수신했습니다', { timeout: 15_000 });
+  await expect(page.locator('main').getByRole('status')).toContainText('전체 파일을 수신했습니다', { timeout: 15_000 });
   const state = await (await fetch(`${mock}/__state`)).json();
   expect(state.rpc.map((call: { name: string }) => call.name)).toEqual(['issue_download', 'begin_download', 'finish_download']);
   expect(state.rpc[0].args.p_consent_document).toBe('mock-download-v1');
@@ -1195,5 +1437,411 @@ test('LOGIN-01: login block layout, Google button specs, keyboard OAuth start wi
   // Signed in: /login sends the visitor straight on to the requested page.
   await page.goto(`/login?next=${encodeURIComponent('/library')}`);
   await expect(page).toHaveURL(`${app}/library`);
+  await context.close();
+});
+
+test('STUDIO-REVIEW: local synthetic Studio copy covers populated, empty and error states; absent outside the local demo', async ({ page, request }, info) => {
+  // Not the Studio: no database, no actions, COCONENNE_DEMO=1 on loopback only.
+  for (const port of [3276, 3277]) {
+    for (const path of ['/demo/studio', '/demo/studio/populated', '/demo/studio/empty/orders']) {
+      expect((await request.get(`http://127.0.0.1:${port}${path}`, { maxRedirects: 0 })).status(), `${port}${path}`).toBe(404);
+    }
+  }
+  await page.goto('/demo/studio');
+  await expect(page).toHaveURL(/\/demo\/studio\/populated$/);
+  const sections = [['', '요약'], ['orders', '주문·입금'], ['products', '상품'], ['downloads', '다운로드'], ['analytics', '방문 분석'], ['analytics?analytics=api', '방문 분석'], ['audit', '감사 기록'], ['settings/security', '보안 설정']];
+  for (const scenario of ['populated', 'empty', 'error']) {
+    for (const [width, height] of [[1440, 900], [360, 740]]) {
+      await page.setViewportSize({ width, height });
+      for (const [section, name] of sections) {
+        const response = await page.goto(`/demo/studio/${scenario}${section ? `/${section}` : ''}`);
+        expect(response?.status()).toBe(200);
+        await expect(page.getByRole('heading', { level: 1 })).toHaveText(new RegExp(`^${name}(합성 데이터)?$`)); // the review copy adds its badge
+        await expect(page.getByText('합성 데이터 검토 화면')).toBeVisible();
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${scenario}/${section} ${width}`).toBe(0);
+        // Review buttons never act.
+        for (const button of await page.locator('main form button[type="submit"]:not([formmethod]):not(:has-text("적용"))').all()) await expect(button).toBeDisabled();
+        if (scenario === 'error' && ['', 'orders', 'products', 'downloads', 'audit'].includes(section)) {
+          await expect(page.locator('main').getByRole('alert').first()).toContainText('불러오지 못했습니다');
+        }
+        if (section === '' || section === 'downloads' || section.startsWith('analytics')) await page.screenshot({ path: info.outputPath(`review-${scenario}-${(section || 'summary').replace('?analytics=', '-')}-${width}.png`), fullPage: true });
+      }
+    }
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  // Populated: the summary's chart table matches its card total; the 7-day preset narrows the range.
+  await page.goto('/demo/studio/populated');
+  const card = await page.locator('p', { hasText: '입금 확인액' }).locator('xpath=following-sibling::p[1]').first().innerText();
+  const table = page.locator('section', { has: page.getByRole('heading', { name: '일별 입금 확인액' }) }).locator('details table');
+  const cells = await table.locator('tbody td').allTextContents(); // the table sits in a closed <details>
+  const sum = cells.reduce((total, text) => total + Number(text.replace(/[^\d]/g, '')), 0);
+  expect(sum).toBe(Number(card.replace(/[^\d]/g, '')));
+  expect(cells).toHaveLength(30);
+  await page.getByRole('group', { name: '기간' }).getByRole('link', { name: '7일' }).click();
+  await expect(page.getByText(/^최근 7일 · /)).toBeVisible();
+  expect(await table.locator('tbody tr').count()).toBe(7);
+  // Empty: today's production shape, with honest empty states and the 12 unpriced drafts.
+  await page.goto('/demo/studio/empty/products');
+  await expect(page.locator('tbody tr')).toHaveCount(12);
+  await expect(page.getByText('가격 미정').first()).toBeVisible();
+  await page.goto('/demo/studio/empty/downloads');
+  await expect(page.getByText('선택 기간에 유료 교재 다운로드 시도가 없습니다.').first()).toBeVisible();
+  await expect(page.locator('p', { hasText: '수신 확인 비율' }).first().locator('xpath=following-sibling::p[1]')).toHaveText('해당 없음');
+  // Audit detail rows expand.
+  await page.goto('/demo/studio/populated/audit?range=7d');
+  await page.locator('tbody details summary').first().click();
+  await expect(page.locator('tbody details[open] dl')).toBeVisible();
+
+  // Current queues ignore the period; period statistics follow it.
+  await page.goto('/demo/studio/populated');
+  const queue = page.getByRole('region', { name: '지금 처리할 일' });
+  const queue30 = await queue.innerText();
+  await page.goto('/demo/studio/populated?range=7d');
+  expect(await queue.innerText()).toBe(queue30);
+  // Chart values on keyboard focus (also hover/touch): arrow keys move, the read-out is a polite status; End reaches the last day.
+  const plot = page.getByRole('group', { name: /^일별 입금 확인액/ });
+  await plot.focus();
+  await page.keyboard.press('Home');
+  const tip = page.locator('section', { has: page.getByRole('heading', { name: '일별 입금 확인액' }) }).getByRole('status');
+  await expect(tip).toHaveText(/ · ₩[\d,]+$/);
+  const firstTip = await tip.innerText();
+  await page.keyboard.press('End');
+  await expect(tip).not.toHaveText(firstTip);
+  await page.keyboard.press('Escape');
+  await expect(tip).toHaveText('');
+  // Server-side paging and sorting; the totals do not depend on the page.
+  await page.goto('/demo/studio/populated/orders');
+  const pager = page.getByRole('navigation', { name: '목록 페이지' });
+  const totalText = await pager.innerText();
+  const firstPage = await page.locator('tbody tr').allInnerTexts();
+  expect(firstPage).toHaveLength(25);
+  await pager.getByRole('link', { name: '2쪽' }).click();
+  await expect(page).toHaveURL(/page=2/);
+  await expect(pager.getByRole('link', { name: '2쪽' })).toHaveAttribute('aria-current', 'page');
+  const secondPage = await page.locator('tbody tr').allInnerTexts();
+  expect(secondPage.some((row) => firstPage.includes(row))).toBe(false);
+  expect((await pager.innerText()).match(/총 [\d,]+건/)?.[0]).toBe(totalText.match(/총 [\d,]+건/)?.[0]);
+  await page.getByRole('columnheader', { name: /금액/ }).getByRole('link').click();
+  await expect(page).toHaveURL(/sort=amount_desc/);
+  await expect(page).not.toHaveURL(/page=2/); // a new order starts at page 1
+  await expect(page.getByRole('columnheader', { name: /금액/ })).toHaveAttribute('aria-sort', 'descending');
+  const amounts = (await page.locator('tbody tr td:nth-child(4)').allInnerTexts()).map((text) => Number(text.replace(/[^\d]/g, '')));
+  expect(amounts).toEqual([...amounts].sort((a, b) => b - a));
+  // Issue emphasised, series secondary; amounts right-aligned in tabular figures; short time with the exact KST time kept.
+  const row = page.locator('tbody tr').first();
+  await expect(row.locator('td').nth(0).locator('strong')).toHaveText(/^\d+월호$/);
+  expect(await row.locator('td').nth(2).evaluate((cell) => [getComputedStyle(cell).textAlign, getComputedStyle(cell).fontVariantNumeric])).toEqual(['right', 'tabular-nums']);
+  await expect(row.locator('time').first()).toHaveAttribute('title', /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} KST$/);
+  // Security (review copy): two factors offer replacement; the error scenario shows a stuck replacement and a leftover.
+  await page.goto('/demo/studio/populated/settings/security');
+  await expect(page.locator('details').filter({ hasText: '이 인증 앱 교체' })).toHaveCount(2);
+  await expect(page.getByRole('heading', { name: '휴대폰 앱에서 지우면?' })).toBeVisible();
+  await page.goto('/demo/studio/error/settings/security');
+  await expect(page.getByRole('region', { name: '인증 앱 교체 진행 중' })).toContainText('아직 제거하지 못했습니다');
+  await expect(page.getByRole('region', { name: '승인 해제됐지만 인증 서버에 남은 인증 앱' })).toBeVisible();
+  await page.goto('/demo/studio/empty/settings/security');
+  await expect(page.locator('details').filter({ hasText: '이 인증 앱 교체' })).toHaveCount(0); // never the last factor
+  // Visitor analytics. Default = Hobby (production's mode): status and dashboard link only, no figures, no summary country card.
+  await page.goto('/demo/studio/populated/analytics');
+  await expect(page.locator('main').getByRole('note').filter({ hasText: 'Hobby' })).toContainText('API가 없어');
+  const dashboard = page.getByRole('link', { name: /Umami 대시보드 열기/ });
+  await expect(dashboard).toHaveAttribute('target', '_blank');
+  await expect(dashboard).toHaveAttribute('rel', 'noopener noreferrer');
+  await expect(page.getByRole('row', { name: /사이트 ID/ })).toContainText('설정됨');
+  await expect(page.getByRole('row', { name: /수집 스위치/ })).toContainText('꺼짐');
+  await expect(page.getByText('월 100,000 이벤트', { exact: false })).toBeVisible();
+  await expect(page.getByText('보관 기간 6개월', { exact: false })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '방문 국가' })).toHaveCount(0);
+  await page.goto('/demo/studio/populated');
+  await expect(page.getByRole('heading', { name: '최근 주문' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /방문 국가/ })).toHaveCount(0);
+  await page.goto('/demo/studio/populated/analytics?analytics=hobby-off');
+  await expect(page.getByRole('link', { name: /Umami 대시보드 열기/ })).toHaveCount(0);
+  await expect(page.getByText('UMAMI_DASHBOARD_URL)가 설정되지 않았습니다', { exact: false })).toBeVisible();
+  // Future API mode (synthetic figures): estimates labelled apart from records; table totals match; range links keep the mode.
+  await page.goto('/demo/studio/populated/analytics?analytics=api');
+  await expect(page.getByRole('group', { name: '기간' }).getByRole('link', { name: '7일' })).toHaveAttribute('href', /analytics=api/);
+  await expect(page.locator('main').getByRole('note').filter({ hasText: '추정치' })).toContainText('거래 기록');
+  const views = page.locator('section', { has: page.getByRole('heading', { name: '일별 페이지뷰' }) });
+  const viewCells = await views.locator('details table tbody td').allTextContents();
+  const viewTotal = Number((await page.locator('p', { hasText: '페이지뷰' }).first().locator('xpath=following-sibling::p[1]').innerText()).replace(/[^\d]/g, ''));
+  expect(viewCells.reduce((sum, text) => sum + Number(text.replace(/[^\d]/g, '')), 0)).toBe(viewTotal);
+  await expect(page.getByRole('heading', { name: '방문 국가' })).toBeVisible();
+  await expect(page.getByText('대한민국').first()).toBeVisible();
+  await page.goto('/demo/studio/populated?analytics=api');
+  await expect(page.getByRole('heading', { name: /방문 국가 상위 5/ })).toBeVisible();
+  await page.goto('/demo/studio/error/analytics?analytics=api');
+  await expect(page.locator('main').getByRole('alert')).toContainText('timeout');
+  await page.goto('/demo/studio/empty/analytics?analytics=api');
+  await expect(page.getByText('선택 기간에 집계된 페이지뷰가 없습니다.')).toBeVisible();
+});
+
+test('NAV-01: navigation feedback — delayed bar, rapid clicks, query-only, back/forward, failures, pending filters, reduced motion', async ({ page, context }) => {
+  // Deliberately delayed local responses: client navigations fetch RSC payloads (?_rsc=…); prefetches pass straight through.
+  let delay = 0;
+  let failNext = false;
+  const fetched: string[] = [];
+  await page.route((url) => url.searchParams.has('_rsc'), async (route) => {
+    const request = route.request();
+    if (request.headers()['next-router-prefetch']) return route.continue();
+    fetched.push(new URL(request.url()).pathname + new URL(request.url()).search.replace(/[?&]_rsc=[^&]*/, ''));
+    if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
+    if (failNext) { failNext = false; return route.fulfill({ status: 500, body: 'TEST ONLY failure' }); }
+    return route.continue().catch(() => {}); // a superseded request may already be cancelled
+  });
+  // Record every change of the bar with a timestamp, from the first paint on.
+  await page.addInitScript(() => {
+    const log: { t: number; visible: boolean }[] = [];
+    (window as unknown as { __nav: typeof log }).__nav = log;
+    new MutationObserver(() => {
+      const bar = document.querySelector('[data-nav-progress]');
+      const visible = bar?.hasAttribute('data-visible') ?? false;
+      if (log.at(-1)?.visible !== visible) log.push({ t: performance.now(), visible });
+    }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-visible'] });
+  });
+  const bar = page.locator('[data-nav-progress]');
+  const status = page.locator('[data-nav-status]');
+  const shown = () => page.evaluate(() => (window as unknown as { __nav: { visible: boolean }[] }).__nav.filter((entry) => entry.visible).length);
+  const clickAt = () => page.evaluate(() => performance.now());
+  const nav = page.getByRole('navigation', { name: '주 메뉴' });
+
+  await page.goto('/fonts/fumiune');
+  await expect(bar).toHaveCount(1);
+  await expect(bar).toHaveAttribute('aria-hidden', 'true');
+  // Fast navigation (no added delay): the bar never appears.
+  await nav.getByRole('link', { name: '무료 체험' }).click();
+  await expect(page).toHaveURL(/\/free-workbook$/);
+  await page.waitForTimeout(400);
+  expect(await shown()).toBe(0);
+
+  // Slow navigation: nothing for the first ~180 ms, then the bar and one polite announcement; both clear on arrival.
+  delay = 1500;
+  const t0 = await clickAt();
+  await nav.getByRole('link', { name: '손글씨 교재' }).click();
+  await page.waitForTimeout(100);
+  await expect(bar).not.toHaveAttribute('data-visible');
+  await expect(bar).toHaveAttribute('data-visible', 'true');
+  await expect(status).toHaveText('페이지를 불러오는 중입니다.');
+  const firstShown = await page.evaluate(() => (window as unknown as { __nav: { t: number; visible: boolean }[] }).__nav.find((entry) => entry.visible)!.t);
+  expect(firstShown - t0).toBeGreaterThanOrEqual(150);
+  await expect(page).toHaveURL(/\/books$/);
+  await expect(bar).not.toHaveAttribute('data-visible');
+  await expect(status).toHaveText('');
+
+  // Rapid successive clicks: the newest navigation wins, the bar shows once and clears.
+  const before = await shown();
+  await nav.getByRole('link', { name: '무료 체험' }).click();
+  await nav.getByRole('link', { name: '폰트' }).click();
+  await nav.getByRole('link', { name: '손글씨 교재' }).click(); // back to the page still shown: cancels the pending one
+  await nav.getByRole('link', { name: '무료 체험' }).click();
+  await expect(page).toHaveURL(/\/free-workbook$/);
+  await expect(bar).not.toHaveAttribute('data-visible');
+  expect(await shown()).toBeLessThanOrEqual(before + 1);
+
+  // Back / forward (traverse): ends hidden on the right page.
+  await page.goBack();
+  await expect(page).not.toHaveURL(/\/free-workbook$/);
+  await expect(bar).not.toHaveAttribute('data-visible');
+  await page.goForward();
+  await expect(page).toHaveURL(/\/free-workbook$/);
+  await expect(bar).not.toHaveAttribute('data-visible');
+
+  // Failed client navigation: Next falls back to a full page load; no stuck bar afterwards.
+  failNext = true;
+  await nav.getByRole('link', { name: '손글씨 교재' }).click();
+  await expect(page).toHaveURL(/\/books$/);
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await expect(bar).not.toHaveAttribute('data-visible');
+
+  // Modifier-click opens a new tab: no in-page navigation and no bar.
+  delay = 0;
+  const [popup] = await Promise.all([context.waitForEvent('page'), nav.getByRole('link', { name: '폰트' }).click({ modifiers: [process.platform === 'darwin' ? 'Meta' : 'Control'] })]);
+  await popup.close();
+  await expect(page).toHaveURL(/\/books$/);
+  await page.waitForTimeout(300);
+  await expect(bar).not.toHaveAttribute('data-visible');
+
+  // Query-only change (Studio review copy): the bar follows ?range=7d, and the filter button shows pending at once
+  // and ignores a second press (one request).
+  delay = 1200;
+  await page.goto('/demo/studio/populated');
+  await page.getByRole('group', { name: '기간' }).getByRole('link', { name: '7일' }).click();
+  await expect(bar).toHaveAttribute('data-visible', 'true');
+  await expect(page).toHaveURL(/\/demo\/studio\/populated\?range=7d$/);
+  await expect(bar).not.toHaveAttribute('data-visible');
+  await page.goto('/demo/studio/populated/orders');
+  await page.getByRole('combobox', { name: '상태' }).selectOption('paid');
+  const apply = page.getByRole('button', { name: '필터 적용' });
+  fetched.length = 0;
+  await apply.click();
+  const pending = page.getByRole('button', { name: '적용 중…' });
+  await expect(pending).toHaveAttribute('aria-busy', 'true');
+  await pending.click({ force: true });
+  await expect(page).toHaveURL(/status=paid/);
+  await expect(page.getByRole('button', { name: '필터 적용' })).toBeVisible();
+  expect(fetched.filter((path) => path.includes('status=paid'))).toHaveLength(1);
+  await expect(bar).not.toHaveAttribute('data-visible');
+
+  // Reduced motion: a static bar, no sliding animation.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  expect(await bar.locator('span').evaluate((node) => getComputedStyle(node).animationName)).toBe('none');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  expect(await bar.locator('span').evaluate((node) => getComputedStyle(node).animationName)).not.toBe('none');
+});
+
+test('NAV-02: streamed content keeps status codes and layout (Studio auth before Suspense; issue page 404)', async ({ request }) => {
+  // Suspense boundaries sit below the checks that decide the response, so these never become 200.
+  expect((await request.get('/books/not-a-real-issue', { maxRedirects: 0 })).status()).toBe(404);
+  for (const path of ['/studio', '/studio/orders']) {
+    const response = await request.get(`http://127.0.0.1:3277${path}`, { maxRedirects: 0 });
+    expect(response.status(), path).toBe(307);
+    expect(response.headers().location).toContain('/login?next=');
+  }
+});
+
+test('ANALYTICS-01: Umami collection — public pages only, stripped payloads, PDF clicks as clicks; off by default; no reads without Studio access', async ({ browser, request }) => {
+  const app = 'http://127.0.0.1:3277';
+  const mock = 'http://127.0.0.1:54329';
+  const control = (body: object) => fetch(`${mock}/__control`, { method: 'POST', body: JSON.stringify(body) });
+  const sends = async () => (await (await fetch(`${mock}/__state`)).json()).umamiSends as { type: string; payload: Record<string, unknown> }[];
+  await control({ umamiSends: [], umamiCalls: [], umamiMode: 'ok', resetMfa: true, provider: 'google' });
+
+  // Off by default: servers without COCONENNE_ANALYTICS_TRACKING=1 render no tracker at all.
+  for (const origin of ['http://127.0.0.1:3275', 'http://127.0.0.1:3276']) {
+    const html = await (await request.get(`${origin}/free-workbook`)).text();
+    expect(html, origin).not.toContain('umami');
+  }
+
+  const context = await browser.newContext({ baseURL: app });
+  const page = await context.newPage();
+  const scripts: string[] = [];
+  page.on('request', (req) => { if (req.url().includes('/umami/')) scripts.push(new URL(req.url()).pathname); });
+  // A visit that starts on a private page loads nothing.
+  await page.goto('/login?next=%2Flibrary&email=reader%40example.test');
+  await page.waitForTimeout(500);
+  expect(scripts).toEqual([]);
+  // The first public page loads the tracker and sends one pageview: path only.
+  await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('link', { name: '손글씨 교재' }).click();
+  await expect(page).toHaveURL(`${app}/books`);
+  await expect.poll(async () => (await sends()).length).toBe(1);
+  expect(scripts[0]).toBe('/umami/script.js');
+  // A query string and hash on a public page are never sent.
+  await page.goto('/books/bimoji-monthly-03?email=reader%40example.test&order=CN-261211-TEST0001#token=eyJabc.def.ghi');
+  await expect.poll(async () => (await sends()).length).toBe(2);
+  // Client navigation between public pages counts each page once.
+  await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('link', { name: '무료 체험' }).click();
+  await expect(page).toHaveURL(`${app}/free-workbook`);
+  await expect.poll(async () => (await sends()).length).toBe(3);
+  // The free PDF button is recorded as a click (the browser then leaves for the file).
+  await page.route('**/free/test-free-workbook.pdf', (route) => route.fulfill({ status: 204 })); // stay on the page
+  await page.getByRole('link', { name: /무료 워크북 PDF 받기/ }).first().click();
+  await expect.poll(async () => (await sends()).filter((send) => send.payload.name).length).toBe(1);
+  // Private pages after a public one: nothing is sent (login, auth, library, orders, studio, demo).
+  await page.goto('/free-workbook');
+  await expect.poll(async () => (await sends()).length).toBe(5);
+  for (const path of ['/login', '/library', '/orders/5d6c9a43-8c7b-4a7f-9d3c-0d1e2f3a4b5c', '/studio', '/studio/analytics', '/demo/studio/populated', '/auth/callback']) {
+    await page.goto(path).catch(() => {});
+  }
+  await page.waitForTimeout(800);
+  const all = await sends();
+  expect(all).toHaveLength(5);
+  const urls = all.map((send) => send.payload.url);
+  expect(urls).toEqual([`${app}/books`, `${app}/books/bimoji-monthly-03`, `${app}/free-workbook`, `${app}/free-workbook`, `${app}/free-workbook`]);
+  // Client-side moves carry no referrer (the tracker's own value would be stale); the click names the page it happened on.
+  expect(all[2].payload.referrer).toBeUndefined();
+  const click = all.find((send) => send.payload.name)!;
+  expect(click.payload).toMatchObject({ name: 'free_pdf_click', data: { placement: 'top' }, url: `${app}/free-workbook` });
+  for (const send of all) {
+    expect(send.type).toBe('event');
+    expect(Object.keys(send.payload).every((key) => ['website', 'hostname', 'url', 'screen', 'language', 'referrer', 'name', 'data'].includes(key))).toBe(true);
+    if (send.payload.referrer !== undefined) expect(send.payload.referrer).toMatch(/^https?:\/\/[^/]+$/);
+  }
+  const serialized = JSON.stringify(all);
+  for (const leak of ['reader', 'example.test', 'CN-261211', 'eyJ', 'token', 'library', 'login', 'studio', 'orders', '?', '#']) expect(serialized, leak).not.toContain(leak);
+  // An external referrer on arrival is reduced to its origin (no path or search terms).
+  await page.goto('/fonts/fumiune', { referer: 'https://www.google.com/search?q=reader%40example.test' });
+  await expect.poll(async () => (await sends()).length).toBe(6);
+  expect((await sends())[5].payload).toMatchObject({ url: `${app}/fonts/fumiune`, referrer: 'https://www.google.com' });
+  await context.close();
+
+  // Studio reading needs full Studio authorization: a signed-in customer without a grant gets 403, and no Umami call is made.
+  const customer = await browser.newContext({ baseURL: app });
+  const tab = await customer.newPage();
+  await tab.goto('/login?next=%2Fstudio%2Fanalytics');
+  await tab.getByRole('button', { name: 'Google로 계속하기' }).click();
+  await tab.waitForLoadState('networkidle');
+  expect((await tab.goto('/studio/analytics'))?.status()).toBe(403);
+  expect((await request.get(`${app}/studio/analytics`, { maxRedirects: 0 })).status()).toBe(307);
+  expect((await (await fetch(`${mock}/__state`)).json()).umamiCalls).toEqual([]);
+  await customer.close();
+});
+
+test('ANALYTICS-02: production /studio in Umami Hobby mode — Studio authorization, settings status, private dashboard link, zero Umami API requests', async ({ browser, request }) => {
+  const app = 'http://127.0.0.1:3278';
+  const mock = 'http://127.0.0.1:54329';
+  const control = (body: object) => fetch(`${mock}/__control`, { method: 'POST', body: JSON.stringify(body) });
+  const mockState = async () => (await fetch(`${mock}/__state`)).json();
+  const { totp } = await import('./support/totp.mjs');
+  await control({ provider: 'google', resetMfa: true, grant: null, withOrder: false, umamiCalls: [], umamiSends: [], umamiMode: 'ok' });
+
+  // Signed out: the route redirects to login before anything renders.
+  const anonymous = await request.get(`${app}/studio/analytics`, { maxRedirects: 0 });
+  expect(anonymous.status()).toBe(307);
+  expect(anonymous.headers().location).toContain('/login?next=%2Fstudio%2Fanalytics');
+  // Signed in without a grant: 403, no status page, no dashboard link.
+  const context = await browser.newContext({ baseURL: app, viewport: { width: 1440, height: 900 } });
+  const page = await context.newPage();
+  await page.goto('/login?next=%2Fstudio%2Fanalytics');
+  await page.getByRole('button', { name: 'Google로 계속하기' }).click();
+  await page.waitForLoadState('networkidle');
+  const forbidden = await page.goto('/studio/analytics');
+  expect(forbidden?.status()).toBe(403);
+  await expect(page.getByRole('link', { name: /Umami 대시보드/ })).toHaveCount(0);
+  // Granted but only aal1: the second-factor step, still no status page.
+  await control({ grant: { enroll_until: new Date(Date.now() + 30 * 60_000).toISOString(), revoked: false } });
+  await page.goto('/studio/analytics');
+  await expect(page).toHaveURL(`${app}/studio/mfa?next=%2Fstudio%2Fanalytics`);
+  await expect(page.getByRole('link', { name: /Umami 대시보드/ })).toHaveCount(0);
+  // Enrol and verify (aal2): the real protected page.
+  await page.getByLabel('인증 앱 이름').fill('hobby test');
+  await page.getByRole('button', { name: '인증 앱 등록 시작' }).click();
+  const secret = (await page.getByTestId('totp-secret').innerText()).trim();
+  await page.getByLabel('인증 앱의 6자리 코드').fill(totp(secret));
+  await page.getByRole('button', { name: '등록 확인' }).click();
+  await expect(page).toHaveURL(`${app}/studio/analytics`);
+  await expect(page.getByRole('heading', { name: '방문 분석', exact: true, level: 1 })).toBeVisible();
+  await expect(page.locator('main').getByRole('note').filter({ hasText: 'Hobby' })).toContainText('API가 없어');
+  // Settings: configured, missing and optional; values and keys are never shown.
+  const row = (name: RegExp) => page.getByRole('row', { name });
+  await expect(row(/수집 스위치/)).toContainText('꺼짐');
+  await expect(row(/사이트 ID/)).toContainText('설정됨');
+  await expect(row(/추적 스크립트 주소/)).toContainText('없음');
+  await expect(row(/수집 서버 주소/)).toContainText('없음 (선택)');
+  await expect(row(/대시보드 링크/)).toContainText('설정됨');
+  await expect(page.getByText('수집 꺼짐')).toBeVisible();
+  const main = await page.locator('main').innerText();
+  expect(main).not.toContain('4b7d2f1e');
+  expect(main).not.toContain('127.0.0.1:54329');
+  // The dashboard link: the owner's private dashboard, new tab, no opener/referrer; nothing embedded.
+  const link = page.getByRole('link', { name: /Umami 대시보드 열기/ });
+  await expect(link).toHaveAttribute('href', 'https://cloud.umami.is/analytics/us/websites/4b7d2f1e-1c2b-4a5d-9e8f-0a1b2c3d4e5f');
+  await expect(link).toHaveAttribute('target', '_blank');
+  await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+  await expect(page.locator('iframe')).toHaveCount(0);
+  // No figures and no range toolbar; the summary has no country card.
+  await expect(page.getByRole('group', { name: '기간' })).toHaveCount(0);
+  await expect(page.getByText('추정 방문자', { exact: true })).toHaveCount(0);
+  await page.getByRole('navigation', { name: '운영 메뉴' }).getByRole('link', { name: '요약', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '최근 주문' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /방문 국가/ })).toHaveCount(0);
+  // Tracking is off on this server: no tracker on public pages.
+  expect(await (await request.get(`${app}/free-workbook`)).text()).not.toContain('umami');
+  // Zero Umami API requests in the whole flow, although an API URL is configured.
+  const state = await mockState();
+  expect(state.umamiCalls).toEqual([]);
+  expect(state.umamiSends).toEqual([]);
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto('/studio/analytics');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
   await context.close();
 });

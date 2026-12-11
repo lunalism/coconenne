@@ -1,7 +1,8 @@
 import Link from 'next/link';
-import { CoverImage, priceLabel } from '@/components/storefront';
+import { IssuePrice } from '@/components/issue-price';
+import { CoverImage } from '@/components/storefront';
 import { freeWorkbook, issuesFromThisMonth } from '@/lib/catalog';
-import { freeWorkbookUrl, saleState } from '@/lib/commerce/sale';
+import { freeWorkbookUrl } from '@/lib/commerce/sale';
 import f from './concept-f.module.css';
 
 export const dynamic = 'force-dynamic';
@@ -12,11 +13,10 @@ const stories = [
   { glyph: '紙', label: '연습의 시간', title: '종이와 태블릿, 어떻게 시작할까요?' },
 ];
 
-export default async function Home() {
+export default function Home() {
   // The current month's issue and the next two (Asia/Seoul).
   const catalog = issuesFromThisMonth();
   const featured = catalog[0];
-  const { prices } = await saleState();
   const freeReady = freeWorkbookUrl() !== null;
 
   return <div className={f.home} data-concept="f">
@@ -52,7 +52,7 @@ export default async function Home() {
         </Link>
         <p lang={issue.themeLang}>{issue.theme}</p>
         <div className={f.buyRow}>
-          <span className={f.small}>PDF · {issue.pages}쪽 · {priceLabel(prices.get(issue.slug))}</span>
+          <span className={f.small}>PDF · {issue.pages}쪽 · <IssuePrice slug={issue.slug} /></span>
           <Link className={f.button} href={`/books/${issue.slug}`} aria-label={`${issue.shortTitle} 자세히 보기`}>자세히 보기</Link>
         </div>
       </article>)}</div>

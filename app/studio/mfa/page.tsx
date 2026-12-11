@@ -21,7 +21,9 @@ export default async function StudioMfaPage({ searchParams }: { searchParams: Pr
   const access = await studioAccess(supabase);
   if (!access.granted) forbidden();
   const approvedIds = access.approved_factors ?? [];
-  const canEnroll = !!access.enroll_open && approvedIds.length < 2;
+  // Enrolment: the owner-set window, or this session's single-use replacement authorization (migration 6).
+  const replacing = !!access.replacement?.can_enroll;
+  const canEnroll = (!!access.enroll_open || replacing) && approvedIds.length < 2;
   const adding = query.add === '1' && access.admin === true && canEnroll;
   if (access.admin && !adding) redirect(next);
 
@@ -39,7 +41,8 @@ export default async function StudioMfaPage({ searchParams }: { searchParams: Pr
         등록된 인증 앱이 없고 등록 기간도 열려 있지 않습니다. 운영 설정(docs/ADMIN.md의 “Studio MFA”)에 따라 등록 기간을 연 뒤 다시 오세요.
       </p>}
       {(mode === 'enroll' || mode === 'challenge') && <StudioMfa mode={mode} factors={approved} next={next} adding={adding}
-        enrollUntil={access.enroll_until ? seoul(access.enroll_until) : null} />}
+        enrollUntil={replacing && access.replacement ? seoul(access.replacement.expires_at) : access.enroll_until ? seoul(access.enroll_until) : null}
+        replacing={replacing} />}
       {!!access.unapproved_factors && <p className={s.loginError} role="alert">
         승인하지 않은 인증 요소가 {access.unapproved_factors}개 있습니다. 직접 등록하지 않았다면 운영 설정에서 제거하세요. 해당 요소로는 운영 화면에 들어올 수 없습니다.
       </p>}
