@@ -24,7 +24,9 @@ Browser → Next.js server (route handlers, server actions, server components) �
 | `/auth/callback` | Code exchange, Google check, allowlisted redirect |
 | `POST /auth/logout` | Same-origin sign-out (scope local) |
 | `/library`, `/library/[id]/history`, `/orders/[id]` | Customer pages; RLS limits rows to the owner |
-| `/admin/[[...section]]` | Operator summary, payment confirmation, product status, download attempts |
+| `/studio/[[...section]]` | Operator summary, payment confirmation, product status, download attempts, read-only audit log (grant + TOTP aal2 checked in SQL; DEC-043) |
+| `/studio/mfa` | Second-factor step: TOTP enrolment inside the owner-set window, code verification with the attempt throttle |
+| `/admin`, `/admin/*` | No route: plain 404, no redirect |
 | `POST /api/downloads` | Receipt protocol: issue (with consent version) → transfer (signed Storage URL) → finish (see DOWNLOADS) |
 | `/demo/*`, `POST /api/demo/receipt` | Isolated local demo (DEC-027); 404 unless `COCONENNE_DEMO=1`, off Vercel, loopback host |
 

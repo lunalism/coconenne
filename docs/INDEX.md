@@ -12,7 +12,8 @@ Updated 2026-12-11, Asia/Seoul. The repository contains the storefront, the Supa
 | [ARCHITECTURE](ARCHITECTURE.md) | Stack, routes, trust boundaries and database contracts |
 | [SUPABASE_SETUP](SUPABASE_SETUP.md) | External Supabase, Google OAuth and Vercel setup steps |
 | [DATA_MODEL](DATA_MODEL.md) | Entities and constraints |
-| [SECURITY_PRIVACY](SECURITY_PRIVACY.md) | Identity, privacy and asset protection |
+| [SECURITY_PRIVACY](SECURITY_PRIVACY.md) | Identity, privacy and asset protection; personal data inventory |
+| [PRIVACY_POLICY_DRAFT](PRIVACY_POLICY_DRAFT.md) | Korean privacy-policy draft with owner inputs marked (not for publication) |
 | [ACCEPTANCE](ACCEPTANCE.md) | Executable-scenario targets and release evidence |
 | [ROADMAP](ROADMAP.md) | Delivery phases |
 | [TASKS](TASKS.md) | Work queue and dependencies |

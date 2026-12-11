@@ -2,9 +2,10 @@ import 'server-only';
 import { cache } from 'react';
 import { forbidden, redirect } from 'next/navigation';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
-import { googleAvatar, isGoogleOAuthSession } from './policy';
+import { safeStudioPath, studioBase, studioMfaPath } from '@/lib/admin/paths';
+import { isGoogleOAuthSession, viewerFromUser, type Viewer } from './policy';
 
-export type Viewer = { id: string; email: string | null; name: string | null; avatarUrl: string | null };
+export type { Viewer };
 
 /**
  * Data access layer entry point. A visitor counts as signed in only when
@@ -32,9 +33,7 @@ export async function verifiedViewer(supabase: Client): Promise<Viewer | null> {
   const { data, error } = await supabase.auth.getUser();
   const user = data?.user;
   if (error || !user || user.id !== claims.sub) return null;
-  const metadata = user.user_metadata as { full_name?: unknown; name?: unknown; avatar_url?: unknown; picture?: unknown } | undefined;
-  const name = typeof metadata?.full_name === 'string' ? metadata.full_name : typeof metadata?.name === 'string' ? metadata.name : null;
-  return { id: user.id, email: user.email ?? null, name, avatarUrl: googleAvatar(metadata?.avatar_url) ?? googleAvatar(metadata?.picture) };
+  return viewerFromUser(user);
 }
 
 export async function requireCustomer(returnTo: string) {
@@ -43,15 +42,35 @@ export async function requireCustomer(returnTo: string) {
   return session;
 }
 
+export type StudioAccess = {
+  granted: boolean;
+  admin?: boolean;
+  enroll_open?: boolean;
+  enroll_until?: string | null;
+  approved_factors?: string[];
+  unapproved_factors?: number;
+  locked_until?: string | null;
+};
+
+/** The signed-in user's own studio state, from the database (public.studio_access). */
+export async function studioAccess(supabase: Client): Promise<StudioAccess> {
+  const { data, error } = await supabase.rpc('studio_access');
+  if (error) throw new Error(`Studio access check failed: ${error.code ?? 'unknown'}`);
+  return data as StudioAccess;
+}
+
 /**
- * Operators are authorized by an admin_grants row keyed by the Supabase user
- * id, checked in the database (public.is_admin). Never by email text, client
- * input or an unlisted URL. Every admin mutation is re-checked inside SQL.
+ * Operator gate for every /studio page and server action. The database decides
+ * (public.is_admin, reported as access.admin): an unrevoked admin_grants row
+ * keyed by user id, plus an aal2 session upgraded with an approved TOTP factor
+ * and registered by this app's own verification step. Never by email text,
+ * client input or the URL. A granted user without that session is sent to the
+ * second-factor step; everyone else gets 403. Every mutation re-checks in SQL.
  */
-export async function requireAdmin(returnTo = '/admin') {
+export async function requireAdmin(returnTo = studioBase) {
   const session = await requireCustomer(returnTo);
-  const { data, error } = await session.supabase.rpc('is_admin');
-  if (error) throw new Error(`Administrator check failed: ${error.message}`);
-  if (data !== true) forbidden();
-  return session;
+  const access = await studioAccess(session.supabase);
+  if (!access.granted) forbidden();
+  if (access.admin !== true) redirect(`${studioMfaPath}?next=${encodeURIComponent(safeStudioPath(returnTo))}`);
+  return { ...session, access };
 }

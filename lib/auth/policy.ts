@@ -2,7 +2,8 @@
 // can be unit-tested directly with node --test.
 
 /** Paths a successful sign-in may return to. Everything else falls back. */
-const returnPrefixes = ['/library', '/orders/', '/admin', '/books/'];
+// /studio is the operator console (DEC-043); the old /admin location is not a return target.
+const returnPrefixes = ['/library', '/orders/', '/studio', '/books/'];
 
 /**
  * Accept only same-origin relative paths from an allowlist. Rejects absolute
@@ -80,15 +81,17 @@ export function supabaseConfigFrom(env: Env): SupabaseConfig | null {
   return { url: parsed.origin, publishableKey };
 }
 
+/** The application's profile of a signed-in user: the stable id (authorization) plus name and email (display). */
+export type Viewer = { id: string; email: string | null; name: string | null };
 
-/** Only Google's own https profile-photo host is accepted as an avatar; anything else falls back to an initial. */
-export function googleAvatar(value: unknown): string | null {
-  if (typeof value !== 'string') return null;
-  try {
-    const url = new URL(value);
-    return url.protocol === 'https:' && /^lh\d\.googleusercontent\.com$/.test(url.hostname) ? url.href : null;
-  } catch {
-    return null;
-  }
+/**
+ * Projects a Supabase user onto the application profile. Only the name and
+ * email are read from it. Supabase also keeps Google's profile-photo fields
+ * (picture, avatar_url) in user_metadata; the app deliberately ignores them,
+ * so they never reach rendered pages or browser payloads (PRIV-01).
+ */
+export function viewerFromUser(user: { id: string; email?: string | null; user_metadata?: unknown }): Viewer {
+  const metadata = (user.user_metadata ?? {}) as { full_name?: unknown; name?: unknown };
+  const pick = (value: unknown) => typeof value === 'string' && value.trim() ? value.trim() : null;
+  return { id: user.id, email: pick(user.email), name: pick(metadata.full_name) ?? pick(metadata.name) };
 }
-

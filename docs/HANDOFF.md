@@ -1,6 +1,118 @@
 # Handoff
 
-Updated 2026-12-11 (Asia/Seoul), thirteenth session.
+Updated 2026-12-11 (Asia/Seoul), fifteenth session.
+
+## Session 15: `/studio` operator console with database-enforced MFA and audit (AUTH-02 steps 1–2; committed and deployed together with session 14)
+The agent applied nothing to the live Supabase project; the owner applied migration 3 (owner-observed checks below). The work was committed and pushed together with session 14 at the end of the session. No grants were made, and the intended administrator account is unchanged. No provider settings, live users, prices or Node version changed. The session 14 PRIV-01 work is still uncommitted alongside this.
+
+**What changed**
+- **Routes:**
+  - `app/admin` moved to `app/studio`; paths are centralized in `lib/admin/paths.ts`.
+  - `/admin` and `/admin/*` are plain 404s with no redirect.
+  - The login return allowlist now has `/studio` instead of `/admin`.
+- **Migration `supabase/migrations/20261213000000_studio_mfa_audit.sql`:**
+  - `admin_grants.enroll_until`, at most 24 h ahead.
+  - Private tables `studio_factors`, `studio_sessions` and `studio_throttle`.
+  - `is_admin()` now requires a grant, an aal2 token and a live aal2 session upgraded with an approved TOTP factor, registered by the app within 12 h.
+  - `studio_access()` (authenticated, own state only); `studio_mfa_attempt(user, session)` and `studio_mfa_register()` (secret key only: API roles can neither record nor reset attempts).
+  - Append-only audit, including truncate; grant changes are audited by trigger, and revoking a grant clears studio sessions.
+- **App:**
+  - `requireAdmin()` sends signed-out users to login, gives 403 without a grant, and sends granted users who aren't verified to `/studio/mfa`.
+  - `/studio/mfa` handles enrolment (QR code and key shown once, never stored or logged) and verification (count, then verify, then register).
+  - New read-only `/studio/audit` tab.
+- **Security model and runbooks:** ADMIN "Studio access and MFA" covers what each limit protects, first grant, lost device, revocation and lockout. Also DEC-043, SECURITY_PRIVACY, SUPABASE_SETUP §1 and §5, ARCHITECTURE, DESIGN and TASKS.
+
+**Direct Auth API bypasses (summary)**
+- An aal2 session obtained by calling Supabase directly is refused by the database, which needs the app's secret-key registration.
+- Factors enrolled directly are never approved, and the studio warns about them.
+- Direct verify guesses are **not** counted by the app throttle. They're bounded only by Supabase's 15/min/IP limit, and a correct guess still yields a refused session.
+- Anyone holding the operator's aal1 session can trigger the 15-minute lockout. That's a denial of service, not access.
+
+**Checks**
+- `pnpm test`: 36/36, including PGlite STUDIO-01…05 and the studio path unit test.
+- Typecheck clean; clean `pnpm build` with only the known Google Sans warning.
+- `pnpm test:browser`: 12/12, including the new STUDIO-UI. All of it ran against the mock, which mirrors the SQL contract; PGlite is the authority for the SQL.
+
+STUDIO-UI covers:
+- `/admin` 404s
+- signed-out, no-grant and aal1 routing
+- direct server-action calls at aal1 reaching no operator RPC
+- enrolment, a wrong code that is counted, and audit filtering
+- an expired window refusing a started enrolment
+- a directly raised aal2 session refused, and a direct rogue factor flagged
+- lockout after 5 attempts, even with the right code
+- grant revocation giving 403
+
+**Real PostgreSQL 17.12 concurrency check** (follow-up the same day)
+- **Setup:** a disposable local server in a scratch folder outside the repo, on a private Unix socket with TCP off. It loaded the test stub plus all three migrations into a throwaway database, then was stopped.
+- **Results** (read committed, 25 separate server connections):
+  - 10 rounds starting with no throttle row, and 10 starting from an expired window. Every round allowed exactly 5 attempts (numbers 1–5) and counted all 25.
+  - A second attempt waited on the first attempt's row lock until it committed, then counted as attempt 2.
+  - A committed attempt survived a failed registration on another connection.
+- **Boundary:** an attempt inside a transaction its caller rolls back is not kept. The app never does that: each Supabase RPC call commits on its own.
+- **Script:** that first run used a scratch script. A sanitized version is now in the repository as `tests/postgres/studio-throttle.mjs` (see the follow-up below).
+
+**Not verified**
+- The live project: the migration isn't applied, and the provider settings weren't read.
+- Real authenticator apps scanning the QR code: only RFC 6238 test codes were used.
+- Screen readers.
+
+**Migration review follow-up (same day)**
+- **Hardening:** `studio_mfa_attempt` was executable by `authenticated`, so a signed-in caller could record attempts directly. It is now `studio_mfa_attempt(user, session)`, secret key only. The server calls it with the session it has just verified, as its own committed RPC, before Supabase checks the code. The function checks that the session is live and belongs to that user. API roles can't record or reset attempts; the only reset is `studio_mfa_register`, also secret key only.
+- **Explicit revokes:** private studio tables and functions are revoked from `anon` and `authenticated` explicitly as well as `PUBLIC`, so projects whose default privileges grant to the API roles are covered too.
+- **New tests:**
+  - STUDIO-02 now covers select, insert, update and delete on every private table, the private functions, and truncate on the audit log.
+  - STUDIO-06 runs the migrations under Supabase-style default privileges. It failed when I removed the explicit revokes and passed with them.
+  - STUDIO-04 covers refusals for a foreign, unknown or ended session.
+  - The browser test adds a user token calling the counter and its reset directly (both refused, counter unchanged).
+  - A new test checks `supabase/checks/studio_mfa_state.sql`.
+- **Real PostgreSQL test in the repo:** `tests/postgres/studio-throttle.mjs` (`pnpm test:postgres`, needs a disposable local cluster; see VALIDATION). It refuses non-local hosts and clusters that already have Supabase roles, and cleans up its database and roles. Adds dev dependency `pg` 8.23.1.
+  - Re-run against the secret-key-only function on PostgreSQL 17.12 over a private socket: all checks passed. It was run twice to confirm cleanup, both guards were checked, and the cluster was stopped.
+  - No binaries, local paths or secrets are in the repository.
+- **Rollout:** compatibility review, exact order, expected values and recovery are in SUPABASE_SETUP §1.1. `verify.sql` now has 17 expected values, and `supabase/checks/studio_mfa_state.sql` tells "not applied", "applied" and "partial" apart.
+- **Checks after these changes:** `pnpm test` 38/38, typecheck clean, clean build (known Google Sans warning only), `pnpm test:browser` 12/12, `pnpm test:postgres` passed on 17.12.
+
+**Owner-observed live migration (2026-12-11; reported by the owner, not observed by the agent)**
+- The owner applied `20261213000000_studio_mfa_audit.sql` in the production SQL Editor.
+- `supabase/checks/studio_mfa_state.sql` returned `true, 3, 3, 3, true, 0`, the "applied" values with no admin grants.
+- The `verify.sql` permission values matched the expected ones, per the owner's screenshots.
+- No admin grant was made.
+
+**Deployment:** the PRIV-01 and studio changes were committed and pushed together after this (commit and live results in the next session's entry).
+
+**Next for the owner:** when the intended account exists, follow the ADMIN runbook.
+
+## Session 14: PRIV-01, personal-data inventory, name and email only (committed and deployed with session 15)
+Nothing was committed, pushed or deployed. No live users, database rows, provider settings, admin access, prices or Node version were changed. No real user data or secrets were read.
+
+**Session 13 results (observed after the push).** `d8e415b` was pushed as a fast-forward from `41304b6`, with the owner's noreply identity and no trailer. Vercel status `success`. Live checks, signed out, headless Chrome on macOS at 1440×900 and 360×740, on `/`, `/free-workbook`, `/books`, the 12월호 page, `/fonts/fumiune`, `/login?next=%2Flibrary` and `/library` (which redirects to login):
+- Ivory background and the same text colour and header line everywhere.
+- Identical header (height, container, wordmark, menu type) on all routes. Header, homepage content and footer span 128–1312 px at 1440 and 19–341 px at 360; the homepage heading starts at the wordmark's edge.
+- Current-route marks correct: none on home; `page` on 무료 체험, 손글씨 교재 and 폰트; `true` for 손글씨 교재 on the issue page; only 로그인 on login and the `/library` redirect.
+- No border or underline under 내 서재; no horizontal overflow.
+- Footer at the viewport bottom on short inner pages. On the homepage the order is header, content, footer, notice and, on phones, the CTA, with no overlap.
+- `/samples` 308 → `/free-workbook`; the free PDF hash is unchanged.
+- Not verified live: hover and focus styles, signed-in pages, real phones, Windows and Android.
+
+**Inventory.** `docs/SECURITY_PRIVACY.md` now has a “Personal data inventory”. It separates what coconenne receives, persists and displays from what providers manage, and marks each claim as verified in code, read in Supabase Auth's source, or unverified provider behaviour. Key facts:
+- Supabase always requests Google's `email` and `profile` scopes and stores the name, photo URL, email, email-verified flag and Google account id in `auth.users` and `auth.identities`.
+- Access tokens carry that metadata, and the HttpOnly `sb-<ref>-auth-token` cookie holds the session, photo URL included.
+- The app's own tables hold the user id, `profiles.display_name` (the name, copied at sign-up), orders, payment confirmations (operator free-text `evidence_ref`), consent and download records, and audit events. They hold no email copy, phone, address or card data.
+
+**Name and email only (DEC-042).**
+- `viewerFromUser()` in `lib/auth/policy.ts` projects the user onto `{ id, name, email }`; `googleAvatar()` and every photo read are gone.
+- The account menu shows the initial only, with no image and no `src`.
+- Unit test AUTH-03/PRIV-01 feeds Google-shaped metadata with photo fields and asserts the result has exactly id, name and email.
+- The local Supabase mock now returns Google-shaped metadata with a synthetic photo URL. Browser test AUTH-01/T18 checks that no rendered page or app response (HTML, RSC, JSON, JS) contains the photo URL, `avatar_url`, `"picture"` or the Google account id, that no request goes to `googleusercontent.com`, and that the avatar has no `img`.
+- Provider-side photo metadata remains and is documented as such.
+
+**Login disclosure.** Below “처음 이용하시면 계정이 함께 만들어집니다.” the page now says “coconenne은 Google 계정의 이름과 이메일 주소를 로그인 확인과 내 서재 서비스에 사용합니다. Google 비밀번호는 coconenne에 전달되지 않습니다.”
+- It is one short centred paragraph, each sentence wrapped on its own; the approved layout is otherwise unchanged.
+- It has no consent wording and no claim that nothing is collected; LOGIN-01 checks both.
+
+**Policy draft.** `docs/PRIVACY_POLICY_DRAFT.md` (Korean) covers items and purposes, retention, deletion, third parties, processors and overseas transfer, cookies, rights, safeguards, the privacy officer and the effective date. It is grounded in the inventory, with every missing input marked `[입력 필요]`. It invents no retention periods or business details, is marked not for publication and not legal advice, and is not linked from the site.
+
+**Checks:** `pnpm test` 30/30, `pnpm typecheck` passed, clean `pnpm build` passed (only the known Google Sans warning, MAINT-02), `pnpm test:browser` 11/11, with LOGIN-01 re-run after the final wrapping change. Login screenshots at 1440×900 and 360×568 and the signed-in header were reviewed.
 
 ## Session 13: one palette and one header on every route
 The owner reviewed and approved the homepage width, the ivory palette and the unified header and navigation. These changes and their docs were committed on top of `41304b6` with the owner's noreply identity and no co-author trailer, pushed normally to `origin/main` and deployed (authorized). The hash, deployment status and live results were reported to the owner and will be recorded here with the next change (no docs-only commits). Pre-commit scan: in-scope files only, no secrets, personal data or binaries; Node, Google Sans loading, the live database, prices and admin access were not changed.

@@ -36,6 +36,8 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
         <GoogleSignInButton />
       </form> : !problem && <p className={s.loginError} role="status">로그인 서비스가 아직 설정되지 않았습니다. 운영 설정이 끝나면 이용할 수 있습니다.</p>}
       {ready && <p className={s.loginMeta}>처음 이용하시면 계정이 함께 만들어집니다.</p>}
+      {/* PRIV-01: describes verified behaviour only (what the app uses, what it never receives). Not a consent form. */}
+      {ready && <p className={s.loginNotice}><span>coconenne은 Google 계정의 이름과 이메일 주소를 로그인 확인과 내 서재 서비스에 사용합니다.</span> <span>Google 비밀번호는 coconenne에 전달되지 않습니다.</span></p>}
       <Link className={s.loginSecondary} href="/free-workbook">무료 워크북 먼저 둘러보기 <span aria-hidden>↗</span></Link>
       {demoEnabled() && <p className={s.loginMeta}>로컬 실행 중입니다. 합성 계정은 <Link href="/demo/login">데모 로그인</Link>에서 사용할 수 있습니다. 실제 계정과 연결되지 않습니다.</p>}
     </section>

@@ -241,6 +241,9 @@ body:has([data-concept="f"]) .placeholderFooter {
 .loginError { margin-top: 20px; text-align: left; padding: 12px 14px; border-left: 3px solid #a2412c; background: #f7ebe6; color: #4a1f14; font-size: 0.94rem; line-height: 1.6; }
 .loginForm { margin-top: 28px; }
 .loginMeta { margin-top: 12px; color: #5d6258; font-size: 0.88rem; line-height: 1.6; }
+.loginNotice { margin-top: 6px; color: #5d6258; font-size: 0.82rem; line-height: 1.6; word-break: keep-all; }
+/* One sentence per block, each wrapped evenly, so no word is stranded between them. */
+.loginNotice span { display: block; text-wrap: balance; }
 .loginSecondary { justify-self: center; margin-top: 28px; padding-bottom: 2px; border-bottom: 1px solid currentColor; font-size: 0.94rem; font-weight: var(--weight-medium); text-decoration: none; }
 .loginSecondary:hover { color: #385a2a; }
 .loginSecondary span { margin-left: 3px; color: #476038; }
@@ -257,3 +260,6 @@ body:has([data-concept="f"]) .placeholderFooter {
 .googleButton:active:not(:disabled) { background-image: linear-gradient(rgb(48 48 48 / 12%), rgb(48 48 48 / 12%)); }
 .googleButton:focus-visible { outline: 2px solid #385a2a; outline-offset: 3px; }
 .googleButton:disabled { cursor: progress; border-color: rgb(31 31 31 / 12%); color: rgb(31 31 31 / 62%); }
+
+/* Studio audit log: one line per cell; the table scrolls sideways inside .scroll on narrow screens. */
+.auditTable th, .auditTable td { white-space: nowrap; }

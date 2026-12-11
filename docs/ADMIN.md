@@ -1,5 +1,5 @@
 # Operator workspace
-Implemented 2026-12-11 (not live): `/admin` for `admin_grants` holders with a summary table, payment confirmation with an evidence reference, product status changes and download attempts. Members, analytics graphs on real data, notifications, audit views and exports remain. The `/demo/admin` screen is a separate synthetic demo. This document specifies the owner-authorized target.
+Implemented 2026-12-11 (not live): the operator console at `/studio` (moved from `/admin` in session 15, DEC-043) for `admin_grants` holders who also pass a TOTP second factor, with a summary table, payment confirmation with an evidence reference, product status changes, download attempts and a read-only audit log. Members, analytics graphs on real data, notifications and exports remain. The `/demo/admin` screen is a separate synthetic demo. This document specifies the owner-authorized target.
 
 ## Navigation
 Overview / orders & bank confirmation / products / members / downloads / analytics / notifications / audit.
@@ -39,3 +39,102 @@ Exports of identifiable records are separate privileged actions; aggregate CSV i
 Daily: pending bank matches → refund requests → notification failures → receipt anomalies.
 Weekly: reconcile ledger/graphs, inspect funnel and accessibility/error reports.
 Audit actions must include actor, target, reason, timestamp, idempotency key and before/after status.
+
+## Studio access and MFA (DEC-043, session 15; migration applied to the live project by the owner on 2026-12-11 (owner-observed: state check `true, 3, 3, 3, true, 0`; `verify.sql` permission values matched, per the owner's screenshots; not observed by the agent))
+
+### Routes
+- `/studio`, `/studio/orders`, `/studio/products`, `/studio/downloads`, `/studio/audit`, and the second-factor step `/studio/mfa`. Paths live in `lib/admin/paths.ts`.
+- `/admin` and everything below it are plain 404s: no route, no redirect, and no mention of the new location.
+- The location is **not** a security boundary. The repository is public, so `/studio` is public knowledge. Next.js server actions also answer a POST with their action id on any route. Every studio page and action therefore runs `requireAdmin()`, and the database checks again.
+
+### Who gets in
+Operator access is decided in SQL by `public.is_admin()`, which every operator policy and function uses. It needs all of:
+1. an unrevoked `admin_grants` row for the user id;
+2. an access token with `aal = aal2` whose `auth.sessions` row is aal2 and still live;
+3. that session upgraded with a TOTP factor this app approved (`private.studio_factors`);
+4. that session registered by the app's own verification step (`private.studio_sessions`), within the last 12 hours.
+
+How the app routes each case:
+- **Signed out:** sent to `/login?next=/studio…`.
+- **Signed in without a grant:** 403 on every studio route, including `/studio/mfa`.
+- **Granted but not yet verified** (any of 2–4 missing): sent to `/studio/mfa?next=…`.
+
+### Second-factor step (`/studio/mfa`)
+**Enrolment**
+- Offered only while `admin_grants.enroll_until` is in the future, and only while fewer than 2 factors are approved.
+- The owner sets that window in SQL, at most 24 hours ahead.
+- The page shows the QR code and the setup key once. They are kept only in that page's memory: never stored, never logged, never sent to the database.
+
+**Verification**
+1. The server calls `public.studio_mfa_attempt(user, session)` with the secret key, for the session it has just verified. The call counts the attempt and commits on its own. The function checks that the session is live and belongs to that user. API roles (anon, authenticated) can't call it, and they can't call the only reset, `studio_mfa_register`, either.
+2. Supabase verifies the code (`challengeAndVerify`).
+3. The server calls `public.studio_mfa_register()` with the secret key. That function:
+   - checks the session is aal2 and was upgraded with this factor;
+   - approves a new factor only inside the window, and only up to 2 factors;
+   - registers the session;
+   - resets the attempt count.
+
+**Throttle**
+- 5 attempts per 15-minute window per operator. After that, even a correct code is refused until the window passes.
+- The single-row upsert serializes simultaneous attempts.
+- Counts survive later errors, because each RPC commits on its own before the code is checked. An attempt is durable once its own call commits; a caller that wrapped it in a transaction and rolled back would undo it, but Supabase's API commits each RPC separately.
+- Checked on local PostgreSQL 17.12 with 25 separate connections: exactly 5 allowed per window, every attempt counted, later callers waiting on the row lock (HANDOFF session 15).
+
+### What each limit protects (and what it does not)
+| Limit | Enforced by | Covers direct Auth API calls? |
+|---|---|---|
+| Grant + aal2 + approved factor + app registration (`is_admin`) | Database, every Data API path | **Yes.** A session raised to aal2 directly is refused (`studio_unregistered_aal2` is logged once per session) |
+| Enrolment window and 2-factor limit | Database (`studio_mfa_register`) | **Partly.** Supabase still lets a holder of the user's aal1 session enrol and verify a factor directly while the user has no verified factor, and an aal2 session can always add factors. Such factors are never approved, so they never grant access. The studio warns when unapproved factors exist |
+| 5 attempts / 15 min | App server via a secret-key-only function (`studio_mfa_attempt`) | **No.** Guesses sent straight to `/auth/v1/factors/{id}/verify` are not counted. They are bounded only by Supabase's 15 requests/minute/IP MFA limit. A code found that way gives an aal2 session the database refuses |
+| 12-hour re-verification | Database | Yes |
+| New factors need aal2 once one is verified; a successful verify ends the user's aal1 sessions and deletes unverified TOTP factors | Supabase Auth (provider) | Provider behaviour, read in Supabase Auth's source. Not configured or changed here |
+
+Known residual risks:
+- Anyone holding a granted user's aal1 session cookies can submit wrong codes through `/studio/mfa` and lock that operator out for 15 minutes. The Data API can't be used for this, since the counter is secret-key only. It is a denial of service, not access, and the audit log shows it.
+- Supabase's MFA Verification Attempt hook, which could apply limits at the provider, needs a Teams or Enterprise plan. It is not used.
+- To shrink the provider-side surface between enrolment windows, the owner can switch TOTP enrolment off in the dashboard (Authentication → Multi-Factor), if the plan offers a verify-only setting. That is a provider setting and was not changed.
+
+### Audit
+- `public.audit_events` is append-only. Updates, deletes and `TRUNCATE` are refused for every role, including the table owner.
+- New event kinds:
+  - `admin_grant_insert`, `admin_grant_update`, `admin_grant_delete` (trigger; revoking or deleting a grant also ends registered studio sessions)
+  - `studio_mfa_attempt`, `studio_mfa_locked`, `studio_mfa_verified`, `studio_mfa_factor_approved`
+  - `studio_unregistered_aal2`
+- Details carry ids only. No emails, codes, secrets or tokens.
+- `/studio/audit` is read-only: newest 200 rows, filterable by kind, with user and order ids shortened.
+
+### Runbooks (SQL Editor; replace the placeholders; nothing here has been run on the live project)
+**First operator, once the intended account exists** (DEC-036: nobody else gets a grant):
+```sql
+-- 1. After that account signs in once at /login, find its id:
+select id, created_at from auth.users order by created_at desc limit 5;
+-- 2. Grant with a short enrolment window (at most 24 hours):
+insert into public.admin_grants (user_id, granted_by, enroll_until)
+values ('<admin-user-uuid>', 'owner bootstrap <yyyy-mm-dd>', now() + interval '1 hour');
+```
+3. The operator opens `/studio`, enrols an authenticator app, then uses "예비 인증 앱 추가" to enrol a second device (the recovery path).
+4. Close the window:
+```sql
+update public.admin_grants set enroll_until = null where user_id = '<admin-user-uuid>';
+```
+
+**Unapproved factor warning:** the operator didn't add it. Remove it at the provider, as in "Lost authenticator" step 2, and revoke the grant if a session theft is suspected.
+
+**Lost authenticator, a second approved device remains:** sign in with the remaining device. Then follow "Lost authenticator" steps 1–2 for the lost factor, and enrol a replacement during a new window.
+
+**Lost authenticator (all devices):**
+```sql
+-- 1. Stop approving the lost factors (ends their studio sessions at once):
+select factor_id, approved_at from private.studio_factors where user_id = '<admin-user-uuid>' and revoked_at is null;
+update private.studio_factors set revoked_at = now() where factor_id = '<lost-factor-uuid>';
+```
+2. Remove the factor at Supabase, so a new one can be enrolled from an aal1 session. Use the Auth Admin API with the secret key, from a trusted shell. Don't paste the key into chat, tickets or shell history you share:
+```sh
+curl -X DELETE "https://<project-ref>.supabase.co/auth/v1/admin/users/<admin-user-uuid>/factors/<lost-factor-uuid>" \
+  -H "apikey: $SUPABASE_SECRET_KEY" -H "Authorization: Bearer $SUPABASE_SECRET_KEY"
+```
+3. Open a short window (`update public.admin_grants set enroll_until = now() + interval '1 hour' where user_id = '<admin-user-uuid>';`), enrol new devices at `/studio/mfa`, then close the window.
+
+**Revoke an operator:** `update public.admin_grants set revoked_at = now() where user_id = '<admin-user-uuid>';`. This is audited and ends studio sessions immediately.
+
+**Locked out by the throttle:** wait for the 15-minute window. Repeated lockouts in `/studio/audit` mean someone holds a session: revoke the grant and sign out everywhere.

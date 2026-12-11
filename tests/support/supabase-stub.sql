@@ -11,11 +11,30 @@ create table auth.users (
   email text,
   raw_user_meta_data jsonb not null default '{}'::jsonb
 );
+-- Same enum types and MFA columns as Supabase Auth's migrations
+-- (20221003041349_add_mfa_schema, 20221003041400_add_aal_and_factor_id_to_sessions,
+-- 20260824000000_add_recovery_codes_factor_type).
+create type auth.aal_level as enum ('aal1', 'aal2', 'aal3');
+create type auth.factor_type as enum ('totp', 'webauthn', 'phone', 'recovery_code');
+create type auth.factor_status as enum ('unverified', 'verified');
 -- Supabase deletes the row on sign-out; access tokens stay signed until exp.
+-- On a successful MFA verification it sets aal = 'aal2' and factor_id on the session.
 create table auth.sessions (
   id uuid primary key,
   user_id uuid not null references auth.users (id) on delete cascade,
-  not_after timestamptz
+  not_after timestamptz,
+  factor_id uuid,
+  aal auth.aal_level
+);
+create table auth.mfa_factors (
+  id uuid primary key,
+  user_id uuid not null references auth.users (id) on delete cascade,
+  friendly_name text,
+  factor_type auth.factor_type not null,
+  status auth.factor_status not null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  secret text
 );
 create function auth.jwt() returns jsonb language sql stable as $$
   select coalesce(nullif(current_setting('request.jwt.claims', true), ''), '{}')::jsonb

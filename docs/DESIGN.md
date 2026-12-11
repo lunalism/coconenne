@@ -29,7 +29,7 @@ Header (DEC-041): 무료 체험 → 손글씨 교재 → 폰트 → 내 서재, 
 | /orders/:id | Status, bank instructions if relevant, cancellation/refund/support |
 | /library/:id/history | Successful/failed/interrupted/ambiguous attempts, Korea time |
 | /help, /terms, /privacy, /refunds | Operational and legal information |
-| /admin | Operator workspace for admin_grants holders; no public indexing |
+| /studio | Operator workspace for admin_grants holders after a TOTP second factor (`/studio/mfa`); no public indexing. `/admin` is a 404 |
 | /demo/* | Local synthetic demo only (DEC-027); not part of the production site |
 
 ## Key UI states

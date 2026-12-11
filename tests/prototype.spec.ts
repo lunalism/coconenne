@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 /** Every cover <img> on the page decoded (served through next/image) and keeps the A4 ratio. */
 async function expectCoversLoaded(page: import('@playwright/test').Page) {
@@ -314,7 +314,14 @@ test('T07/D05: receipt endpoint rejects other sessions and cross-origin requests
 test('AUTH-01: production mode without Supabase fails closed and never exposes the demo', async ({ playwright }) => {
   const production = 'http://127.0.0.1:3276';
   const page = await (await (await playwright.chromium.launch({ channel: 'chrome' })).newContext({ baseURL: production })).newPage();
-  for (const path of ['/library', '/admin', '/orders/5d6c9a43-8c7b-4a7f-9d3c-0d1e2f3a4b5c']) {
+  // The old /admin location is gone: plain 404, no redirect, nothing pointing at the new location.
+  for (const path of ['/admin', '/admin/orders', '/admin/mfa']) {
+    const response = await page.request.get(path, { maxRedirects: 0 });
+    expect(response.status(), path).toBe(404);
+    expect(response.headers().location, path).toBeUndefined();
+    expect((await response.text()).toLowerCase(), path).not.toContain('studio');
+  }
+  for (const path of ['/library', '/studio', '/studio/mfa', '/orders/5d6c9a43-8c7b-4a7f-9d3c-0d1e2f3a4b5c']) {
     await page.goto(path);
     await expect(page).toHaveURL((url) => url.pathname === '/login' && url.searchParams.get('next') === path);
     await expect(page.getByRole('heading', { name: '내 서재로 들어가기', level: 1 })).toBeVisible();
@@ -356,10 +363,19 @@ test('AUTH-01/T18: Google OAuth PKCE flow, HttpOnly session, admin grant and rev
   const app = 'http://127.0.0.1:3277';
   const mock = 'http://127.0.0.1:54329';
   const control = (body: object) => fetch(`${mock}/__control`, { method: 'POST', body: JSON.stringify(body) });
-  await control({ provider: 'google', admin: false, withOrder: false, consent: false, authorize: [], exchanges: [], logouts: [], rpc: [], storage: [] });
+  await control({ provider: 'google', resetMfa: true, withOrder: false, consent: false, authorize: [], exchanges: [], logouts: [], rpc: [], storage: [] });
   const browser = await playwright.chromium.launch({ channel: 'chrome' });
   const context = await browser.newContext({ baseURL: app });
   const page = await context.newPage();
+  // PRIV-01: the mock user carries Google-shaped photo metadata. The app must never fetch or emit it.
+  const photoRequests: string[] = [];
+  await context.route(/googleusercontent\.com/, (route) => { photoRequests.push(route.request().url()); return route.abort(); });
+  const appBodies: string[] = [];
+  page.on('response', async (response) => {
+    if (!response.url().startsWith(app)) return;
+    const type = response.headers()['content-type'] ?? '';
+    if (/html|x-component|json|javascript/.test(type)) appBodies.push(await response.text().catch(() => ''));
+  });
 
   await page.goto('/library');
   await expect(page).toHaveURL(`${app}/login?next=%2Flibrary`);
@@ -385,6 +401,7 @@ test('AUTH-01/T18: Google OAuth PKCE flow, HttpOnly session, admin grant and rev
   const account = header.getByRole('button', { name: '계정 메뉴: Synthetic Google User' });
   await expect(account).toBeVisible();
   await expect(account).toHaveText('S');
+  await expect(account.locator('img')).toHaveCount(0);
   await expect(account).toHaveAttribute('aria-haspopup', 'menu');
   await account.focus();
   await page.keyboard.press('Enter');
@@ -400,6 +417,14 @@ test('AUTH-01/T18: Google OAuth PKCE flow, HttpOnly session, admin grant and rev
   // Only display fields reach the client: no token-like strings in the page.
   const html = await page.content();
   expect(html).not.toMatch(/access_token|refresh_token|eyJ[\w-]{10,}\.[\w-]{10,}/);
+  // PRIV-01: no profile photo (URL, field names) and no Google account id in rendered pages or app responses.
+  await page.reload();
+  await expect(account).toBeVisible();
+  for (const body of [html, await page.content(), ...appBodies]) {
+    expect(body).not.toMatch(/googleusercontent|synthetic-test-photo|avatar_url|"picture"|100000000000000000001/);
+  }
+  expect(appBodies.length).toBeGreaterThan(2);
+  expect(photoRequests).toEqual([]);
 
   const recorded = await (await fetch(`${mock}/__state`)).json();
   expect(recorded.authorize).toHaveLength(1);
@@ -415,11 +440,10 @@ test('AUTH-01/T18: Google OAuth PKCE flow, HttpOnly session, admin grant and rev
     expect(cookie.sameSite).toBe('Lax');
   }
 
-  expect((await page.goto('/admin'))?.status()).toBe(403);
-  await control({ admin: true });
-  await page.goto('/admin');
-  await expect(page.getByRole('heading', { name: '관리자 · 요약' })).toBeVisible();
-  await control({ admin: false });
+  // No operator grant: 403 on the studio and its second-factor step (STUDIO-UI covers granted users).
+  expect((await page.goto('/studio'))?.status()).toBe(403);
+  expect((await page.goto('/studio/mfa'))?.status()).toBe(403);
+  expect((await page.goto('/admin'))?.status()).toBe(404);
 
   const stolen = await context.cookies();
   await page.goto('/library');
@@ -482,11 +506,187 @@ test('AUTH-01/T18: Google OAuth PKCE flow, HttpOnly session, admin grant and rev
   await browser.close();
 });
 
+test('STUDIO-UI: /studio needs grant + app-verified TOTP (aal2); enrolment window, direct calls, lockout and audit (local mock)', async ({ browser }, info) => {
+  const app = 'http://127.0.0.1:3277';
+  const mock = 'http://127.0.0.1:54329';
+  const control = (body: object) => fetch(`${mock}/__control`, { method: 'POST', body: JSON.stringify(body) });
+  const mockState = async () => (await fetch(`${mock}/__state`)).json();
+  const { totp } = await import('./support/totp.mjs');
+  await control({ provider: 'google', resetMfa: true, withOrder: false, consent: false, authorize: [], exchanges: [], logouts: [], rpc: [], storage: [] });
+  const signIn = async (next: string) => {
+    const context = await browser.newContext({ baseURL: app, viewport: { width: 1440, height: 900 } });
+    const page = await context.newPage();
+    await page.goto(`/login?next=${encodeURIComponent(next)}`);
+    await page.getByRole('button', { name: 'Google로 계속하기' }).click();
+    return { context, page };
+  };
+  // Server actions answer a POST with their id on any route; call each studio action directly.
+  const manifest = JSON.parse(readFileSync(join(process.cwd(), '.next/server/server-reference-manifest.json'), 'utf8')) as
+    { node: Record<string, { filename: string; exportedName: string }> };
+  const actionId = (file: string, name: string) => Object.entries(manifest.node).find(([, entry]) => entry.filename === file && entry.exportedName === name)![0];
+  // React's reply encoding: part "0" is the argument list, "$K1" points at the FormData whose fields are prefixed "1_".
+  // Leading arguments stand in for .bind() values, which a caller controls entirely.
+  const callAction = (page: Page, id: string, fields: Record<string, string>, leading: unknown[] = []) => page.request.post('/library', {
+    headers: { 'Next-Action': id, Origin: app }, maxRedirects: 0,
+    multipart: { 0: JSON.stringify([...leading, '$K1']), ...Object.fromEntries(Object.entries(fields).map(([key, value]) => [`1_${key}`, value])) },
+  });
+  const accessChecks = async () => (await mockState()).rpc.filter((call: { name: string }) => call.name === 'studio_access').length;
+
+  // 1. Granted but no factor and no window: the studio sends the user to the second-factor step, which is closed.
+  await control({ grant: { enroll_until: null, revoked: false } });
+  const { context: first, page } = await signIn('/studio/orders');
+  await expect(page).toHaveURL(`${app}/studio/mfa?next=%2Fstudio%2Forders`);
+  await expect(page.getByRole('heading', { name: '2단계 인증', level: 1 })).toBeVisible();
+  await expect(page.locator('main').getByRole('status')).toContainText('등록 기간도 열려 있지 않습니다');
+  await expect(page.getByRole('button', { name: '인증 앱 등록 시작' })).toHaveCount(0);
+  for (const path of ['/studio', '/studio/products', '/studio/audit']) {
+    await page.goto(path);
+    await expect(page).toHaveURL(`${app}/studio/mfa?next=${encodeURIComponent(path)}`);
+  }
+  // Direct calls to studio actions at aal1 change nothing: no operator RPC is even attempted.
+  for (const [name, args] of [['confirmPayment', ['5d6c9a43-8c7b-4a7f-9d3c-0d1e2f3a4b5c']], ['setProductStatus', ['bimoji-monthly-01', 'published']]] as const) {
+    const response = await callAction(page, actionId('app/studio/actions.ts', name), { evidence: 'forged', matched: 'on' }, [...args]);
+    expect(response.status(), name).toBeLessThan(500);
+  }
+  // Enrolment cannot be started outside the window, even by calling the action directly. The action
+  // does run (it asks the database for this user's state) and then refuses.
+  const before = await accessChecks();
+  await callAction(page, actionId('app/studio/mfa/actions.ts', 'startEnrollment'), {}, [{}]);
+  expect(await accessChecks()).toBeGreaterThan(before);
+  let recorded = await mockState();
+  expect(recorded.rpc.map((call: { name: string }) => call.name)).not.toEqual(expect.arrayContaining(['confirm_payment', 'set_product_status', 'studio_mfa_register']));
+  expect(recorded.factors).toEqual([]);
+
+  // 2. Owner opens a 30-minute window: enrol, see QR + key, a wrong code is counted, the right one opens the studio.
+  await control({ grant: { enroll_until: new Date(Date.now() + 30 * 60_000).toISOString(), revoked: false } });
+  await page.goto('/studio/mfa?next=%2Fstudio%2Faudit');
+  await page.getByRole('button', { name: '인증 앱 등록 시작' }).click();
+  const qr = page.getByRole('img', { name: '인증 앱 등록용 QR 코드' });
+  await expect(qr).toBeVisible();
+  expect(await qr.getAttribute('src')).toMatch(/^data:image\/svg\+xml;base64,/);
+  const secret = (await page.getByTestId('totp-secret').innerText()).trim();
+  expect(secret).toMatch(/^[A-Z2-7]{32}$/);
+  await page.screenshot({ path: info.outputPath('studio-mfa-enroll-1440.png'), fullPage: true });
+  const code = page.getByLabel('인증 앱의 6자리 코드');
+  const wrong = (valid: string) => String((Number(valid) + 500_000) % 1_000_000).padStart(6, '0');
+  await code.fill(wrong(totp(secret)));
+  await page.getByRole('button', { name: '등록 확인' }).click();
+  await expect(page.locator('main').getByRole('alert')).toContainText('코드가 맞지 않거나 만료되었습니다. 남은 시도 4회.');
+  await code.fill(totp(secret));
+  await page.getByRole('button', { name: '등록 확인' }).click();
+  await expect(page).toHaveURL(`${app}/studio/audit`);
+  await expect(page.getByRole('heading', { name: '관리자 · 감사 기록' })).toBeVisible();
+  const auditTable = page.locator('table');
+  for (const label of ['2단계 인증 시도', '인증 앱 승인', '2단계 인증 완료']) await expect(auditTable).toContainText(label);
+  await expect(auditTable).not.toContainText('@');
+  await page.getByLabel('종류').selectOption('studio_mfa_factor_approved');
+  await page.getByRole('button', { name: '보기' }).click();
+  await expect(page).toHaveURL(/kind=studio_mfa_factor_approved/);
+  await expect(auditTable.locator('tbody tr')).toHaveCount(1);
+  await page.screenshot({ path: info.outputPath('studio-audit-1440.png'), fullPage: true });
+  await page.setViewportSize({ width: 360, height: 740 });
+  await expect(page.locator('html')).toHaveJSProperty('scrollWidth', 360);
+  await page.screenshot({ path: info.outputPath('studio-audit-360.png'), fullPage: true });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  for (const tab of ['요약', '주문·입금', '상품', '다운로드']) {
+    await page.getByRole('navigation', { name: '운영 메뉴' }).getByRole('link', { name: tab, exact: true }).click();
+    await expect(page.getByRole('heading', { name: `관리자 · ${tab}` })).toBeVisible();
+  }
+  recorded = await mockState();
+  expect(recorded.factors).toEqual([expect.objectContaining({ status: 'verified', approved: true })]);
+  // The QR code, key and codes never travel to Supabase's database functions or the audit log.
+  expect(JSON.stringify(recorded.rpc) + JSON.stringify(recorded.audit)).not.toContain(secret);
+
+  // 3. A spare factor is offered only while the window is open; after it closes, a started enrolment cannot finish.
+  await page.goto('/studio');
+  await page.getByRole('link', { name: '예비 인증 앱 추가' }).click();
+  await expect(page).toHaveURL(`${app}/studio/mfa?add=1`);
+  await page.getByRole('button', { name: '인증 앱 등록 시작' }).click();
+  const spare = (await page.getByTestId('totp-secret').innerText()).trim();
+  await control({ grant: { enroll_until: new Date(Date.now() - 1000).toISOString(), revoked: false } });
+  await page.getByLabel('인증 앱의 6자리 코드').fill(totp(spare));
+  await page.getByRole('button', { name: '등록 확인' }).click();
+  await expect(page.locator('main').getByRole('alert')).toContainText('인증 앱 등록 기간이 아닙니다');
+  await page.goto('/studio');
+  await expect(page.getByRole('link', { name: '예비 인증 앱 추가' })).toHaveCount(0);
+  await page.goto('/studio/mfa?add=1');
+  await expect(page).toHaveURL(`${app}/studio`);
+  expect((await mockState()).approved).toHaveLength(1);
+
+  // 4. A session raised to aal2 straight through the Auth API (not through the app) is not an operator session.
+  const { context: second, page: other } = await signIn('/library');
+  await expect(other).toHaveURL(`${app}/library`);
+  const cookies = (await second.cookies()).filter(({ name }) => /^sb-.+-auth-token(\.\d+)?$/.test(name)).sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }));
+  const session = JSON.parse(Buffer.from(cookies.map(({ value }) => value).join('').replace(/^base64-/, ''), 'base64url').toString());
+  const direct = (route: string, body: object) => fetch(`${mock}/auth/v1/factors${route ? `/${route}` : ''}`, { method: 'POST', body: JSON.stringify(body),
+    headers: { Authorization: `Bearer ${session.access_token}`, apikey: 'sb_publishable_mock', 'x-test-direct': '1' } }).then((response) => response.json());
+  const factorId = recorded.factors[0].id;
+  // The attempt counter and its reset are secret-key only: the user's own token cannot record or reset attempts.
+  const throttleBefore = (await mockState()).throttle;
+  for (const fn of ['studio_mfa_attempt', 'studio_mfa_register']) {
+    const response = await fetch(`${mock}/rest/v1/rpc/${fn}`, { method: 'POST', body: JSON.stringify({ p_user: session.user?.id, p_session: 'x', p_factor: factorId }),
+      headers: { Authorization: `Bearer ${session.access_token}`, apikey: 'sb_publishable_mock' } });
+    expect(response.status, fn).toBe(401);
+  }
+  expect((await mockState()).throttle).toEqual(throttleBefore);
+  const challenge = await direct(`${factorId}/challenge`, {});
+  const upgraded = await direct(`${factorId}/verify`, { challenge_id: challenge.id, code: totp(secret) });
+  expect(upgraded.access_token).toBeTruthy();
+  const raised = `base64-${Buffer.from(JSON.stringify({ ...session, access_token: upgraded.access_token })).toString('base64url')}`;
+  await second.clearCookies();
+  await second.addCookies([{ ...cookies[0], name: cookies[0].name.replace(/\.\d+$/, ''), value: raised }]);
+  await other.goto('/studio/orders');
+  await expect(other).toHaveURL(`${app}/studio/mfa?next=%2Fstudio%2Forders`);
+  await expect(other.getByLabel('인증 앱의 6자리 코드')).toBeVisible();
+  expect((await mockState()).audit.map((row: { kind: string }) => row.kind)).toContain('studio_unregistered_aal2');
+  // Directly enrolling another factor with that session works at the provider, but the app never approves it.
+  const rogue = await direct('', { factor_type: 'totp', friendly_name: 'rogue' });
+  const rogueChallenge = await direct(`${rogue.id}/challenge`, {});
+  await direct(`${rogue.id}/verify`, { challenge_id: rogueChallenge.id, code: totp(rogue.totp.secret) });
+  await other.reload();
+  await expect(other.locator('main').getByRole('alert')).toContainText('승인하지 않은 인증 요소가 1개');
+
+  // 5. Lockout: five code attempts per 15 minutes per operator, then even the right code is refused.
+  const otherCode = other.getByLabel('인증 앱의 6자리 코드');
+  for (let attempt = 1; attempt <= 5; attempt += 1) {
+    await otherCode.fill(wrong(totp(secret)));
+    await other.getByRole('button', { name: '확인', exact: true }).click();
+    await expect(other.locator('main').getByRole('alert').filter({ hasText: '코드가' })).toContainText(`남은 시도 ${5 - attempt}회`);
+  }
+  await otherCode.fill(totp(secret));
+  await other.getByRole('button', { name: '확인', exact: true }).click();
+  await expect(other.locator('main').getByRole('alert').filter({ hasText: '시도 횟수' })).toContainText('확인 시도 횟수를 넘었습니다');
+  await other.goto('/studio/mfa');
+  await expect(other.locator('main').getByRole('alert').first()).toContainText('확인 시도 횟수를 넘었습니다');
+  await expect(other.getByLabel('인증 앱의 6자리 코드')).toHaveCount(0);
+  await other.screenshot({ path: info.outputPath('studio-mfa-locked-1440.png'), fullPage: true });
+  await other.setViewportSize({ width: 360, height: 740 });
+  await expect(other.locator('html')).toHaveJSProperty('scrollWidth', 360);
+  await expect(other.locator('header')).toHaveCount(1);
+  await other.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await other.screenshot({ path: info.outputPath('studio-mfa-locked-360.png'), fullPage: true });
+  expect((await mockState()).registered).toHaveLength(1);
+  // After the window passes the operator can verify again.
+  await control({ ageThrottle: true });
+  await other.goto('/studio/mfa?next=%2Fstudio%2Fproducts');
+  await other.getByLabel('인증 앱의 6자리 코드').fill(totp(secret));
+  await other.getByRole('button', { name: '확인', exact: true }).click();
+  await expect(other).toHaveURL(`${app}/studio/products`);
+
+  // 6. Revoking the grant ends studio access for every session at once: 403.
+  await control({ grant: { enroll_until: null, revoked: true } });
+  expect((await page.goto('/studio'))?.status()).toBe(403);
+  expect((await other.goto('/studio/mfa'))?.status()).toBe(403);
+  await first.close();
+  await second.close();
+  await control({ resetMfa: true });
+});
+
 test('DL-01: paid PDF larger than 4.5 MB goes browser -> signed Storage URL, never through the app (local mock)', async ({ browser }) => {
   const app = 'http://127.0.0.1:3277';
   const mock = 'http://127.0.0.1:54329';
   const control = (body: object) => fetch(`${mock}/__control`, { method: 'POST', body: JSON.stringify(body) });
-  await control({ provider: 'google', admin: false, withOrder: true, consent: false, rpc: [], storage: [] });
+  await control({ provider: 'google', resetMfa: true, withOrder: true, consent: false, rpc: [], storage: [] });
   const context = await browser.newContext({ baseURL: app });
   const page = await context.newPage();
   const appBodies: number[] = [];
@@ -755,7 +955,7 @@ test('LOGIN-01: login block layout, Google button specs, keyboard OAuth start wi
   const app = 'http://127.0.0.1:3277';
   const mock = 'http://127.0.0.1:54329';
   const control = (body: object) => fetch(`${mock}/__control`, { method: 'POST', body: JSON.stringify(body) });
-  await control({ provider: 'google', admin: false, withOrder: false, consent: false, authorize: [], exchanges: [], logouts: [], rpc: [], storage: [] });
+  await control({ provider: 'google', resetMfa: true, withOrder: false, consent: false, authorize: [], exchanges: [], logouts: [], rpc: [], storage: [] });
   const context = await browser.newContext({ baseURL: app });
   const page = await context.newPage();
   const target = '/books/bimoji-monthly-12';
@@ -770,6 +970,11 @@ test('LOGIN-01: login block layout, Google button specs, keyboard OAuth start wi
     await expect(block.getByRole('heading', { name: '내 서재로 들어가기', level: 1 })).toBeVisible();
     await expect(block).toContainText('Google 계정으로 로그인하고 구매한 교재와 이용 내역을 확인하세요.');
     await expect(block).toContainText('처음 이용하시면 계정이 함께 만들어집니다.');
+    // PRIV-01 disclosure: what the app uses and what it never receives; no consent wording, no "nothing collected" claim.
+    const notice = block.locator('p', { hasText: '이름과 이메일 주소를 로그인 확인과 내 서재 서비스에 사용합니다' });
+    await expect(notice).toBeVisible();
+    await expect(notice).toContainText('Google 비밀번호는 coconenne에 전달되지 않습니다.');
+    expect(await block.innerText()).not.toMatch(/동의|수집하지 않|개인정보를 저장하지/);
     await expect(block.getByRole('link', { name: /무료 워크북 먼저 둘러보기/ })).toHaveAttribute('href', '/free-workbook');
     await expect(block.locator('input[name="next"]')).toHaveValue(target);
     const layout = await block.evaluate((node) => {

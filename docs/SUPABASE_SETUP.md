@@ -18,8 +18,35 @@ All are server-side; there are no `NEXT_PUBLIC_*` variables. See [.env.example](
 2. In **SQL Editor**, run each file whole, once, in this order (or `supabase link` + `supabase db push` with the CLI, which is not installed here):
    1. [`supabase/migrations/20261211000000_foundation.sql`](../supabase/migrations/20261211000000_foundation.sql)
    2. [`supabase/migrations/20261212000000_sessions_consent_delivery.sql`](../supabase/migrations/20261212000000_sessions_consent_delivery.sql)
-   3. [`supabase/verify.sql`](../supabase/verify.sql) (read-only). Expected one row: `tables 12`, `tables_without_rls 0`, `bucket_public false`, `functions 9`, `anon_reads_orders false`, `authenticated_writes_orders false`, `service_role_inserts_verifications true`, `definer_reads_auth_sessions true`.
+   3. [`supabase/migrations/20261213000000_studio_mfa_audit.sql`](../supabase/migrations/20261213000000_studio_mfa_audit.sql). **New in session 15; applied to the live project by the owner on 2026-12-11 (owner-observed: state check `true, 3, 3, 3, true, 0`; `verify.sql` permission values matched, per the owner's screenshots; not observed by the agent).** It adds studio MFA, the enrolment window, the attempt throttle and the append-only audit (DEC-043). Apply it before deploying the `/studio` code: the new app calls `studio_access`, which the live database doesn't have yet. Once it is applied, the live project refuses operator access to every session that hasn't verified through the new step. That is intended, and nobody holds a grant today.
+   4. [`supabase/verify.sql`](../supabase/verify.sql) (read-only). Expected one row: `tables 12`, `tables_without_rls 0`, `bucket_public false`, `functions 12`, `anon_reads_orders false`, `authenticated_writes_orders false`, `service_role_inserts_verifications true`, `definer_reads_auth_sessions true`, `studio_tables 3`, `definer_reads_mfa_factors true`, `authenticated_registers_mfa false`, `service_role_registers_mfa true`, `anon_reads_studio_state false`, `authenticated_records_attempts false`, `anon_records_attempts false`, `service_role_records_attempts true`, `api_privileges_on_studio_tables 0`. (Before the third migration, the query fails: it names functions that don't exist yet. Use the rollout steps in §1.1.)
    If a file fails, stop and keep the error text; a multi-statement run normally executes as one implicit transaction, but confirm with `verify.sql` before re-running anything.
+### 1.1 Rollout of migration 3 (studio MFA) on the live project
+**Status:** steps 1–4 were run by the owner on 2026-12-11. The owner reported the state check result as `true, 3, 3, 3, true, 0` and said the `verify.sql` permission values matched the expected ones (screenshots). These are owner-observed, not observed by the agent. Steps 5–6 are the session 15 deployment (see HANDOFF). Nobody holds an admin grant.
+
+**Compatibility with what is deployed (`d8e415b`)**
+- **Unchanged functions:** migration 3 changes no function used by the public login, library, ordering or download flows. `place_order`, `request_refund`, `issue_download`, `begin_download`, `finish_download`, `session_is_active` and the customer policies keep their signatures and logic.
+- **The one changed function:** `public.is_admin()` gets stricter. It is evaluated once per query in policies (`(select public.is_admin())`). For anonymous and ordinary signed-in callers it returns false before reading any table, exactly as before, because they have no grant.
+- **Deployed `/admin`:** after the migration it returns 403 for everyone. Today it already does, since there are no grants.
+- **Tests:** in PGlite, all customer, order, download and catalog tests run on all three migrations. `tests/postgres/studio-throttle.mjs` ran the throttle on PostgreSQL 17.12. Neither was run against the live project.
+
+**Order**
+1. **Pre-check (read-only, SQL Editor):** run `supabase/checks/studio_mfa_state.sql`. Expect `enroll_column false`, `studio_tables 0`, `studio_functions 0`, `studio_triggers 0`, `is_admin_plpgsql false`, `admin_grants_rows 0`. If anything else appears, stop.
+2. **Apply:** run `supabase/migrations/20261213000000_studio_mfa_audit.sql` whole, once. PostgreSQL runs a multi-statement script sent as one query as a single transaction, so a failure should leave nothing behind. Step 3 confirms that rather than assuming it.
+3. **State check:** run `supabase/checks/studio_mfa_state.sql` again. Expect `true, 3, 3, 3, true, 0`.
+4. **Verify:** run `supabase/verify.sql`. Expect the 17 values in §1 item 4.
+5. **Deploy:** only then deploy the `/studio` code, which needs `SUPABASE_SECRET_KEY` in Vercel Production (already listed there; check it's present without displaying it).
+6. **Live checks:** run the §9 checks. Public pages, `/login`, `/library` and a free download should behave exactly as before. `/admin` should return 404, and `/studio` should go to login, or 403 for signed-in users.
+
+**If something fails (never weaken security to recover)**
+- **Step 2 reports an error and step 3 shows the "not applied" values:** nothing changed. Keep the error text, fix the cause in a reviewed change, and re-run from step 1. Never remove revokes or grant checks to get past an error.
+- **Step 3 shows anything in between (partial state):** don't re-run the file, and don't put back the old `is_admin()`. The old version doesn't require a second factor. A partial state is safe for customers, because the new `is_admin()` returns false for everyone without a registered aal2 session. Keep the output and prepare a forward fix.
+- **Step 4 differs:**
+  - `*_records_attempts`, `*_registers_mfa` or `api_privileges_on_studio_tables` wrong: re-run only the revoke/grant statements from section 8 of the migration, then step 4 again.
+  - `definer_reads_mfa_factors` fails or the query errors on `auth.mfa_factors`: the definer can't read Supabase's MFA table. Studio access then stays refused, which is safe. Stop and investigate; don't grant broader access.
+- **The app deployment fails or misbehaves after step 4:** roll back to the previous production deployment in Vercel (`d8e415b`, the current one). The old app works with the new database: public flows are unchanged and its `/admin` returns 403. The database stays forward; there is no SQL rollback.
+- **The app is deployed before the migration by mistake:** public pages, login, library and downloads keep working. `/studio` returns a server error until steps 1–4 are done. Apply the migration rather than rolling back the code.
+
 3. Project settings compatibility (tested in PGlite with the same configuration, `tests/database.test.ts`):
    - **Automatic table grants disabled**: supported. The migrations grant exactly what is needed: `SELECT` for `anon` on `products` and `consent_documents`; `SELECT` for `authenticated` on the readable tables; `SELECT, INSERT` for `service_role` on `asset_verifications`; `EXECUTE` on the RPC functions. No INSERT/UPDATE/DELETE goes to `anon`/`authenticated`.
    - **Automatic RLS enabled**: supported. The migrations enable RLS on every table themselves; the automatic setting is redundant, not conflicting.
@@ -51,20 +78,16 @@ All are server-side; there are no `NEXT_PUBLIC_*` variables. See [.env.example](
 5. Pushing to `main` triggers the connected Vercel production deployment; push only when the owner asks.
 
 ## 5. Administrator bootstrap
-Status 2026-12-11: **deferred**. The intended administrator Google account cannot be created yet; do not grant admin to any other account in the meantime (DEC-036). Until then `/admin` returns 403 for everyone.
+Status 2026-12-11: **deferred**. The intended administrator Google account cannot be created yet. Do not grant admin to any other account in the meantime (DEC-036). Until then `/studio` returns 403 for every signed-in user, and `/admin` is a 404.
 
-Admin access is a row in `public.admin_grants` keyed by the Supabase user id. The API roles cannot read or write that table.
-1. The owner signs in once at `/login` with the Google account that will operate the store.
-2. In **SQL Editor**, confirm the account and copy its id:
-   ```sql
-   select id, email, created_at from auth.users order by created_at desc limit 5;
-   ```
-3. Grant it (replace the UUID, keep a dated note):
-   ```sql
-   insert into public.admin_grants (user_id, granted_by) values ('<user-uuid>', 'owner bootstrap 2026-12-xx');
-   ```
-4. Revoke with `update public.admin_grants set revoked_at = now() where user_id = '<user-uuid>';`
-5. Turn on Google 2-Step Verification for the operator account. App-level MFA (Supabase AAL2) is not implemented yet.
+Operator access is an `admin_grants` row keyed by the Supabase user id **plus** a TOTP second factor verified through `/studio/mfa` (DEC-043). The API roles cannot read or write `admin_grants`.
+
+Before the first grant:
+1. Apply the third migration and check `verify.sql` (§1).
+2. In **Authentication → Multi-Factor**, confirm that TOTP (app authenticator) is enabled. It is enabled by default on Supabase projects. Read only; don't change other MFA settings.
+
+To grant, use the runbook in [ADMIN.md](ADMIN.md#runbooks-sql-editor-replace-the-placeholders-nothing-here-has-been-run-on-the-live-project): a grant with a short `enroll_until`, two enrolled devices, then closing the window. Recovery, revocation and lockout handling are in the same section.
+Keep Google 2-Step Verification on for the operator's Google account too. The two protect different things.
 
 ## 6. Consent documents (only with owner-approved text)
 Ordering and downloading are offered only when an **active** consent document of that kind exists. The repository seeds none and the app has no built-in fallback text. Accepted versions are recorded per order (purchase) and per download attempt (download) with the text's SHA-256.
@@ -92,7 +115,7 @@ No product, price or file is seeded. The storefront shows the real catalog from 
      (select a.id from public.asset_versions a join public.products p on p.id = a.product_id where p.slug = '<slug>' and a.label = '<label>')
      where slug = '<slug>';
    ```
-4. In `/admin/products`, press “저장된 파일 크기·해시 검증”. The server streams the stored object through SHA-256 and records the result. Publishing is refused without a price, a file version and a passing verification of that version. Asset versions are immutable; a corrected file is a new label and version.
+4. In `/studio/products`, press “저장된 파일 크기·해시 검증”. The server streams the stored object through SHA-256 and records the result. Publishing is refused without a price, a file version and a passing verification of that version. Asset versions are immutable; a corrected file is a new label and version.
 5. Customers download directly from Storage with a 60-second signed URL issued after the database authorizes the attempt; the browser verifies size and SHA-256 and the server counts the receipt only on an exact match.
 
 ### 7.1 Free workbook (public, no login)
@@ -112,11 +135,12 @@ The free workbook is not a product. Only with owner approval to publish it:
 Record results in HANDOFF with date, environment and commit.
 - `/library` while signed out redirects to `/login?next=%2Flibrary`; Google sign-in returns to `/library`.
 - A second Google account cannot open the first account's `/orders/<id>` (404) or history.
-- Signed-in non-admin gets 403 on `/admin`; after the grant, `/admin` loads; after revocation, 403 again.
+- `/admin` and `/admin/orders` return 404 with no `Location` header.
+- Signed-in non-admin gets 403 on `/studio` and `/studio/mfa`. With a grant but no verified factor, `/studio` goes to `/studio/mfa`. After enrolment inside the window, `/studio` loads. After revocation, 403 again, and `/studio/audit` (seen before revocation) shows the grant events.
 - With only the publishable key, `curl "$SUPABASE_URL/rest/v1/orders" -H "apikey: $KEY"` returns a permission error or no rows; `rest/v1/admin_grants` is refused.
 - Logout returns to `/`; reopening `/library` requires sign-in.
 - In staging only: sign in, copy the access token from the `sb-…-auth-token` cookie in devtools, sign out, then call the Data API with that token and the publishable key: `POST $SUPABASE_URL/rest/v1/rpc/request_refund` must fail with `CN_SESSION_REVOKED`, and `GET rest/v1/orders` must return `[]`.
-- In a staging project with a synthetic test PDF: verify the file in `/admin/products`, activate test consent text, confirm payment from `/admin/orders`, download from the order page, and see one verified receipt in history. Then request a refund and confirm downloads stop.
+- In a staging project with a synthetic test PDF: verify the file in `/studio/products`, activate test consent text, confirm payment from `/studio/orders`, download from the order page, and see one verified receipt in history. Then request a refund and confirm downloads stop.
 - With the largest paid file (3월호, 22,296,508 bytes), confirm that the browser download from Storage works cross-origin (CORS) on the target browsers and finishes within the size-based lease.
 - Free workbook: the `/free-workbook` link downloads the 20,082,209-byte copy directly from Storage, and its SHA-256 matches.
 

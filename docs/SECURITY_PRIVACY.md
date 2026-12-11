@@ -7,9 +7,15 @@ Owner decision DEC-025: Google is the only customer login, through Supabase Auth
 - Auth cookies are HttpOnly, SameSite=Lax, Secure on https origins; no tokens in URLs or analytics. The OAuth `redirectTo` uses the configured `COCONENNE_SITE_URL`, never request headers. Post-login `next` is limited to an allowlist of relative paths.
 - Every protected page, server action and route handler verifies the session server-side: signed JWT, Google OAuth claims, and an Auth-server `getUser()` check so signed-out or revoked sessions fail immediately. The database repeats the Google check in `private.require_user()` because the Data API is reachable with the publishable key.
 - Ownership is enforced by RLS and by the SQL functions. Download attempts are bound to the issuing Supabase session.
-- Operator role is an explicit `admin_grants` row by user UUID, written only from the SQL editor or with the service role, never from email text, client input or an unlisted URL. Admin functions re-check it in SQL.
+- Operator role is an explicit `admin_grants` row by user UUID, written only from the SQL editor or with the service role, never from email text, client input or an unlisted URL. It also needs a TOTP second factor verified through the app (aal2, DEC-043). The database checks the grant, the session's aal2 level, the approved factor and the app's registration of the session on every operator call. The console lives at `/studio`, and `/admin` is a 404. Neither path is a security boundary. See ADMIN, "Studio access and MFA", for what each limit protects.
 - Logout is a same-origin POST that revokes the current session and clears cookies. Server actions use Next.js origin checks; route handlers that change state check `Origin`.
-- Known gaps (DEC-030): the Data API accepts an unexpired access token after logout until it expires; admin AAL2/MFA is not enforced (use Google 2-Step Verification); no rate limiting beyond Supabase's defaults; no reauthentication for exports (no exports exist yet). Audit staff access and changes without logging secrets.
+- Known gaps:
+  - The Data API accepts an unexpired access token after logout until it expires; SQL functions refuse it (AUTH-03).
+  - Studio MFA (DEC-043) is implemented locally but not yet applied to the live project.
+  - The studio attempt throttle covers only attempts made through the app. Direct Auth API guesses are bounded only by Supabase's per-IP MFA limit, and a code found that way still yields a session the database refuses.
+  - Login and other public routes have no rate limiting beyond Supabase's defaults; Vercel WAF is deferred.
+  - No reauthentication for exports (no exports exist yet).
+  - The audit log stores ids only, never codes, secrets or tokens.
 
 ## Assets and operations
 Paid files private, no permanent public links, tokens scoped and short-lived, hash tokens at rest, no listing privilege. Implemented: private `paid-workbooks` bucket with no storage policies; `/api/downloads` reads with the secret key only after `begin_download` authorizes the attempt, checks size and SHA-256, and streams bytes without exposing a storage URL.
@@ -18,7 +24,7 @@ Rate limit receipt/API/login and abuse-prone sample endpoints; logs sufficient f
 CSV exports neutralize spreadsheet-formula cells; names and emails do not become executable content.
 
 ## Data minimization
-Collect the Google account email for access (kept in Supabase Auth, not copied into app tables); name/payer label for actual reconciliation needs; phone only for configured Alimtalk purpose. No address/date of birth for a PDF without a concrete need.
+Owner decision DEC-042: the application profile is **name and email only**, plus the stable Supabase user id and session id needed for authorization. Profile photos are not used. The full inventory is below. The Google account email is kept in Supabase Auth and not copied into app tables; the name is copied once into `profiles.display_name` at sign-up. Payer label only for actual reconciliation needs; phone only for configured Alimtalk purpose. No address/date of birth for a PDF without a concrete need.
 Separate service communication from marketing consent. Optional analytics consent/refusal behavior and provider processing/transfer disclosures must be finalized before launch. No fingerprinting or retroactive anonymous-to-real-name surveillance.
 Member lists restricted to operator use, aggregate dashboard default. Write retention table by data purpose after current legal/provider review; do not claim fixed statutory periods without checking.
 Deletion requests must not destroy legally required ledger evidence; minimize/anonymize non-required profile links.
@@ -33,3 +39,71 @@ No statement that clicking, checkbox alone or an ambiguous transfer legally elim
 ## Security acceptance
 Cross-account access rejected; refunded/unpaid capability refused; forged receipt cannot change payment; non-admin actions denied; no PII in analytics; logout invalidates sensitive flows according to session policy.
 Document vulnerability reporting privately through a configured owner contact before launch; do not put real vulnerabilities or personal records in public issues.
+
+## Personal data inventory (PRIV-01, 2026-12-11)
+Sources:
+- **[code]** verified in this repository.
+- **[provider source]** read in Supabase Auth's public source (`supabase/auth`: `internal/api/provider/google.go` at commit 5e372a96c0, 2026-09-02, and `internal/tokens/service.go`).
+- **[provider, not verified]** provider behaviour as documented or expected, but not inspected on the live project. No live data was read for this inventory.
+
+**Columns used below:** R = received by coconenne's servers; P = persisted (where); D = displayed or sent to the browser; M = managed by a provider outside the app's code.
+
+### Google sign-in
+- **Scopes:** the app passes no extra scopes (`signInWithOAuth({ provider: 'google' })` [code]). Supabase Auth always requests Google's `email` and `profile` scopes and can only *add* scopes, never remove these [provider source]. `profile` is also what provides the name. So Google returns at least the account id (`sub`), name, profile-photo URL, email and email-verified flag.
+- **What Supabase stores:** from Google's userinfo it stores `iss`, `sub`, `provider_id`, `name`, `full_name`, `picture`, `avatar_url`, `email` and `email_verified` as the user's metadata (`auth.users.raw_user_meta_data`) and identity data (`auth.identities`) [provider source].
+- **Google password:** never passes through coconenne or Supabase. The user authenticates on Google's own pages, and coconenne receives only a one-time code that Supabase exchanges (PKCE) [code].
+
+### Supabase Auth (M, in the Supabase project)
+- `auth.users`: id, email, created and last-sign-in times, providers, and the user metadata above, including the photo fields.
+- `auth.identities`: the Google account id and the identity data above.
+- `auth.sessions` and `auth.refresh_tokens`: active sessions. Supabase's schema also records user agent and IP for sessions [provider, not verified].
+- `auth.flow_state`: PKCE state for sign-ins in progress.
+- `auth.audit_log_entries`: auth events [provider, not verified].
+- **Access tokens** (JWTs) embed `email`, `user_metadata` (photo fields included), `session_id`, `amr` and `app_metadata` [provider source].
+- **Retention and deletion are provider-managed.** Stopping the app's use of the photo does **not** remove it from Supabase: the metadata is written from Google at sign-in.
+
+### Cookies in the browser (all HttpOnly, SameSite=Lax, Secure on https)
+- `sb-<ref>-auth-token` (possibly chunked, `.0`, `.1`, …): the Supabase session JSON. It holds the access token (with the metadata above, photo URL included), the refresh token and the user object. HttpOnly means page scripts cannot read it, but it is stored in the browser and sent with every request to coconenne.net [code + provider source].
+- `sb-<ref>-auth-token-code-verifier` and the flow variants: the PKCE verifier while a sign-in is in progress.
+- `cn_auth_next`: the return path (`/auth/callback` only, 10 minutes) [code].
+- No analytics, advertising or tracking scripts, cookies, localStorage or sessionStorage in the app code [code].
+
+### Received and used by the app (R, server side) [code]
+- `getSession()` verifies the token and calls `getUser()`, so the server receives the full user record, photo fields included, on every signed-in request.
+- `viewerFromUser()` keeps only **id, name and email**. Since DEC-042 no photo field is read.
+
+### Displayed and sent to the browser (D) [code]
+- **Header account menu:** name and email; the avatar is the first letter of the name, or of the email if there is no name. The photo URL, Google account id, user id and tokens are not in rendered HTML or RSC payloads; browser test AUTH-01/T18 checks this against Google-shaped synthetic metadata.
+- **`/library`:** the name (or email) as the page label, plus the user's own orders, payment state and receipt counts.
+- **Admin pages:** order and product data keyed by ids; payment confirmation takes an operator-entered reference.
+
+### Application tables (P, Supabase Postgres) [code]
+- `profiles`: user id and `display_name`, copied once from Google's `full_name` or `name` at sign-up by a trigger, and not updated afterwards. It is deleted with the auth user (cascade).
+- `orders`: user id, product, asset version, title and price snapshot, status, refund reason (`change`/`remedy`), and created, paid, first-receipt and refund-request times. `on delete restrict` blocks deleting a user who has orders.
+- `payment_confirmations`: order, amount, confirming operator id, time and `evidence_ref`. This is **free text up to 200 characters entered by the operator**: it could end up holding a payer name or bank memo, so an owner rule is needed.
+- `consent_records`: user, order, document, kind, body hash and session id at the time of acknowledgement.
+- `download_attempts`: order, user, session id, asset, state, created, expires and received times, and byte length.
+- `audit_events`: actor id, kind and JSON detail (ids, statuses, reasons).
+- `notification_outbox`: order and kind only. There is no phone number or message content.
+- `admin_grants`: user id, `granted_by` label and times.
+- `asset_verifications`: the operator id.
+- No address, phone number, date of birth or payment-card data is stored.
+
+### Hosting and storage logs (M) [provider, not verified]
+- **Vercel:** request logs (IP, user agent, path and query, such as `?next=` or `?error=`, status and time) and function logs. The app logs only a products-query error message, with no personal data [code]. Retention depends on the Vercel plan.
+- **Supabase:** API, Auth and Storage logs (IP, user agent, path and time). Free-workbook downloads go straight from the public `free-workbooks` bucket, so Supabase (not coconenne) sees those requests without a login. Paid downloads use 60-second signed URLs after `begin_download`.
+- **Google:** records that the user signed in to coconenne and lists it in the user's third-party connections.
+
+### Remaining photo-related items (not done; do not claim otherwise)
+- Supabase still stores and refreshes the photo URL in `raw_user_meta_data` and the identity data, and it travels inside the HttpOnly session cookie.
+- Removing it would need changes on the provider side: for example a Supabase Auth hook, or a database cleanup that runs after each sign-in, or an approach Supabase supports for trimming JWT claims. Each needs design and testing, and a one-off cleanup of existing users would be overwritten at the next sign-in.
+- No live users were modified.
+
+### Owner inputs still needed (see the draft privacy policy)
+- Business identity, the privacy officer and a contact channel.
+- Retention period for each record type, after checking the applicable law.
+- Supabase project region and Vercel function region (for overseas-transfer disclosure), and the legal classification of each provider (processor, overseas transfer).
+- Account-deletion procedure: today there is no self-service deletion, and orders block deleting the auth user.
+- A rule for `evidence_ref` and payer labels.
+- Log retention settings, the effective date, and legal review.
+

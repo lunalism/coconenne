@@ -3,31 +3,34 @@
 import { createHash } from 'node:crypto';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
+import { studioBase, studioPath } from '@/lib/admin/paths';
 import { requireAdmin } from '@/lib/auth/session';
 import { errorCode } from '@/lib/commerce/errors';
 import { isUuid } from '@/lib/commerce/labels';
 import { createServiceClient } from '@/lib/supabase/service';
 
-// requireAdmin() is the server-side gate; the SQL functions re-check the
-// admin grant, so a forged action call without one changes nothing.
+// Server actions can be invoked by POST to any page with the action's id, so the
+// /studio location protects nothing by itself. requireAdmin() is the server-side
+// gate (grant + registered aal2 session, decided in SQL) and the SQL functions
+// re-check it, so a forged action call without both changes nothing.
 
 export async function confirmPayment(id: string, form: FormData) {
-  const back = '/admin/orders';
+  const back = studioPath('orders');
   const { supabase } = await requireAdmin(back);
   if (!isUuid(id)) redirect(`${back}?error=CN_ORDER_NOT_FOUND`);
   if (form.get('matched') !== 'on') redirect(`${back}?error=CN_MATCH_REQUIRED`);
   const { error } = await supabase.rpc('confirm_payment', { p_order: id, p_evidence_ref: String(form.get('evidence') ?? '') });
   if (error) redirect(`${back}?error=${errorCode(error)}`);
-  revalidatePath('/admin', 'layout');
+  revalidatePath(studioBase, 'layout');
   redirect(back);
 }
 
 export async function setProductStatus(slug: string, status: 'draft' | 'published' | 'archived') {
-  const back = '/admin/products';
+  const back = studioPath('products');
   const { supabase } = await requireAdmin(back);
   const { error } = await supabase.rpc('set_product_status', { p_slug: slug, p_status: status });
   if (error) redirect(`${back}?error=${errorCode(error)}`);
-  revalidatePath('/admin', 'layout');
+  revalidatePath(studioBase, 'layout');
   redirect(back);
 }
 
@@ -38,7 +41,7 @@ export async function setProductStatus(slug: string, status: 'draft' | 'publishe
  * latest verification of the current asset version to pass.
  */
 export async function verifyAsset(assetId: string) {
-  const back = '/admin/products';
+  const back = studioPath('products');
   const { supabase, viewer } = await requireAdmin(back);
   if (!isUuid(assetId)) redirect(`${back}?error=CN_PRODUCT_NOT_FOUND`);
   const storage = createServiceClient();
@@ -70,6 +73,6 @@ export async function verifyAsset(assetId: string) {
     asset_version_id: asset.id, ok, observed_bytes: observedBytes, observed_sha256: observedSha, checked_by: viewer.id,
   });
   if (writeError) redirect(`${back}?error=CN_UNKNOWN`);
-  revalidatePath('/admin', 'layout');
+  revalidatePath(studioBase, 'layout');
   redirect(ok ? back : `${back}?error=CN_ASSET_UNVERIFIED`);
 }

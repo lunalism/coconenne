@@ -12,7 +12,8 @@
     "start": "next start --hostname 127.0.0.1",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "node --disable-warning=ExperimentalWarning --test tests/*.test.ts",
-    "test:browser": "playwright test"
+    "test:browser": "playwright test",
+    "test:postgres": "node tests/postgres/studio-throttle.mjs"
   },
   "dependencies": {
     "@mantine/core": "9.9.0",
@@ -30,6 +31,7 @@
     "@types/node": "^24.0.0",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
+    "pg": "8.23.1",
     "typescript": "5.9.3"
   },
   "type": "module"

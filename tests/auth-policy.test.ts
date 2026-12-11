@@ -1,20 +1,33 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { googleAvatar, isGoogleOAuthSession, safeNextPath, siteOriginFrom, supabaseConfigFrom } from '../lib/auth/policy.ts';
+import { isGoogleOAuthSession, safeNextPath, siteOriginFrom, supabaseConfigFrom, viewerFromUser } from '../lib/auth/policy.ts';
 import { errorCode, errorMessage, errorStatus } from '../lib/commerce/errors.ts';
+import { safeStudioPath, studioMfaPath, studioPath } from '../lib/admin/paths.ts';
 
 test('T18: post-login redirect accepts only allowlisted same-origin paths', () => {
   assert.equal(safeNextPath('/library'), '/library');
   assert.equal(safeNextPath('/orders/5d6c9a43-8c7b-4a7f-9d3c-0d1e2f3a4b5c'), '/orders/5d6c9a43-8c7b-4a7f-9d3c-0d1e2f3a4b5c');
-  assert.equal(safeNextPath('/admin/orders'), '/admin/orders');
+  assert.equal(safeNextPath('/studio/orders'), '/studio/orders');
+  assert.equal(safeNextPath('/studio/mfa'), '/studio/mfa');
   assert.equal(safeNextPath('/books/spring?x=1'), '/books/spring?x=1');
   for (const hostile of ['https://evil.example/library', '//evil.example/library', '/\\evil.example', '/library\n',
-    'javascript:alert(1)', '/administrator', '/libraryx', '/', '', null, undefined, 42, `/library/${'a'.repeat(300)}`]) {
+    'javascript:alert(1)', '/administrator', '/admin', '/admin/orders', '/studios', '/libraryx', '/', '', null, undefined, 42, `/library/${'a'.repeat(300)}`]) {
     assert.equal(safeNextPath(hostile), '/library', String(hostile));
   }
   // Dot segments are normalized before the allowlist check.
-  assert.equal(safeNextPath('/orders/../admin'), '/admin');
-  assert.equal(safeNextPath('/somewhere', '/admin'), '/admin');
+  assert.equal(safeNextPath('/orders/../studio'), '/studio');
+  assert.equal(safeNextPath('/somewhere', '/studio'), '/studio');
+});
+
+test('STUDIO paths: one base, and the second-factor step returns only to studio pages (DEC-043)', () => {
+  assert.equal(studioPath(), '/studio');
+  assert.equal(studioPath('audit'), '/studio/audit');
+  assert.equal(studioMfaPath, '/studio/mfa');
+  for (const ok of ['/studio', '/studio/orders', '/studio/products', '/studio/downloads', '/studio/audit']) assert.equal(safeStudioPath(ok), ok);
+  for (const other of ['/studio/mfa', '/studio/unknown', '/admin', '/admin/orders', '/library', 'https://evil.example/studio',
+    '//evil.example/studio', '/studio/orders?x=1', '/studio/../library', '', null, 42]) {
+    assert.equal(safeStudioPath(other), '/studio', String(other));
+  }
 });
 
 test('Google OAuth is the only accepted customer session', () => {
@@ -51,9 +64,20 @@ test('Database error codes map to fixed messages; unknown text is not reflected'
   assert.equal(errorStatus('CN_AUTH_REQUIRED'), 401);
 });
 
-test('AUTH-03: only https Google profile photos are used as header avatars', () => {
-  assert.equal(googleAvatar('https://lh3.googleusercontent.com/a/abc=s96-c'), 'https://lh3.googleusercontent.com/a/abc=s96-c');
-  for (const value of ['http://lh3.googleusercontent.com/a/abc', 'https://evil.example/a.png', 'https://lh3.googleusercontent.com.evil.example/a', 'javascript:alert(1)', 'not a url', 42, null, undefined]) {
-    assert.equal(googleAvatar(value), null, String(value));
-  }
+test('AUTH-03/PRIV-01: the app profile is id, name and email only; Google photo fields are dropped', () => {
+  const user = {
+    id: '00000000-0000-4000-8000-000000000001', email: 'reader@example.test',
+    user_metadata: {
+      full_name: ' Synthetic Reader ', name: 'Other', email: 'reader@example.test', email_verified: true, sub: '1234567890',
+      picture: 'https://lh3.googleusercontent.com/a/synthetic-photo', avatar_url: 'https://lh3.googleusercontent.com/a/synthetic-photo', provider_id: '1234567890',
+    },
+  };
+  const viewer = viewerFromUser(user);
+  assert.deepEqual(viewer, { id: user.id, email: 'reader@example.test', name: 'Synthetic Reader' });
+  assert.deepEqual(Object.keys(viewer).sort(), ['email', 'id', 'name']);
+  assert.doesNotMatch(JSON.stringify(viewer), /googleusercontent|picture|avatar|1234567890/);
+  // Name falls back to metadata.name, then to null; blank values are not names.
+  assert.equal(viewerFromUser({ id: 'x', user_metadata: { name: 'Fallback' } }).name, 'Fallback');
+  assert.deepEqual(viewerFromUser({ id: 'x', email: ' ', user_metadata: { full_name: '  ', picture: 'https://lh3.googleusercontent.com/a/p' } }), { id: 'x', email: null, name: null });
+  assert.deepEqual(viewerFromUser({ id: 'x' }), { id: 'x', email: null, name: null });
 });
