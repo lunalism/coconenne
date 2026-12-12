@@ -27,6 +27,19 @@ export type DrawerTab = { key: string; label: string; panel: ReactNode; footer?:
 const scrollKey = 'cn:drawer-scroll';
 const focusable = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+const ORIGIN = 'cn:drawer-origin';
+/** Called by the list when a drawer link is followed: where the operator came from and the history length then. */
+export function rememberDrawerOrigin() {
+  try { sessionStorage.setItem(ORIGIN, JSON.stringify({ href: `${location.pathname}${location.search}`, length: history.length })); } catch { /* ignore */ }
+}
+function cameFromList(closeHref: string) {
+  try {
+    const origin = JSON.parse(sessionStorage.getItem(ORIGIN) ?? 'null') as { href: string; length: number } | null;
+    sessionStorage.removeItem(ORIGIN);
+    return !!origin && origin.href === closeHref && history.length === origin.length + 1;
+  } catch { return false; }
+}
+
 export function EditDrawer({ title, status, closeHref, trigger, tabs, tab, notice }: {
   title: string; status?: ReactNode; closeHref: string;
   /** `data-drawer-trigger` value of the list control that opened it (focus returns there). */
@@ -43,6 +56,21 @@ export function EditDrawer({ title, status, closeHref, trigger, tabs, tab, notic
   const [asking, setAsking] = useState(false);
   const [blocked, setBlocked] = useState(false);
   const closing = useRef(false);
+  /** A link inside the drawer that would leave this page while edits are unsaved waits here for confirmation. */
+  const [leaveTo, setLeaveTo] = useState<string | null>(null);
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const [longTitle, setLongTitle] = useState(false);
+  const [fullTitle, setFullTitle] = useState(false);
+  // The header shows at most two lines of the title; a longer one gets an explicit control to show it whole.
+  useEffect(() => {
+    const node = titleRef.current;
+    if (!node) return;
+    const measure = () => { if (!fullTitle) setLongTitle(node.scrollHeight > node.clientHeight + 1); };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [title, fullTitle]);
   // Slide in only when opened from the list, not when a save re-renders it with its outcome.
   const [enter] = useState(() => !notice);
 
@@ -65,11 +93,12 @@ export function EditDrawer({ title, status, closeHref, trigger, tabs, tab, notic
   // The active tab stays visible when the tab strip scrolls sideways.
   useEffect(() => { tabRefs.current.get(active)?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [active]);
 
-  // Keep the tab in the URL (so a save returns to it) without a navigation.
+  // Keep the tab in the URL (so a save or a reload returns to it) without a navigation or a history entry; the
+  // default tab is omitted, as in the canonical URL (lib/admin/product-filters).
   useEffect(() => {
     const url = new URL(window.location.href);
-    if (url.searchParams.get('tab') === active) return;
-    url.searchParams.set('tab', active);
+    if ((url.searchParams.get('tab') ?? 'basic') === active) return;
+    if (active === 'basic') url.searchParams.delete('tab'); else url.searchParams.set('tab', active);
     window.history.replaceState(window.history.state, '', url);
   }, [active]);
 
@@ -110,7 +139,11 @@ export function EditDrawer({ title, status, closeHref, trigger, tabs, tab, notic
     if (closing.current) return;
     closing.current = true;
     dialog.current?.close();
-    router.push(closeHref, { scroll: false });
+    // Opened from the list in this tab and nothing navigated since (rememberDrawerOrigin): go back to that list
+    // entry, so closing adds no history entry and the list keeps its scroll. Otherwise (a deep link, a reload, after a
+    // save) navigate to the list.
+    if (!leaveTo && cameFromList(closeHref)) router.back();
+    else router.push(leaveTo ?? closeHref, { scroll: false });
   };
   // Busy is read from the DOM at the moment of the request: a pending form (DrawerPending) or a running
   // upload renders a [data-drawer-busy] marker, so there is no window where state has not caught up.
@@ -120,7 +153,7 @@ export function EditDrawer({ title, status, closeHref, trigger, tabs, tab, notic
     if (dirty.size > 0) { setAsking(true); requestAnimationFrame(() => keepRef.current?.focus()); return; }
     close();
   };
-  const keepEditing = () => { setAsking(false); tabRefs.current.get(active)?.focus(); };
+  const keepEditing = () => { setAsking(false); setLeaveTo(null); tabRefs.current.get(active)?.focus(); };
 
   // Escape, the browser's own close request (`cancel`) and an unrequested close all follow one rule.
   // Native listeners on the dialog itself (capture), not React's delegated ones: Chrome can close a modal
@@ -169,32 +202,51 @@ export function EditDrawer({ title, status, closeHref, trigger, tabs, tab, notic
         // In-drawer links to another tab (readiness “고치기”) switch tabs without a navigation.
         const jump = (event.target as Element).closest<HTMLElement>('[data-drawer-tab]');
         const key = jump?.dataset.drawerTab;
-        if (key && tabs.some((item) => item.key === key)) { event.preventDefault(); setActive(key); tabRefs.current.get(key)?.focus(); }
+        if (key && tabs.some((item) => item.key === key)) { event.preventDefault(); setActive(key); tabRefs.current.get(key)?.focus(); return; }
+        // Any other in-app link leaves the drawer: with unsaved edits, ask first (new-tab links leave nothing behind).
+        const link = (event.target as Element).closest<HTMLAnchorElement>('a[href]');
+        if (link && dirty.size > 0 && link.target !== '_blank' && !link.getAttribute('href')!.startsWith('#') && !event.metaKey && !event.ctrlKey) {
+          event.preventDefault();
+          setLeaveTo(link.getAttribute('href'));
+          setAsking(true);
+          requestAnimationFrame(() => keepRef.current?.focus());
+        }
       }}
       onInput={(event) => markDirty(event.target)} onChange={(event) => markDirty(event.target)}
       onSubmitCapture={(event) => {
         const form = event.target as HTMLFormElement;
         // Return to this exact list state (filters, drawer, tab); the server keeps only known keys.
         const ret = form.querySelector<HTMLInputElement>('input[name="return"]');
-        if (ret) ret.value = window.location.search;
-        const scope = form.dataset.scope;
-        if (scope) clean(scope);
+        if (ret) {
+          // The open product is in the path (/studio/products/<slug>, DEC-072); the server rebuilds the route from `edit`.
+          const slug = /\/products\/([a-z0-9-]{1,63})$/.exec(window.location.pathname)?.[1];
+          const query = new URLSearchParams(window.location.search);
+          if (slug) query.set('edit', slug);
+          ret.value = `?${query}`;
+        }
         sessionStorage.setItem(scrollKey, String(window.scrollY));
+      }}
+      onSubmit={(event) => {
+        // Only a submit that really goes ahead makes its scope clean (a form that refused to send keeps its edits unsaved).
+        const scope = (event.target as HTMLFormElement).dataset.scope;
+        if (scope && !event.defaultPrevented) clean(scope);
       }}>
       <div className={s.drawerPanel}>
         <header className={s.drawerHeader}>
           <div className={s.drawerHeading}>
-            <h2 id={titleId}>{title}</h2>
+            <h2 id={titleId} ref={titleRef} className={fullTitle ? undefined : s.drawerTitleClamp} title={longTitle && !fullTitle ? title : undefined}>{title}</h2>
+            {(longTitle || fullTitle) && <button type="button" className={s.linkButton} aria-expanded={fullTitle} aria-controls={titleId}
+              onClick={() => setFullTitle((value) => !value)}>{fullTitle ? '제목 접기' : '전체 제목 보기'}</button>}
             {status}
           </div>
           <button type="button" className={s.drawerClose} onClick={requestClose} aria-label="닫기">✕</button>
         </header>
         {asking && <div className={s.drawerConfirm} role="alertdialog" aria-labelledby={`${titleId}-confirm`} aria-describedby={`${titleId}-confirm-text`}>
           <p id={`${titleId}-confirm`}><strong>저장하지 않은 변경이 있습니다.</strong></p>
-          <p id={`${titleId}-confirm-text`}>닫으면 이 화면에서 바꾼 내용이 사라집니다. 저장된 내용은 그대로입니다.</p>
+          <p id={`${titleId}-confirm-text`}>{leaveTo ? '이동하면' : '닫으면'} 이 화면에서 바꾼 내용이 사라집니다. 저장된 내용은 그대로입니다.</p>
           <div className={s.inline}>
             <button ref={keepRef} type="button" className={s.drawerButton} onClick={keepEditing}>계속 편집</button>
-            <button type="button" className={s.drawerButtonDanger} onClick={close}>변경 버리고 닫기</button>
+            <button type="button" className={s.drawerButtonDanger} onClick={close}>{leaveTo ? '변경 버리고 이동' : '변경 버리고 닫기'}</button>
           </div>
         </div>}
         {blocked && <p className={s.drawerBlocked} role="status">저장 또는 올리기가 끝날 때까지 닫을 수 없습니다.</p>}

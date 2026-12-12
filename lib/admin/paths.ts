@@ -1,3 +1,4 @@
+import { drawerTabs, filterKeys, isEditSlug, type DrawerTab } from './product-filters.ts';
 // Operator console paths, in one place. The location is not a security boundary: every
 // studio page and action authorizes on the server and again in the database (DEC-043).
 // Pure module (no Next.js imports) so it can be unit-tested with node --test.
@@ -58,7 +59,11 @@ export const studioNav = studioNavFor(studioBase);
 export function safeStudioPath(value: unknown): string {
   if (typeof value !== 'string') return studioBase;
   if (value === studioSecurityPath || value === studioPaymentAccountsPath || value === studioCategoriesPath || value === studioSellerPath || value === studioNoticesPath) return value;
-  if (value === `${studioPath('products')}/new` || value === `${studioPath('products')}/bulk`) return value;
+  if (value === `${studioPath('products')}/new` || value === `${studioPath('products')}/bulk` || value === `${studioPath('products')}/series`) return value;
+  // One product's edit route (a slug, never one of the fixed pages above), so a reload or a new login reopens its drawer.
+  if (/^\/studio\/products\/[a-z0-9-]{1,63}$/.test(value) && !['new', 'bulk', 'series'].includes(value.slice('/studio/products/'.length))) return value;
+  // One bulk-registration batch (lower-case UUID only), so a reload or a new login returns to it.
+  if (typeof value === 'string' && /^\/studio\/products\/bulk\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value)) return value;
   // The exact-order view (lower-case UUID only), so a Telegram link survives the second-factor step.
   if (orderPathPattern.test(value)) return value;
   const match = studioSections.find(({ key }) => studioPath(key) === value);
@@ -66,14 +71,14 @@ export function safeStudioPath(value: unknown): string {
 }
 
 /**
- * Studio → 상품 list state carried through the edit drawer and its server actions: filters, range,
- * the open product (`edit`) and drawer tab. Only these keys survive, each value capped, so a forged
- * `return` field can neither change the path nor smuggle other parameters. Outcome keys (saved/error)
- * are added by the caller.
+ * Studio → 상품 list state carried through the edit drawer and its server actions: filters, period, page, the open
+ * product (`edit`, which becomes the path /studio/products/<slug>) and drawer tab. Only these keys survive, each value
+ * capped and pattern-checked, so a forged `return` field can neither change the path nor smuggle other parameters.
+ * Outcome keys (saved/error) are added by the caller.
  */
-export const productListKeys = ['range', 'from', 'to', 'category', 'format', 'year', 'colour', 'edit', 'tab'] as const;
-export const productDrawerTabs = ['basic', 'images', 'pdf', 'publish'] as const;
-export type ProductDrawerTab = (typeof productDrawerTabs)[number];
+export const productListKeys = [...filterKeys, 'range', 'from', 'to', 'page', 'edit', 'tab'] as const;
+export const productDrawerTabs = drawerTabs;
+export type ProductDrawerTab = DrawerTab;
 export function productListQuery(input: string | URLSearchParams | Record<string, string | undefined> | null | undefined,
   drop: readonly string[] = []): URLSearchParams {
   const source = input instanceof URLSearchParams ? input
@@ -85,16 +90,24 @@ export function productListQuery(input: string | URLSearchParams | Record<string
     const value = source.get(key);
     if (value === null || value === '' || value.length > 80) continue;
     if (key === 'tab' && !(productDrawerTabs as readonly string[]).includes(value)) continue;
-    if (key === 'edit' && !/^[a-z0-9-]{1,63}$/.test(value)) continue;
+    if (key === 'edit' && !isEditSlug(value)) continue;
+    if (key === 'page' && !/^[1-9]\d{0,4}$/.test(value)) continue;
     out.set(key, value);
   }
   return out;
 }
-/** Where a product action returns: /studio/products with the kept list state plus the outcome. */
+/**
+ * Where a product action returns: the edit route /studio/products/<slug> when a drawer was open (else the list),
+ * with the kept list state, then the outcome. Always a path under /studio/products; never an external URL.
+ */
 export function productsReturnUrl(raw: unknown, outcome: { saved?: string; error?: string } = {}): string {
   const query = productListQuery(typeof raw === 'string' ? raw : null);
+  const slug = query.get('edit') ?? undefined;
+  query.delete('edit');
+  if (query.get('tab') === 'basic') query.delete('tab');
+  if (query.get('range') === '30d') query.delete('range');
   if (outcome.saved) query.set('saved', outcome.saved);
   if (outcome.error) query.set('error', outcome.error);
   const text = query.toString();
-  return `${studioPath('products')}${text ? `?${text}` : ''}`;
+  return `${slug ? `${studioPath('products')}/${slug}` : studioPath('products')}${text ? `?${text}` : ''}`;
 }

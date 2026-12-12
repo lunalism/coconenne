@@ -14,6 +14,8 @@ export type SaleRow = {
   category?: string | null; category_name?: string | null;
   duration_months?: number | null; dated?: boolean | null; year_from?: number | null; month_from?: number | null; year_to?: number | null;
   month_to?: number | null; colour?: string | null; issue_year?: number | null; issue_month?: number | null;
+  /** Series an operator assigned (DEC-069), e.g. 'coconenne-diary'; null for a standalone product. */
+  series?: string | null;
 };
 /** Optional diary details (never part of the URL). Months are set only when both ends are known. */
 export type DiaryDetails = { durationMonths: number | null; dated: boolean | null; yearFrom: number | null; monthFrom?: number | null;
@@ -25,6 +27,8 @@ export type SaleItem = {
   price: number | null; orderable: boolean; reason: string | null;
   /** Category code (handwriting, diary, font, …) and its display name. */
   category: string; categoryName: string; diary: DiaryDetails; issue: IssueDetails;
+  /** Explicit series membership (DEC-069); never inferred from category, duration or title. */
+  series: string | null;
 };
 
 /** Customer-facing reason a published product cannot be ordered yet. No deadlines or promises. */
@@ -66,6 +70,7 @@ export function saleItems(rows: readonly SaleRow[]): Map<string, SaleItem> {
     diary: { durationMonths: row.duration_months ?? null, dated: row.dated ?? null, yearFrom: row.year_from ?? null, monthFrom: row.month_from ?? null,
       yearTo: row.year_to ?? null, monthTo: row.month_to ?? null, colour: row.colour ?? null },
     issue: { year: row.issue_year ?? null, month: row.issue_month ?? null },
+    series: typeof row.series === 'string' && /^[a-z][a-z0-9-]{1,39}$/.test(row.series) ? row.series : null,
   }]));
 }
 

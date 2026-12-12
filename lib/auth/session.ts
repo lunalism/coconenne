@@ -100,3 +100,20 @@ export async function requireAdmin(returnTo = studioBase) {
   if (access.admin !== true) redirect(`${studioMfaPath}?next=${encodeURIComponent(safeStudioPath(returnTo))}`);
   return { ...session, access };
 }
+
+/**
+ * The same operator gate for server actions that run inside a long browser task (bulk registration): instead of
+ * redirecting (which would navigate away mid-batch), it reports why the call cannot run. The database re-checks
+ * full Studio authorization in every function regardless.
+ */
+export async function adminForAction(): Promise<
+  | ({ ok: true; access: StudioAccess } & NonNullable<Awaited<ReturnType<typeof getSession>>>)
+  | { ok: false; code: 'CN_SESSION_EXPIRED' | 'CN_ADMIN_REQUIRED' | 'CN_MFA_REQUIRED' }> {
+  const session = await getSession().catch(() => null);
+  if (!session) return { ok: false, code: 'CN_SESSION_EXPIRED' };
+  const access = await studioAccess(session.supabase).catch(() => null);
+  if (!access) return { ok: false, code: 'CN_SESSION_EXPIRED' };
+  if (!access.granted) return { ok: false, code: 'CN_ADMIN_REQUIRED' };
+  if (access.admin !== true) return { ok: false, code: 'CN_MFA_REQUIRED' };
+  return { ok: true, ...session, access };
+}

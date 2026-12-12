@@ -1,17 +1,19 @@
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { confirmPayment, setProductPrice, setProductStatus, verifyAsset } from '@/app/studio/actions';
 import { updateProduct } from '@/app/studio/products/actions';
 import { Suspense } from 'react';
 import { StudioShell } from '@/components/studio-shell';
 import { StudioSkeleton } from '@/components/studio-skeleton';
 import {
-  AuditView, DownloadsView, href, OrdersView, parseProductFilter, ProductsView, SummaryView, type ProductDetail,
+  AuditView, DownloadsView, href, OrdersView, ProductsView, SummaryView, type ProductDetail,
   type AttemptListRow, type AuditListRow, type List, type Metrics, type OrderListRow,
 } from '@/components/studio-views';
 import { auditKinds } from '@/lib/admin/audit';
 import { expiryStatus } from '@/lib/admin/expiry';
 import type { StudioMetrics } from '@/lib/admin/metrics';
-import { productListQuery, studioOrderPath, studioPath, studioSections } from '@/lib/admin/paths';
+import { studioOrderPath, studioPath, studioSections } from '@/lib/admin/paths';
+import { canonicalQuery, isEditSlug, listUrl, parseFilter, type ProductFilter } from '@/lib/admin/product-filters';
+import type { CategoryRow } from '@/lib/admin/products';
 import { lastPage, pageRows, parsePage, parseSort } from '@/lib/admin/list';
 import { parseRange, rangeQuery } from '@/lib/admin/range';
 import { analyticsStatus, visitorAnalytics } from '@/lib/analytics/server';
@@ -36,7 +38,8 @@ const descriptions: Record<string, string> = {
   audit: '운영·주문·인증 기록 (읽기 전용).',
 };
 
-type Query = { error?: string; saved?: string; edit?: string; tab?: string; created?: string; category?: string; format?: string; year?: string; colour?: string; kind?: string; range?: string; from?: string; to?: string; product?: string; status?: string; open?: string; page?: string; sort?: string };
+type Query = { error?: string; saved?: string; edit?: string; tab?: string; created?: string; category?: string; format?: string; year?: string; colour?: string; kind?: string; range?: string; from?: string; to?: string; product?: string; status?: string; open?: string; page?: string; sort?: string;
+  price?: string; ready?: string; duration?: string; series?: string; target?: string; explain?: string; month?: string };
 type Tone = AttemptListRow['tone'];
 const code = (error: { code?: string; message?: string } | null) =>
   /CN_[A-Z_]+/.exec(error?.message ?? '')?.[0] ?? error?.code ?? 'unknown';
@@ -54,34 +57,67 @@ async function paged<T>(page: number, run: (from: number, to: number) => Promise
   }
   return { ...result, page: current };
 }
-/** Edit drawer state from the query (DEC-056): only a well-formed slug and a known tab; errors show inside the drawer. */
-const drawerProps = (query: Query) => {
-  const state = productListQuery(query as Record<string, string | undefined>);
-  return { edit: state.get('edit') ?? '', tab: state.get('tab') ?? 'basic', saved: typeof query.saved === 'string' ? query.saved : undefined,
-    problem: state.get('edit') ? errorMessage(query.error) : undefined };
+/** Drawer outcome (DEC-056): the last save's result shows inside the drawer of the product in the path. */
+const drawerProps = (query: Query, edit: string) => ({ edit, tab: query.tab && ['images', 'pdf', 'publish'].includes(query.tab) ? query.tab : 'basic',
+  saved: typeof query.saved === 'string' ? query.saved : undefined, problem: edit ? errorMessage(query.error) : undefined });
+/** The query as it arrived, in order (a repeated key makes it non-canonical). */
+const rawQuery = (query: Record<string, string | string[] | undefined>) => {
+  const out = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) for (const item of Array.isArray(value) ? value : value === undefined ? [] : [value]) out.append(key, item);
+  return out;
 };
+/**
+ * Canonical Studio → 상품 URL (DEC-072): /studio/products[/<slug>] with filters in fixed order, no empty or default
+ * values, the drawer tab only when not 'basic', then the outcome flashes. A legacy ?edit=<slug> link becomes the
+ * edit route. Returns null when the URL already is canonical.
+ */
+function canonicalProducts(query: Record<string, string | string[] | undefined>, slug: string, categories: readonly CategoryRow[], filter: ProductFilter) {
+  const raw = rawQuery(query);
+  const edit = slug || (isEditSlug(raw.get('edit')) ? raw.get('edit')! : '');
+  const range = parseRange(Object.fromEntries(raw));
+  const page = /^[1-9]\d{0,4}$/.test(raw.get('page') ?? '') ? Number(raw.get('page')) : 1;
+  const next = canonicalQuery(filter, { range: range.invalid ? {} : rangeQuery(range), page, tab: edit ? raw.get('tab') ?? '' : '' });
+  for (const key of ['created', 'saved', 'error']) { const value = raw.get(key); if (value && value.length <= 80) next.set(key, value); }
+  const target = listUrl(next, edit);
+  const current = `${studioPath('products')}${slug ? `/${slug}` : ''}${raw.size ? `?${raw}` : ''}`;
+  void categories;
+  return target === current ? null : target;
+}
 const attemptTone = (state: string, expiresAt: string, now = Date.now()): Tone =>
   state === 'receipt_verified' ? 'ok' : state === 'failed' || state === 'ambiguous' || Date.parse(expiresAt) <= now ? 'danger' : 'info';
 
 export default async function Studio({ params, searchParams }: { params: Promise<{ section?: string[] }>; searchParams: Promise<Query> }) {
   const { section = [] } = await params;
   const active = studioSections.find((tab) => tab.key === (section[0] ?? ''));
-  if (!active || section.length > 1) notFound();
-  // Server-side gate: grant + aal2 session registered by this app (public.is_admin, in SQL).
+  // /studio/products/<slug> is the product list with that product's edit drawer open (DEC-072); nothing else nests.
+  const slug = active?.key === 'products' && section.length === 2 ? section[1] : '';
+  if (!active || (section.length > 1 && !slug) || section.length > 2 || (slug && !isEditSlug(slug))) notFound();
+  // Server-side gate: grant + aal2 session registered by this app (public.is_admin, in SQL). It runs before anything
+  // else, so the URL (a slug, a filter) reveals nothing to a caller who is not a verified operator.
   // Every query below runs as the operator, under row-level security, and studio_metrics re-checks is_admin().
-  const { supabase, access } = await requireAdmin(studioPath(active.key));
+  const { supabase, access } = await requireAdmin(slug ? `${studioPath('products')}/${slug}` : studioPath(active.key));
   const query = await searchParams;
+  // Products: categories are read once here (filters need their kinds) and passed down; a non-canonical URL is replaced.
+  let productContext: { categories: Awaited<ReturnType<typeof studioCategories>>; filter: ProductFilter; slug: string } | undefined;
+  if (active.key === 'products') {
+    const categories = await studioCategories(supabase);
+    const filter = parseFilter(query as Record<string, string>, categories.ok ? categories.rows : []);
+    const target = canonicalProducts(query as Record<string, string | string[] | undefined>, slug, categories.ok ? categories.rows : [], filter);
+    if (target) redirect(target);
+    productContext = { categories, filter, slug };
+  }
   // Authorization above decides the status (307 to login, 403, or the second-factor step) before anything
   // streams. The data below streams behind a layout-matched skeleton; the sidebar and heading stay put.
-  return <StudioShell title={active.name} path={studioPath(active.key)} access={access} problem={active.key === 'products' && query.edit ? undefined : errorMessage(query.error)} description={descriptions[active.key]}>
+  return <StudioShell title={active.name} path={studioPath(active.key)} access={access} problem={active.key === 'products' && slug ? undefined : errorMessage(query.error)} description={descriptions[active.key]}>
     <Suspense fallback={<StudioSkeleton section={active.key} />}>
-      <StudioData section={active.key} supabase={supabase} query={query} />
+      <StudioData section={active.key} supabase={supabase} query={query} products={productContext} />
     </Suspense>
   </StudioShell>;
 }
 
 /** Everything that reads data for a Studio section; runs as the operator under row-level security. */
-async function StudioData({ section: key, supabase, query }: { section: string; supabase: Awaited<ReturnType<typeof requireAdmin>>['supabase']; query: Query }) {
+async function StudioData({ section: key, supabase, query, products: productContext }: { section: string; supabase: Awaited<ReturnType<typeof requireAdmin>>['supabase']; query: Query;
+  products?: { categories: Awaited<ReturnType<typeof studioCategories>>; filter: ProductFilter; slug: string } }) {
   const active = { key };
   const range = parseRange(query);
   const page = parsePage(query.page);
@@ -144,26 +180,27 @@ async function StudioData({ section: key, supabase, query }: { section: string; 
       list={list} confirm={(id) => confirmPayment.bind(null, id)} orderHref={studioOrderPath} expiry={await expiry} />;
   }
 
-  if (active.key === 'products') {
-    // Storefront fields (operators read every product under RLS) and active payment accounts for the checklist.
-    const [{ data: rows }, { data: accountRows, error: accountError }, categories] = await Promise.all([
-      supabase.from('products').select('slug, description, cover_path, sort_order, duration_months, dated, year_from, month_from, year_to, month_to, colour, issue_year, issue_month, product_categories(code)'),
+  if (active.key === 'products' && productContext) {
+    // Storefront fields and list metadata (operators read every product under RLS), active payment accounts for the
+    // checklist and the language vocabulary. Categories were read once by the page.
+    const [{ data: rows }, { data: accountRows, error: accountError }, { data: languageRows }] = await Promise.all([
+      supabase.from('products').select('slug, description, cover_path, sort_order, duration_months, dated, year_from, month_from, year_to, month_to, colour, issue_year, issue_month, series, target_language, explanation_language, product_categories(code)'),
       supabase.rpc('studio_payment_accounts'),
-      studioCategories(supabase),
+      supabase.from('product_languages').select('code, name, sort_order').order('sort_order'),
     ]);
     type Row = Omit<ProductDetail, 'category'> & { slug: string; product_categories: { code: string } | { code: string }[] | null };
     const details = new Map(((rows ?? []) as Row[]).map(({ slug, product_categories: embedded, ...detail }) =>
       [slug, { ...detail, category: (Array.isArray(embedded) ? embedded[0]?.code : embedded?.code) ?? '' }]));
-    const categoryRows = categories.ok ? categories.rows : [];
-    const filter = parseProductFilter(query, categoryRows.map((item) => item.code));
+    const categoryRows = productContext.categories.ok ? productContext.categories.rows : [];
     let origin = '';
     try { origin = siteOrigin() ?? ''; } catch { origin = ''; }
     const accounts = accountError ? null : ((accountRows ?? []) as { status: string }[]).filter((row) => row.status === 'active').length;
-    body = <ProductsView base={base} range={range} result={metrics} details={details} accounts={accounts} uploads categories={categoryRows} filter={filter} origin={origin}
+    body = <ProductsView base={base} range={range} result={metrics} details={details} accounts={accounts} uploads categories={categoryRows} filter={productContext.filter} origin={origin}
+      languages={(languageRows ?? []) as { code: string; name: string }[]} page={page}
       created={typeof query.created === 'string' ? query.created.slice(0, 63) : undefined}
       verify={(assetId) => verifyAsset.bind(null, assetId)} setStatus={(slug, next) => setProductStatus.bind(null, slug, next)}
       setPrice={(slug) => setProductPrice.bind(null, slug)} update={(slug) => updateProduct.bind(null, slug)}
-      {...drawerProps(query)} coverBase={supabaseConfig()?.url} />;
+      {...drawerProps(query, productContext.slug)} coverBase={supabaseConfig()?.url} />;
   }
 
   if (active.key === 'downloads') {

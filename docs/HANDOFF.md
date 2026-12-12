@@ -1,6 +1,87 @@
 # Handoff
 
-Updated 2026-12-12 (Asia/Seoul), session 43.
+Updated 2026-12-12 (Asia/Seoul), session 48.
+
+## Session 48: release of sessions 45–47 (DEC-069–072)
+- **Owner-authorized release** of the diary series and option selection, the reviewed duration-price tools, three-stage bulk registration with progress, recovery and batch management, the product-list filters, workbook language metadata and bulk status actions, the clean Studio URLs with authorization checks, and the final reviewed UI refinements (exact bulk-action counts; "전송 완료 · 서버 응답 대기").
+- **Production database (owner-reported SQL output, 2026-12-12; the agent ran no production SQL and did not rerun migrations):**
+  - Migration 12: `diary_series_state` → `true, 2, true, true, false, true, 0`.
+  - Migration 13: `import_batches_state` → `true, 6, true, false, 0`.
+  - Migration 14: `language_columns true, languages 6, authenticated_sets_language true, anon_sets_language false, products_with_language 0, workbooks_without_language 12`.
+  - `supabase/verify.sql`: the full output matched all 88 expected values.
+  - Row counts after migrations 12–13: `products 67, published 1, priced 13, orders 0, active_notices 2`.
+- **Validation reused (app code unchanged since):**
+  - `pnpm test` 166/166; full browser suite 38/38 (Chrome, local mock); typecheck and build clean (VALIDATION, session 47 and "Final UI review findings").
+  - Real PostgreSQL 17.12: 3/3 runs passed (21 checks each, including the new L5) **before** the final UI-only changes: the bulk-action wording, the upload acknowledgment state and a comment-only edit in migration 14. Those changes touch no SQL behaviour, and the PostgreSQL runs were **not** repeated after them.
+- **Not changed by the release:** prices, series membership, language fields, product statuses, notices, assets. No PDF uploaded, nothing published, no order created, no notification sent.
+- **Free workbook:** remains a fixed page outside the product catalog; no product is created for it.
+
+
+## Session 47: Studio registration UI finished to the reviewed design, product-list bulk status, structured filters, workbook languages, clean URLs (DEC-071, DEC-072; local, uncommitted, on top of sessions 45–46; needs migrations 12, 13 and 14)
+- **Kept:** all session 45–46 work (diary series and prices, migration 12; durable batches, migration 13). No migration is applied anywhere.
+- **Schema (owner-approved additions, DEC-072):** migration 13 (unapplied) extended in place with `private.publish_blocker` (the one publish rule) and `studio_set_products_status`; `studio_publish_products` now calls it. **New migration 14** `supabase/migrations/20261224000000_workbook_languages.sql` (unapplied): `product_languages` vocabulary, `products.target_language` / `explanation_language` (workbooks only), `studio_set_product_language`. It writes no product row. The visual work (DEC-071) needed no schema change. Real PostgreSQL: see VALIDATION.
+- **Studio → 상품 (DEC-072):**
+  - Filters: structured and contextual (common; diary; workbook languages and 월호, each with 미설정), URL-backed with server-side counts and chips; 25 per page; a phone filter button.
+  - Selection: bound to the filter scope, with page and all-matching choices kept explicit.
+  - Bulk 공개 / 준비 중 / 보관: an exact preview, a database re-check at apply time, per-product outcomes, "결과 확인 필요" with a safe resend. Archiving keeps orders, purchased access and download history (inspected and tested).
+  - Language editing: a reviewed selection, never inferred.
+  - Edit route `/studio/products/<slug>`, with old `?edit=` links redirected.
+  - Canonical URLs, back/forward, and close-to-list without extra history entries.
+- **Owner step after migration 14 and deploy:** enter the confirmed languages for the 12 monthly workbooks (학습 언어 일본어, 설명 언어 한국어) in Studio, as SUPABASE_SETUP §1.12 step 6. The free Japanese workbook is a fixed page (`lib/catalog.ts`), not a product row: it is outside the product-language editor, and no product is to be created for it.
+- **Final review findings:** the bulk-status preview names exactly what is sent ("선택한 4개 검사·공개"; every selected product is re-checked by the server), and results say "보낸 N개: …". Uploads show "전송 완료 · 서버 응답 대기" between the last byte and storage's answer; 서버 검증 starts only after that answer (browser PRODUCT-07, including a lost storage answer). See VALIDATION "Final UI review findings".
+- **Performance work:**
+  - Review rows are memoised, with key→file maps and per-render validation caching.
+  - Duplicate detection and preparation share one SHA-256 cache.
+  - Measured on 55 and 300 synthetic items; see VALIDATION.
+- **Bulk registration** (`/studio/products/bulk`), as DEC-071:
+  - **A. 파일 준비:** styled pickers; a concise “파일 맞추기” tally with a ✓/!/✕ icon and words on every tone; a partial CSV import stated as “N행 가운데 M행을 가져왔고, K행은 제외했습니다.”, with excluded lines listed and acknowledged before review and save; CSV details collapsed; a bounded selected-file browser (switch, search, filters, pages, copy, size, linked product, labelled remove).
+  - **B. 검토·수정:** compact rows; one row expands on request, with focus kept; evidence in a separate disclosure; explicit visible-versus-all selection scope; prices fill blanks only unless replacing is chosen separately.
+  - **C. 등록 진행·결과:** count-led hero; separate product and transfer bars; a “결과 확인 필요” state with server reconciliation; HTTP-status-based upload failure codes with collapsed diagnostics; distinct success, partial, stopped and none outcomes.
+- **Batch page** (`/studio/products/bulk/<batch>`): summary tallies plus tabs 등록 결과 / 시리즈·옵션 / 가격 / 공개. Series price scope is the whole series, with batch-outside products tagged and counted. Publication has its own selection. Cards replace tables.
+- **Product drawer:** two-line title with “전체 제목 보기”; readiness “n/8 통과” with blockers and fix links, passed checks collapsed (all eight checks unchanged); client-side field validation with a linked error summary; values kept (and restored after a server refusal); unsaved-change guard extended to in-drawer links; the old broad rule paragraphs replaced by field descriptions.
+- **Single product** (`/studio/products/new`): a result card replaces the form after creation (draft / cover / PDF / sale readiness; 상품 관리, 새 상품 등록); a partial result offers only the resume of unfinished steps with the same request id.
+- **Customer `/diaries` at ≤720 px:** a “필터” disclosure with the applied and result counts, plus removable chips. URLs, desktop groups and series behaviour unchanged. Unavailable selections are kept and marked “지금 없음”.
+- **Layout:** the sidebar measured at the top (103 px) and when scrolled (20 px) behaves as sticky. The mid-page sidebar in full-page images is a capture artefact (both full-page variants are kept for comparison), so its positioning is unchanged. Bulk and batch introductions shortened.
+- **Code:** `components/studio-bulk-products.tsx`, `components/studio-batch-run.tsx`, `components/studio-batch.tsx`, `components/studio-series.tsx` (`part`), `components/studio-views.tsx`, `components/studio-drawer.tsx`, new `components/studio-product-form.tsx`, `components/studio-upload.tsx`, `lib/admin/batch.ts` (`uploadFailure`, `runOutcome`, `importTally`, `importSentence`, `unresolved`), `lib/commerce/errors.ts`, `app/diaries/page.tsx`, both bulk pages, `app/site.module.css`. Tests: `tests/batch.test.ts` (+3); browser specs updated for the new labels (see VALIDATION). Review captures: `playwright.review.config.ts`, `tests/review/`.
+- **Test data (TEST ONLY, local mock only):**
+  - **Fixture A** (`tests/review/fixtures.ts`): 55 synthetic diary editions (“하루를 모으는 다이어리 …” titles, all valid duration/format/colour combinations, approved prices). Descriptions are marked “(TEST ONLY 합성 소개)”; the PDFs are generated placeholders.
+  - **Fixture A covers:** diary cover previews copied read-only from the owner's local `~/Documents/다이어리/상품표지` when present (this run), else from `public/covers/diary-*.jpg`. Workbook covers are never used.
+  - **Fixture B:** long title, missing prices, a rejected CSV line, a same-name PDF from another folder, a typed/CSV conflict, a storage HTTP 500, a lost answer with an unreadable server state, stop and resume.
+  - Nothing is written outside a temporary directory and the mock. Screenshots go to `review-shots/` (git-ignored).
+- **Checks:** see VALIDATION “Studio registration UI (session 47)”.
+- **Not done (as instructed):** commit, push, deploy, production SQL, price changes, uploads, product creation, publication, notice activation.
+- **Remaining production steps:**
+  1. SUPABASE_SETUP §1.10: migration 12.
+  2. §1.11: migration 13.
+  3. §1.12: migration 14, then `verify.sql` (88 values).
+  4. Deploy this code (owner request).
+  5. Owner, signed in: Studio checks and the confirmed language entry.
+
+## Session 46: three-stage bulk registration, durable batches, publication (DEC-070; local, uncommitted, needs migrations 12 and 13)
+- **Kept:** all session 45 work (diary series, bulk pricing, migration 12) and the uncommitted session 44 release record. Existing SKUs, files, order snapshots and authorization rules unchanged.
+- **Bulk registration** (`/studio/products/bulk`): A 파일 준비 → B 검토·수정 → C 등록 진행·결과, as DEC-070. Missing prices never block drafts. Stop after the current product; retry of unfinished steps only; error report CSV.
+- **Batches:** migration 13 `supabase/migrations/20261223000000_import_batches.sql` (not applied anywhere) records batches and items (no file bytes), a per-tab lease, and `studio_publish_products`. `/studio/products/bulk/<batch>`: recovery with reselected files (identity checked by name, size and SHA-256), current readiness, series editor scoped to the batch, selective publication with preview and per-product server re-check.
+- **Fixed during testing:** a product with two lost answers in a row was reported failed without checking the server (now resolved from the server's state, up to three passes); a paused run refreshed the batch page, which sent an expired session to the login page and lost the explanation (now only finished/stopped runs refresh); the “reopened” notice showed during an active run; doubled numbering in the result list.
+- **Code:** `components/studio-bulk-products.tsx`, `components/studio-batch-run.tsx`, `components/studio-batch.tsx`, `lib/admin/batch.ts`, `app/studio/products/batch-actions.ts`, `app/studio/products/bulk/page.tsx`, `app/studio/products/bulk/[batch]/page.tsx`, `app/studio/products/actions.ts` (batch-time actions return codes via `adminForAction()`), `lib/auth/session.ts`, `lib/commerce/errors.ts`, `lib/admin/paths.ts`, `components/studio-series.tsx` (`scope`), `app/site.module.css`; checks `supabase/checks/import_batches_state.sql`; `supabase/verify.sql` (81 values); mocks `tests/support/mock-shop.mjs`, `mock-supabase.mjs`; tests `tests/batch.test.ts`, database BATCH-01/02, browser PRODUCT-01/02/04/05 (updated), PRODUCT-06, SERIES-00; real PostgreSQL section L. The PostgreSQL runner now keeps its logs in `test-logs/postgres/` (git-ignored), because Playwright clears `test-results/` and deleted this session's first copies (full output kept in the scratchpad; see VALIDATION).
+- **Checks:** see VALIDATION “Bulk registration batches (session 46)”.
+- **Not done (as instructed):** commit, push, deploy, production SQL, price changes, uploads, product creation, publication, notice activation.
+- **Remaining production steps:** SUPABASE_SETUP §1.10 (migration 12), then §1.11 (migration 13), then deploy; signed-in Studio checks by the owner.
+
+## Session 45: diary options and series prices (DEC-069; local, uncommitted, needs migration 12)
+- **Owner-reported production state (not independently checked):** all 55 diary editions registered as drafts with PDFs and covers uploaded; screenshots show one product passed file verification; notices `purchase-2026-12-12` and `download-2026-12-12` activated; `diary-000001` (1년 · 날짜 있음 2027 · 아쿠아 2027) published at 10,000원. The other 54 are not assumed priced or published.
+- **Customer:** one diary series experience: 판 고르기 (기간 · 날짜 · 색상) on each member's product page; each option is a link to the exact published sibling SKU, so URLs are shareable and old SKU links keep working; unavailable combinations say “준비 중” / “날짜 없는 판만 있음” without link or substitute; the form is keyed by SKU and disabled while the next SKU loads. `/diaries` and the homepage show one series card (filters still apply) with a price range from orderable members only.
+- **Studio → 상품 → 다이어리 시리즈·가격** (`/studio/products/series`): explicit membership (candidates / blocked with reasons / confirmation) and per-duration prices prefilled with the approved table, previewed per product; applying is refused if anything changed since the preview; retries are safe; nothing is published.
+- **Migration 12** `supabase/migrations/20261222000000_diary_series.sql` (not applied anywhere): `products.series` + constraints, `catalog_sale()` with `series`, `studio_set_series`, `studio_series_prices`. Runbook: SUPABASE_SETUP §1.10. **Migrate before deploying** (new code reads `series` from `catalog_sale`).
+- **Code:** `lib/commerce/diary-series.ts`, `components/diary-options.tsx`, `app/products/[slug]/page.tsx`, `components/storefront.tsx`, `app/page.tsx`, `components/purchase.tsx` (form keyed by slug), `lib/admin/series.ts`, `components/studio-series.tsx`, `app/studio/products/series/page.tsx`, `app/studio/products/actions.ts`, `lib/commerce/errors.ts`, `lib/admin/paths.ts`, `components/studio-views.tsx`, `app/site.module.css`; checks `supabase/checks/diary_series_state.sql`, `diary_series_rows.sql`; `supabase/verify.sql` (+5 values).
+- **Checks:** unit/database 144/144, browser 34/34 (full suite, after all changes), typecheck and build; details in VALIDATION “Diary series (session 45)”.
+- **Not done (as instructed):** commit, push, deploy, production SQL, uploads, production price changes, publication, notice activation.
+- **Remaining production steps:** SUPABASE_SETUP §1.10, then (owner, signed in) assign the 55 members, apply prices, verify files, publish.
+
+## Session 44: release of sessions 42–43 (DEC-068)
+- **Released:** commit `7f2ca66` (“Studio bulk registration: CSV import and folder-by-folder file selection”), pushed to `origin/main` as a fast-forward from `bc5e510`; Vercel commit status “success — Deployment has completed”. No migration, no environment variable.
+- **Validation used:** unit/database 134/134, browser 32/32 (full suite), typecheck and build — the full suite ran **before** the final CSS-only fix that wraps file names in the selected-file list at 360 px; after that fix the six affected browser tests (PRODUCT-01–05, DIARY-03) were rerun and passed. Real-file local preparation (session 43): 55 PDFs from 11 folders and 55 covers matched the real manifest, all 55 rows ready to save; nothing uploaded and no product created.
+- **Signed-out production checks (plain HTTP, 2026-12-12):** `/`, `/books`, `/diaries`, `/diaries?duration=12`, `/free-workbook`, `/fonts/fumiune`, `/login`, monthly issues 01 and 12 → 200; `/studio/products/bulk`, `/studio/products`, `/studio`, `/studio/settings/notices`, `/library`, `/orders/<id>` → 307 to `/login?next=…` with the path kept (the login page keeps `/studio/products/bulk`); `/admin`, `/demo`, `/products/diary-000001`, `/api/cron/delivery-cleanup` → 404; no Umami or outside scripts; monthly issue still “판매 준비 중”; no `/studio` link on the homepage.
+- **Not verified:** the signed-in bulk screen in production, real uploads and saving (owner). Recorded here after the release; committed with the next change.
 
 ## Session 43: file selection accumulates across folders (DEC-068; local, uncommitted, on top of session 42)
 - **Change:** in 여러 상품 등록, each PDF or cover pick now **adds** to the selection (before: it replaced it), so the 55 diaries can be chosen folder by folder without copying or reorganising the source PDFs. Existing links, edits, confirmations and request ids stay. A file already selected (same name, size, modification time **and** SHA-256, computed in the browser only for that comparison; files over 200 MB are never merged) is not added again. A different file with the same name is added and flagged; every row using that name must be confirmed again, and saving is blocked until one of the two is removed. A cancelled picker changes nothing.

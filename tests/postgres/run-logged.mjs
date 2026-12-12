@@ -1,5 +1,5 @@
 // Runs tests/postgres/studio-throttle.mjs and keeps its evidence: every run gets its own directory
-// test-results/postgres/<UTC time>-pid<pid>/ (git-ignored) with
+// test-logs/postgres/<UTC time>-pid<pid>/ (git-ignored; outside test-results/, which Playwright clears) with
 //   stdout.log   everything the script printed to stdout (START/PASS lines, the final EXIT line)
 //   stderr.log   everything it printed to stderr (FAIL with scenario, actual/expected, stacks, cleanup errors)
 //   status.json  start/end time, exit code, signal, the last scenario started, the failure line, Node version
@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const started = new Date();
-const dir = join(process.env.PG_TEST_LOG_DIR ?? join(here, '..', '..', 'test-results', 'postgres'),
+const dir = join(process.env.PG_TEST_LOG_DIR ?? join(here, '..', '..', 'test-logs', 'postgres'),
   `${started.toISOString().replace(/[:.]/g, '-')}-pid${process.pid}`);
 mkdirSync(dir, { recursive: true });
 const out = createWriteStream(join(dir, 'stdout.log'));

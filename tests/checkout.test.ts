@@ -150,17 +150,31 @@ test('Studio paths: settings tabs, product registration pages and safe returns',
   assert.ok(products.current('/studio/products/bulk'));
   assert.ok(!studioNavFor('/studio')[0].current('/studio/products'));
   for (const path of ['/studio/settings/payment-accounts', '/studio/settings/categories', '/studio/products/new', '/studio/products/bulk']) assert.equal(safeStudioPath(path), path);
-  assert.equal(safeStudioPath('/studio/products/evil'), '/studio');
+  // A slug-shaped path is one product's edit route (authorized and looked up on the page); deeper or odd paths are not.
+  assert.equal(safeStudioPath('/studio/products/evil'), '/studio/products/evil');
+  for (const path of ['/studio/products/evil/x', '/studio/products/', '/studio/products/a%2Fb', '/studio/products/..']) assert.equal(safeStudioPath(path), '/studio');
   assert.equal(auditLabel('payment_account_updated'), '입금 계좌 정보 변경');
 });
 
-test('Studio product list state: only known keys survive a drawer save, the path never changes', async () => {
-  const { productListQuery, productsReturnUrl } = await import('../lib/admin/paths.ts');
+test('Studio product list state: only known keys survive a drawer save, the path never leaves /studio/products', async () => {
+  const { productListQuery, productsReturnUrl, safeStudioPath } = await import('../lib/admin/paths.ts');
+  // An open drawer returns to its edit route; the default tab and default period are omitted.
   assert.equal(productsReturnUrl('?category=diary&colour=sage&edit=diary-000001&tab=pdf', { saved: 'price' }),
-    '/studio/products?category=diary&colour=sage&edit=diary-000001&tab=pdf&saved=price');
-  assert.equal(productsReturnUrl('?edit=../../admin&tab=evil&next=https://x.test&range=30d', { error: 'CN_PRICE_INVALID' }),
-    '/studio/products?range=30d&error=CN_PRICE_INVALID');
+    '/studio/products/diary-000001?category=diary&colour=sage&tab=pdf&saved=price');
+  assert.equal(productsReturnUrl('?category=diary&edit=diary-000001&tab=basic&range=30d'), '/studio/products/diary-000001?category=diary');
+  // Forged slugs, tabs, extra keys and reserved page names never reach the path.
+  assert.equal(productsReturnUrl('?edit=../../admin&tab=evil&next=https://x.test&range=7d', { error: 'CN_PRICE_INVALID' }),
+    '/studio/products?range=7d&error=CN_PRICE_INVALID');
+  assert.equal(productsReturnUrl('?edit=bulk'), '/studio/products');
+  assert.equal(productsReturnUrl('?edit=//evil.example'), '/studio/products');
   assert.equal(productsReturnUrl(null), '/studio/products');
   assert.equal(productsReturnUrl(`?colour=${'x'.repeat(81)}`), '/studio/products');
+  assert.equal(productsReturnUrl('?page=0&status=published'), '/studio/products?status=published');
   assert.equal(productListQuery({ edit: 'a', tab: 'pdf', from: '2026-12-01', to: '2026-12-11' }, ['edit', 'tab']).toString(), 'from=2026-12-01&to=2026-12-11');
+  // The second-factor return accepts one product's edit route, never a reserved page as a slug or anything outside Studio.
+  assert.equal(safeStudioPath('/studio/products/diary-000001'), '/studio/products/diary-000001');
+  assert.equal(safeStudioPath('/studio/products/diary-000001?tab=pdf'), '/studio');
+  assert.equal(safeStudioPath('/studio/products/Diary_1'), '/studio');
+  assert.equal(safeStudioPath('https://evil.example/studio/products/x'), '/studio');
+  assert.equal(safeStudioPath('/studio/products/bulk'), '/studio/products/bulk');
 });

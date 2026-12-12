@@ -178,3 +178,9 @@ tests/**/*.db
 
 # macOS Finder metadata
 .DS_Store
+
+# Real-PostgreSQL run logs (tests/postgres/run-logged.mjs); kept outside test-results/, which Playwright clears.
+test-logs/
+
+# Visual review captures (tests/review, playwright.review.config.ts); stable location outside test-results/.
+review-shots/

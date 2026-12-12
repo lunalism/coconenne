@@ -207,6 +207,54 @@ Applied in production 2026-12-12 with the scheduler, owner-reported (scheduler c
 - Scheduler check shows `expiry_jobs` other than 1 or `job_active false`: re-run `order_expiry_cron.sql` (it removes duplicates); `job_role_can_run false`: send the output (the job's role cannot execute the function; do not grant it to an API role); `minutes_since_last_run` null or growing: check `cron.job_run_details` for the error. Until it runs, deadlines are still enforced whenever an order is touched, but an untouched order stays “awaiting” past its deadline (Studio shows it as overdue).
 - To stop automatic cancellation: `select cron.unschedule('coconenne-expire-unpaid-orders');` (inline enforcement remains).
 
+### 1.10 Rollout of migration 12 (diary series and per-duration prices, DEC-069)
+**Applied in production 2026-12-12 (owner-reported; the agent ran no production SQL):** `diary_series_state.sql` → `true, 2, true, true, false, true, 0`; `diary_series_rows.sql` after migrations 12–13 → `products 67, published 1, priced 13, orders 0, active_notices 2`. The text below is the runbook as written before applying. It adds `products.series` (null for every existing product; a member needs duration, dated, colour and, if dated, a start year; one product per choice in a series), replaces `catalog_sale()` with the same rows plus a `series` column (same grants: anon, authenticated), and adds `public.studio_set_series` and `public.studio_series_prices` (authenticated only, full Studio authorization in SQL). It writes no product, price, order or notice row. Migrations 1–11 are unchanged.
+
+- **Order: migrate first, then deploy (required).** New code on the old database: the storefront reads `series` from `catalog_sale()`, and the new Studio page and actions call functions that do not exist. Old code on the new database: works (it ignores the extra column; no product has a series yet).
+1. **Pre-check (read-only):** `supabase/checks/diary_series_state.sql` → `false, 0, false, false, false, true, 0` (series_column, series_functions, catalog_sale_has_series, authenticated_prices_series, anon_prices_series, anon_reads_catalog_sale, series_members). Also run `supabase/checks/diary_series_rows.sql` and keep its five counts (products, published, priced, orders, active_notices).
+2. **Apply:** run `supabase/migrations/20261222000000_diary_series.sql` whole, once.
+3. **Check:** the state file → `true, 2, true, true, false, true, 0`; `diary_series_rows.sql` → the same five counts as step 1.
+4. **Verify:** the current `supabase/verify.sql` also checks migrations 13 and 14 and fails until both are applied, so run it once at §1.12 step 4 instead (88 values). The migration 12 part is: 76 values, the 71 of §1.9 plus `catalog_sale_has_series true`, `authenticated_sets_series true`, `anon_sets_series false`, `authenticated_prices_series true`, `anon_prices_series false`.
+5. **Do not deploy yet:** continue with §1.11 (migration 13) and §1.12 (migration 14), then deploy the session 45–47 code. Step 6 below comes after that deploy.
+6. **Studio (owner, signed in):** 상품 → 다이어리 시리즈·가격. (a) Check the blocked list; select the 55 editions (후보 모두 선택 if exactly those), confirm, 시리즈에 넣기. (b) Check the price preview (prefilled 6개월 5,000 / 1년 10,000 / 2년 15,000 / 3년 20,000 / 4년 25,000 / 5년 30,000), confirm, 적용. This changes prices only; products stay draft until published one by one after their file is verified.
+
+**If it fails:**
+- State file still shows the pre-check values: nothing changed; keep the error text.
+- Mixed values: do not re-run the whole file (`add column` fails the second time); send the output.
+- `diary_series_rows.sql` differs or `series_members` is not 0 right after the migration: stop and send both outputs.
+- A Studio price change says the preview is stale: reload the page and review again (nothing was changed).
+
+### 1.11 Rollout of migration 13 (registration batches and selective publication, DEC-070)
+**Applied in production 2026-12-12 (owner-reported; the agent ran no production SQL):** `import_batches_state.sql` → `true, 6, true, false, 0`. The text below is the runbook as written before applying.
+
+Apply **after** §1.10 (migration 12). It adds `public.import_batches` and `public.import_batch_items` (RLS on; operators may read; no API role may write directly), `studio_import_open`, `studio_import_note`, `studio_import_close`, `studio_import_state`, `studio_set_products_status` (status of selected products from the product list, DEC-072) and `studio_publish_products` (the batch page's publish call, now the same function with `'published'`), all authenticated only and each requiring full Studio authorization in SQL, plus the private rule `private.publish_blocker` (no API role). It changes no product, price, file, order, consent or notice row. Migrations 1–12 are unchanged.
+
+- **Order: migration 12, then migration 13, then deploy (required).** New code on a database without migration 13: the bulk page's batch list is empty, but saving a batch fails at `studio_import_open` and the batch page cannot load. Old code on the new database: works (it never calls the new functions).
+1. **Pre-check (read-only):** `supabase/checks/import_batches_state.sql` → `false, 0, false, false, 0` (batch_tables, batch_functions, authenticated_publishes_selected, anon_publishes_selected, batches). Run `supabase/checks/diary_series_rows.sql` and keep its five counts.
+2. **Apply:** run `supabase/migrations/20261223000000_import_batches.sql` whole, once.
+3. **Check:** the state file → `true, 6, true, false, 0`; `diary_series_rows.sql` → the same five counts as step 1.
+4. **Continue with §1.12 (migration 14)** before running `supabase/verify.sql` (it expects all fourteen migrations). Do not deploy between §1.11 and §1.12.
+
+**If it fails:**
+- State file still shows the pre-check values: nothing changed; keep the error text.
+- Mixed values: do not re-run the whole file (`create table` fails the second time); send the output.
+- `diary_series_rows.sql` differs or `batches` is not 0 right after the migration: stop and send both outputs.
+
+### 1.12 Rollout of migration 14 (workbook languages, DEC-072)
+**Applied in production 2026-12-12 (owner-reported; the agent ran no production SQL):** `workbook_languages_state.sql` → `language_columns true, languages 6, authenticated_sets_language true, anon_sets_language false, products_with_language 0, workbooks_without_language 12`; the full `supabase/verify.sql` output matched all 88 expected values. Deploy and step 6 remain. The text below is the runbook as written before applying.
+
+Apply **after** §1.11 (migration 13). It adds `public.product_languages` (public read-only vocabulary: ja 일본어, en 영어, fr 프랑스어, de 독일어, es 스페인어, ko 한국어; a later language is one inserted row), the optional product columns `target_language` (the language a workbook teaches) and `explanation_language` (the language its explanations are written in), a guard that allows them on workbook-kind products only, and `studio_set_product_language` (authenticated only; full Studio authorization in SQL; audit `product_language`). **It writes no product row**: every product starts 미설정. It changes no price, status, file, order, consent or notice row.
+
+- **Order: migration 12 → migration 13 → migration 14 → deploy (required).** The session 45–47 code reads `series`, `target_language` and `explanation_language` in Studio → 상품 and calls the new functions; on a database without them the product list fails to load. Old code on the new database: works (it reads none of the new columns or functions).
+1. **Pre-check (read-only):** `supabase/checks/workbook_languages_state.sql` → `false, 0, false, false, 0, 0`.
+2. **Apply:** run `supabase/migrations/20261224000000_workbook_languages.sql` whole, once.
+3. **Check:** the state file → `true, 6, true, false, 0, N` (N = the number of workbook-kind products, all 미설정).
+4. **Verify:** `supabase/verify.sql` → 88 values: the 81 listed up to §1.11 in session 46 plus `authenticated_sets_statuses true`, `anon_sets_statuses false` (migration 13) and `languages 6`, `anon_reads_languages true`, `anon_writes_languages false`, `authenticated_sets_language true`, `anon_sets_language false` (migration 14).
+5. **Deploy** the session 45–47 code (owner request only). No new environment variable.
+6. **Owner-confirmed languages (signed in, after deploy; not a SQL step):** Studio → 상품 → 분류 “손글씨 교재” → select the 12 monthly workbooks (check each title in the preview) → 교재 언어: 학습 언어 = 일본어 → 확인하기 → 선택한 12개 학습 언어 적용; then 설명 언어 = 한국어 the same way. The preview lists every product with its current and new value; non-workbooks are skipped. The state file then shows `products_with_language 12` and `workbooks_without_language` = N − 12. Do not set languages for any other product until the owner confirms them. **The free Japanese workbook (`/free-workbook`) is not a product row:** it is a fixed page defined in `lib/catalog.ts` (`freeWorkbook`), with no price, status or order path, so it is outside the product-language editor and needs no step here; do not create or publish a product for it. Recording its languages would need a separate decision (it has no product row to hold them).
+
+**If it fails:** state file still at the pre-check values: nothing changed, keep the error text. Mixed values: do not re-run the file (`create table` fails the second time); send the output.
+
 ## 2. Google Cloud OAuth client
 1. Google Cloud Console → **APIs & Services → OAuth consent screen**: user type External, app name `coconenne`, the owner's real support email and privacy policy URL, and scopes `openid`, `email`, `profile` only. Publish the app when ready. Testing mode limits sign-in to listed test users.
 2. **Credentials → Create credentials → OAuth client ID → Web application**:

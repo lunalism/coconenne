@@ -362,7 +362,8 @@ test('Project settings: works with automatic grants disabled and automatic RLS e
     from information_schema.role_table_grants where table_schema = 'public' and grantee in ('anon', 'authenticated', 'service_role')
     order by 1, 2, 3`)).rows.map((row) => `${row.grantee}:${row.table_name}:${row.privilege_type}`);
   assert.deepEqual(grants.filter((entry) => !entry.endsWith(':SELECT')), ['service_role:asset_verifications:INSERT']);
-  assert.deepEqual(grants.filter((entry) => entry.startsWith('anon:')), ['anon:consent_documents:SELECT', 'anon:product_categories:SELECT', 'anon:products:SELECT']);
+  // product_languages (migration 14) is public catalog vocabulary, like category names.
+  assert.deepEqual(grants.filter((entry) => entry.startsWith('anon:')), ['anon:consent_documents:SELECT', 'anon:product_categories:SELECT', 'anon:product_languages:SELECT', 'anon:products:SELECT']);
   await db.close();
 });
 
@@ -389,7 +390,7 @@ test('supabase/verify.sql returns the documented expected values', async () => {
   const [row] = (await db.query<Record<string, unknown>>(readFileSync(join(root, 'supabase/verify.sql'), 'utf8'))).rows;
   const numeric = ['tables', 'tables_without_rls', 'functions', 'studio_tables', 'api_privileges_on_studio_tables', 'checkout_tables',
     'api_privileges_on_payment_accounts', 'old_checkout_signatures', 'starting_categories', 'products_without_category', 'api_privileges_on_product_requests',
-    'api_privileges_on_seller_settings'];
+    'api_privileges_on_seller_settings', 'languages'];
   assert.deepEqual({ ...row, ...Object.fromEntries(numeric.map((key) => [key, Number(row[key])])) }, {
     tables: 12, tables_without_rls: 0, bucket_public: false, functions: 19, anon_reads_orders: false,
     authenticated_writes_orders: false, service_role_inserts_verifications: true, definer_reads_auth_sessions: true,
@@ -413,6 +414,12 @@ test('supabase/verify.sql returns the documented expected values', async () => {
     orders_have_deadline: true, authenticated_cancels_unpaid: true, anon_cancels_unpaid: false,
     authenticated_records_late_deposits: true, anon_reads_payment_reviews: false,
     authenticated_runs_expiry: false, service_role_runs_expiry: false,
+    catalog_sale_has_series: true, authenticated_sets_series: true, anon_sets_series: false,
+    authenticated_prices_series: true, anon_prices_series: false,
+    batches_have_rls: true, authenticated_writes_batches: false, anon_reads_batches: false,
+    authenticated_publishes_selected: true, anon_publishes_selected: false,
+    authenticated_sets_statuses: true, anon_sets_statuses: false,
+    languages: 6, anon_reads_languages: true, anon_writes_languages: false, authenticated_sets_language: true, anon_sets_language: false,
   });
   await db.close();
 });
@@ -1110,7 +1117,7 @@ test('CHECKOUT-02: one readiness rule; price alone never opens sales; no active 
   const sale = async () => (await as<Record<string, unknown>>(null, `select * from public.catalog_sale()`));
   const base = { slug: 'test-workbook', title: 'Synthetic test workbook', description: 'TEST ONLY description', cover_path: '/covers/test.jpg', sort_order: 1000, price_krw: 1234,
     category: 'handwriting', category_name: '손글씨 교재', duration_months: null, dated: null, year_from: null, month_from: null, year_to: null, month_to: null,
-    colour: null, issue_year: null, issue_month: null };
+    colour: null, issue_year: null, issue_month: null, series: null };
   const reorder = (rows: Record<string, unknown>[]) => rows.map(({ slug, title, description, cover_path, sort_order, price_krw, orderable, reason, ...rest }) =>
     ({ slug, title, description, cover_path, sort_order, price_krw, ...rest, orderable, reason }));
   assert.deepEqual(reorder(await sale()), [{ ...base, orderable: true, reason: null }]);
@@ -2170,5 +2177,429 @@ test('REFUND-ORDER-01: refund ordering on the original-file flow: before a downl
   assert.equal(await one(d, `select public.finish_download($1, $2, $3, false)`, [done, Number(object.byte_length), object.sha256]), true);
   await fails(as(d, `select public.request_refund($1, 'change')`, [fourth]), 'CN_CHANGE_OF_MIND_RESTRICTED');
   assert.equal(await one(d, `select public.request_refund($1, 'remedy')`, [fourth]), 'refund_requested');
+  await db.close();
+});
+
+// Diary series (DEC-069, migration 12). Synthetic products only; the series shape matches the owner's 55 editions.
+const seriesColours = ['sage', 'oatmeal', 'dusty_blue', 'rose_beige', 'aqua_2027'];
+const seriesEditions = () => {
+  const out: { months: number; dated: boolean; from?: number; to?: number; colour: string }[] = [];
+  for (const colour of seriesColours) out.push({ months: 6, dated: false, colour });
+  for (let y = 1; y <= 5; y += 1) for (const colour of seriesColours) {
+    out.push({ months: y * 12, dated: true, from: 2027, to: 2026 + y, colour });
+    out.push({ months: y * 12, dated: false, colour });
+  }
+  return out;
+};
+const PRICES = { 6: 5000, 12: 10000, 24: 15000, 36: 20000, 48: 25000, 60: 30000 } as Record<number, number>;
+
+async function seriesFixture() {
+  const base = await fixture();
+  const { one, operator } = base;
+  const staff = await operator();
+  const make = async (title: string, details: Record<string, unknown>, category = 'diary') => (await one<{ slug: string }>(staff,
+    `select public.studio_create_product($1, $2, $3, 'TEST ONLY', null, null, $4::jsonb)`, [randomUUID(), category, title, JSON.stringify(details)])).slug;
+  const slugs: string[] = [];
+  for (const e of seriesEditions()) {
+    slugs.push(await make(`TEST ONLY diary ${e.months} ${e.dated ? 'dated' : 'undated'} ${e.colour}`, e.dated
+      ? { duration_months: e.months, dated: true, year_from: e.from, month_from: 1, year_to: e.to, month_to: 12, colour: e.colour }
+      : { duration_months: e.months, dated: false, colour: e.colour }));
+  }
+  return { ...base, staff, make, slugs };
+}
+
+test('SERIES-01: explicit membership — exact products only; other series, non-diaries, incomplete details and duplicate choices are refused atomically', async () => {
+  const { db, as, one, staff, make, slugs } = await seriesFixture();
+  const set = (who: Claims | null, add: string[], remove: string[] = [], series = 'coconenne-diary') =>
+    one<number>(who, `select public.studio_set_series($1, $2, $3)`, [series, add, remove]);
+  const members = async (series = 'coconenne-diary') => (await db.query<{ slug: string }>(`select slug from public.products where series = $1 order by slug`, [series])).rows.map((r) => r.slug);
+  // An unrelated diary with the same duration/format/colour as a member, and one without a colour.
+  const lookalike = await make('TEST ONLY another 1-year undated sage diary', { duration_months: 12, dated: false, colour: 'sage' });
+  const incomplete = await make('TEST ONLY diary without colour', { duration_months: 12, dated: false });
+  // Nothing is grouped by default: no product has a series after migration 12.
+  assert.deepEqual(await members(), []);
+  // Only operators: customers are refused in SQL, anonymous callers have no privilege.
+  await fails(as(google(reader), `select public.studio_set_series('coconenne-diary', $1, '{}')`, [slugs.slice(0, 1)]), 'CN_ADMIN_REQUIRED');
+  await fails(as(null, `select public.studio_set_series('coconenne-diary', $1, '{}')`, [slugs.slice(0, 1)]), 'permission denied');
+  // The 55 editions, exactly; repeating changes nothing.
+  assert.equal(Number(await set(staff, slugs)), 55);
+  assert.equal(Number(await set(staff, slugs)), 0);
+  assert.deepEqual(await members(), [...slugs].sort());
+  assert.equal(Number((await db.query<{ n: number }>(`select count(*) as n from public.audit_events where kind = 'product_series'`)).rows[0].n), 1);
+  // A second product with an existing member's choice, a product without details, a workbook, an unknown slug: refused, nothing changes.
+  await fails(as(staff, `select public.studio_set_series('coconenne-diary', $1, '{}')`, [[lookalike]]), 'CN_SERIES_DUPLICATE');
+  await fails(as(staff, `select public.studio_set_series('coconenne-diary', $1, '{}')`, [[incomplete]]), 'CN_SERIES_DETAILS');
+  await fails(as(staff, `select public.studio_set_series('coconenne-diary', $1, '{}')`, [['test-workbook']]), 'CN_SERIES_NOT_DIARY');
+  await fails(as(staff, `select public.studio_set_series('coconenne-diary', $1, '{}')`, [[slugs[0], 'missing-product']]), 'CN_PRODUCT_NOT_FOUND');
+  await fails(as(staff, `select public.studio_set_series('Bad Code', $1, '{}')`, [[lookalike]]), 'CN_SERIES_INVALID');
+  // Another series cannot take a member.
+  await fails(as(staff, `select public.studio_set_series('other-diary', $1, '{}')`, [[slugs[0]]]), 'CN_SERIES_CONFLICT');
+  assert.equal((await members()).length, 55);
+  assert.deepEqual(await members('other-diary'), []);
+  // A member's details cannot be emptied while it is a member.
+  await fails(db.query(`update public.products set colour = null where slug = $1`, [slugs[0]]), 'products_series_member');
+  // Removing and re-adding one member (exact slugs only).
+  assert.equal(Number(await set(staff, [], [slugs[0]])), 1);
+  assert.equal((await members()).length, 54);
+  assert.equal(Number(await set(staff, [slugs[0]])), 1);
+  // Membership never changes status, price or files.
+  assert.deepEqual((await db.query(`select distinct status, price_krw from public.products where series is not null`)).rows, [{ status: 'draft', price_krw: null }]);
+  await db.close();
+});
+
+test('SERIES-02: series prices apply exactly as previewed — stale previews, missing durations and invalid prices change nothing; retries are safe; nothing is published', async () => {
+  const { db, as, one, staff, slugs } = await seriesFixture();
+  await one(staff, `select public.studio_set_series('coconenne-diary', $1, '{}')`, [slugs]);
+  const prices = (overrides: Record<number, number> = {}) => JSON.stringify({ ...PRICES, ...overrides });
+  const expectedNow = async () => JSON.stringify(Object.fromEntries((await db.query<{ slug: string; price_krw: number | null }>(
+    `select slug, price_krw from public.products where series = 'coconenne-diary'`)).rows.map((r) => [r.slug, r.price_krw])));
+  const apply = (who: Claims | null, p: string, e: string, series = 'coconenne-diary') =>
+    one<number>(who, `select public.studio_series_prices($1, $2::jsonb, $3::jsonb)`, [series, p, e]);
+  const snapshot = async () => (await db.query<{ slug: string; price_krw: number | null; status: string; duration_months: number }>(
+    `select slug, price_krw, status, duration_months from public.products where series = 'coconenne-diary' order by slug`)).rows;
+  // One member already priced by hand, as diary-000001 in production (10,000).
+  await as(staff, `select public.studio_set_product_price($1, 10000)`, [slugs[5]]); // a 12-month edition
+  const seen = await expectedNow();
+  // Not for customers or anonymous callers.
+  await fails(as(google(reader), `select public.studio_series_prices('coconenne-diary', $1::jsonb, $2::jsonb)`, [prices(), seen]), 'CN_ADMIN_REQUIRED');
+  await fails(as(null, `select public.studio_series_prices('coconenne-diary', $1::jsonb, $2::jsonb)`, [prices(), seen]), 'permission denied');
+  // Invalid tables and missing durations are refused before anything changes.
+  const before = await snapshot();
+  await fails(apply(staff, prices({ 12: 0 }), seen), 'CN_PRICE_INVALID');
+  await fails(apply(staff, JSON.stringify({ ...PRICES, 12: 1.5 }), seen), 'CN_PRICE_INVALID');
+  const { 60: _dropped, ...withoutFive } = PRICES;
+  await fails(apply(staff, JSON.stringify(withoutFive), seen), 'CN_SERIES_PRICE_MISSING');
+  // A stale preview: a price changed after the preview, or the member set changed.
+  await as(staff, `select public.studio_set_product_price($1, 9999)`, [slugs[0]]);
+  await fails(apply(staff, prices(), seen), 'CN_STALE_PREVIEW');
+  assert.deepEqual((await snapshot()).filter((r) => r.slug !== slugs[0]), before.filter((r) => r.slug !== slugs[0]));
+  const fresh = await expectedNow();
+  const missingOne = JSON.stringify(Object.fromEntries(Object.entries(JSON.parse(fresh)).slice(1)));
+  await fails(apply(staff, prices(), missingOne), 'CN_STALE_PREVIEW');
+  await fails(apply(staff, prices(), JSON.stringify({ ...JSON.parse(fresh), 'not-a-member': null })), 'CN_STALE_PREVIEW');
+  await fails(apply(staff, prices(), fresh, 'missing-series'), 'CN_SERIES_EMPTY');
+  // Applying the reviewed preview: 54 change (the hand-priced 12-month edition already has 10,000).
+  assert.equal(Number(await apply(staff, prices(), fresh)), 54);
+  const after = await snapshot();
+  assert.ok(after.every((r) => r.price_krw === PRICES[r.duration_months]));
+  assert.ok(after.every((r) => r.status === 'draft'), 'pricing never publishes');
+  // A retry of the same request (e.g. a lost response) changes nothing and succeeds.
+  assert.equal(Number(await apply(staff, prices(), fresh)), 0);
+  const audit = (await db.query<{ kind: string; n: number }>(`select kind, count(*)::int as n from public.audit_events where kind in ('product_price', 'series_prices') group by kind order by kind`)).rows;
+  assert.deepEqual(audit, [{ kind: 'product_price', n: 2 + 54 }, { kind: 'series_prices', n: 1 }]);
+  // Files, notices and accounts are untouched; catalog_sale still shows no drafts.
+  assert.deepEqual((await as(null, `select slug from public.catalog_sale() where series is not null`)), []);
+  await db.close();
+});
+
+test('SERIES-03: catalog_sale returns the series for published products only; an existing order keeps its price after a series price change', async () => {
+  const { db, as, one, staff, slugs, order } = await seriesFixture();
+  await one(staff, `select public.studio_set_series('coconenne-diary', $1, '{}')`, [slugs]);
+  // Publish one member the way the database allows it to be orderable: cover, verified file, price, notices, account.
+  const asset = (await db.query<{ id: string }>(`insert into public.asset_versions (product_id, object_path, byte_length, sha256, label)
+    select id, 'test/diary.pdf', 10, $2, 'v1' from public.products where slug = $1 returning id`, [slugs[5], digest])).rows[0].id;
+  await db.query(`insert into public.asset_verifications (asset_version_id, ok, observed_bytes, observed_sha256) values ($1, true, 10, $2)`, [asset, digest]);
+  await db.query(`update public.products set current_asset_version_id = $1, cover_path = '/covers/test.jpg' where slug = $2`, [asset, slugs[5]]);
+  await as(staff, `select public.studio_set_product_price($1, 10000)`, [slugs[5]]);
+  await as(staff, `select public.set_product_status($1, 'published')`, [slugs[5]]);
+  const sale = await as<{ slug: string; series: string | null; orderable: boolean; price_krw: number }>(null, `select slug, series, orderable, price_krw from public.catalog_sale()`);
+  assert.deepEqual(sale.filter((r) => r.series).map((r) => [r.slug, r.series, r.orderable, r.price_krw]), [[slugs[5], 'coconenne-diary', true, 10000]]);
+  assert.equal(sale.find((r) => r.slug === 'test-workbook')?.series, null);
+  // An order placed at 10,000 keeps it when the series price changes.
+  const id = await one<string>(google(reader), `select public.place_order($1, $2, '${ACCOUNT}', '${PAYER}', 10000)`, [slugs[5], BUY]);
+  const seen = JSON.stringify(Object.fromEntries((await db.query<{ slug: string; price_krw: number | null }>(
+    `select slug, price_krw from public.products where series = 'coconenne-diary'`)).rows.map((r) => [r.slug, r.price_krw])));
+  await one(staff, `select public.studio_series_prices('coconenne-diary', $1::jsonb, $2::jsonb)`, [JSON.stringify({ ...PRICES, 12: 11000 }), seen]);
+  assert.equal((await db.query<{ price_krw: number }>(`select price_krw from public.orders where id = $1`, [id])).rows[0].price_krw, 10000);
+  assert.equal((await db.query<{ status: string }>(`select status from public.products where slug = $1`, [slugs[5]])).rows[0].status, 'published');
+  void order;
+  await db.close();
+});
+
+test('supabase/checks/diary_series_*.sql tell "not applied" from "applied" for migration 12; it writes no product, price, order or notice row', async () => {
+  const state = readFileSync(join(root, 'supabase/checks/diary_series_state.sql'), 'utf8');
+  const rows = readFileSync(join(root, 'supabase/checks/diary_series_rows.sql'), 'utf8');
+  const read = async (db: PGlite, sql: string) => {
+    const [row] = (await db.query<Record<string, unknown>>(sql)).rows;
+    return Object.values(row).map((value) => (typeof value === 'boolean' || value === null ? value : Number(value)));
+  };
+  const db = new PGlite();
+  await db.exec(stub);
+  for (const [index, sql] of migrations.entries()) if (migrationFiles[index] < '20261222000000') await db.exec(sql);
+  // State before: a published, priced product and a draft diary, as in production.
+  await db.query(`insert into public.products (slug, title, price_krw, description, cover_path) values ('test-before', 'Synthetic', 1000, 'TEST ONLY', '/covers/test.jpg')`);
+  assert.deepEqual(await read(db, state), [false, 0, false, false, false, true, 0]);
+  const counted = await read(db, rows);
+  await assert.rejects(db.query(readFileSync(join(root, 'supabase/verify.sql'), 'utf8')), /series|catalog_sale/);
+  for (const [index, sql] of migrations.entries()) if (migrationFiles[index] >= '20261222000000') await db.exec(sql);
+  assert.deepEqual(await read(db, state), [true, 2, true, true, false, true, 0]); // migration 13 does not change these
+  assert.deepEqual(await read(db, rows), counted);
+  await db.close();
+});
+
+// Bulk-registration batches and selective publication (DEC-070, migration 13). Synthetic data only.
+const batchItem = (position: number, request = randomUUID(), extra: Record<string, unknown> = {}) => ({
+  position, request, draft: { title: `TEST ONLY 상품 ${position}`, category: 'diary' },
+  pdf_name: `test-${position}.pdf`, pdf_bytes: 10, pdf_sha256: digest, cover_name: `test-${position}.jpg`, cover_bytes: 5, cover_sha256: 'b'.repeat(64), ...extra,
+});
+
+test('BATCH-01: a batch records its items once, one tab runs it at a time, and its state is read from the products, covers and verified files', async () => {
+  const { db, as, one, operator } = await fixture();
+  const staff = await operator();
+  const batch = randomUUID();
+  const tabA = randomUUID();
+  const tabB = randomUUID();
+  const items = [batchItem(1), batchItem(2), batchItem(3)];
+  const open = (tab: string, list = items, id = batch) => one<number>(staff, `select public.studio_import_open($1, 'TEST ONLY batch.csv', $2::jsonb, $3)`, [id, JSON.stringify(list), tab]);
+  // Operators only.
+  await fails(as(google(reader), `select public.studio_import_open($1, 'x', $2::jsonb, $3)`, [batch, JSON.stringify(items), tabA]), 'CN_ADMIN_REQUIRED');
+  await fails(as(null, `select public.studio_import_open($1, 'x', $2::jsonb, $3)`, [batch, JSON.stringify(items), tabA]), 'permission denied');
+  await fails(as(google(reader), `select * from public.studio_import_state($1)`, [batch]), 'CN_ADMIN_REQUIRED');
+  assert.deepEqual(await as(google(reader), `select * from public.import_batches`), [], 'customers read no batch');
+  assert.equal(Number(await open(tabA)), 3);
+  // A second tab is refused while the first holds the lease; the same tab may reopen (a reload).
+  await fails(open(tabB), 'CN_BATCH_BUSY');
+  await fails(as(staff, `select public.studio_import_note($1, $2, null, null, null)`, [batch, tabB]), 'CN_BATCH_BUSY');
+  assert.equal(Number(await open(tabA)), 3);
+  // The same batch must name exactly the same items; a request id of another batch is refused.
+  await fails(open(tabA, items.slice(0, 2)), 'CN_BATCH_CHANGED');
+  await fails(open(tabA, [...items.slice(0, 2), batchItem(3)]), 'CN_BATCH_CHANGED');
+  await fails(open(randomUUID(), [batchItem(1, items[0].request)], randomUUID()), 'CN_REQUEST_CONFLICT');
+  await fails(open(tabA, [batchItem(1, randomUUID(), { pdf_sha256: 'not-a-hash' })], randomUUID()), 'CN_BATCH_INVALID');
+  // Nothing exists yet: every item reports no product.
+  type State = { item_no: number; slug: string | null; cover_set: boolean; asset_id: string | null; asset_matches: boolean; asset_verified: boolean; last_stage: string | null; last_error: string | null };
+  const state = () => as<State>(staff, `select * from public.studio_import_state($1)`, [batch]);
+  assert.deepEqual((await state()).map((r) => r.slug), [null, null, null]);
+  // Item 1: created, cover set, matching file verified. Item 2: created with a different file (not the recorded one). Item 3: not created.
+  const create = async (item: ReturnType<typeof batchItem>) => (await one<{ slug: string }>(staff,
+    `select public.studio_create_product($1, 'diary', $2, 'TEST ONLY', null, null, '{}'::jsonb)`, [item.request, item.draft.title])).slug;
+  const first = await create(items[0]);
+  const second = await create(items[1]);
+  const id = async (slug: string) => (await db.query<{ id: string }>(`select id from public.products where slug = $1`, [slug])).rows[0].id;
+  await as(staff, `select public.studio_set_product_cover($1, $2)`, [first, `products/${await id(first)}/cover.jpg`]);
+  const asset = await one<string>(staff, `select public.studio_register_asset($1, $2, 10, $3, null)`, [first, `products/${await id(first)}/file.pdf`, digest]);
+  await db.query(`insert into public.asset_verifications (asset_version_id, ok, observed_bytes, observed_sha256) values ($1, true, 10, $2)`, [asset, digest]);
+  await one(staff, `select public.studio_register_asset($1, $2, 11, $3, null)`, [second, `products/${await id(second)}/file.pdf`, 'c'.repeat(64)]);
+  await as(staff, `select public.studio_import_note($1, $2, $3, 'pdf', 'CN_ASSET_UNVERIFIED')`, [batch, tabA, items[1].request]);
+  const rows = await state();
+  assert.deepEqual(rows.map((r) => [r.slug !== null, r.cover_set, r.asset_id !== null, r.asset_matches, r.asset_verified]),
+    [[true, true, true, true, true], [true, false, true, false, false], [false, false, false, false, false]]);
+  assert.deepEqual([rows[1].last_stage, rows[1].last_error], ['pdf', 'CN_ASSET_UNVERIFIED']);
+  // A created item keeps its recorded draft and files on reopen; an uncreated one takes corrections.
+  await open(tabA, [batchItem(1, items[0].request, { pdf_name: 'changed.pdf' }), items[1], batchItem(3, items[2].request, { pdf_name: 'fixed.pdf' })]);
+  const names = (await db.query<{ pdf_name: string }>(`select pdf_name from public.import_batch_items where batch_id = $1 order by item_no`, [batch])).rows.map((r) => r.pdf_name);
+  assert.deepEqual(names, ['test-1.pdf', 'test-2.pdf', 'fixed.pdf']);
+  // Closing releases the lease; another tab can then take it. An expired lease can be taken too.
+  await as(staff, `select public.studio_import_close($1, $2, 'stopped')`, [batch, tabA]);
+  await as(staff, `select public.studio_import_close($1, $2, 'stopped')`, [batch, tabA]);
+  assert.equal(Number(await open(tabB)), 3);
+  await db.query(`update public.import_batches set lease_until = now() - interval '1 second' where id = $1`, [batch]);
+  assert.equal(Number(await open(tabA)), 3);
+  // Batches never change product status or prices.
+  assert.deepEqual((await db.query(`select distinct status, price_krw from public.products where slug in ($1, $2)`, [first, second])).rows, [{ status: 'draft', price_krw: null }]);
+  await db.close();
+});
+
+test('BATCH-02: selective publication re-checks each product, reports each outcome, never stops at one blocked product and is safe to repeat', async () => {
+  const { db, as, one, operator } = await fixture();
+  const staff = await operator();
+  const make = async (title: string, price: number | null) => (await one<{ slug: string }>(staff,
+    `select public.studio_create_product($1, 'diary', $2, 'TEST ONLY description', $3, null, '{}'::jsonb)`, [randomUUID(), title, price])).slug;
+  const ready = await make('TEST ONLY ready', 10000);
+  const noPrice = await make('TEST ONLY no price', null);
+  const unverified = await make('TEST ONLY unverified', 10000);
+  const id = async (slug: string) => (await db.query<{ id: string }>(`select id from public.products where slug = $1`, [slug])).rows[0].id;
+  for (const slug of [ready, noPrice, unverified]) {
+    await as(staff, `select public.studio_set_product_cover($1, $2)`, [slug, `products/${await id(slug)}/cover.jpg`]);
+    const asset = await one<string>(staff, `select public.studio_register_asset($1, $2, 10, $3, null)`, [slug, `products/${await id(slug)}/file.pdf`, digest]);
+    if (slug !== unverified) await db.query(`insert into public.asset_verifications (asset_version_id, ok, observed_bytes, observed_sha256) values ($1, true, 10, $2)`, [asset, digest]);
+  }
+  const publish = (who: Claims | null, slugs: string[]) => as<{ slug: string; outcome: string; code: string | null }>(who, `select * from public.studio_publish_products($1)`, [slugs]);
+  await fails(publish(google(reader), [ready]), 'CN_ADMIN_REQUIRED');
+  await fails(publish(null, [ready]), 'permission denied');
+  await fails(publish(staff, [ready, ready]), 'CN_BATCH_INVALID');
+  const first = await publish(staff, [noPrice, ready, unverified, 'missing-product', 'test-workbook']);
+  assert.deepEqual(first.map((r) => [r.slug, r.outcome, r.code]), [
+    [noPrice, 'blocked', 'CN_PRODUCT_INCOMPLETE'], [ready, 'published', null], [unverified, 'blocked', 'CN_ASSET_UNVERIFIED'],
+    ['missing-product', 'not_found', 'CN_PRODUCT_NOT_FOUND'], ['test-workbook', 'already', null]]);
+  // A retry (e.g. after a lost answer) changes nothing more.
+  assert.deepEqual((await publish(staff, [ready])).map((r) => r.outcome), ['already']);
+  assert.deepEqual((await db.query<{ slug: string; status: string }>(`select slug, status from public.products where slug in ($1, $2, $3) order by slug`, [ready, noPrice, unverified])).rows
+    .map((r) => [r.slug, r.status]).sort(), [[noPrice, 'draft'], [ready, 'published'], [unverified, 'draft']].sort());
+  // Without an active purchase notice nothing new publishes.
+  await db.query(`update public.consent_documents set status = 'retired' where kind = 'purchase' and status = 'active'`);
+  await db.query(`insert into public.asset_verifications (asset_version_id, ok, observed_bytes, observed_sha256)
+    select current_asset_version_id, true, 10, $2 from public.products where slug = $1`, [unverified, digest]);
+  assert.deepEqual((await publish(staff, [unverified])).map((r) => [r.outcome, r.code]), [['blocked', 'CN_NOTICE_REQUIRED']]);
+  assert.equal(Number((await db.query<{ n: number }>(`select count(*)::int as n from public.audit_events where kind = 'product_status'`)).rows[0].n), 1);
+  await db.close();
+});
+
+test('supabase/checks/import_batches_*.sql tell "not applied" from "applied" for migration 13; it writes no product, order or notice row', async () => {
+  const state = readFileSync(join(root, 'supabase/checks/import_batches_state.sql'), 'utf8');
+  const rows = readFileSync(join(root, 'supabase/checks/diary_series_rows.sql'), 'utf8');
+  const read = async (db: PGlite, sql: string) => {
+    const [row] = (await db.query<Record<string, unknown>>(sql)).rows;
+    return Object.values(row).map((value) => (typeof value === 'boolean' || value === null ? value : Number(value)));
+  };
+  const db = new PGlite();
+  await db.exec(stub);
+  for (const [index, sql] of migrations.entries()) if (migrationFiles[index] < '20261223000000') await db.exec(sql);
+  await db.query(`insert into public.products (slug, title, price_krw, description, cover_path) values ('test-before', 'Synthetic', 1000, 'TEST ONLY', '/covers/test.jpg')`);
+  assert.deepEqual(await read(db, state), [false, 0, false, false, 0]);
+  const counted = await read(db, rows);
+  for (const [index, sql] of migrations.entries()) if (migrationFiles[index] === '20261223000000_import_batches.sql') await db.exec(sql);
+  assert.deepEqual(await read(db, state), [true, 6, true, false, 0]);
+  assert.deepEqual(await read(db, rows), counted);
+  await db.close();
+});
+
+// ---------------------------------------------------------------------------------------------
+// DEC-072: status changes from the product list (migration 13) and workbook languages (migration 14).
+
+/** A product that passes every publish check (price, description, cover, verified file), as a draft. */
+async function readyDraft(db: PGlite, one: <T>(who: Claims | null, sql: string, params?: unknown[]) => Promise<T>, as: (who: Claims | null, sql: string, params?: unknown[]) => Promise<unknown[]>, staff: Claims, title: string, category = 'diary') {
+  const slug = (await one<{ slug: string }>(staff, `select public.studio_create_product($1, $2, $3, 'TEST ONLY description', 10000, null, '{}'::jsonb)`, [randomUUID(), category, title])).slug;
+  const id = (await db.query<{ id: string }>(`select id from public.products where slug = $1`, [slug])).rows[0].id;
+  await as(staff, `select public.studio_set_product_cover($1, $2)`, [slug, `products/${id}/cover.jpg`]);
+  const asset = await one<string>(staff, `select public.studio_register_asset($1, $2, 10, $3, null)`, [slug, `products/${id}/file.pdf`, digest]);
+  await db.query(`insert into public.asset_verifications (asset_version_id, ok, observed_bytes, observed_sha256) values ($1, true, 10, $2)`, [asset, digest]);
+  return slug;
+}
+
+test('STATUS-01: bulk status changes need a verified operator; anon, customers and aal1 operators get nothing and change nothing', async () => {
+  const { db, as, operator, verifiedSession } = await fixture();
+  const set = (who: Claims | null, slugs: string[], status: string) => as(who, `select * from public.studio_set_products_status($1, $2)`, [slugs, status]);
+  const before = (await db.query(`select slug, status from public.products order by slug`)).rows;
+  await fails(set(null, ['test-workbook'], 'archived'), 'permission denied');
+  await fails(set(google(reader), ['test-workbook'], 'archived'), 'CN_ADMIN_REQUIRED');
+  // The operator's own account without the second factor (aal1), and an aal2 session the app never registered.
+  await fails(set(google(admin), ['test-workbook'], 'archived'), 'CN_ADMIN_REQUIRED');
+  await fails(set(await verifiedSession(admin, randomUUID()), ['test-workbook'], 'archived'), 'CN_ADMIN_REQUIRED');
+  await fails(as(google(reader), `select * from public.studio_set_product_language($1, 'target', 'ja')`, [['test-workbook']]), 'CN_ADMIN_REQUIRED');
+  await fails(as(null, `select * from public.studio_set_product_language($1, 'target', 'ja')`, [['test-workbook']]), 'permission denied');
+  await fails(as(google(admin), `select * from public.studio_set_product_language($1, 'target', 'ja')`, [['test-workbook']]), 'CN_ADMIN_REQUIRED');
+  // The private rule itself is not callable from the API.
+  await fails(as(await operator(), `select private.publish_blocker(id) from public.products limit 1`), 'permission denied');
+  assert.deepEqual((await db.query(`select slug, status from public.products order by slug`)).rows, before);
+  assert.equal(Number((await db.query<{ n: number }>(`select count(*)::int as n from public.audit_events where kind in ('product_status', 'product_language')`)).rows[0].n), 0);
+  await db.close();
+});
+
+test('STATUS-02: exact targets, mixed and tampered lists, per-product outcomes, readiness re-checked at apply time, safe retries', async () => {
+  const { db, as, one, operator } = await fixture();
+  const staff = await operator();
+  const set = (slugs: unknown, status: string) => as<{ slug: string; outcome: string; code: string | null; from_status: string | null }>(staff,
+    `select * from public.studio_set_products_status($1, $2)`, [slugs, status]);
+  const ready = await readyDraft(db, one, as, staff, 'TEST ONLY ready');
+  const later = await readyDraft(db, one, as, staff, 'TEST ONLY loses its price after preview');
+  const third = await readyDraft(db, one, as, staff, 'TEST ONLY published from the batch page');
+  // Malformed requests change nothing: unknown status, empty, duplicate, null entries, over 300.
+  await fails(set([ready], 'deleted'), 'CN_INVALID_STATUS');
+  await fails(set([], 'draft'), 'CN_BATCH_INVALID');
+  await fails(set([ready, ready], 'draft'), 'CN_BATCH_INVALID');
+  await fails(set([ready, null], 'draft'), 'CN_BATCH_INVALID');
+  await fails(set(Array.from({ length: 301 }, (_, i) => `x-${i}`), 'draft'), 'CN_BATCH_INVALID');
+  // "Preview": both are publishable now. Then one loses its price before the change is applied.
+  assert.deepEqual((await db.query<{ code: string | null }>(`select private.publish_blocker(id) as code from public.products where slug in ($1, $2)`, [ready, later])).rows.map((r) => r.code), [null, null]);
+  await db.query(`update public.products set price_krw = null where slug = $1`, [later]);
+  const first = await set([ready, later, 'test-draft', 'test-workbook', 'missing-product'], 'published');
+  assert.deepEqual(first.map((r) => [r.slug, r.outcome, r.code, r.from_status]), [
+    [ready, 'changed', null, 'draft'], [later, 'blocked', 'CN_PRODUCT_INCOMPLETE', 'draft'], ['test-draft', 'blocked', 'CN_PRODUCT_INCOMPLETE', 'draft'],
+    ['test-workbook', 'already', null, 'published'], ['missing-product', 'not_found', 'CN_PRODUCT_NOT_FOUND', null]]);
+  // A retry after a lost answer changes nothing more and adds no audit row.
+  assert.deepEqual((await set([ready], 'published')).map((r) => r.outcome), ['already']);
+  // Draft and archive need no readiness; archived products can be restored to draft, and publishing re-checks again.
+  assert.deepEqual((await set([ready, later], 'archived')).map((r) => [r.outcome, r.from_status]), [['changed', 'published'], ['changed', 'draft']]);
+  assert.deepEqual((await set([later], 'draft')).map((r) => [r.outcome, r.from_status]), [['changed', 'archived']]);
+  assert.deepEqual((await set([later], 'published')).map((r) => [r.outcome, r.code]), [['blocked', 'CN_PRODUCT_INCOMPLETE']]);
+  // The batch page's publish call uses the same rule and keeps its wording.
+  assert.deepEqual((await as<{ outcome: string }>(staff, `select * from public.studio_publish_products($1)`, [[third]])).map((r) => r.outcome), ['published']);
+  // Without an active purchase notice nothing publishes, even a product that was published before.
+  await db.query(`update public.consent_documents set status = 'retired' where kind = 'purchase' and status = 'active'`);
+  assert.deepEqual((await set([ready], 'published')).map((r) => [r.outcome, r.code]), [['blocked', 'CN_NOTICE_REQUIRED']]);
+  // Status changes never touch price, series or files.
+  const row = (await db.query<{ price_krw: number; series: string | null; current_asset_version_id: string | null }>(`select price_krw, series, current_asset_version_id from public.products where slug = $1`, [ready])).rows[0];
+  assert.equal(row.price_krw, 10000); assert.equal(row.series, null); assert.ok(row.current_asset_version_id);
+  const audits = (await db.query<{ detail: { slug: string; from: string; to: string; bulk: boolean } }>(`select detail from public.audit_events where kind = 'product_status' order by id`)).rows.map((r) => r.detail);
+  assert.deepEqual(audits.map((d) => [d.slug, d.from, d.to, d.bulk]), [[ready, 'draft', 'published', true], [ready, 'published', 'archived', true], [later, 'draft', 'archived', true], [later, 'archived', 'draft', true], [third, 'draft', 'published', true]]);
+  await db.close();
+});
+
+test('STATUS-03: archiving or unpublishing keeps orders, payment confirmation, purchased access and download history', async () => {
+  const { db, as, one, operator, order, issue } = await fixture();
+  const staff = await operator();
+  const me = google(reader, randomUUID());
+  const paid = await order(me);
+  const waiting = await order(google(other, randomUUID()));
+  await as(staff, `select public.confirm_payment($1, 'bank-ref-test-status', 1234)`, [paid]);
+  const attempt = await issue(me, paid);
+  const history = async () => (await as<{ id: string }>(me, `select id from public.download_attempts where order_id = $1`, [paid])).length;
+  assert.equal(await history(), 1);
+  for (const status of ['archived', 'draft']) {
+    assert.deepEqual((await as<{ outcome: string }>(staff, `select * from public.studio_set_products_status($1, $2)`, [['test-workbook'], status])).map((r) => r.outcome), ['changed']);
+    // Not for sale any more: hidden from the catalog and new orders are refused.
+    assert.deepEqual((await as<{ slug: string }>(null, `select slug from public.catalog_sale()`)).filter((r) => r.slug === 'test-workbook'), []);
+    await fails(order(google(reader, randomUUID())), 'CN_');
+    // The buyer still sees the order with its snapshot, keeps the download history and can download again.
+    const [mine] = await as<{ title_snapshot: string; price_krw: number; status: string }>(me, `select title_snapshot, price_krw, status from public.orders where id = $1`, [paid]);
+    assert.deepEqual([mine.title_snapshot, mine.price_krw, mine.status], ['Synthetic test workbook', 1234, 'paid']);
+    assert.ok((await history()) >= 1);
+    await db.query(`update public.download_attempts set expires_at = now() - interval '1 second' where order_id = $1`, [paid]);
+    assert.ok(await issue(me, paid));
+  }
+  // An order placed before archiving can still be confirmed (existing policy: confirmation follows the order, not the product).
+  assert.equal(await one(staff, `select public.confirm_payment($1, 'bank-ref-test-status-2', 1234)`, [waiting]), 'confirmed');
+  assert.ok(attempt);
+  await db.close();
+});
+
+test('LANG-01: workbook languages — separate target and explanation fields, extensible vocabulary, workbooks only, nothing inferred or backfilled', async () => {
+  const { db, as, one, operator } = await fixture();
+  const staff = await operator();
+  // After migration 14 no product has a language (no backfill), and the vocabulary is public.
+  assert.equal(Number((await db.query<{ n: number }>(`select count(*)::int as n from public.products where target_language is not null or explanation_language is not null`)).rows[0].n), 0);
+  assert.deepEqual((await as<{ code: string }>(null, `select code from public.product_languages order by sort_order`)).map((r) => r.code), ['ja', 'en', 'fr', 'de', 'es', 'ko']);
+  await fails(as(staff, `insert into public.product_languages (code, name) values ('it', '이탈리아어')`), 'permission denied');
+  const diary = (await one<{ slug: string }>(staff, `select public.studio_create_product($1, 'diary', 'TEST ONLY diary', null, null, null, '{}'::jsonb)`, [randomUUID()])).slug;
+  const japanese = (await one<{ slug: string }>(staff, `select public.studio_create_product($1, 'handwriting', 'TEST ONLY 일본어 손글씨', null, null, null, '{}'::jsonb)`, [randomUUID()])).slug;
+  const set = (slugs: string[], field: string, code: string | null) => as<{ slug: string; outcome: string; previous: string | null }>(staff,
+    `select * from public.studio_set_product_language($1, $2, $3)`, [slugs, field, code]);
+  await fails(set([japanese], 'level', 'ja'), 'CN_LANGUAGE_INVALID');
+  await fails(set([japanese], 'target', 'jp'), 'CN_LANGUAGE_INVALID');
+  await fails(set([japanese, japanese], 'target', 'ja'), 'CN_BATCH_INVALID');
+  // Target and explanation are separate: a Japanese workbook with Korean explanations.
+  assert.deepEqual((await set([japanese, 'test-workbook', diary, 'missing'], 'target', 'ja')).map((r) => [r.outcome, r.previous]),
+    [['changed', null], ['changed', null], ['not_workbook', null], ['not_found', null]]);
+  assert.deepEqual((await set([japanese], 'explanation', 'ko')).map((r) => r.outcome), ['changed']);
+  assert.deepEqual((await set([japanese], 'explanation', 'ko')).map((r) => r.outcome), ['already']);
+  const row = async (slug: string) => (await db.query<{ target_language: string | null; explanation_language: string | null }>(`select target_language, explanation_language from public.products where slug = $1`, [slug])).rows[0];
+  assert.deepEqual(await row(japanese), { target_language: 'ja', explanation_language: 'ko' });
+  assert.deepEqual(await row('test-workbook'), { target_language: 'ja', explanation_language: null });
+  assert.deepEqual(await row(diary), { target_language: null, explanation_language: null });
+  // A future Korean workbook explained in English is just another pair of codes; clearing sets 미설정 again.
+  assert.deepEqual((await set(['test-workbook'], 'target', null)).map((r) => [r.outcome, r.previous]), [['changed', 'ja']]);
+  // A product with languages cannot silently become a diary; the values must be cleared first.
+  await fails(db.query(`update public.products set category_id = (select id from public.product_categories where code = 'diary') where slug = $1`, [japanese]), 'CN_LANGUAGE_NOT_WORKBOOK');
+  await fails(db.query(`update public.products set target_language = 'ja' where slug = $1`, [diary]), 'CN_LANGUAGE_NOT_WORKBOOK');
+  // API roles cannot write the columns directly; only the audited function can.
+  await fails(as(staff, `update public.products set target_language = 'en' where slug = $1`, [japanese]), 'permission denied');
+  const audits = (await db.query<{ detail: { slug: string; field: string; from: string | null; to: string | null } }>(`select detail from public.audit_events where kind = 'product_language' order by id`)).rows.map((r) => r.detail);
+  assert.deepEqual(audits.map((d) => [d.slug, d.field, d.from, d.to]), [[japanese, 'target', null, 'ja'], ['test-workbook', 'target', null, 'ja'], [japanese, 'explanation', null, 'ko'], ['test-workbook', 'target', 'ja', null]]);
+  await db.close();
+});
+
+test('supabase/checks/workbook_languages_state.sql tells "not applied" from "applied" for migration 14; it writes no product row', async () => {
+  const state = readFileSync(join(root, 'supabase/checks/workbook_languages_state.sql'), 'utf8');
+  const read = async (db: PGlite) => Object.values((await db.query<Record<string, unknown>>(state)).rows[0]).map((value) => (typeof value === 'boolean' ? value : Number(value)));
+  const db = new PGlite();
+  await db.exec(stub);
+  for (const [index, sql] of migrations.entries()) if (migrationFiles[index] < '20261224000000') await db.exec(sql);
+  await db.query(`insert into public.products (slug, title) values ('test-before', 'Synthetic workbook')`);
+  const before = (await db.query(`select * from public.products order by slug`)).rows;
+  assert.deepEqual(await read(db), [false, 0, false, false, 0, 0]);
+  for (const [index, sql] of migrations.entries()) if (migrationFiles[index] >= '20261224000000') await db.exec(sql);
+  assert.deepEqual(await read(db), [true, 6, true, false, 0, 1]);
+  assert.deepEqual((await db.query<Record<string, unknown>>(`select * from public.products order by slug`)).rows.map(({ target_language, explanation_language, ...rest }) => (assert.equal(target_language, null), assert.equal(explanation_language, null), rest)), before);
   await db.close();
 });

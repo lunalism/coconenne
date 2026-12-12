@@ -6,17 +6,55 @@ import { redirect } from 'next/navigation';
 import { verifyStoredAsset } from '@/lib/admin/assets';
 import { productsReturnUrl, studioCategoriesPath, studioPath } from '@/lib/admin/paths';
 import { COVER_MAX_BYTES, COVER_TYPES, detailFields, detailsPayload, draftIssues, parseOrder, parsePrice, PDF_MAX_BYTES, productDetails, type CategoryKind, type ProductDraft } from '@/lib/admin/products';
-import { requireAdmin } from '@/lib/auth/session';
+import { adminForAction, requireAdmin } from '@/lib/auth/session';
 import { errorCode, errorMessage } from '@/lib/commerce/errors';
 import { isUuid } from '@/lib/commerce/labels';
+import { validSlug } from '@/lib/commerce/readiness';
 import { createServiceClient } from '@/lib/supabase/service';
 
-// Studio product registration (single and bulk). Every call re-runs requireAdmin() and each database
+// Studio product registration (single and bulk). Every call re-runs the operator gate and each database
 // function re-checks full Studio authorization. Files never pass through the app: the browser uploads
 // to Storage with a short-lived signed upload URL for a path chosen here, inside the product's folder.
 
 export type RowResult = { ok: true; id: string; slug: string; replayed: boolean } | { ok: false; code: string; message: string };
 const fail = (code: string): { ok: false; code: string; message: string } => ({ ok: false, code, message: errorMessage(code) ?? code });
+
+export type SeriesResult = { ok: true; changed: number } | { ok: false; code: string; message: string };
+const slugList = (value: unknown) => (Array.isArray(value) && value.length <= 500 && value.every((slug) => typeof slug === 'string' && validSlug(slug)) ? value as string[] : null);
+
+/**
+ * Diary series membership (DEC-069): adds and removes exactly the reviewed products. Never changes price, status,
+ * files, notices or orders. The database refuses other series' products, incomplete details and duplicate choices.
+ */
+export async function setSeriesMembers(series: unknown, add: unknown, remove: unknown): Promise<SeriesResult> {
+  const gate = await adminForAction();
+  if (!gate.ok) return fail(gate.code);
+  const { supabase } = gate;
+  const adding = slugList(add);
+  const removing = slugList(remove);
+  if (typeof series !== 'string' || !adding || !removing) return fail('CN_SERIES_INVALID');
+  const { data, error } = await supabase.rpc('studio_set_series', { p_series: series, p_add: adding, p_remove: removing });
+  if (error) return fail(errorCode(error));
+  revalidatePath('/', 'layout');
+  return { ok: true, changed: Number(data) };
+}
+
+/**
+ * Duration prices for every member of a series, exactly as previewed: `expected` is each member's price on the
+ * operator's screen. If anything changed since, nothing is applied (CN_STALE_PREVIEW). Repeating it is safe.
+ * Prices apply to new orders only; nothing is published.
+ */
+export async function applySeriesPrices(series: unknown, prices: unknown, expected: unknown): Promise<SeriesResult> {
+  const gate = await adminForAction();
+  if (!gate.ok) return fail(gate.code);
+  const { supabase } = gate;
+  const plain = (value: unknown) => !!value && typeof value === 'object' && !Array.isArray(value);
+  if (typeof series !== 'string' || !plain(prices) || !plain(expected)) return fail('CN_SERIES_INVALID');
+  const { data, error } = await supabase.rpc('studio_series_prices', { p_series: series, p_prices: prices, p_expected: expected });
+  if (error) return fail(errorCode(error));
+  revalidatePath('/', 'layout');
+  return { ok: true, changed: Number(data) };
+}
 
 const text = (value: unknown) => (typeof value === 'string' ? value : '');
 const draftFrom = (value: Partial<Record<keyof ProductDraft, unknown>>): ProductDraft => ({
@@ -33,7 +71,10 @@ const detailsCode = (fields: readonly string[]) => (fields.some((field) => field
  * creates a second product or allocates another number. Used by single and bulk registration alike.
  */
 export async function createProductRow(input: Partial<Record<keyof ProductDraft, unknown>>): Promise<RowResult> {
-  const { supabase } = await requireAdmin(studioPath('products'));
+  // Reports an ended session instead of redirecting: a bulk run must not navigate away mid-batch.
+  const gate = await adminForAction();
+  if (!gate.ok) return fail(gate.code);
+  const { supabase } = gate;
   const draft = draftFrom(input);
   if (!isUuid(draft.request)) return fail('CN_PRODUCT_FIELDS');
   const { data: category } = await supabase.from('product_categories').select('kind, status').eq('code', draft.category)
@@ -65,7 +106,9 @@ const extension = (kind: Kind, type: string) => (kind === 'pdf' ? 'pdf' : type =
 
 /** A signed upload URL for a new object in the product's own folder (path chosen here, never by the client). */
 export async function prepareUpload(slug: string, kind: Kind, type: string, size: number): Promise<{ ok: true; url: string; path: string } | { ok: false; code: string; message: string }> {
-  const { supabase } = await requireAdmin(studioPath('products'));
+  const gate = await adminForAction();
+  if (!gate.ok) return fail(gate.code);
+  const { supabase } = gate;
   if (kind !== 'cover' && kind !== 'pdf') return fail('CN_INVALID_STATUS');
   if (kind === 'cover' && (!COVER_TYPES.includes(type) || !(size > 0 && size <= COVER_MAX_BYTES))) return fail('CN_COVER_INVALID');
   if (kind === 'pdf' && !(size > 0 && size <= PDF_MAX_BYTES)) return fail('CN_ASSET_INVALID');
@@ -86,7 +129,9 @@ export async function prepareUpload(slug: string, kind: Kind, type: string, size
  */
 export async function finishUpload(slug: string, kind: Kind, path: string, bytes: number, sha256: string):
   Promise<{ ok: true; verified?: boolean } | { ok: false; code: string; message: string }> {
-  const { supabase, viewer } = await requireAdmin(studioPath('products'));
+  const gate = await adminForAction();
+  if (!gate.ok) return fail(gate.code);
+  const { supabase, viewer } = gate;
   if (kind === 'cover') {
     const { error } = await supabase.rpc('studio_set_product_cover', { p_slug: slug, p_path: path });
     if (error) return fail(errorCode(error));

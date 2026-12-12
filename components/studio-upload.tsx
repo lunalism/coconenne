@@ -5,7 +5,9 @@ import { useRouter } from 'next/navigation';
 import { useId, useState } from 'react';
 import { useEditDrawer } from '@/components/studio-drawer';
 import { finishUpload, prepareUpload } from '@/app/studio/products/actions';
+import { uploadFailure } from '@/lib/admin/batch';
 import { coverIssue, pdfIssue } from '@/lib/admin/products';
+import { errorMessage } from '@/lib/commerce/errors';
 import s from '@/app/site.module.css';
 
 export type UploadKind = 'cover' | 'pdf';
@@ -36,7 +38,11 @@ export async function uploadProductFile(slug: string, kind: UploadKind, file: Fi
   } catch {
     return { ok: false, message: '저장소에 올리지 못했습니다. 연결을 확인하고 다시 시도해 주세요.' };
   }
-  if (!response.ok) return { ok: false, message: `저장소가 업로드를 거부했습니다 (HTTP ${response.status}). 요금제 파일 크기 제한을 확인해 주세요.` };
+  if (!response.ok) {
+    // Described from the status and the storage's own error body only; a 5xx is never reported as a size problem.
+    const failure = uploadFailure(response.status, await response.text().catch(() => ''));
+    return { ok: false, message: `${errorMessage(failure.code) ?? '저장소가 업로드를 받지 않았습니다.'} (${failure.detail})` };
+  }
   stage(kind === 'pdf' ? '등록 후 서버 검증 중' : '표지 등록 중');
   const finished = await finishUpload(slug, kind, prepared.path, file.size, digest);
   return finished.ok ? finished : { ok: false, message: finished.message };

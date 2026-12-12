@@ -2,6 +2,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import type { Issue } from '@/lib/catalog';
 import { diaryFormat, diarySummary } from '@/lib/commerce/diary';
+import { catalogCards } from '@/lib/commerce/diary-series';
 import { productPath, type SaleItem } from '@/lib/commerce/readiness';
 import { ProductCover } from './product-cover';
 import { won } from '@/lib/catalog';
@@ -36,13 +37,20 @@ export function IssueGrid({ items }: { items: readonly Issue[] }) {
   </Link>)}</div>;
 }
 
-/** Products registered in Studio (any category): cover, title and sale state from the database; links to /products/<slug>. */
+/**
+ * Products registered in Studio (any category): cover, title and sale state from the database; links to
+ * /products/<slug>. Members of a known diary series form one card (DEC-069) that opens a listed member, where
+ * the options are chosen; its price range counts only products that can be ordered now.
+ */
 export function ProductGrid({ items, covers }: { items: readonly SaleItem[]; covers: ReadonlyMap<string, string | null> }) {
-  return <div className={s.grid}>{items.map((item) => <Link key={item.slug} href={productPath(item.slug)} className={s.tile}>
-    <div className={s.tileArt}><ProductCover src={covers.get(item.slug) ?? null} alt="" /></div>
-    <h3>{item.title}</h3>
-    {item.category === 'diary' && diarySummary(item.diary) && <p className={s.meta}>{diarySummary(item.diary)}</p>}
-    <p className={s.meta}>{item.category === 'diary' ? diaryFormat : 'PDF'} · {item.orderable && item.price !== null ? won(item.price) : '판매 준비 중'}</p>
+  const diary = new Set(items.filter((item) => item.category === 'diary').map((item) => item.slug));
+  const cards = catalogCards(items, won, (item) => (item.category === 'diary' ? diarySummary(item.diary) : ''));
+  return <div className={s.grid}>{cards.map((card) => <Link key={card.key} href={productPath(card.slug)} className={s.tile}
+    aria-label={card.series ? `${card.title}: 판 고르기` : undefined}>
+    <div className={s.tileArt}><ProductCover src={covers.get(card.slug) ?? null} alt="" /></div>
+    <h3>{card.title}</h3>
+    {card.summary && <p className={s.meta}>{card.summary}</p>}
+    <p className={s.meta}>{diary.has(card.slug) ? diaryFormat : 'PDF'} · {card.price}</p>
   </Link>)}</div>;
 }
 

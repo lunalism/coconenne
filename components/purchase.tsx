@@ -47,7 +47,8 @@ export async function Purchase({ slug, title }: { slug: string; title: string })
       <ActionLink href={`/login?next=${encodeURIComponent(productPath(slug))}`}>로그인하고 주문하기</ActionLink>
     </section>{sellerCard}</>;
   }
-  return <><CheckoutForm action={placeOrder.bind(null, slug)} title={title} price={price} priceLabel={won(price)} accounts={accounts}
+  // Keyed by product: a different product never inherits the previous form's answers or agreement.
+  return <><CheckoutForm key={slug} action={placeOrder.bind(null, slug)} title={title} price={price} priceLabel={won(price)} accounts={accounts}
     consent={{ id: consent.id, title: consent.title, body: consent.body }} />{sellerCard}</>;
 }
 

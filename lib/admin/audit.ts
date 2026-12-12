@@ -6,6 +6,7 @@ const labels: Record<string, string> = {
   product_created: '상품 등록',
   product_updated: '상품 정보 변경',
   product_price: '상품 가격 변경',
+  product_language: '교재 언어 변경',
   product_price_bulk: '월간 교재 가격 일괄 설정',
   product_cover: '상품 표지 등록',
   product_asset: '교재 파일 버전 등록',

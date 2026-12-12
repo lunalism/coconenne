@@ -1,6 +1,7 @@
 // Multi-connection check of the studio MFA attempt limit (public.studio_mfa_attempt), the
 // authenticator replacement (migration 6), bank-transfer checkout (migration 7), operator notifications (migration 8),
-// seller details (migration 9), notices (migration 10) and the payment deadline (migration 11) on a real PostgreSQL server. PGlite has one connection, so tests/database.test.ts cannot show that
+// seller details (migration 9), notices (migration 10), the payment deadline (migration 11), diary series prices (migration 12)
+// and registration batches (migration 13) on a real PostgreSQL server. PGlite has one connection, so tests/database.test.ts cannot show that
 // simultaneous attempts from separate connections serialize; this script does.
 //
 // Run ONLY against a disposable local cluster (see docs/VALIDATION.md, "Studio throttle on real
@@ -559,6 +560,147 @@ try {
     }
   }
   pass(`K5 late deposit (${ROUNDS} rounds, ${CONNECTIONS - 1} simultaneous reopen calls + the customer ordering again): reopened once ${reopened}, new order first (reopen refused) ${reorderFirst}; always one open order and at most one confirmation`);
+
+  // L. Diary series prices (migration 12) and registration batches (migration 13). Synthetic diaries only.
+  step('L1');
+  const PRICES = { 6: 5000, 12: 10000, 24: 15000, 36: 20000, 48: 25000, 60: 30000 };
+  const diary = async (n, months) => (await operator(setup, bound, `select public.studio_create_product($1, 'diary', $2, 'TEST ONLY', null, null, $3::jsonb) as r`,
+    [randomUUID(), `TEST ONLY series ${n}`, JSON.stringify({ duration_months: months, dated: false, colour: `test-colour-${n}` })]))[0].r.slug;
+  const durations = [6, 12, 24, 36, 48, 60];
+  const members = [];
+  for (let n = 0; n < 12; n += 1) members.push(await diary(n, durations[n % 6]));
+  await operator(setup, bound, `select public.studio_set_series('test-series', $1, '{}')`, [members]);
+  const expectedOf = async () => JSON.stringify(Object.fromEntries((await setup.query(`select slug, price_krw from public.products where series = 'test-series'`)).rows.map((r) => [r.slug, r.price_krw])));
+  const audits = async (kind) => Number((await setup.query(`select count(*) from public.audit_events where kind = $1`, [kind])).rows[0].count);
+  const applySql = `select public.studio_series_prices('test-series', $1::jsonb, $2::jsonb) as n`;
+  // L1. 25 identical applies of one reviewed preview: one changes every member, the rest change nothing (a safe retry).
+  //     Then two different tables race from the same preview: one wins; every call with the other table is refused as stale.
+  let staleRefused = 0;
+  for (let round = 0; round < ROUNDS; round += 1) {
+    await setup.query(`update public.products set price_krw = null where series = 'test-series'`);
+    const seen = await expectedOf();
+    const [pa, ps] = [await audits('product_price'), await audits('series_prices')];
+    const same = await Promise.all(clients.map((client) => operator(client, bound, applySql, [JSON.stringify(PRICES), seen])));
+    const changed = same.map((rows) => Number(rows[0].n)).sort((a, b) => b - a);
+    assert.deepEqual([changed[0], changed.slice(1).every((n) => n === 0)], [12, true], `round ${round}: exactly one apply changes the 12 members`);
+    assert.deepEqual([await audits('product_price') - pa, await audits('series_prices') - ps], [12, 1]);
+    await setup.query(`update public.products set price_krw = null where series = 'test-series'`);
+    const seen2 = await expectedOf();
+    const other = Object.fromEntries(Object.entries(PRICES).map(([k, v]) => [k, v + 1]));
+    const tables = clients.map((_, index) => (index % 2 ? other : PRICES));
+    const raced = await Promise.allSettled(clients.map((client, index) => operator(client, bound, applySql, [JSON.stringify(tables[index]), seen2])));
+    const winners = raced.filter((r) => r.status === 'fulfilled' && Number(r.value[0].n) === 12);
+    assert.equal(winners.length, 1, `round ${round}: one table wins`);
+    const winning = tables[raced.indexOf(winners[0])];
+    const final = (await setup.query(`select duration_months, price_krw from public.products where series = 'test-series'`)).rows;
+    assert.ok(final.every((r) => r.price_krw === winning[r.duration_months]), 'every member has the winning table, none mixed');
+    for (const [index, result] of raced.entries()) {
+      if (tables[index] === winning) assert.ok(result.status === 'fulfilled', 'the same table again is a no-op');
+      else { assert.ok(result.status === 'rejected' && /CN_STALE_PREVIEW/.test(result.reason.message), 'the other table is stale'); staleRefused += 1; }
+    }
+  }
+  pass(`L1 series prices (${ROUNDS} rounds): ${CONNECTIONS} identical applies -> one changes 12 members, ${CONNECTIONS - 1} change nothing; two tables racing -> one wins whole, ${staleRefused} stale calls refused, never a mix`);
+
+  // L2. Membership changes racing price application: a product added after a preview is never priced by it, and an
+  //     apply that commits after the member set changed is refused as stale.
+  step('L2');
+  const joiner = await diary(99, 12);
+  let appliedBefore = 0; let staleAfter = 0;
+  for (let round = 0; round < ROUNDS; round += 1) {
+    await setup.query(`update public.products set price_krw = null, series = case when slug = $1 then null else series end where series = 'test-series' or slug = $1`, [joiner]);
+    const seen = await expectedOf();
+    const settled = await Promise.allSettled(clients.map((client, index) => (index % 2
+      ? operator(client, bound, applySql, [JSON.stringify(PRICES), seen])
+      : operator(client, bound, `select public.studio_set_series('test-series', $1, '{}') as n`, [[joiner]]))));
+    const adds = settled.filter((r, index) => index % 2 === 0);
+    assert.ok(adds.every((r) => r.status === 'fulfilled'), 'joining is never refused by a price change');
+    assert.equal(adds.reduce((sum, r) => sum + Number(r.value[0].n), 0), 1, 'joined exactly once');
+    const [{ price_krw: joinerPrice, series }] = (await setup.query(`select price_krw, series from public.products where slug = $1`, [joiner])).rows;
+    assert.deepEqual([series, joinerPrice], ['test-series', null], 'the joiner is never priced by a preview that did not include it');
+    const applies = settled.filter((r, index) => index % 2 === 1);
+    for (const r of applies) {
+      if (r.status === 'fulfilled') appliedBefore += 1;
+      else { assert.match(r.reason.message, /CN_STALE_PREVIEW/); staleAfter += 1; }
+    }
+    const priced = (await setup.query(`select count(*) filter (where price_krw is not null) as p from public.products where series = 'test-series' and slug <> $1`, [joiner])).rows[0].p;
+    assert.equal(Number(priced), applies.some((r) => r.status === 'fulfilled') ? 12 : 0, 'the original members are priced all or none');
+  }
+  pass(`L2 membership vs prices (${ROUNDS} rounds, 13 joins + 12 applies of an older preview): joined once each round, the new member never priced; applies before the join ${appliedBefore}, after it refused as stale ${staleAfter}`);
+
+  // L3. Two tabs (here 25) open the same new batch at once: one holds it; the others are refused; one record, one audit row.
+  step('L3');
+  const batchItems = Array.from({ length: 3 }, (_, i) => ({ position: i + 1, request: randomUUID(), draft: { title: `TEST ONLY ${i}`, category: 'diary' },
+    pdf_name: `t${i}.pdf`, pdf_bytes: 10, pdf_sha256: 'a'.repeat(64), cover_name: null, cover_bytes: null, cover_sha256: null }));
+  let leaseRounds = 0;
+  for (let round = 0; round < ROUNDS; round += 1) {
+    const id = randomUUID();
+    const items = batchItems.map((item) => ({ ...item, request: randomUUID() }));
+    const opened = await Promise.allSettled(clients.map((client) => operator(client, bound,
+      `select public.studio_import_open($1, 'TEST ONLY batch', $2::jsonb, $3) as n`, [id, JSON.stringify(items), randomUUID()])));
+    const ok = opened.filter((r) => r.status === 'fulfilled');
+    assert.equal(ok.length, 1, `round ${round}: one tab holds the batch`);
+    assert.ok(opened.filter((r) => r.status === 'rejected').every((r) => /CN_BATCH_BUSY/.test(r.reason.message)), 'the others are told it is busy');
+    const rows = (await setup.query(`select (select count(*) from public.import_batch_items where batch_id = $1) as items,
+      (select count(*) from public.audit_events where kind = 'import_batch_open' and detail->>'batch' = $1::text) as audits`, [id])).rows[0];
+    assert.deepEqual([Number(rows.items), Number(rows.audits)], [3, 1]);
+    leaseRounds += 1;
+  }
+  pass(`L3 batch lease (${ROUNDS} rounds x ${CONNECTIONS} simultaneous opens of one new batch): one holder each time (${leaseRounds}), the rest CN_BATCH_BUSY, items recorded once, one audit row`);
+
+  // L4. Publishing the same selection from 25 connections: each product is published once and audited once; the rest report 'already'.
+  step('L4');
+  await setup.query(`update public.consent_documents set status = 'active' where id in ('test-buy', 'test-get') and not exists
+    (select 1 from public.consent_documents d where d.status = 'active' and d.kind = consent_documents.kind and d.id <> consent_documents.id)`);
+  const ready = [];
+  for (let n = 0; n < 3; n += 1) {
+    const slug = `test-publish-${n}`;
+    const id = (await setup.query(`insert into public.products (slug, title, price_krw, description, cover_path) values ($1, 'TEST ONLY publish', 1500, 'TEST ONLY', '/covers/test.jpg') returning id`, [slug])).rows[0].id;
+    const asset = (await setup.query(`insert into public.asset_versions (product_id, object_path, byte_length, sha256, label) values ($1, $2, 10, $3, 'v1') returning id`,
+      [id, `test/${slug}.pdf`, 'a'.repeat(64)])).rows[0].id;
+    await setup.query(`insert into public.asset_verifications (asset_version_id, ok) values ($1, true)`, [asset]);
+    await setup.query(`update public.products set current_asset_version_id = $1 where id = $2`, [asset, id]);
+    ready.push(slug);
+  }
+  const statusAudits = await audits('product_status');
+  const published = await Promise.all(clients.map((client) => operator(client, bound, `select * from public.studio_publish_products($1)`, [ready])));
+  for (const slug of ready) {
+    const outcomes = published.map((rows) => rows.find((r) => r.slug === slug).outcome);
+    assert.deepEqual([outcomes.filter((o) => o === 'published').length, outcomes.filter((o) => o === 'already').length], [1, CONNECTIONS - 1], `${slug}: published once`);
+  }
+  assert.equal(await audits('product_status') - statusAudits, ready.length, 'one status audit per product');
+  pass(`L4 selective publication (${CONNECTIONS} simultaneous calls for the same ${ready.length} products): each published once and audited once, ${CONNECTIONS - 1} calls report 'already'`);
+
+  // L5. Product-list status changes (DEC-072): the same products named in opposite orders from many connections, half
+  // archiving and half setting drafts, never deadlock (rows are locked in id order) and every product ends in exactly one
+  // of the two states with one audit row per real change; a price removed while a publish runs blocks that product only.
+  step('L5');
+  const before5 = await audits('product_status');
+  const forward = [...ready];
+  const backward = [...ready].reverse();
+  const flips = await Promise.all(clients.map((client, i) => operator(client, bound, `select * from public.studio_set_products_status($1, $2)`,
+    [i % 2 ? backward : forward, i % 2 ? 'archived' : 'draft'])));
+  let changed5 = 0;
+  for (const rows of flips) {
+    assert.equal(rows.length, ready.length, 'one outcome per product');
+    for (const row of rows) assert.ok(['changed', 'already'].includes(row.outcome), `outcome ${row.outcome}`);
+    changed5 += rows.filter((r) => r.outcome === 'changed').length;
+  }
+  const finals = (await setup.query(`select status from public.products where slug = any($1)`, [ready])).rows.map((r) => r.status);
+  for (const status of finals) assert.ok(['draft', 'archived'].includes(status), `final ${status}`);
+  assert.equal(await audits('product_status') - before5, changed5, 'one audit per real change');
+  // The price is removed in a transaction still open when the publish starts: the publish waits for that row lock and
+  // then re-checks the committed row (a preview is never trusted).
+  await setup.query('begin');
+  await setup.query(`update public.products set price_krw = null where slug = $1`, [ready[0]]);
+  const publishing = operator(clients[0], bound, `select * from public.studio_set_products_status($1, 'published')`, [ready]);
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  await setup.query('commit');
+  const publishRace = await publishing;
+  const raced = publishRace.find((r) => r.slug === ready[0]);
+  assert.equal(raced.outcome, 'blocked', 'the product whose price was removed is blocked');
+  assert.equal((await setup.query(`select status from public.products where slug = $1`, [ready[0]])).rows[0].status === 'published', false, 'not published');
+  for (const slug of ready.slice(1)) assert.equal(publishRace.find((r) => r.slug === slug).outcome, 'changed', `${slug} published`);
+  pass(`L5 bulk status (${CONNECTIONS} simultaneous calls, opposite orders, draft vs archived): no deadlock, ${changed5} real changes audited once each, final states ${[...new Set(finals)].join('/')}; a price removal committed while a publish waited → that product blocked, the others published`);
 
   step('done');
   console.log(`PostgreSQL ${version}, default isolation ${isolation}, ${CONNECTIONS} connections`);

@@ -25,15 +25,25 @@ const filterHref = (filter: DiaryFilter) => {
   return query ? `/diaries?${query}` : '/diaries';
 };
 
-/** Filters built only from the diaries actually listed: duration, format, year covered, colour. Plain links (no script). */
-function DiaryFilters({ all, filter }: { all: Parameters<typeof diaryFilterOptions>[0]; filter: DiaryFilter }) {
+/**
+ * Filters built only from the diaries actually listed: duration, format, year covered, colour. Plain links (no script);
+ * the URLs are unchanged. Desktop shows the groups; narrow screens show applied filters as chips and the groups in a
+ * “필터” disclosure. A selection the list no longer offers stays applied and is named (“지금 없음”), never dropped.
+ */
+function DiaryFilters({ all, filter, count }: { all: Parameters<typeof diaryFilterOptions>[0]; filter: DiaryFilter; count: number }) {
   const options = diaryFilterOptions(all);
   const chip = (label: string, next: DiaryFilter, current: boolean) =>
     <li key={label}><Link href={filterHref(next)} aria-current={current ? 'true' : undefined} scroll={false}>{label}</Link></li>;
   const group = (name: string, choices: React.ReactNode[]) =>
     <ul className={s.filterChips} aria-label={name}><li className={s.filterLabel} aria-hidden="true">{name}</li>{choices}</ul>;
   if (options.durations.length + options.formats.length + options.years.length + options.colours.length === 0) return null;
-  return <nav aria-label="다이어리 고르기">
+  const applied = [
+    filter.duration !== null && { label: durationLabel(filter.duration), clear: { ...filter, duration: null }, missing: !options.durations.includes(filter.duration) },
+    filter.format && { label: filter.format === 'dated' ? '날짜 있음' : '날짜 없음', clear: { ...filter, format: '' as const }, missing: !options.formats.includes(filter.format) },
+    filter.year !== null && { label: `${filter.year}년`, clear: { ...filter, year: null }, missing: !options.years.includes(filter.year) },
+    filter.colour && { label: colourLabel(filter.colour), clear: { ...filter, colour: '' }, missing: !options.colours.some((c) => c.toLowerCase() === filter.colour.toLowerCase()) },
+  ].filter(Boolean) as { label: string; clear: DiaryFilter; missing: boolean }[];
+  const groups = <>
     {options.durations.length > 0 && group('기간', [chip('전체', { ...filter, duration: null }, filter.duration === null),
       ...options.durations.map((months) => chip(durationLabel(months), { ...filter, duration: months }, filter.duration === months))])}
     {options.formats.length > 0 && group('날짜', [chip('전체', { ...filter, format: '' }, filter.format === ''),
@@ -42,7 +52,24 @@ function DiaryFilters({ all, filter }: { all: Parameters<typeof diaryFilterOptio
       ...options.years.map((year) => chip(`${year}년`, { ...filter, year }, filter.year === year))])}
     {options.colours.length > 0 && group('색상', [chip('전체', { ...filter, colour: '' }, filter.colour === ''),
       ...options.colours.map((colour) => chip(colourLabel(colour), { ...filter, colour }, filter.colour.toLowerCase() === colour.toLowerCase()))])}
-  </nav>;
+  </>;
+  const chips = applied.length > 0 && <ul className={s.appliedChips} aria-label="적용한 조건">
+    {applied.map((item) => <li key={item.label} data-missing={item.missing || undefined}>
+      <span>{item.label}{item.missing && <span className={s.meta}> · 지금 없음</span>}</span>
+      <Link href={filterHref(item.clear)} scroll={false} aria-label={`${item.label} 조건 빼기`}>✕</Link></li>)}
+    {applied.length > 1 && <li><Link href="/diaries" scroll={false}>모두 지우기</Link></li>}
+  </ul>;
+  return <>
+    <nav aria-label="다이어리 고르기" className={s.filterDesktop}>{groups}{applied.some((item) => item.missing) && chips}</nav>
+    <div className={s.filterMobile}>
+      <details className={s.filterSheet}>
+        <summary><span>필터</span>{applied.length > 0 && <span className={s.filterCount}>{applied.length}개 적용</span>}<span className={s.meta}>결과 {count}개</span></summary>
+        <nav aria-label="다이어리 고르기 (모바일)" className={s.filterSheetBody}>{groups}</nav>
+      </details>
+      {chips}
+    </div>
+    {applied.some((item) => item.missing) && <p className={s.meta} role="status">지금 목록에 없는 조건이 있습니다. 조건은 그대로 두었으니 ✕로 빼거나 다른 값을 고르세요.</p>}
+  </>;
 }
 
 /** Diary PDFs: published products of the diary category, from the database only (DEC-053, DEC-054, DEC-067). */
@@ -62,7 +89,7 @@ export default async function Diaries({ searchParams }: { searchParams: Promise<
           <div><h2>판매 준비 중</h2><p>아직 공개한 다이어리가 없습니다. 판매를 시작한 다이어리는 이 페이지에 기간·날짜 형식·색상과 함께 표시됩니다.</p></div>
         </div>
       : <>
-        <DiaryFilters all={all} filter={filter} />
+        <DiaryFilters all={all} filter={filter} count={items.length} />
         {items.length === 0 ? <p className={s.note} role="status">고른 조건에 맞는 다이어리가 없습니다. <Link href="/diaries">전체 보기</Link></p>
           : <ProductGrid items={items} covers={new Map(items.map((item) => [item.slug, coverUrl(item.coverPath, base)]))} />}
       </>}

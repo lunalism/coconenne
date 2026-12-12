@@ -1,0 +1,46 @@
+// TEST ONLY: quick captures of the bulk flow before the session-47 UI work (REVIEW_SET=baseline).
+import { join } from 'node:path';
+import { test } from '@playwright/test';
+import { coverFile, csvLine, editions, header, pdfBytes, workdir, write } from './fixtures';
+import { control, operatorPage, shot } from './support';
+
+test('baseline: bulk registration screens as they were', async ({ browser }) => {
+  test.skip(!['baseline', 'wip'].includes(process.env.REVIEW_SET ?? ''), 'baseline only');
+  await control({ provider: 'google', resetMfa: true, grant: null, withOrder: false, consent: true, products: [], rpc: [], shop: 'reset' });
+  await control({ shop: { seed: 'two', product: false } });
+  const root = workdir();
+  const all = editions();
+  const pdfs = all.map((e, i) => write(join(root, e.folder, `${e.name}.pdf`), pdfBytes(e.name, 200 + (i % 7) * 90)));
+  const covers = all.map((e) => coverFile(root, e));
+  const csv = write(join(root, 'TEST-ONLY-diary-fixture-A.csv'), `﻿${[header, ...all.map((e) => csvLine(e))].join('\r\n')}\r\n`);
+  const { page } = await operatorPage(browser, '/studio/products/bulk');
+  await page.goto('/studio/products/bulk');
+  await shot(page, 'a-empty');
+  await page.getByLabel('CSV 불러오기').setInputFiles(csv);
+  await page.getByLabel('PDF 여러 개').setInputFiles(pdfs);
+  await page.getByLabel('표지 이미지 여러 개').setInputFiles(covers);
+  await page.waitForTimeout(1500);
+  await shot(page, 'a-loaded', { full: true });
+  await page.locator('summary', { hasText: '선택한 파일' }).click(); await page.getByRole('button', { name: '빼기' }).first().waitFor();
+  await shot(page, 'a-files-open', { full: true });
+  await page.setViewportSize({ width: 360, height: 800 });
+  await shot(page, 'a-loaded-360', { full: true });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.getByRole('region', { name: '파일 맞추기' }).getByRole('button', { name: /이름이 정확히 같은 연결 모두 확인/ }).click();
+  await page.getByRole('button', { name: '검토하기' }).click();
+  await shot(page, 'b-review', { full: true });
+  await page.getByRole('listitem', { name: '상품 3', exact: true }).getByRole('button', { name: '수정' }).click();
+  await shot(page, 'b-row-open');
+  await page.getByLabel(/표의 최종 값과 파일 연결을 모두 확인했습니다/).check();
+  await control({ shop: { putDelayMs: 250 } });
+  await page.getByRole('button', { name: '준비 중 상태로 저장' }).click();
+  await page.getByText('지금 처리 중 · 4번째').waitFor({ timeout: 60_000 });
+  await shot(page, 'c-active');
+  await page.getByRole('heading', { name: /모두 등록됨/ }).waitFor({ timeout: 300_000 });
+  await page.waitForTimeout(500);
+  await shot(page, 'c-done', { full: true });
+  await page.getByRole('link', { name: /등록 묶음 관리/ }).click();
+  await page.getByRole('tab', { name: /등록 결과/ }).waitFor();
+  await shot(page, 'd-batch', { full: true });
+  await control({ shop: { putDelayMs: 0 } });
+});

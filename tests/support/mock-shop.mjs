@@ -13,7 +13,10 @@ const startingCategories = () => [
   { id: '3d3d3d3d-0000-4000-8000-00000000d002', code: 'diary', name: '다이어리 PDF', kind: 'diary', status: 'active', sort_order: 2, next_number: 1, created_at: new Date().toISOString(), archived_at: null },
   { id: '3d3d3d3d-0000-4000-8000-00000000d003', code: 'font', name: '폰트', kind: 'font', status: 'active', sort_order: 3, next_number: 1, created_at: new Date().toISOString(), archived_at: null },
 ];
-const noDiary = { duration_months: null, dated: null, year_from: null, month_from: null, year_to: null, month_to: null, colour: null, issue_year: null, issue_month: null };
+const noDiary = { duration_months: null, dated: null, year_from: null, month_from: null, year_to: null, month_to: null, colour: null, issue_year: null, issue_month: null, series: null,
+  target_language: null, explanation_language: null };
+// Migration 14 vocabulary (public catalog data).
+const languages = [['ja', '일본어', 1], ['en', '영어', 2], ['fr', '프랑스어', 3], ['de', '독일어', 4], ['es', '스페인어', 5], ['ko', '한국어', 6]].map(([code, name, sort_order]) => ({ code, name, sort_order }));
 
 export const freshShop = () => ({
   purchaseConsent: false,
@@ -21,6 +24,14 @@ export const freshShop = () => ({
   requests: new Map(), // request id -> { product id, operator }
   failCreate: [], // TEST ONLY: titles whose creation is refused (nothing created)
   loseCreate: [], // TEST ONLY: titles created but answered with an error once (lost response)
+  loseStatus: false, // TEST ONLY: the next bulk status change is applied but answered with an error once (lost response)
+  loseSeries: false, // TEST ONLY: the next series price change is applied but answered with an error once (lost response)
+  batches: new Map(), // bulk-registration batches (migration 13): id -> { id, label, created_by, created_at, updated_at, state, holder, lease_until, items }
+  failVerify: 0,
+  faults: [], // TEST ONLY: [{ name: rpc name, mode: 'error' | 'lose', code? }], each used once ('lose' applies the call, then answers 500)
+  losePut: 0, // TEST ONLY: store the next N uploads but drop the connection before answering
+  putDelayMs: 0, // TEST ONLY: delay before a storage upload is answered (to observe progress)
+  failPut: 0, // TEST ONLY: storage uploads to refuse (HTTP 500) before accepting again
   accounts: [], // { id, bank_name, account_number, account_holder, status, sort_order, created_at, updated_at, archived_at }
   shopProducts: [], // { id, slug, title, description, cover_path, sort_order, price_krw, status, asset: { id, object_path, byte_length, sha256 } | null, verified }
   shopOrders: [], // order rows + payment snapshot
@@ -169,8 +180,18 @@ export function handlePublic(ctx) {
     const key = shop.uploadTokens.get(url.searchParams.get('token'));
     if (key !== `${sign[1]}/${sign[2]}`) { send(response, 400, { message: 'invalid signature' }, cors); return true; }
     shop.uploadTokens.delete(url.searchParams.get('token')); // single use
-    shop.objects.set(key, raw);
-    send(response, 200, { Key: key }, cors);
+    if (shop.failPut > 0) { shop.failPut -= 1; send(response, 500, { message: 'TEST ONLY storage failure' }, cors); return true; }
+    // TEST ONLY losePut: the object is stored but its answer never arrives complete (connection dropped mid-answer). Decided
+    // when the request arrives, so a later change of the flag never affects an upload already waiting.
+    const lose = shop.losePut > 0 ? (shop.losePut -= 1, true) : false;
+    const store = () => {
+      shop.objects.set(key, raw);
+      // The answer starts and is cut off, so the browser cannot resend the request by itself (it would for a
+      // connection reset before any answer) and sees a network error.
+      if (lose) { response.writeHead(200, { ...cors, 'content-type': 'application/json', 'content-length': '100' }); response.write('{'); setTimeout(() => response.socket?.destroy(), 20); return; }
+      send(response, 200, { Key: key }, cors);
+    };
+    if (shop.putDelayMs > 0) setTimeout(store, shop.putDelayMs); else store();
     return true;
   }
   const cover = /^\/storage\/v1\/object\/public\/product-covers\/(.+)$/.exec(path);
@@ -179,6 +200,10 @@ export function handlePublic(ctx) {
     if (!bytes) { send(response, 404, { message: 'not found' }); return true; }
     response.writeHead(200, { 'Content-Type': 'image/png', 'Content-Length': bytes.length });
     response.end(bytes);
+    return true;
+  }
+  if (path === '/rest/v1/product_languages' && request.method === 'GET') {
+    send(response, 200, filterRows(languages, url));
     return true;
   }
   if (path === '/rest/v1/product_categories' && request.method === 'GET') {
@@ -195,6 +220,8 @@ export function handlePublic(ctx) {
   if (path === '/rest/v1/rpc/catalog_sale') { send(response, 200, catalogSale(shop, legacyProducts, downloadConsent)); return true; }
   if (path === '/rest/v1/rpc/checkout_payment_accounts') { send(response, 200, active(shop).map(({ id, bank_name }) => ({ id, bank_name }))); return true; }
   if (path === '/rest/v1/asset_verifications' && request.method === 'POST' && request.headers.authorization === 'Bearer sb_secret_mock') {
+    // TEST ONLY: the verification record cannot be written (counted down once per call).
+    if (shop.failVerify > 0) { shop.failVerify -= 1; send(response, 500, { message: 'verification write failed (TEST ONLY)' }); return true; }
     const row = JSON.parse(body || '{}');
     shop.verifications.push(row);
     const product = shop.shopProducts.find((p) => p.asset?.id === row.asset_version_id);
@@ -211,6 +238,15 @@ export const storedObject = (shop, bucket, path) => shop.objects.get(`${bucket}/
 /** Session routes. Returns true if handled; only handled RPCs are recorded (the caller records the rest). */
 export function handleSession(ctx) {
   const name = ctx.path.startsWith('/rest/v1/rpc/') ? ctx.path.slice('/rest/v1/rpc/'.length) : null;
+  // TEST ONLY fault injection for one call of a named function.
+  const fault = name && ctx.operator ? ctx.shop.faults.findIndex((f) => f.name === name) : -1;
+  if (fault >= 0) {
+    const [f] = ctx.shop.faults.splice(fault, 1);
+    if (f.mode === 'error') { ctx.send(ctx.response, 400, { code: 'P0001', message: f.code ?? 'CN_UNKNOWN' }); ctx.record(name, JSON.parse(ctx.body || '{}')); return true; }
+    const lost = route({ ...ctx, send: (response) => ctx.send(response, 500, { message: 'lost response (TEST ONLY)' }) });
+    if (lost) ctx.record(name, JSON.parse(ctx.body || '{}'));
+    return lost;
+  }
   const handled = route(ctx);
   if (handled && name) ctx.record(name, JSON.parse(ctx.body || '{}'));
   return handled;
@@ -262,6 +298,13 @@ function route(ctx) {
     const embed = (p) => ({ ...noDiary, ...p, product_categories: { code: p.category ?? 'handwriting' } });
     const rows = filterRows([...ctx.legacyProducts, ...shop.shopProducts.map(({ asset, verified, ...p }) => p)].map(embed), url);
     send(response, 200, rows, { 'Content-Range': rows.length ? `0-${rows.length - 1}/${rows.length}` : '*/0' });
+    return true;
+  }
+  // Bulk-registration batches (migration 13): operators read them; customers read nothing.
+  if (path === '/rest/v1/import_batches' && request.method === 'GET') {
+    const rows = operator ? [...shop.batches.values()].map(({ items, ...b }) => ({ ...b, item_count: items.length })) : [];
+    const list = filterRows(rows, url);
+    send(response, 200, (request.headers.accept ?? '').includes('vnd.pgrst.object') ? list[0] ?? null : list);
     return true;
   }
   if (path === '/rest/v1/asset_versions' && request.method === 'GET' && operator) {
@@ -410,7 +453,9 @@ function route(ctx) {
   const studio = ['studio_set_product_price', 'studio_payment_accounts', 'studio_payment_account_save', 'studio_payment_account_set_status',
     'studio_payment_account_move', 'studio_payment_account_delete', 'studio_create_product', 'studio_update_product', 'studio_set_product_cover', 'studio_register_asset',
     'studio_categories', 'studio_category_save', 'studio_category_set_status', 'studio_category_delete', 'studio_seller_settings', 'studio_seller_settings_save',
-    'studio_consent_documents', 'studio_consent_draft_save', 'studio_consent_draft_delete', 'studio_consent_activate'];
+    'studio_consent_documents', 'studio_consent_draft_save', 'studio_consent_draft_delete', 'studio_consent_activate', 'studio_set_series', 'studio_series_prices',
+    'studio_import_open', 'studio_import_note', 'studio_import_close', 'studio_import_state', 'studio_publish_products', 'studio_set_products_status',
+    'studio_set_product_language'];
   if (!studio.includes(name)) return false;
   if (!operator) return err(send, response, 'CN_ADMIN_REQUIRED'), true;
   const productBySlug = shop.shopProducts.find((p) => p.slug === a.p_slug);
@@ -529,6 +574,158 @@ function route(ctx) {
       shop.accounts = shop.accounts.filter((x) => x.id !== account.id);
       audit('payment_account_deleted', { account: account.id });
       return send(response, 200, null), true;
+    }
+    // Diary series (migration 12), as public.studio_set_series / studio_series_prices: validate everything, then apply.
+    // Bulk-registration batches (migration 13), as public.studio_import_* and studio_publish_products.
+    case 'studio_import_open': {
+      const items = Array.isArray(a.p_items) ? a.p_items : null;
+      if (!a.p_batch || !a.p_holder || !items || !items.length || items.length > 300) return err(send, response, 'CN_BATCH_INVALID'), true;
+      let b = shop.batches.get(a.p_batch);
+      const nowMs = Date.now();
+      if (b && b.holder && b.holder !== a.p_holder && Date.parse(b.lease_until) > nowMs) return err(send, response, 'CN_BATCH_BUSY'), true;
+      if (b && (b.items.length !== items.length || items.some((i) => !b.items.some((x) => x.request_id === i.request && x.item_no === i.position)))) return err(send, response, 'CN_BATCH_CHANGED'), true;
+      for (const i of items) {
+        if (!i.request || !Number.isInteger(i.position) || typeof i.draft !== 'object') return err(send, response, 'CN_BATCH_INVALID'), true;
+        for (const other of shop.batches.values()) if (other.id !== a.p_batch && other.items.some((x) => x.request_id === i.request)) return err(send, response, 'CN_REQUEST_CONFLICT'), true;
+      }
+      if (!b) { b = { id: a.p_batch, label: String(a.p_label ?? '').slice(0, 200), created_by: user, created_at: now(), updated_at: now(), state: 'open', holder: null, lease_until: null, items: [] }; shop.batches.set(b.id, b); }
+      for (const i of items) {
+        const row = { item_no: i.position, request_id: i.request, draft: i.draft, pdf_name: i.pdf_name ?? null, pdf_bytes: i.pdf_bytes ?? null, pdf_sha256: i.pdf_sha256 ?? null,
+          cover_name: i.cover_name ?? null, cover_bytes: i.cover_bytes ?? null, cover_sha256: i.cover_sha256 ?? null, last_stage: null, last_error: null };
+        const old = b.items.find((x) => x.item_no === i.position);
+        if (!old) b.items.push(row);
+        else if (!shop.requests.has(old.request_id)) Object.assign(old, { ...row, last_stage: old.last_stage, last_error: old.last_error });
+      }
+      Object.assign(b, { holder: a.p_holder, lease_until: new Date(nowMs + 120_000).toISOString(), state: 'open', updated_at: now() });
+      audit('import_batch_open', { batch: b.id, items: items.length });
+      return send(response, 200, items.length), true;
+    }
+    case 'studio_import_note': {
+      const b = shop.batches.get(a.p_batch);
+      if (!b) return err(send, response, 'CN_BATCH_NOT_FOUND'), true;
+      if (b.holder && b.holder !== a.p_holder && Date.parse(b.lease_until) > Date.now()) return err(send, response, 'CN_BATCH_BUSY'), true;
+      Object.assign(b, { holder: a.p_holder, lease_until: new Date(Date.now() + 120_000).toISOString(), updated_at: now() });
+      if (a.p_request) {
+        const item = b.items.find((x) => x.request_id === a.p_request);
+        if (!item) return err(send, response, 'CN_BATCH_INVALID'), true;
+        Object.assign(item, { last_stage: a.p_stage ?? null, last_error: a.p_error ?? null });
+      }
+      return send(response, 200, null), true;
+    }
+    case 'studio_import_close': {
+      const b = shop.batches.get(a.p_batch);
+      if (!b) return err(send, response, 'CN_BATCH_NOT_FOUND'), true;
+      if (!['stopped', 'finished'].includes(a.p_state)) return err(send, response, 'CN_BATCH_INVALID'), true;
+      if (b.holder && b.holder !== a.p_holder && Date.parse(b.lease_until) > Date.now()) return err(send, response, 'CN_BATCH_BUSY'), true;
+      Object.assign(b, { holder: null, lease_until: null, state: a.p_state, updated_at: now() });
+      return send(response, 200, null), true;
+    }
+    case 'studio_import_state': {
+      const b = shop.batches.get(a.p_batch);
+      if (!b) return err(send, response, 'CN_BATCH_NOT_FOUND'), true;
+      const rows = [...b.items].sort((x, y) => x.item_no - y.item_no).map((i) => {
+        const r = shop.requests.get(i.request_id);
+        const p = r ? shop.shopProducts.find((x) => x.id === r.id) : null;
+        const matches = !!p?.asset && p.asset.byte_length === i.pdf_bytes && p.asset.sha256 === i.pdf_sha256;
+        return { ...i, slug: p?.slug ?? null, status: p?.status ?? null, price_krw: p?.price_krw ?? null, series: p?.series ?? null,
+          has_description: p ? !!p.description : null, cover_set: !!p?.cover_path && p.cover_path.startsWith(`products/${p.id}/`),
+          asset_id: p?.asset?.id ?? null, asset_matches: matches, asset_verified: !!p?.asset && !!p.verified };
+      });
+      return send(response, 200, rows), true;
+    }
+    // Status of selected products (migration 13, DEC-072), as public.studio_set_products_status; the batch page's
+    // studio_publish_products is the same call with 'published'. Publishing re-checks readiness at apply time.
+    case 'studio_publish_products':
+    case 'studio_set_products_status': {
+      const slugs = Array.isArray(a.p_slugs) ? a.p_slugs : [];
+      const target = name === 'studio_publish_products' ? 'published' : a.p_status;
+      if (!['draft', 'published', 'archived'].includes(target)) return err(send, response, 'CN_INVALID_STATUS'), true;
+      if (!slugs.length || slugs.length > 300 || slugs.some((x) => typeof x !== 'string') || new Set(slugs).size !== slugs.length) return err(send, response, 'CN_BATCH_INVALID'), true;
+      const out = slugs.map((slug) => {
+        const p = shop.shopProducts.find((x) => x.slug === slug) ?? legacyProducts?.find((x) => x.slug === slug);
+        if (!p) return { slug, outcome: 'not_found', code: 'CN_PRODUCT_NOT_FOUND', from_status: null };
+        const from = p.status;
+        if (from === target) return { slug, outcome: 'already', code: null, from_status: from };
+        if (target === 'published') {
+          const list = blockers(shop, { ...p, status: 'published' }, downloadConsent);
+          const code = list.includes('not_sellable') ? 'CN_CATEGORY_NOT_SELLABLE'
+            : list.some((x) => ['no_price', 'no_file', 'no_description', 'no_cover'].includes(x)) ? 'CN_PRODUCT_INCOMPLETE'
+            : list.includes('file_unverified') ? 'CN_ASSET_UNVERIFIED' : list.length ? 'CN_NOTICE_REQUIRED' : null;
+          if (code) return { slug, outcome: 'blocked', code, from_status: from };
+        }
+        p.status = target;
+        audit('product_status', { slug, from, to: target, bulk: true });
+        return { slug, outcome: 'changed', code: null, from_status: from };
+      });
+      const rows = name === 'studio_publish_products' ? out.map(({ from_status, ...r }) => ({ ...r, outcome: r.outcome === 'changed' ? 'published' : r.outcome })) : out;
+      // A lost answer: the change is made, the browser never hears back.
+      if (shop.loseStatus) { shop.loseStatus = false; return send(response, 500, { message: 'lost response (TEST ONLY)' }), true; }
+      return send(response, 200, rows), true;
+    }
+    // Workbook languages (migration 14), as public.studio_set_product_language.
+    case 'studio_set_product_language': {
+      const slugs = Array.isArray(a.p_slugs) ? a.p_slugs : [];
+      if (!['target', 'explanation'].includes(a.p_field) || (a.p_code !== null && !languages.some((l) => l.code === a.p_code))) return err(send, response, 'CN_LANGUAGE_INVALID'), true;
+      if (!slugs.length || slugs.length > 300 || new Set(slugs).size !== slugs.length) return err(send, response, 'CN_BATCH_INVALID'), true;
+      const column = a.p_field === 'target' ? 'target_language' : 'explanation_language';
+      const out = slugs.map((slug) => {
+        const p = shop.shopProducts.find((x) => x.slug === slug);
+        if (!p) return { slug, outcome: 'not_found', previous: null };
+        const previous = p[column] ?? null;
+        if ((p.category ?? 'handwriting') !== 'handwriting' && shop.categories.find((c) => c.code === p.category)?.kind !== 'workbook') return { slug, outcome: 'not_workbook', previous };
+        if (previous === a.p_code) return { slug, outcome: 'already', previous };
+        p[column] = a.p_code;
+        audit('product_language', { slug, field: a.p_field, from: previous, to: a.p_code });
+        return { slug, outcome: 'changed', previous };
+      });
+      return send(response, 200, out), true;
+    }
+    case 'studio_set_series': {
+      const series = String(a.p_series ?? '');
+      const add = Array.isArray(a.p_add) ? a.p_add : []; const remove = Array.isArray(a.p_remove) ? a.p_remove : [];
+      if (!/^[a-z][a-z0-9-]{1,39}$/.test(series) || add.length + remove.length === 0) return err(send, response, 'CN_SERIES_INVALID'), true;
+      const named = [...add, ...remove].map((slug) => shop.shopProducts.find((p) => p.slug === slug));
+      if (named.some((p) => !p)) return err(send, response, 'CN_PRODUCT_NOT_FOUND'), true;
+      const key = (p) => `${p.duration_months}|${p.dated}|${p.year_from ?? 0}|${p.year_to ?? p.year_from ?? 0}|${String(p.colour).toLowerCase()}`;
+      const taken = new Set(shop.shopProducts.filter((p) => p.series === series && !remove.includes(p.slug)).map(key));
+      for (const p of add.map((slug) => shop.shopProducts.find((x) => x.slug === slug))) {
+        if (shop.categories.find((c) => c.code === p.category)?.kind !== 'diary') return err(send, response, 'CN_SERIES_NOT_DIARY'), true;
+        if (p.series && p.series !== series) return err(send, response, 'CN_SERIES_CONFLICT'), true;
+        if (p.series === series) continue;
+        if (!p.duration_months || p.dated == null || !p.colour || (p.dated && !p.year_from)) return err(send, response, 'CN_SERIES_DETAILS'), true;
+        if (taken.has(key(p))) return err(send, response, 'CN_SERIES_DUPLICATE'), true;
+        taken.add(key(p));
+      }
+      for (const p of remove.map((slug) => shop.shopProducts.find((x) => x.slug === slug))) if (p.series && p.series !== series) return err(send, response, 'CN_SERIES_CONFLICT'), true;
+      let changed = 0;
+      for (const p of shop.shopProducts) {
+        if (add.includes(p.slug) && p.series !== series) { p.series = series; changed += 1; }
+        else if (remove.includes(p.slug) && p.series === series) { p.series = null; changed += 1; }
+      }
+      if (changed) audit('product_series', { series, added: add, removed: remove });
+      return send(response, 200, changed), true;
+    }
+    case 'studio_series_prices': {
+      const series = String(a.p_series ?? ''); const prices = a.p_prices; const expected = a.p_expected;
+      if (!/^[a-z][a-z0-9-]{1,39}$/.test(series)) return err(send, response, 'CN_SERIES_INVALID'), true;
+      if (!prices || typeof prices !== 'object' || !expected || typeof expected !== 'object') return err(send, response, 'CN_PRICE_INVALID'), true;
+      for (const [k, v] of Object.entries(prices)) if (!/^[1-9][0-9]?$/.test(k) || Number(k) > 60 || !Number.isInteger(v) || v < 1 || v > 10_000_000) return err(send, response, 'CN_PRICE_INVALID'), true;
+      const members = shop.shopProducts.filter((p) => p.series === series);
+      if (!members.length) return err(send, response, 'CN_SERIES_EMPTY'), true;
+      if (Object.keys(expected).length !== members.length || members.some((p) => !(p.slug in expected))) return err(send, response, 'CN_STALE_PREVIEW'), true;
+      for (const p of members) {
+        const proposed = prices[String(p.duration_months)];
+        if (proposed === undefined) return err(send, response, 'CN_SERIES_PRICE_MISSING'), true;
+        if ((p.price_krw ?? null) !== proposed && (p.price_krw ?? null) !== expected[p.slug]) return err(send, response, 'CN_STALE_PREVIEW'), true;
+      }
+      let changed = 0;
+      for (const p of members) {
+        const proposed = prices[String(p.duration_months)];
+        if ((p.price_krw ?? null) !== proposed) { audit('product_price', { slug: p.slug, from: p.price_krw ?? null, to: proposed, series }); p.price_krw = proposed; changed += 1; }
+      }
+      if (changed) audit('series_prices', { series, members: members.length, changed });
+      if (shop.loseSeries) { shop.loseSeries = false; return send(response, 500, { message: 'lost response (TEST ONLY)' }), true; }
+      return send(response, 200, changed), true;
     }
     case 'studio_set_product_price': {
       if (!productBySlug) return err(send, response, 'CN_PRODUCT_NOT_FOUND'), true;

@@ -6,6 +6,7 @@ import { ProductCover } from '@/components/product-cover';
 import { CoverImage } from '@/components/storefront';
 import { freeWorkbook, issuesFromThisMonth, won } from '@/lib/catalog';
 import { diaryCovers, diaryFormat, diarySummary, seriesNote } from '@/lib/commerce/diary';
+import { catalogCards } from '@/lib/commerce/diary-series';
 import { coverUrl, extraProducts, productPath } from '@/lib/commerce/readiness';
 import { freeWorkbookUrl, saleState } from '@/lib/commerce/sale';
 import { supabaseConfig } from '@/lib/supabase/config';
@@ -26,7 +27,8 @@ export default async function Home() {
   const freeReady = freeWorkbookUrl() !== null;
   // Published diaries from the catalog (DEC-067); nothing is shown as purchasable unless the database says so.
   const sale = await saleState();
-  const diaries = sale.known ? extraProducts(sale.items, 'diary').slice(0, 3) : [];
+  // Members of a known series form one card (DEC-069).
+  const diaries = sale.known ? catalogCards(extraProducts(sale.items, 'diary'), won, (item) => diarySummary(item.diary)).slice(0, 3) : [];
   const base = supabaseConfig()?.url;
 
   return <div className={f.home} data-concept="f">
@@ -79,15 +81,15 @@ export default async function Home() {
           <p className={f.small}>{seriesNote}</p>
         </div>
       </div>
-      {diaries.length > 0 ? <div className={f.products}>{diaries.map((item) => <article className={f.product} key={item.slug}>
-          <Link href={productPath(item.slug)}>
-            <div className={f.productArt}><ProductCover src={coverUrl(item.coverPath, base)} alt="" /></div>
-            <h3>{item.title}</h3>
+      {diaries.length > 0 ? <div className={f.products}>{diaries.map((card) => <article className={f.product} key={card.key}>
+          <Link href={productPath(card.slug)}>
+            <div className={f.productArt}><ProductCover src={coverUrl(card.coverPath, base)} alt="" /></div>
+            <h3>{card.title}</h3>
           </Link>
-          {diarySummary(item.diary) && <p>{diarySummary(item.diary)}</p>}
+          {card.summary && <p>{card.summary}</p>}
           <div className={f.buyRow}>
-            <span className={f.small}>{diaryFormat} · {item.orderable && item.price !== null ? won(item.price) : '판매 준비 중'}</span>
-            <Link className={f.button} href={productPath(item.slug)} aria-label={`${item.title} 자세히 보기`}>자세히 보기</Link>
+            <span className={f.small}>{diaryFormat} · {card.price}</span>
+            <Link className={f.button} href={productPath(card.slug)} aria-label={`${card.title} ${card.series ? '판 고르기' : '자세히 보기'}`}>{card.series ? '판 고르기' : '자세히 보기'}</Link>
           </div>
         </article>)}</div>
         : !sale.known ? <p className={f.preparing} role="status">지금은 다이어리 판매 정보를 불러오지 못했습니다. <Link href="/diaries">다이어리 페이지</Link>에서 다시 확인해 주세요.</p>

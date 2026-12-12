@@ -168,7 +168,8 @@ createServer(async (request, response) => {
   }
   if (path === '/__state') return send(response, 200, {
     ...state, challenges: undefined, mfaChallenges: undefined,
-    shop: { ...state.shop, objects: [...state.shop.objects].map(([key, bytes]) => ({ key, bytes: bytes.length })), uploadTokens: state.shop.uploadTokens.size, requests: state.shop.requests.size },
+    shop: { ...state.shop, objects: [...state.shop.objects].map(([key, bytes]) => ({ key, bytes: bytes.length })), uploadTokens: state.shop.uploadTokens.size, requests: state.shop.requests.size,
+      batches: [...state.shop.batches.values()] },
     sessions: [...state.sessions.values()].map(({ id, revoked, aal }) => ({ id, revoked, aal })),
     factors: [...state.factors.values()].map(({ id, status, friendly_name: name }) => ({ id, status, name, approved: state.approved.has(id), label: state.labels.get(id) ?? null })),
     labels: undefined, approvedAt: undefined, revoked: [...state.revoked.keys()],
@@ -177,11 +178,14 @@ createServer(async (request, response) => {
   });
   if (path === '/__control' && request.method === 'POST') {
     const { resetMfa, deleteFactors, ageThrottle, ageReplacement, shop, ...rest } = JSON.parse(body);
+    // TEST ONLY: end every signed-in session (as an expired login), or expire a batch's run lease.
+    if (rest.expireSessions) { for (const session of state.sessions.values()) session.revoked = true; delete rest.expireSessions; }
+    if (rest.expireLease) { const b = state.shop.batches.get(rest.expireLease); if (b && b.holder) b.lease_until = new Date(Date.now() - 1000).toISOString(); delete rest.expireLease; }
     // TEST ONLY checkout state: 'reset', or { seed: 'two' | 'one' | 'none', product?: boolean, purchaseConsent?, failCreate?: titles, loseCreate?: titles }.
     if (shop === 'reset') state.shop = freshShop();
     else if (shop && typeof shop === 'object') {
       if (shop.seed) seedShop(state.shop, { pdfSha, pdfBytes: pdf.length, accounts: shop.seed, product: shop.product !== false });
-      for (const key of ['purchaseConsent', 'failCreate', 'loseCreate', 'sellerFail', 'noticeFail']) if (key in shop) state.shop[key] = shop[key];
+      for (const key of ['purchaseConsent', 'failCreate', 'loseCreate', 'loseSeries', 'loseStatus', 'sellerFail', 'noticeFail', 'faults', 'putDelayMs', 'losePut', 'failPut', 'failVerify']) if (key in shop) state.shop[key] = shop[key];
       // TEST ONLY: preset seller values (synthetic), as if saved in Studio.
       // TEST ONLY: simulate a draft changed elsewhere (its hash no longer matches what the page loaded).
       if (shop.noticeStale) { const d = state.shop.notices.find((x) => x.id === shop.noticeStale); if (d) d.body_sha256 = 'f'.repeat(64); }

@@ -6,9 +6,10 @@ import { ProductRegistration } from '@/components/studio-bulk-products';
 import { CategoriesView } from '@/components/studio-categories';
 import { SellerSettingsView } from '@/components/studio-seller';
 import { NoticesView } from '@/components/studio-notices';
-import { AuditView, DownloadsView, href, OrdersView, parseProductFilter, ProductsView, SecurityView, SummaryView } from '@/components/studio-views';
+import { AuditView, DownloadsView, href, OrdersView, ProductsView, SecurityView, SummaryView } from '@/components/studio-views';
 import { auditKinds } from '@/lib/admin/audit';
-import { productListQuery, studioSections } from '@/lib/admin/paths';
+import { studioSections } from '@/lib/admin/paths';
+import { isEditSlug, parseFilter } from '@/lib/admin/product-filters';
 import { parsePage, parseSort } from '@/lib/admin/list';
 import { parseRange, rangeQuery } from '@/lib/admin/range';
 import { localHost } from '@/lib/demo/session';
@@ -40,7 +41,9 @@ export default async function DemoStudio({ params, searchParams }: {
   const pair = section.length === 2 ? `${section[0]}/${section[1]}` : '';
   const nested: Record<string, string> = { 'settings/security': '보안 설정', 'settings/payment-accounts': '입금 계좌', 'settings/categories': '상품 분류', 'settings/seller': '판매자·고객지원', 'settings/notices': '구매·다운로드 안내', 'products/new': '상품 등록', 'products/bulk': '여러 상품 등록' };
   const settings = pair === 'settings/security';
-  const active = pair in nested ? { key: pair, name: nested[pair] } : section.length <= 1 ? studioSections.find((tab) => tab.key === (section[0] ?? '')) : undefined;
+  // products/<slug>: the product list with that product's drawer open (same URL pattern as /studio, DEC-072).
+  const editSlug = section.length === 2 && section[0] === 'products' && !(pair in nested) && isEditSlug(section[1]) ? section[1] : '';
+  const active = pair in nested ? { key: pair, name: nested[pair] } : section.length <= 1 || editSlug ? studioSections.find((tab) => tab.key === (section[0] ?? '')) : undefined;
   if (!active) notFound();
   const path = active.key ? `${base}/${active.key}` : base;
   const query = await searchParams;
@@ -70,9 +73,9 @@ export default async function DemoStudio({ params, searchParams }: {
   }
   if (active.key === 'products') body = <ProductsView base={base} range={range} result={fixture.metrics(range)} accounts={fixture.accounts.ok ? fixture.accounts.rows.filter((row) => row.status === 'active').length : null}
     categories={fixture.categories.ok ? fixture.categories.rows : []}
-    filter={parseProductFilter(query, fixture.categories.ok ? fixture.categories.rows.map((item) => item.code) : [])}
+    filter={parseFilter(query as Record<string, string>, fixture.categories.ok ? fixture.categories.rows : [])} page={page}
     details={demoProductDetails(scenario as Scenario, fixture.products.map((item) => item.slug))}
-    edit={productListQuery(query as Record<string, string | undefined>).get('edit') ?? ''} tab={productListQuery(query as Record<string, string | undefined>).get('tab') ?? 'basic'} />;
+    edit={editSlug || (isEditSlug(query.edit) ? query.edit : '')} tab={query.tab && ['images', 'pdf', 'publish'].includes(query.tab) ? query.tab : 'basic'} />;
   if (active.key === 'settings/categories') body = <CategoriesView result={fixture.categories} />;
   if (active.key === 'settings/payment-accounts') body = <PaymentAccountsView result={fixture.accounts} />;
   if (active.key === 'settings/seller') body = <SellerSettingsView result={fixture.seller} />;
