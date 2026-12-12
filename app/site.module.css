@@ -580,7 +580,7 @@ th[aria-sort="ascending"] .sortLink, th[aria-sort="descending"] .sortLink { colo
 .settingsTabs a:hover { color: var(--color-text); }
 .settingsTabs a[aria-current="page"] { color: var(--color-accent); border-bottom-color: var(--color-accent); font-weight: var(--weight-strong); }
 .accountList { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
-.accountItem { border: 1px solid #d4d8cb; background: #fffefb; padding: 14px 16px; display: grid; gap: 10px; }
+.accountItem { border: 1px solid #d4d8cb; background: #fffefb; padding: 14px 16px; display: grid; gap: 10px; min-width: 0; }
 .accountItem[data-status="archived"] { background: transparent; border-style: dashed; }
 .accountHead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; }
 .accountHead strong { font-size: 1rem; }
@@ -602,7 +602,7 @@ th[aria-sort="ascending"] .sortLink, th[aria-sort="descending"] .sortLink { colo
 .fieldset legend { padding: 0 6px; font-size: 13px; color: var(--color-muted); }
 
 /* Filename-assisted registration (DEC-054): suggestion panel, local cover previews, filter chips. */
-.suggestion { border-left: 3px solid var(--color-accent); background: #f3f5ee; padding: 8px 12px; display: grid; gap: 4px; }
+.suggestion { border-left: 3px solid var(--color-accent); background: #f3f5ee; padding: 8px 12px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; min-width: 0; overflow-wrap: anywhere; }
 .coverThumb { width: 56px; height: auto; max-height: 80px; object-fit: contain; border: 1px solid var(--color-border); background: #fff; }
 .thumbCell { display: inline-flex; align-items: center; gap: 8px; }
 .filterChips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 20px; padding: 0; list-style: none; align-items: center; }
@@ -770,3 +770,11 @@ th[aria-sort="ascending"] .sortLink, th[aria-sort="descending"] .sortLink { colo
   .diaryCovers { gap: 5px; }
 }
 
+/* Studio bulk registration: CSV import summary (DEC-068). */
+.csvSummary { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid var(--color-border); background: #fffefb; font-size: 0.89rem; overflow-wrap: anywhere; }
+.csvSummary p { margin: 0; }
+.fileDetails { border: 1px solid var(--color-border); padding: 8px 12px; font-size: 0.89rem; }
+.fileDetails summary { cursor: pointer; }
+.fileList { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-height: 320px; overflow-y: auto; overflow-wrap: anywhere; }
+.fileList li { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; justify-items: start; }
+.fileList code { overflow-wrap: anywhere; max-width: 100%; }

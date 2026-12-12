@@ -1,5 +1,5 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { noticeTemplates } from '../lib/commerce/notice-templates.ts';
 
@@ -2428,6 +2428,239 @@ test('PRODUCT-02: file names suggest category and details only; manual values su
       await page.goto('/studio/products/bulk');
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
     }
+    await context.close();
+  } finally {
+    await control({ shop: 'reset', consent: false, grant: null, resetMfa: true });
+  }
+});
+
+test('PRODUCT-04: CSV import fills editable preview rows; files link by exact name in either order; edits are not replaced silently; nothing is reserved before saving; retry does not duplicate (local mock)', async ({ browser }, info) => {
+  test.setTimeout(150_000);
+  const app = 'http://127.0.0.1:3277';
+  const mock = 'http://127.0.0.1:54329';
+  const control = (body: object) => fetch(`${mock}/__control`, { method: 'POST', body: JSON.stringify(body) });
+  const mockState = async () => (await fetch(`${mock}/__state`)).json();
+  await control({ provider: 'google', resetMfa: true, grant: null, withOrder: false, consent: true, products: [], rpc: [], shop: 'reset' });
+  await control({ shop: { seed: 'two', product: false } });
+  const pdf = (name: string) => ({ name, mimeType: 'application/pdf', buffer: Buffer.concat([Buffer.from('%PDF-1.4\n% TEST ONLY synthetic\n'), Buffer.alloc(1024, 7)]) });
+  const png = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c6360f8cfc0f01f0005000201e221bc330000000049454e44ae426082', 'hex');
+  const cover = (name: string) => ({ name, mimeType: 'image/png', buffer: png });
+  // Synthetic CSV with the registration manifest's header (BOM, CRLF, quoted multiline descriptions). File names follow the real pattern.
+  const header = 'pdf_file,source_path,cover_file,category,duration_months,duration_label,dated,year_from,year_to,month_from,month_to,colour,colour_label,title,description,price_krw,price_status,cover_record_period,notes';
+  const dated = 'coconenne_1year_dated_2027_photo_sage';
+  const aqua = 'coconenne_6month_undated_photo_aqua_2027';
+  const rows = (title: string) => [
+    `${dated}.pdf,/nonexistent/${dated}.pdf,${dated}.png,diary,12,1년,dated,2027,2027,1,12,sage,세이지,"${title}","TEST ONLY 첫 줄, 쉼표\r\n둘째 줄",,가격 확인 필요,2027.01.01 - 2027.12.31,`,
+    `${aqua}.pdf,https://example.invalid/${aqua}.pdf,${aqua}.png,diary,6,6개월,undated,,,,,aqua_2027,아쿠아 2027,TEST ONLY 6개월 아쿠아,"<b>TEST ONLY</b> 소개",1500,,,aqua_2027는 색상 이름`,
+    'coconenne_2year_dated_2027_2028_photo_oatmeal.pdf,,x.png,planner,24,2년,dated,2027,2028,,,oatmeal,오트밀,잘못된 분류,소개,,,,',
+  ];
+  const csvFile = (title: string) => ({ name: 'TEST-manifest.csv', mimeType: 'text/csv', buffer: Buffer.from(`﻿${[header, ...rows(title)].join('\r\n')}\r\n`, 'utf8') });
+  try {
+    const { context, page } = await operatorPage(browser, app, '/studio/products/bulk');
+    await page.goto('/studio/products/bulk');
+    // 1. CSV first: two preview rows; the bad row is reported with its line and not imported; files are missing.
+    await page.getByLabel('CSV 불러오기').setInputFiles(csvFile('TEST ONLY 1년 세이지'));
+    const summary = page.getByRole('region', { name: 'CSV 가져오기 결과' });
+    await expect(summary).toContainText('상품 행 3개 읽음 · 새 행 2 · 바뀐 행 0 · 그대로 0 · 오류 1건');
+    await expect(summary.getByRole('alert')).toContainText('5행: 알 수 없는 분류 ‘planner’');
+    await expect(summary).toContainText('참고용 열(가져오지 않음): source_path');
+    await expect(summary).toContainText(`PDF: CSV 2개 중 0개를 고름 · 아직 고르지 않음: ${dated}.pdf, ${aqua}.pdf`);
+    const item = (n: number) => page.getByRole('listitem', { name: `상품 ${n}` });
+    await expect(page.getByRole('listitem', { name: /^상품 \d+$/ })).toHaveCount(2);
+    await expect(item(1).getByLabel('제목')).toHaveValue('TEST ONLY 1년 세이지');
+    await expect(item(1).getByLabel('소개')).toHaveValue('TEST ONLY 첫 줄, 쉼표\n둘째 줄');
+    await expect(item(1).getByLabel('가격(원)')).toHaveValue(''); // blank stays unset
+    await expect(item(1).getByLabel('시작 월')).toHaveValue('1');
+    await expect(item(1).getByLabel('끝 월')).toHaveValue('12');
+    await expect(item(2).getByLabel('색상')).toHaveValue('aqua_2027');
+    await expect(item(2).getByLabel('날짜')).toHaveValue('undated');
+    await expect(item(2).getByLabel('시작 연도')).toHaveValue('');
+    await expect(item(2).getByLabel('소개')).toHaveValue('<b>TEST ONLY</b> 소개'); // plain text, never markup
+    await expect(item(1).getByRole('group', { name: 'CSV 가져오기' })).toContainText('CSV 2행');
+    await expect(item(2).getByRole('group', { name: 'CSV 가져오기' })).toContainText('CSV 4행'); // line 2's description spans lines 2–3
+    await page.getByRole('button', { name: '검토하기' }).click();
+    const review = page.getByRole('table', { name: '검토' });
+    await expect(review).toContainText(`CSV의 PDF ‘${dated}.pdf’를 아직 고르지 않음`);
+    await expect(page.getByRole('button', { name: '준비 중 상태로 저장' })).toBeDisabled();
+
+    // 2. Then the files: linked only by exactly the same name, unconfirmed; an extra file is reported, not linked.
+    await page.getByLabel('PDF 여러 개').setInputFiles([pdf(`${aqua}.pdf`), pdf(`${dated}.pdf`), pdf('TEST-extra.pdf')]);
+    await page.getByLabel('표지 이미지 여러 개').setInputFiles([cover(`${dated}.png`), cover(`${aqua}.png`)]);
+    await expect(item(1).getByLabel('PDF', { exact: true })).toHaveValue(new RegExp(`${dated}\\.pdf`));
+    await expect(item(2).getByLabel('PDF', { exact: true })).toHaveValue(new RegExp(`${aqua}\\.pdf`));
+    await expect(item(1).getByLabel('제안된 PDF 연결 확인')).toBeVisible();
+    await expect(summary).toContainText('PDF: CSV 2개 중 2개를 고름');
+    await expect(summary).toContainText('CSV에 없는 선택 파일: TEST-extra.pdf');
+    // The CSV value is kept over the file-name suggestion (which has no months).
+    await expect(item(1).getByLabel('시작 월')).toHaveValue('1');
+
+    // 3. An operator edit survives a re-import of a changed CSV; the difference is offered, not applied; no new rows.
+    await item(1).getByLabel('제목').fill('내가 고친 제목');
+    await page.getByLabel('CSV 불러오기').setInputFiles(csvFile('TEST ONLY 1년 세이지 (수정)'));
+    await expect(summary).toContainText('새 행 0 · 바뀐 행 1 · 그대로 1');
+    await expect(page.getByRole('listitem', { name: /^상품 \d+$/ })).toHaveCount(2);
+    await expect(item(1).getByLabel('제목')).toHaveValue('내가 고친 제목');
+    await expect(item(1).getByRole('list', { name: '직접 입력과 다른 CSV 값' })).toContainText('제목: 직접 입력 ‘내가 고친 제목’ · CSV ‘TEST ONLY 1년 세이지 (수정)’');
+    await page.getByRole('button', { name: '검토하기' }).click();
+    await expect(review).toContainText('CSV와 다른 직접 입력 1개');
+    await page.screenshot({ path: info.outputPath('studio-csv-import-1440.png'), fullPage: true });
+    await item(1).getByRole('button', { name: 'CSV 값으로 바꾸기' }).click();
+    await expect(item(1).getByLabel('제목')).toHaveValue('TEST ONLY 1년 세이지 (수정)');
+    // Same CSV once more: nothing changes.
+    await page.getByLabel('CSV 불러오기').setInputFiles(csvFile('TEST ONLY 1년 세이지 (수정)'));
+    await expect(summary).toContainText('새 행 0 · 바뀐 행 0 · 그대로 2');
+
+    // 4. Confirm exact-name links in one step; nothing has been reserved yet; save with one lost answer, then retry.
+    await summary.getByRole('button', { name: /이름이 정확히 같은 연결 모두 확인 \(2개 행\)/ }).click();
+    await expect(page.getByLabel('제안된 PDF 연결 확인')).toHaveCount(0);
+    await expect(page.getByLabel('제안된 표지 연결 확인')).toHaveCount(0);
+    expect((await mockState()).shop.categories.map((c: { next_number: number }) => c.next_number)).toEqual([1, 1, 1]);
+    expect((await mockState()).shop.shopProducts).toHaveLength(0);
+    await control({ shop: { loseCreate: ['TEST ONLY 6개월 아쿠아'] } });
+    await page.getByRole('button', { name: '검토하기' }).click();
+    await expect(review.getByText('✓ 저장 가능')).toHaveCount(2);
+    await page.setViewportSize({ width: 360, height: 800 });
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+    await summary.screenshot({ path: info.outputPath('studio-csv-summary-360.png') });
+    await item(1).screenshot({ path: info.outputPath('studio-csv-row-360.png') });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.getByLabel(/표의 최종 값과 파일 연결을 모두 확인했습니다/).check();
+    await page.getByRole('button', { name: '준비 중 상태로 저장' }).click();
+    await expect(page.getByRole('status').filter({ hasText: '1개 완료 · 1개 미완료' })).toBeVisible({ timeout: 30_000 });
+    await page.getByRole('button', { name: '실패한 항목 다시 시도' }).click();
+    await expect(page.getByRole('status').filter({ hasText: '2개 상품을 준비 중 상태로 등록했습니다' })).toBeVisible({ timeout: 30_000 });
+    const shop = (await mockState()).shop;
+    expect(shop.shopProducts.map((p: { slug: string }) => p.slug).sort()).toEqual(['diary-000001', 'diary-000002']);
+    expect(shop.categories.find((c: { code: string }) => c.code === 'diary').next_number).toBe(3);
+    expect(shop.shopProducts.every((p: { status: string }) => p.status === 'draft')).toBe(true);
+    const byTitle = (title: string) => shop.shopProducts.find((p: { title: string }) => p.title === title);
+    const one = byTitle('TEST ONLY 1년 세이지 (수정)');
+    expect([one.dated, one.year_from, one.month_from, one.year_to, one.month_to, one.duration_months, one.colour, one.price_krw ?? null]).toEqual([true, 2027, 1, 2027, 12, 12, 'sage', null]);
+    expect(one.description).toBe('TEST ONLY 첫 줄, 쉼표\n둘째 줄');
+    const two = byTitle('TEST ONLY 6개월 아쿠아');
+    expect([two.dated, two.year_from, two.year_to, two.duration_months, two.colour]).toEqual([false, null, null, 6, 'aqua_2027']);
+    await context.close();
+  } finally {
+    await control({ shop: 'reset', consent: false, grant: null, resetMfa: true });
+  }
+});
+
+test('PRODUCT-05: PDFs and covers accumulate folder by folder for a 55-row CSV; repeats are skipped, same-name files flagged, removals explained and confirmations reset; cancel changes nothing (local mock)', async ({ browser }, info) => {
+  test.setTimeout(240_000);
+  const app = 'http://127.0.0.1:3277';
+  const mock = 'http://127.0.0.1:54329';
+  const control = (body: object) => fetch(`${mock}/__control`, { method: 'POST', body: JSON.stringify(body) });
+  const mockState = async () => (await fetch(`${mock}/__state`)).json();
+  await control({ provider: 'google', resetMfa: true, grant: null, withOrder: false, consent: true, products: [], rpc: [], shop: 'reset' });
+  await control({ shop: { seed: 'two', product: false } });
+  const png = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c6360f8cfc0f01f0005000201e221bc330000000049454e44ae426082', 'hex');
+  // Synthetic files in 11 folders laid out like the owner's (TEST ONLY content; real names' pattern).
+  const colours = ['sage', 'oatmeal', 'dusty_blue', 'rose_beige', 'aqua_2027'];
+  type Edition = { name: string; months: number; dated: boolean; from?: number; to?: number };
+  const folders: { dir: string; editions: Edition[] }[] = [{ dir: '6개월', editions: colours.map((c) => ({ name: `coconenne_6month_undated_photo_${c}`, months: 6, dated: false })) }];
+  for (let y = 1; y <= 5; y += 1) {
+    const to = 2026 + y;
+    const years = y === 1 ? '2027' : `2027_${to}`;
+    folders.push({ dir: `${y}년/coconenne_${y}year_${years}_dated_5colors`, editions: colours.map((c) => ({ name: `coconenne_${y}year_dated_${years}_photo_${c}`, months: y * 12, dated: true, from: 2027, to })) });
+    folders.push({ dir: `${y}년/coconenne_${y}year_undated_5colors`, editions: colours.map((c) => ({ name: `coconenne_${y}year_undated_photo_${c}`, months: y * 12, dated: false })) });
+  }
+  const all = folders.flatMap((folder) => folder.editions);
+  expect(all).toHaveLength(55);
+  const root = info.outputPath('diary-files');
+  const write = (path: string, body: Buffer) => { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, body); return path; };
+  const pdfBody = (name: string) => Buffer.from(`%PDF-1.4\n% TEST ONLY synthetic ${name}\n`);
+  const folderFiles = folders.map((folder) => folder.editions.map((e) => write(join(root, folder.dir, `${e.name}.pdf`), pdfBody(e.name))));
+  const coverFiles = all.map((e) => write(join(root, '상품표지', `${e.name}.png`), png));
+  const header = 'pdf_file,cover_file,category,duration_months,dated,year_from,year_to,month_from,month_to,colour,title,description,price_krw';
+  const csv = [header, ...all.map((e) => [`${e.name}.pdf`, `${e.name}.png`, 'diary', e.months, e.dated ? 'dated' : 'undated', e.from ?? '', e.to ?? '',
+    e.dated ? 1 : '', e.dated ? 12 : '', e.name.split('_photo_')[1], `TEST ONLY ${e.name}`, `"TEST ONLY 첫 줄\r\n${e.name}"`, ''].join(','))].join('\r\n') + '\r\n';
+  const csvPath = write(join(root, '상품표지', 'TEST-manifest.csv'), Buffer.from(`﻿${csv}`, 'utf8'));
+  try {
+    const { context, page } = await operatorPage(browser, app, '/studio/products/bulk');
+    await page.goto('/studio/products/bulk');
+    const pdfInput = page.getByLabel('PDF 여러 개');
+    const status = page.getByRole('status').filter({ hasText: /를 더했습니다|선택에서 뺐습니다/ });
+    const item = (n: number) => page.getByRole('listitem', { name: `상품 ${n}`, exact: true });
+    const sage6 = 'coconenne_6month_undated_photo_sage';
+    // Files first (one folder), then the CSV; one row edited and its link confirmed by hand.
+    await pdfInput.setInputFiles(folderFiles[0]);
+    await expect(status).toHaveText('PDF 5개를 더했습니다 (모두 5개).');
+    await page.getByLabel('CSV 불러오기').setInputFiles(csvPath);
+    const summary = page.getByRole('region', { name: 'CSV 가져오기 결과' });
+    await expect(summary).toContainText('상품 행 55개 읽음 · 새 행 55');
+    await expect(summary).toContainText('PDF: CSV 55개 중 5개를 고름');
+    await expect(page.getByRole('listitem', { name: /^상품 \d+$/ })).toHaveCount(55);
+    await expect(item(1).getByLabel('PDF', { exact: true })).toHaveValue(new RegExp(`${sage6}\\.pdf`));
+    await item(1).getByLabel('제목').fill('내가 고친 제목');
+    await item(1).getByLabel('제안된 PDF 연결 확인').click();
+    await expect(item(1).getByLabel('제안된 PDF 연결 확인')).toHaveCount(0);
+    // The other ten folders, one at a time: everything accumulates; the edit and the confirmation stay.
+    for (const files of folderFiles.slice(1)) await pdfInput.setInputFiles(files);
+    await expect(status).toHaveText('PDF 5개를 더했습니다 (모두 55개).');
+    await expect(summary).toContainText('PDF: CSV 55개 중 55개를 고름');
+    await expect(page.getByRole('listitem', { name: /^상품 \d+$/ })).toHaveCount(55);
+    await expect(item(1).getByLabel('제목')).toHaveValue('내가 고친 제목');
+    await expect(item(1).getByLabel('제안된 PDF 연결 확인')).toHaveCount(0);
+    await expect(item(55).getByLabel('PDF', { exact: true })).toHaveValue(/coconenne_5year_undated_photo_aqua_2027\.pdf/);
+    // The same folder again: nothing is added twice.
+    await pdfInput.setInputFiles(folderFiles[0]);
+    await expect(status).toHaveText('PDF 0개를 더했습니다 (모두 55개). 이미 고른 같은 파일 5개는 다시 넣지 않았습니다.');
+    // A cancelled picker changes nothing.
+    await pdfInput.setInputFiles([]);
+    await expect(page.getByText('PDF 55개 · 표지 0개 선택됨')).toBeVisible();
+    await expect(status).toHaveText(/이미 고른 같은 파일 5개/);
+    // A different file with the same name (another folder): added, flagged, and the row's confirmation is reset.
+    const impostor = write(join(root, 'elsewhere', `${sage6}.pdf`), Buffer.from('%PDF-1.4\n% TEST ONLY a different file with the same name\n'));
+    await pdfInput.setInputFiles(impostor);
+    await expect(status).toContainText(`이름이 같은 다른 파일이 있습니다: ${sage6}.pdf`);
+    await expect(item(1).getByLabel('제안된 PDF 연결 확인')).toBeVisible();
+    await page.getByRole('button', { name: '검토하기' }).click();
+    const review = page.getByRole('table', { name: '검토' });
+    await expect(review).toContainText('이름이 같은 다른 PDF가 함께 선택됨: 하나를 빼야 함');
+    // Remove the extra file from the list (not linked: removed at once).
+    await page.getByText(/선택한 파일 보기·빼기/).click();
+    const pdfList = page.getByRole('list', { name: '선택한 PDF' });
+    await expect(pdfList.getByRole('note')).toHaveCount(2);
+    await pdfList.getByRole('button', { name: `PDF ${sage6}.pdf 빼기` }).nth(1).click();
+    await expect(status).toHaveText('PDF 1개를 선택에서 뺐습니다.');
+    await expect(pdfList.getByRole('note')).toHaveCount(0);
+    // Removing a linked file says which rows lose their link; cancel keeps it, confirming unlinks it.
+    await pdfList.getByRole('button', { name: `PDF ${sage6}.pdf 빼기` }).click();
+    const ask = page.getByRole('alertdialog', { name: '파일 빼기 확인' });
+    await expect(ask).toContainText('PDF 1개를 빼면 상품 1의 PDF 연결이 풀립니다');
+    await ask.getByRole('button', { name: '취소' }).click();
+    await expect(item(1).getByLabel('PDF', { exact: true })).toHaveValue(new RegExp(`${sage6}\\.pdf`));
+    await pdfList.getByRole('button', { name: `PDF ${sage6}.pdf 빼기` }).click();
+    await ask.getByRole('button', { name: '빼기' }).click();
+    await expect(item(1).getByLabel('PDF', { exact: true })).toHaveValue('선택 안 함');
+    await expect(item(1).getByLabel('제목')).toHaveValue('내가 고친 제목');
+    await page.getByRole('button', { name: '검토하기' }).click();
+    await expect(review).toContainText(`CSV의 PDF ‘${sage6}.pdf’를 아직 고르지 않음`);
+    // Picking that folder again brings back only the missing file; it links unconfirmed.
+    await pdfInput.setInputFiles(folderFiles[0]);
+    await expect(status).toHaveText('PDF 1개를 더했습니다 (모두 55개). 이미 고른 같은 파일 4개는 다시 넣지 않았습니다.');
+    await expect(item(1).getByLabel('제안된 PDF 연결 확인')).toBeVisible();
+    // Covers in one pick, then clear them (rows named), then pick again; confirm the exact links; review: all 55 ready.
+    const coverInput = page.getByLabel('표지 이미지 여러 개');
+    await coverInput.setInputFiles(coverFiles);
+    await expect(summary).toContainText('표지: CSV 55개 중 55개를 고름');
+    await page.getByRole('button', { name: '표지 선택 모두 비우기' }).click();
+    await expect(ask).toContainText('표지 55개를 빼면 상품 1, 2, 3');
+    await ask.getByRole('button', { name: '빼기' }).click();
+    await expect(page.getByText('PDF 55개 · 표지 0개 선택됨')).toBeVisible();
+    await expect(summary).toContainText('표지: CSV 55개 중 0개를 고름');
+    await coverInput.setInputFiles(coverFiles);
+    await summary.getByRole('button', { name: /이름이 정확히 같은 연결 모두 확인 \(55개 행\)/ }).click();
+    await page.getByRole('button', { name: '검토하기' }).click();
+    await expect(review.getByText('✓ 저장 가능')).toHaveCount(55);
+    await expect(page.getByLabel(/표의 최종 값과 파일 연결을 모두 확인했습니다/)).toBeVisible();
+    const shop = (await mockState()).shop;
+    expect(shop.categories.map((c: { next_number: number }) => c.next_number)).toEqual([1, 1, 1]); // nothing reserved
+    expect(shop.shopProducts).toHaveLength(0);
+    await page.screenshot({ path: info.outputPath('studio-bulk-55-ready-1440.png') });
+    await page.setViewportSize({ width: 360, height: 800 });
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+    await page.locator('details').filter({ hasText: '선택한 파일 보기·빼기' }).screenshot({ path: info.outputPath('studio-selected-files-360.png') });
     await context.close();
   } finally {
     await control({ shop: 'reset', consent: false, grant: null, resetMfa: true });
