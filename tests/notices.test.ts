@@ -1,6 +1,6 @@
 // Unit tests for lib/commerce/notices.ts (Studio → 설정 → 구매·다운로드 안내). SQL parity is checked in
-// tests/database.test.ts (NOTICE-01); here: cleaning, validation, parsing, and that the review drafts in
-// docs/PURCHASE_NOTICE_DRAFT.md would be accepted as written.
+// tests/database.test.ts (NOTICE-01); here: cleaning, validation, parsing, and that docs/PURCHASE_NOTICE_DRAFT.md
+// points to the single copy of the default text (tests/notice-templates.test.ts checks that text).
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -45,17 +45,10 @@ test('NOTICE-UNIT-04: the customer agreement lines and the settings path', () =>
   assert.ok(settingsNavFor('/studio').some((item) => item.href === studioNoticesPath && item.name === '구매·다운로드 안내'));
 });
 
-test('NOTICE-UNIT-05: the review drafts in docs/PURCHASE_NOTICE_DRAFT.md paste as valid drafts unchanged', () => {
+test('NOTICE-UNIT-05: docs/PURCHASE_NOTICE_DRAFT.md keeps no second copy of the notice text; it points to the templates', () => {
   const doc = readFileSync(join(import.meta.dirname, '..', 'docs', 'PURCHASE_NOTICE_DRAFT.md'), 'utf8');
-  const bodies = [...doc.matchAll(/```text\n([\s\S]*?)\n```/g)].map((match) => match[1]);
-  const ids = [...doc.matchAll(/\*\*제안 버전 ID:\*\* `([^`]+)` · \*\*제목:\*\* (.+)/g)].map((match) => [match[1], match[2].trim()]);
-  assert.equal(bodies.length, 2);
-  assert.deepEqual(ids.map(([id]) => id), ['purchase-2027-01', 'download-2027-01']);
-  for (const [index, body] of bodies.entries()) {
-    const [id, title] = ids[index];
-    assert.equal(cleanNoticeBody(body), body, 'already clean: saved exactly as written');
-    assert.deepEqual(noticeDraftErrors({ id, kind: index === 0 ? 'purchase' : 'download', title, body }), {});
-    // Customer text carries no review markers, no article numbers and no personal contact details.
-    assert.doesNotMatch(body, /소유자 승인|입력 필요|제\d+조|@|\d{2,3}-\d{3,4}-\d{4}/);
-  }
+  assert.equal([...doc.matchAll(/```text\n/g)].length, 0, 'no pasted notice bodies (the single source is lib/commerce/notice-templates.ts)');
+  assert.match(doc, /lib\/commerce\/notice-templates\.ts/);
+  assert.match(doc, /기본 안내문 불러오기/);
 });
+

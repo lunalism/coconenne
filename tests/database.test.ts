@@ -10,6 +10,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PGlite } from '@electric-sql/pglite';
 import { freeWorkbook, issues, issueSummary } from '../lib/catalog.ts';
+import { noticeTemplates, suggestNoticeId } from '../lib/commerce/notice-templates.ts';
 
 const root = join(import.meta.dirname, '..');
 const stub = readFileSync(join(root, 'tests/support/supabase-stub.sql'), 'utf8');
@@ -1809,16 +1810,18 @@ test('NOTICE-01: notices are drafted and activated in Studio by operators only; 
   await db.close();
 });
 
-test('NOTICE-02: the review drafts in docs/PURCHASE_NOTICE_DRAFT.md pass the SQL text check unchanged (not activated anywhere)', async () => {
+test('NOTICE-02: the ready-made notices (lib/commerce/notice-templates.ts) pass the SQL text check unchanged; SQL accepts the suggested ids; nothing is inserted', async () => {
   const { db } = await fixture();
-  const doc = readFileSync(join(root, 'docs/PURCHASE_NOTICE_DRAFT.md'), 'utf8');
-  const bodies = [...doc.matchAll(/```text\n([\s\S]*?)\n```/g)].map((match) => match[1]);
-  const titles = [...doc.matchAll(/\*\*제목:\*\* (.+)/g)].map((match) => match[1].trim());
-  assert.equal(bodies.length, 2);
-  for (const [index, body] of bodies.entries()) {
-    const ok = (await db.query<{ ok: boolean }>('select private.consent_text_valid($1, $2) as ok', [titles[index], body])).rows[0].ok;
-    assert.equal(ok, true, titles[index]);
+  const before = (await db.query<{ n: number }>('select count(*)::int as n from public.consent_documents')).rows[0].n;
+  for (const kind of ['purchase', 'download'] as const) {
+    const { title, body } = noticeTemplates[kind];
+    const ok = (await db.query<{ ok: boolean }>('select private.consent_text_valid($1, $2) as ok', [title, body])).rows[0].ok;
+    assert.equal(ok, true, kind);
   }
+  // The suggested id passes the same id rule as studio_consent_draft_save.
+  for (const id of [suggestNoticeId('purchase', []), suggestNoticeId('download', ['download-2027-01-01'], new Date('2026-12-31T15:30:00Z'))])
+    assert.match(id, /^[a-z0-9][a-z0-9._-]{2,63}$/);
+  assert.equal((await db.query<{ n: number }>('select count(*)::int as n from public.consent_documents')).rows[0].n, before, 'templates are never stored by themselves');
   await db.close();
 });
 
@@ -2117,4 +2120,55 @@ test('supabase/checks/order_expiry_*.sql tell "not applied" from "applied" for m
   assert.equal((await before.query(`select 1 from public.orders where status = 'awaiting_payment'`)).rows.length, 2, 'the first scheduler run cancels no existing order');
   assert.deepEqual(await read(before, backfill), [0, 0, 0, 0, 0, 0]);
   await before.close();
+});
+
+test('REFUND-ORDER-01: refund ordering on the original-file flow: before a download is authorised, during an unverified transfer, after a verified receipt; remedies stay open', async () => {
+  const { db, as, one, order, operator } = await fixture();
+  const staff = await operator();
+  const paid = async (who: Claims, ref: string) => {
+    const id = await order(who);
+    await as(staff, `select public.confirm_payment($1, $2, 1234)`, [id, ref]);
+    return id;
+  };
+  const attemptValues = async (attempt: string) => (await db.query<{ byte_length: number; sha256: string; asset_version_id: string }>(
+    `select byte_length, sha256, asset_version_id from public.download_attempts where id = $1`, [attempt])).rows[0];
+  // 1. Refund committed before any download is authorised: accepted; nothing can be issued afterwards.
+  const a = google(reader);
+  const first = await paid(a, 'bank-ref-r1');
+  assert.equal(await one(a, `select public.request_refund($1, 'change')`, [first]), 'refund_requested');
+  await fails(as(a, `select public.issue_download($1, $2)`, [first, GET]), 'CN_NOT_PAID');
+  assert.equal((await db.query<{ n: number }>(`select count(*)::int as n from public.download_attempts where order_id = $1`, [first])).rows[0].n, 0);
+  // 2. Refund committed during a transfer, before receipt is verified: accepted; the later exact receipt is not
+  //    verified; no new attempt; an issued-but-unstarted attempt cannot start.
+  const b = google(other);
+  const second = await paid(b, 'bank-ref-r2');
+  const attempt = await one<string>(b, `select public.issue_download($1, $2)`, [second, GET]);
+  const values = await attemptValues(attempt);
+  // The attempt carries the registered source asset version's exact size and SHA-256.
+  const [registered] = (await db.query<{ byte_length: number; sha256: string }>(`select v.byte_length, v.sha256 from public.asset_versions v
+    join public.orders o on o.asset_version_id = v.id where o.id = $1`, [second])).rows;
+  assert.deepEqual([Number(values.byte_length), values.sha256], [Number(registered.byte_length), registered.sha256]);
+  await as(b, `select * from public.begin_download($1)`, [attempt]);
+  assert.equal(await one(b, `select public.request_refund($1, 'change')`, [second]), 'refund_requested');
+  assert.equal(await one(b, `select public.finish_download($1, $2, $3, false)`, [attempt, Number(values.byte_length), values.sha256]), false, 'a matching receipt after the refund hold is not verified');
+  assert.equal((await db.query<{ state: string }>(`select state from public.download_attempts where id = $1`, [attempt])).rows[0].state, 'ambiguous');
+  assert.equal((await db.query<{ first_receipt_at: Date | null }>(`select first_receipt_at from public.orders where id = $1`, [second])).rows[0].first_receipt_at, null);
+  await fails(as(b, `select public.issue_download($1, $2)`, [second, GET]), 'CN_NOT_PAID');
+  const c = google(randomUUID());
+  await db.query(`insert into auth.users (id, email) values ($1, 'c@example.test')`, [c.sub]);
+  const third = await paid(c, 'bank-ref-r3');
+  const pending = await one<string>(c, `select public.issue_download($1, $2)`, [third, GET]);
+  assert.equal(await one(c, `select public.request_refund($1, 'change')`, [third]), 'refund_requested');
+  await fails(as(c, `select * from public.begin_download($1)`, [pending]), 'CN_ATTEMPT_UNUSABLE');
+  // 3. Verified receipt committed first: change of mind is refused; a remedy request is accepted.
+  const d = google(randomUUID());
+  await db.query(`insert into auth.users (id, email) values ($1, 'd@example.test')`, [d.sub]);
+  const fourth = await paid(d, 'bank-ref-r4');
+  const done = await one<string>(d, `select public.issue_download($1, $2)`, [fourth, GET]);
+  const [object] = await as<{ object_path: string; byte_length: number; sha256: string }>(d, `select * from public.begin_download($1)`, [done]);
+  assert.equal(object.sha256, registered.sha256, 'the signed object is the registered source file');
+  assert.equal(await one(d, `select public.finish_download($1, $2, $3, false)`, [done, Number(object.byte_length), object.sha256]), true);
+  await fails(as(d, `select public.request_refund($1, 'change')`, [fourth]), 'CN_CHANGE_OF_MIND_RESTRICTED');
+  assert.equal(await one(d, `select public.request_refund($1, 'remedy')`, [fourth]), 'refund_requested');
+  await db.close();
 });

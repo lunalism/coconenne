@@ -723,3 +723,19 @@ th[aria-sort="ascending"] .sortLink, th[aria-sort="descending"] .sortLink { colo
   .noticeFacts dd { margin-bottom: 6px; }
   .noticeId { max-width: none; }
 }
+
+/* Customer notices (purchase at checkout, download before the file button; same markup in Studio's preview). */
+.noticeDoc { display: grid; gap: 12px; padding: clamp(14px, 3vw, 20px); border: 1px solid #d4d8cb; border-top: 3px solid #668955; background: #fbfbf6; min-width: 0; }
+.noticeDoc .noticeTitle { margin: 0; font-size: 1.05rem; font-weight: var(--weight-strong); line-height: 1.4; }
+.noticeBody { display: grid; gap: 8px; font-size: 0.94rem; line-height: 1.65; overflow-wrap: anywhere; }
+.noticeBody p, .noticeBody ul { margin: 0; }
+.noticeBody ul { padding-left: 1.15em; display: grid; gap: 4px; }
+.noticeBody li::marker { color: #668955; }
+.noticeHeading { margin: 8px 0 0; font-size: 0.9rem; font-weight: var(--weight-strong); color: #3b5732; letter-spacing: 0.01em; }
+.noticeHeading:first-child { margin-top: 0; }
+.noticeVersion { margin: 0; padding-top: 10px; border-top: 1px solid #e3e5dc; color: var(--color-muted); font-size: 0.82rem; }
+.noticeStart { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; }
+.noticeConfirm { display: grid; gap: 8px; padding: 12px 14px; border-left: 3px solid #b5651d; background: #f7efe6; }
+/* Notice editor: editor and preview share the width, so the preview is about as wide as the customer's order form. */
+.noticeLayout { display: grid; gap: 24px; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+@media (max-width: 1100px) { .noticeLayout { grid-template-columns: minmax(0, 1fr); } }

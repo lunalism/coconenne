@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import { noticeTemplates } from '../lib/commerce/notice-templates.ts';
 
 /** Every cover <img> on the page decoded (served through next/image) and keeps the A4 ratio. */
 async function expectCoversLoaded(page: import('@playwright/test').Page) {
@@ -3167,7 +3168,7 @@ test('NOTICE-01: Studio 구매·다운로드 안내 — operator-only drafts wit
     await expect(page.locator('[data-notice-kind="download"] [data-active-summary]')).toContainText('활성 버전 mock-download-v1');
 
     // New draft: validation before any database call; the preview is the customer markup, text only.
-    await purchase.getByRole('button', { name: '새 초안' }).click();
+    await purchase.getByRole('button', { name: '새 초안', exact: true }).click();
     const editor = purchase.locator('[data-notice-editor="new"]');
     await editor.getByLabel('버전 ID', { exact: true }).fill('Bad ID');
     await editor.getByLabel('제목', { exact: true }).fill(TITLE);
@@ -3275,7 +3276,7 @@ test('NOTICE-01: Studio 구매·다운로드 안내 — operator-only drafts wit
 
     // 360 px: editor and preview stack in one column without horizontal overflow.
     await page.setViewportSize({ width: 360, height: 740 });
-    await purchase.getByRole('button', { name: '새 초안' }).click();
+    await purchase.getByRole('button', { name: '새 초안', exact: true }).click();
     await purchase.locator('[data-notice-editor="new"]').getByLabel('본문', { exact: true }).fill(BODY);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
     await page.screenshot({ path: info.outputPath('studio-notices-360.png'), fullPage: true });
@@ -3431,6 +3432,149 @@ test('EXPIRY-01: 24-hour payment deadline shown in KST; scheduled cancellation w
     await expect(page.getByLabel('사유').locator('option[value="change"]')).toHaveCount(1);
     await page.goto('/studio/audit');
     await expect(page.locator('main')).toContainText('입금 기한 만료로 자동 취소');
+    await context.close();
+  } finally {
+    await control({ shop: 'reset', consent: false, grant: null, resetMfa: true });
+  }
+});
+
+test('NOTICE-02: ready-made notices — loaded into the editor only (no save or activation), unsaved edits protected, unique ids; the activated template looks the same in the Studio preview and at checkout; 360 px (local mock)', async ({ browser }, info) => {
+  test.setTimeout(180_000);
+  const app = 'http://127.0.0.1:3277';
+  const mock = 'http://127.0.0.1:54329';
+  const control = (body: object) => fetch(`${mock}/__control`, { method: 'POST', body: JSON.stringify(body) });
+  const mockState = async () => (await fetch(`${mock}/__state`)).json();
+  const calls = async (name: string) => (await mockState()).rpc.filter((call: { name: string }) => call.name === name).length;
+  const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  const [purchaseId, downloadId] = [`purchase-${day}`, `download-${day}`];
+  const { purchase: P, download: D } = noticeTemplates;
+  // No notice versions at all: ordering stays closed and no template text reaches customers.
+  await control({ provider: 'google', resetMfa: true, grant: null, withOrder: false, consent: false, products: [], rpc: [], shop: 'reset' });
+  await control({ shop: { seed: 'two', purchaseConsent: false } });
+  try {
+    const { context, page } = await operatorPage(browser, app, '/studio/settings/notices');
+    const productHtml = async () => { const tab = await context.newPage(); await tab.goto('/books/bimoji-monthly-01'); const html = await tab.content(); await tab.close(); return html; };
+    let html = await productHtml();
+    expect(html).toContain('구매 안내가 확정되지 않아 아직 주문을 받지 않습니다');
+    expect(html).not.toContain(P.title);
+
+    await page.goto('/studio/settings/notices');
+    const purchase = page.locator('[data-notice-kind="purchase"]');
+    const download = page.locator('[data-notice-kind="download"]');
+    // Empty sections: the template is the primary action, writing from scratch the secondary one.
+    for (const section of [purchase, download]) {
+      const start = section.locator('[data-notice-start]');
+      await expect(start.getByRole('button')).toHaveText(['기본 안내문 불러오기', '직접 작성']);
+    }
+    await page.screenshot({ path: info.outputPath('notices-empty-1440.png'), fullPage: true });
+
+    // Load: id suggested (Seoul date), title and full body in the editor; nothing saved or activated.
+    await purchase.getByRole('button', { name: '기본 안내문 불러오기' }).click();
+    const editor = purchase.locator('[data-notice-editor="new"]');
+    await expect(editor.getByLabel('버전 ID', { exact: true })).toHaveValue(purchaseId);
+    await expect(editor.getByLabel('제목', { exact: true })).toHaveValue(P.title);
+    await expect(editor.getByLabel('본문', { exact: true })).toHaveValue(P.body);
+    await expect(editor.locator('[data-template-loaded]')).toContainText('아직 저장되지 않았고 고객에게 보이지 않습니다');
+    const preview = purchase.locator('[data-notice-preview]');
+    await expect(preview.locator('h4')).toHaveText(P.title);
+    await expect(preview.locator('h5')).toHaveText(['상품', '이용 범위', '결제와 입금 기한', '취소와 환불', '문의']);
+    await expect(preview).toContainText(`안내 버전 ${purchaseId}`);
+    expect(await calls('studio_consent_draft_save')).toBe(0);
+    expect(await calls('studio_consent_activate')).toBe(0);
+    await page.screenshot({ path: info.outputPath('notices-template-1440.png'), fullPage: true });
+
+    // Unsaved edits are not replaced without confirmation; cancel keeps them, confirm replaces them.
+    const bodyField = editor.getByLabel('본문', { exact: true });
+    await bodyField.fill(`${P.body}\n- TEST ONLY 운영자가 고친 줄`);
+    await editor.getByRole('button', { name: '기본 안내문 불러오기' }).click();
+    const confirm = editor.locator('[data-template-confirm]');
+    await expect(confirm).toContainText('저장하지 않은 변경은 사라집니다');
+    await confirm.getByRole('button', { name: '취소' }).click();
+    await expect(confirm).toHaveCount(0);
+    await expect(bodyField).toHaveValue(`${P.body}\n- TEST ONLY 운영자가 고친 줄`);
+    await editor.getByRole('button', { name: '기본 안내문 불러오기' }).click();
+    await confirm.getByRole('button', { name: '기본 안내문으로 바꾸기' }).click();
+    await expect(bodyField).toHaveValue(P.body);
+    await expect(editor.getByLabel('버전 ID', { exact: true })).toHaveValue(purchaseId); // an id already there is kept
+
+    // Saving is the operator's explicit step; it creates a draft only.
+    await editor.getByRole('button', { name: '초안 저장' }).click();
+    await expect(page.getByRole('status').filter({ hasText: `초안 ${purchaseId}을(를) 저장했습니다` })).toBeVisible();
+    const saved = (await mockState()).shop.notices.find((d: { id: string }) => d.id === purchaseId);
+    expect([saved.status, saved.title, saved.body]).toEqual(['draft', P.title, P.body]);
+    expect(await calls('studio_consent_activate')).toBe(0);
+    expect(await productHtml()).not.toContain(P.title);
+
+    // A saved draft with no unsaved edits loads without a question; a second template draft gets the next id.
+    const draftEditor = purchase.locator(`[data-notice-editor="${purchaseId}"]`);
+    await draftEditor.getByRole('button', { name: '기본 안내문 불러오기' }).click();
+    await expect(draftEditor.locator('[data-template-confirm]')).toHaveCount(0);
+    await draftEditor.getByRole('button', { name: '닫기' }).click();
+    await purchase.getByRole('button', { name: '기본 안내문으로 새 초안' }).click();
+    await expect(purchase.locator('[data-notice-editor="new"]').getByLabel('버전 ID', { exact: true })).toHaveValue(`${purchaseId}-2`);
+    await purchase.locator('[data-notice-editor="new"]').getByRole('button', { name: '닫기' }).click();
+    // While a draft editor is open, no start button can replace it.
+    await purchase.locator(`[data-notice-row="${purchaseId}"]`).getByRole('button', { name: '편집·활성화' }).click();
+    await expect(purchase.locator('[data-notice-start]')).toHaveCount(0);
+
+    // Writing from scratch, then loading: typed text is protected; the id is suggested only when empty.
+    await download.getByRole('button', { name: '직접 작성' }).click();
+    const own = download.locator('[data-notice-editor="new"]');
+    await expect(own.getByLabel('버전 ID', { exact: true })).toHaveValue('');
+    await expect(own.getByLabel('본문', { exact: true })).toHaveValue('');
+    await own.getByLabel('제목', { exact: true }).fill('TEST ONLY 직접 쓴 제목');
+    await own.getByRole('button', { name: '기본 안내문 불러오기' }).click();
+    await own.locator('[data-template-confirm]').getByRole('button', { name: '기본 안내문으로 바꾸기' }).click();
+    await expect(own.getByLabel('버전 ID', { exact: true })).toHaveValue(downloadId);
+    await expect(own.getByLabel('본문', { exact: true })).toHaveValue(D.body);
+    await expect(download.locator('[data-notice-preview] h5')).toHaveText(['받는 방법', '환불', '다시 받기', '받기가 안 될 때']);
+    await page.screenshot({ path: info.outputPath('notices-download-template-1440.png'), fullPage: true });
+    await own.getByRole('button', { name: '닫기' }).click();
+    expect((await mockState()).shop.notices.filter((d: { kind: string }) => d.kind === 'download')).toEqual([]);
+
+    // Activation stays the separate, explicit step (note + review check). With a download notice active (TEST ONLY
+    // fixture), the activated template opens ordering and customers see exactly the Studio preview.
+    await control({ consent: true });
+    await page.goto('/studio/settings/notices');
+    await purchase.locator(`[data-notice-row="${purchaseId}"]`).getByRole('button', { name: '편집·활성화' }).click();
+    const panel = purchase.locator(`[data-activate="${purchaseId}"]`);
+    await panel.getByLabel(/승인 기록/).fill('TEST ONLY 합성 승인 기록');
+    await panel.getByRole('checkbox').check();
+    await panel.getByRole('button', { name: '이 버전 활성화' }).click();
+    await expect(page.getByRole('status').filter({ hasText: `버전 ${purchaseId}을(를) 활성화했습니다` })).toBeVisible();
+    await expect(purchase.locator(`[data-notice-view="${purchaseId}"]`)).toContainText('활성 (고객에게 표시 중)');
+    const studioMarkup = await purchase.locator('[data-notice-preview] [data-customer-notice="purchase"]').innerHTML();
+
+    await page.goto('/books/bimoji-monthly-01');
+    const form = page.locator('form', { has: page.getByRole('heading', { name: '계좌이체로 주문' }) });
+    const customer = form.locator('[data-customer-notice="purchase"]');
+    expect(await customer.innerHTML()).toBe(studioMarkup);
+    await expect(customer.locator('h5')).toHaveText(['상품', '이용 범위', '결제와 입금 기한', '취소와 환불', '문의']);
+    await expect(form.getByRole('checkbox')).toHaveAttribute('required', '');
+    await expect(form).toContainText(`위 안내(버전 ${purchaseId})를 확인하고 주문합니다.`);
+    await customer.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: info.outputPath('checkout-notice-1440.png'), fullPage: true });
+    await page.setViewportSize({ width: 360, height: 740 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+    await form.screenshot({ path: info.outputPath('checkout-notice-360.png') });
+
+    // The order records the version it accepted; the order page shows that text with the same layout.
+    await form.getByRole('radio', { name: '테스트은행' }).check();
+    await form.getByLabel('입금자명').fill('합성 입금자');
+    await form.getByRole('checkbox').check();
+    await form.getByRole('button', { name: '₩1,500 주문하기' }).click();
+    await expect(page).toHaveURL(/\/orders\/[0-9a-f-]{36}$/);
+    await expect(page.locator('main')).toContainText(`구매 안내 동의: 버전 ${purchaseId}`);
+    const accepted = page.locator('[data-accepted-notice]');
+    await accepted.locator('summary').click();
+    await expect(accepted.locator('h5')).toHaveText(['상품', '이용 범위', '결제와 입금 기한', '취소와 환불', '문의']);
+    expect((await mockState()).shop.shopOrders[0].consent_doc).toBe(purchaseId);
+
+    // Studio at 360 px: template editor and preview in one column.
+    await page.goto('/studio/settings/notices');
+    await download.getByRole('button', { name: '기본 안내문으로 새 초안' }).click();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+    await page.screenshot({ path: info.outputPath('notices-template-360.png'), fullPage: true });
     await context.close();
   } finally {
     await control({ shop: 'reset', consent: false, grant: null, resetMfa: true });

@@ -92,7 +92,7 @@ const blockers = (shop, product, downloadConsent) => {
   if (!product.description) list.push('no_description');
   if (!product.cover_path) list.push('no_cover');
   if (!product.asset) list.push('no_file'); else if (!product.verified) list.push('file_unverified');
-  if (!shop.purchaseConsent) list.push('no_purchase_notice');
+  if (!activePurchaseDoc(shop)) list.push('no_purchase_notice'); // any active purchase version, as catalog_sale in SQL
   if (!downloadConsent) list.push('no_download_notice');
   return list;
 };

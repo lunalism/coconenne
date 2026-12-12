@@ -6,6 +6,7 @@ import { DownloadNotice, PurchaseNotice } from '@/components/notice-text';
 import { PendingButton } from '@/components/pending-button';
 import { exactKst } from '@/lib/admin/list';
 import { errorMessage } from '@/lib/commerce/errors';
+import { NOTICE_TEMPLATE_REVISION, noticeTemplates, suggestNoticeId } from '@/lib/commerce/notice-templates';
 import {
   cleanNoticeBody, cleanNoticeTitle, noticeDraftErrors, noticeKindInfo, noticeKinds, NOTICE_BODY_MAX, NOTICE_NOTE_MAX,
   type NoticeActivateState, type NoticeDoc, type NoticeDraftState, type NoticeKind,
@@ -16,7 +17,9 @@ export type NoticesResult = { ok: true; docs: NoticeDoc[]; published: number | n
 type DraftAction = (state: NoticeDraftState, form: FormData) => Promise<NoticeDraftState>;
 type ActivateAction = (state: NoticeActivateState, form: FormData) => Promise<NoticeActivateState>;
 export type NoticeActions = { save: DraftAction; remove: DraftAction; activate: ActivateAction };
-type Selection = { kind: NoticeKind; id: string | null; seed?: { title: string; body: string } };
+// seed: starting text of a new draft — a stored version's text, or the ready-made template (with a suggested id).
+type Seed = { id?: string; title: string; body: string; template?: boolean };
+type Selection = { kind: NoticeKind; id: string | null; seed?: Seed };
 
 const statusPill = { active: ['ok', '활성'], draft: ['info', '초안'], retired: ['muted', '보관'] } as const;
 // CN_CONSENT_* messages already say nothing changed; any other failure (network, server) says so explicitly.
@@ -45,14 +48,14 @@ export function NoticesView({ result, actions }: { result: NoticesResult; action
       활성화한 버전과 보관된 버전의 문구는 고칠 수 없습니다. 주문과 다운로드마다 동의한 버전이 기록되고, 새 버전을 활성화해도 이전 기록은 바뀌지 않습니다.
       판매자 정보와 문의 창구는 안내 문구와 별도로 <em>판매자·고객지원</em>에 저장한 값이 화면에 표시됩니다.
     </p>
-    {noticeKinds.map((kind) => <KindSection key={kind} kind={kind} docs={result.docs.filter((doc) => doc.kind === kind)}
+    {noticeKinds.map((kind) => <KindSection key={kind} kind={kind} docs={result.docs.filter((doc) => doc.kind === kind)} taken={result.docs.map((doc) => doc.id)}
       impact={kind === 'purchase' ? result.published : result.paid} selected={selected?.kind === kind ? selected : null}
       onSelect={select} onFlash={setFlash} actions={actions} />)}
   </div>;
 }
 
-function KindSection({ kind, docs, impact, selected, onSelect, onFlash, actions }: {
-  kind: NoticeKind; docs: NoticeDoc[]; impact: number | null; selected: Selection | null;
+function KindSection({ kind, docs, taken, impact, selected, onSelect, onFlash, actions }: {
+  kind: NoticeKind; docs: NoticeDoc[]; taken: string[]; impact: number | null; selected: Selection | null;
   onSelect: (next: Selection | null) => void; onFlash: (message: string) => void; actions?: NoticeActions;
 }) {
   const info = noticeKindInfo[kind];
@@ -80,17 +83,26 @@ function KindSection({ kind, docs, impact, selected, onSelect, onFlash, actions 
           {open?.id === doc.id ? '닫기' : doc.status === 'draft' ? '편집·활성화' : '보기'}
         </Button>
       </li>)}
-    </ul> : <p className={s.meta}>아직 만든 버전이 없습니다.</p>}
-    {!(selected && selected.id === null) && <div><Button size="compact-sm" variant="light" disabled={!actions}
-      onClick={() => onSelect({ kind, id: null })}>새 초안</Button></div>}
-    {selected && selected.id === null && <DraftEditor key={`${kind}:new`} kind={kind} doc={null} seed={selected.seed} active={active}
+    </ul> : <p className={s.meta}>아직 만든 버전이 없습니다. 기본 안내문을 불러와 검토하고 고친 뒤 초안으로 저장할 수 있습니다.</p>}
+    {/* Hidden while a draft editor is open, so starting another draft never discards its unsaved text. */}
+    {!(selected && (selected.id === null || open?.status === 'draft')) && <div className={s.noticeStart} data-notice-start>
+      {docs.length === 0
+        ? <><Button size="sm" disabled={!actions} onClick={() => onSelect({ kind, id: null, seed: templateSeed(kind, taken) })}>기본 안내문 불러오기</Button>
+          <Button size="sm" variant="default" disabled={!actions} onClick={() => onSelect({ kind, id: null })}>직접 작성</Button></>
+        : <><Button size="compact-sm" variant="light" disabled={!actions} onClick={() => onSelect({ kind, id: null })}>새 초안</Button>
+          <Button size="compact-sm" variant="default" disabled={!actions} onClick={() => onSelect({ kind, id: null, seed: templateSeed(kind, taken) })}>기본 안내문으로 새 초안</Button></>}
+    </div>}
+    {selected && selected.id === null && <DraftEditor key={`${kind}:new:${selected.seed?.template ? 'template' : selected.seed ? 'copy' : 'blank'}`} kind={kind} doc={null} seed={selected.seed} taken={taken} active={active}
       impact={impact} actions={actions} onClose={() => onSelect(null)} onSaved={(id, message) => { onSelect({ kind, id }); onFlash(message); }} />}
-    {open && open.status === 'draft' && <DraftEditor key={`${kind}:${open.id}`} kind={kind} doc={open} active={active}
+    {open && open.status === 'draft' && <DraftEditor key={`${kind}:${open.id}`} kind={kind} doc={open} taken={taken} active={active}
       impact={impact} actions={actions} onClose={() => onSelect(null)} onSaved={(id, message) => { onSelect(id ? { kind, id } : null); onFlash(message); }} />}
     {open && open.status !== 'draft' && <VersionView doc={open} canCopy={!!actions}
       onCopy={() => onSelect({ kind, id: null, seed: { title: open.title, body: open.body } })} />}
   </section>;
 }
+
+const templateSeed = (kind: NoticeKind, taken: string[]): Seed => ({ ...noticeTemplates[kind], id: suggestNoticeId(kind, taken), template: true });
+const loadedMessage = `기본 안내문(${NOTICE_TEMPLATE_REVISION} 판)을 불러왔습니다. 아직 저장되지 않았고 고객에게 보이지 않습니다. 검토하고 필요하면 고친 뒤 초안으로 저장해 주세요.`;
 
 function Preview({ kind, id, title, body, scope }: { kind: NoticeKind; id: string; title: string; body: string; scope: string }) {
   const notice = { id: id || '미정', title: title || '(제목 없음)', body: body || '(본문 없음)' };
@@ -104,7 +116,7 @@ function Preview({ kind, id, title, body, scope }: { kind: NoticeKind; id: strin
 }
 
 function VersionView({ doc, canCopy, onCopy }: { doc: NoticeDoc; canCopy: boolean; onCopy: () => void }) {
-  return <div className={s.sellerLayout} data-notice-view={doc.id}>
+  return <div className={s.noticeLayout} data-notice-view={doc.id}>
     <div className={s.stack}>
       <dl className={s.noticeFacts}>
         <dt>상태</dt><dd>{doc.status === 'active' ? '활성 (고객에게 표시 중)' : '보관 (더 이상 표시·동의되지 않음)'}</dd>
@@ -122,8 +134,8 @@ function VersionView({ doc, canCopy, onCopy }: { doc: NoticeDoc; canCopy: boolea
   </div>;
 }
 
-function DraftEditor({ kind, doc, seed, active, impact, actions, onClose, onSaved }: {
-  kind: NoticeKind; doc: NoticeDoc | null; seed?: { title: string; body: string }; active: NoticeDoc | null; impact: number | null;
+function DraftEditor({ kind, doc, seed, taken, active, impact, actions, onClose, onSaved }: {
+  kind: NoticeKind; doc: NoticeDoc | null; seed?: Seed; taken: string[]; active: NoticeDoc | null; impact: number | null;
   actions?: NoticeActions; onClose: () => void; onSaved: (id: string | null, message: string) => void;
 }) {
   // Outcomes are reported from the action itself: a successful save or delete re-renders the page with new
@@ -139,10 +151,24 @@ function DraftEditor({ kind, doc, seed, active, impact, actions, onClose, onSave
     if (next.status === 'saved') onSaved(null, `초안 ${next.id}을(를) 삭제했습니다.`);
     return next;
   }, { status: 'idle' });
-  const [id, setId] = useState(doc?.id ?? '');
+  const [id, setId] = useState(doc?.id ?? seed?.id ?? '');
   const [title, setTitle] = useState(doc?.title ?? seed?.title ?? '');
   const [body, setBody] = useState(doc?.body ?? seed?.body ?? '');
   const [touched, setTouched] = useState(false);
+  // Loading the template replaces only the editor's fields (nothing is saved or activated). Text typed since the
+  // editor opened is never replaced without an explicit confirmation.
+  const [loaded, setLoaded] = useState(!doc && !!seed?.template);
+  const [confirmLoad, setConfirmLoad] = useState(false);
+  const template = noticeTemplates[kind];
+  const start = { title: doc?.title ?? seed?.title ?? '', body: doc?.body ?? seed?.body ?? '' };
+  const edited = (title !== start.title || body !== start.body) && !(title === template.title && body === template.body);
+  const applyTemplate = () => {
+    setTitle(template.title);
+    setBody(template.body);
+    if (!doc && !id.trim()) setId(suggestNoticeId(kind, taken));
+    setConfirmLoad(false);
+    setLoaded(true);
+  };
 
 
   const disabled = !actions;
@@ -158,7 +184,15 @@ function DraftEditor({ kind, doc, seed, active, impact, actions, onClose, onSave
   return <div className={s.stack} data-notice-editor={doc?.id ?? 'new'}>
     {failed && <p className={s.note} role="alert">{failure(failed)}</p>}
     {saveState.status === 'invalid' && invalidNow && <p className={s.note} role="alert">형식을 확인할 항목이 있습니다. 아무것도 저장되지 않았습니다.</p>}
-    <div className={s.sellerLayout}>
+    {loaded && !confirmLoad && <p className={s.note} role="status" data-template-loaded>{loadedMessage}</p>}
+    {confirmLoad && <div className={s.noticeConfirm} role="alertdialog" aria-labelledby={`replace-${kind}`} data-template-confirm>
+      <p id={`replace-${kind}`}><strong>작성 중인 제목과 본문을 기본 안내문으로 바꿀까요?</strong> 저장하지 않은 변경은 사라집니다.{doc ? ' 저장된 초안은 ‘초안 저장’을 누르기 전까지 바뀌지 않습니다.' : ''}</p>
+      <div className={s.noticeStart}>
+        <Button size="compact-sm" color="red" onClick={applyTemplate}>기본 안내문으로 바꾸기</Button>
+        <Button size="compact-sm" variant="default" onClick={() => setConfirmLoad(false)}>취소</Button>
+      </div>
+    </div>}
+    <div className={s.noticeLayout}>
       <form action={saveAction} className={s.stack} noValidate onSubmit={() => setTouched(true)}>
         <input type="hidden" name="kind" value={kind} />
         <input type="hidden" name="expected" value={doc?.body_sha256 ?? ''} />
@@ -172,6 +206,7 @@ function DraftEditor({ kind, doc, seed, active, impact, actions, onClose, onSave
           error={shown('body')} autosize minRows={10} maxRows={28} />
         <div className={s.sellerActions}>
           <PendingButton pendingLabel="저장 중…" disabled={disabled}>초안 저장</PendingButton>
+          <Button variant="default" disabled={disabled} onClick={() => (edited ? setConfirmLoad(true) : applyTemplate())}>기본 안내문 불러오기</Button>
           <Button variant="subtle" onClick={onClose}>닫기</Button>
           <span className={s.meta} role="status" aria-live="polite">
             {dirty ? '저장하지 않은 변경이 있습니다 · 초안은 고객에게 보이지 않습니다' : '저장된 초안과 같습니다 · 고객에게 보이지 않는 초안입니다'}

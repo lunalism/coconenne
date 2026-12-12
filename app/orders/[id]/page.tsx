@@ -1,3 +1,4 @@
+import { NoticeBody } from '@/components/notice-text';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { reportTransfer, requestRefund } from '@/app/orders/actions';
@@ -75,7 +76,7 @@ export default async function Order({ params, searchParams }: {
         {order.status === 'refund_requested' && <p>새 다운로드는 중지됩니다. 환불 검토 결과는 운영자가 확인 후 안내합니다.</p>}
         {purchaseConsent && <p className={s.meta}>구매 안내 동의: 버전 {purchaseConsent.document_id} · {seoul(purchaseConsent.recorded_at)} KST</p>}
         {acceptedNotice && <details data-accepted-notice><summary className={s.meta}>주문할 때 확인한 구매 안내 보기 (버전 {acceptedNotice.id})</summary>
-          <h3>{acceptedNotice.title}</h3><p style={{ whiteSpace: 'pre-wrap' }}>{acceptedNotice.body}</p></details>}
+          <div className={s.noticeDoc}><h3 className={s.noticeTitle}>{acceptedNotice.title}</h3><NoticeBody body={acceptedNotice.body} /><p className={s.noticeVersion}>{`안내 버전 ${acceptedNotice.id}`}</p></div></details>}
         {downloadConsents.length > 0 && <p className={s.meta}>다운로드 안내 동의 {downloadConsents.length}회 · 최근 버전 {downloadConsents.at(-1)!.document_id}</p>}
       </div>
       {order.status === 'awaiting_payment' && payment && !expiring && <>

@@ -113,7 +113,7 @@ export function Download({ order, endpoint, fileName, consent }: {
   }
 
   return <div>
-    {consent && <DownloadNotice notice={consent} />}
+    {consent && <div style={{ marginBottom: 12 }}><DownloadNotice notice={consent} /></div>}
     <Checkbox checked={agreed} onChange={(event) => setAgreed(event.currentTarget.checked)}
       label={consent ? noticeKindInfo.download.agree(consent.id) : '즉시 제공 및 전체 파일 수신 후 단순 변심 환불 제한 안내를 확인했습니다.'} />
     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>

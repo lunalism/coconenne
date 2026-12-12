@@ -77,6 +77,35 @@ export function parseNoticeDocs(value: unknown): NoticeDoc[] {
   });
 }
 
+/**
+ * How a stored notice body is laid out for customers (components/notice-text.tsx), as plain data — never HTML.
+ * A line “[…]” on its own is a section heading; consecutive lines starting “- ” (or “• ”) form a list; any other
+ * run of non-blank lines is a paragraph (line breaks kept); blank lines separate blocks. Only those markers are
+ * dropped; every other character is shown as written. The stored body (and its hash) is unchanged.
+ */
+export type NoticeBlock = { type: 'heading'; text: string } | { type: 'list'; items: string[] } | { type: 'paragraph'; text: string };
+export function noticeBlocks(body: string): NoticeBlock[] {
+  const blocks: NoticeBlock[] = [];
+  let paragraph: string[] = [];
+  let list: string[] | null = null;
+  const flush = () => {
+    if (paragraph.length) blocks.push({ type: 'paragraph', text: paragraph.join('\n') });
+    if (list) blocks.push({ type: 'list', items: list });
+    paragraph = []; list = null;
+  };
+  for (const raw of body.replace(/\r\n?/g, '\n').split('\n')) {
+    const line = raw.trimEnd();
+    const heading = /^\[(.+)\]$/.exec(line.trim());
+    const item = /^\s*[-•]\s+(.*)$/.exec(line);
+    if (!line.trim()) flush();
+    else if (heading) { flush(); blocks.push({ type: 'heading', text: heading[1].trim() }); }
+    else if (item) { if (paragraph.length) flush(); (list ??= []).push(item[1]); }
+    else { if (list) flush(); paragraph.push(line); }
+  }
+  flush();
+  return blocks;
+}
+
 export type NoticeDraftState =
   | { status: 'idle' }
   | { status: 'saved'; id: string; sha: string; changed: boolean }
