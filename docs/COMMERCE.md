@@ -35,5 +35,14 @@ Working copy: “첫 다운로드 전에는 취소·환불이 가능합니다. �
 Legal references/revalidation: SECURITY_PRIVACY and RESEARCH. Exact time windows and operational text require verification before launch; do not imply indefinite pre-download eligibility without a published policy.
 
 ## Notifications
+### Operator: customer transfer notices (Telegram, DEC-058; migration 8 applied in production 2026-12-12, owner-observed)
+- Trigger: the first successful `report_transfer` of an order (“입금했습니다”). Repeated or concurrent presses record nothing new and queue nothing new (order row lock, `notification_outbox` primary key `(order_id, 'transfer_reported')`).
+- Content, plain text: “입금 확인 요청 · 실제 입금 확인 전”, order number, title snapshot, expected amount, and one URL button “스튜디오에서 주문 확인” to `<COCONENNE_SITE_URL>/studio/orders/<order id>`. Never customer names, depositor names, emails, bank details, download links or credentials.
+- Delivery: the customer's server action awaits one pass after the notice is committed: secret-key claim (`queued → attempted`, attempt number, 45 s lease) → one Telegram `sendMessage` with a 6 s timeout → outcome for that attempt (`provider_accepted`, or `failed` with a short code such as `timeout`, `network`, `api_400`, `api_502`). A failure never rolls back the notice, never blocks checkout or confirmation, and is never shown to the customer (whose page only says the notice was received). `provider_accepted` means Telegram accepted the message, not that anyone read it; `delivered` is never used.
+- Retries: only by an operator in Studio → 주문 상세 (`다시 보내기` / `지금 보내기`), for a queued row, a failed row or an attempt whose lease passed without an outcome, while the order awaits payment. There is no automatic retry or cron. A retry after a timeout, network error, 5xx, unreadable answer or a crash after acceptance may produce a duplicate message; Studio warns before such a retry. Delivery is at-least-once on retry, never exactly-once.
+- Off by default: without `VERCEL_ENV=production`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, an https `COCONENNE_SITE_URL` and `SUPABASE_SECRET_KEY`, nothing is sent and the row stays queued (Studio shows why). An order confirmed before its notification was claimed is not announced (`order_not_awaiting`).
+- Telegram never approves a payment: confirmation is only `confirm_payment` in Studio under full operator authorization.
+
+### Customer: library ready (not built)
 Proposed information-only template: product and order reference, “입금이 확인되어 교재가 준비되었습니다”, button to authenticated library.
 No raw asset token or PII in URL. Provider/template/business registration, customer phone processing, failure retry/backoff and email fallback must be configured and tested. Use stable outbox IDs; retries must not duplicate grants or falsely label queued messages as delivered.

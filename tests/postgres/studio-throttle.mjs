@@ -305,6 +305,46 @@ try {
     'handwriting', 'a product inserted without a category defaults to handwriting');
   results.push(`G product URLs: ${CONNECTIONS} simultaneous registrations -> ${CONNECTIONS} distinct consecutive diary-000001..; ${CONNECTIONS} simultaneous retries of one request -> 1 product, 1 number`);
 
+  // H. Operator notifications (migration 8). Simultaneous “입금했습니다” presses queue one outbox row; simultaneous
+  //    server claims send at most once per attempt; simultaneous operator retries re-queue once.
+  await operator(setup, bound, `select public.studio_payment_account_set_status($1, 'active')`, [account]); // F ends with it inactive
+  const reporter = await newCustomer();
+  const reportedOrder = (await customer(setup, reporter.user, reporter.sid, placeSql, [account]))[0].id;
+  const reports = await Promise.all(clients.map((client) => customer(client, reporter.user, reporter.sid, 'select public.report_transfer($1) as at', [reportedOrder])));
+  assert.equal(new Set(reports.map((rows) => rows[0].at.toISOString())).size, 1, 'every press gets the one recorded time');
+  const outboxRows = async () => (await setup.query(`select state, attempts from public.notification_outbox where order_id = $1 and kind = 'transfer_reported'`, [reportedOrder])).rows;
+  assert.deepEqual(await outboxRows(), [{ state: 'queued', attempts: 0 }]);
+  assert.equal(Number((await setup.query(`select count(*) from public.audit_events where order_id = $1 and kind = 'transfer_reported'`, [reportedOrder])).rows[0].count), 1);
+  const serviceCall = async (client, sql, params) => {
+    await client.query('begin');
+    await client.query('set local role service_role');
+    try { const rows = (await client.query(sql, params)).rows; await client.query('commit'); return rows; }
+    catch (error) { await client.query('rollback'); throw error; }
+  };
+  const claimSql = 'select * from public.operator_notification_claim($1)';
+  const won = (await Promise.all(clients.map((client) => serviceCall(client, claimSql, [reportedOrder])))).filter((rows) => rows.length);
+  assert.equal(won.length, 1, 'one claim wins');
+  assert.equal(won[0][0].attempt, 1);
+  assert.deepEqual(await outboxRows(), [{ state: 'attempted', attempts: 1 }]);
+  const claimAll = async () => (await Promise.all(clients.map((client) => serviceCall(client, claimSql, [reportedOrder])))).filter((rows) => rows.length).length;
+  assert.equal(await claimAll(), 0, 'no claim while attempt 1 holds its lease');
+  const represses = await Promise.all(clients.map((client) => customer(client, reporter.user, reporter.sid, 'select public.report_transfer($1) as at', [reportedOrder])));
+  assert.equal(new Set(represses.map((rows) => rows[0].at.toISOString())).size, 1, 'repeat presses after the claim keep the one time');
+  assert.deepEqual(await outboxRows(), [{ state: 'attempted', attempts: 1 }], 'repeat presses add no queue entry and no attempt');
+  const finishes = await Promise.all(clients.map((client) => serviceCall(client, `select public.operator_notification_finish($1, 1, 'failed', 'timeout') as ok`, [reportedOrder])));
+  assert.equal(finishes.filter((rows) => rows[0].ok).length, 1, 'one outcome recorded');
+  assert.equal(await claimAll(), 0, 'a failed attempt is not claimed again without an operator retry');
+  const requeues = await Promise.all(clients.map((client) => operator(client, bound, 'select public.studio_notification_requeue($1) as r', [reportedOrder])));
+  assert.ok(requeues.every((rows) => rows[0].r === 'queued'));
+  assert.equal(Number((await setup.query(`select count(*) from public.audit_events where order_id = $1 and kind = 'operator_notification_requeued'`, [reportedOrder])).rows[0].count), 1, 'one requeue audited');
+  const reclaims = (await Promise.all(clients.map((client) => serviceCall(client, claimSql, [reportedOrder])))).filter((rows) => rows.length);
+  assert.equal(reclaims.length, 1);
+  assert.equal(reclaims[0][0].attempt, 2);
+  assert.equal((await serviceCall(setup, `select public.operator_notification_finish($1, 1, 'accepted', null) as ok`, [reportedOrder]))[0].ok, false, 'a stale attempt-1 outcome changes nothing');
+  assert.deepEqual(await outboxRows(), [{ state: 'attempted', attempts: 2 }]);
+  assert.equal(await claimAll(), 0, 'no claim while attempt 2 holds its lease');
+  results.push(`H operator notifications: ${CONNECTIONS} simultaneous notices -> 1 outbox row, 1 audit row; ${CONNECTIONS} simultaneous claims -> 1 (attempt 1); ${CONNECTIONS} claims during its lease -> 0; ${CONNECTIONS} repeat notices -> still 1 row, attempts 1; ${CONNECTIONS} outcomes -> 1; ${CONNECTIONS} claims after failure -> 0; ${CONNECTIONS} operator retries -> 1 requeue; ${CONNECTIONS} claims -> 1 (attempt 2); stale attempt-1 outcome refused; ${CONNECTIONS} claims during attempt 2 -> 0`);
+
   console.log(`PostgreSQL ${version}, default isolation ${isolation}, ${CONNECTIONS} connections`);
   for (const line of results) console.log(`PASS ${line}`);
 } finally {

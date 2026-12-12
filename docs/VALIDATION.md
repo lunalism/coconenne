@@ -15,6 +15,9 @@ Legal compliance not certified; final terms/current requirements to be verified 
 ## 2026-12-11 application update
 Application checks for the Supabase/Google foundation are recorded in [HANDOFF](HANDOFF.md). Live Supabase, Google OAuth, Vercel deployment, provider delivery and real analytics remain NOT RUN. The 2026-12-06 "local clone synchronization blocked" note is historical; later sessions had local write access.
 
+## 2026-12-12 operator Telegram notifications (session 29)
+Mocked Telegram only: unit tests with a fake `fetch` (NOTIFY-UNIT-01…05), PGlite SQL (NOTIFY-01, migration 8 state check, STUDIO-06 privileges, `verify.sql`), and browser tests against a loopback Telegram stand-in (NOTIFY-01 on 3277 with synthetic settings, NOTIFY-02 on 3278 without settings). Results in HANDOFF session 29. `tests/postgres/studio-throttle.mjs` gained section H (25 simultaneous notices → 1 outbox row; 25 claims → 1; 25 outcomes → 1; 25 operator retries → 1 requeue; 25 claims → attempt 2; plus 0 claims during an active lease or after a failure, repeat notices after the claim → still 1 row, stale outcome refused); **passed 2026-12-12** on PostgreSQL 17.12, socket only (HANDOFF session 29). No real Telegram message, live SQL or deployment.
+
 ## Studio throttle on real PostgreSQL (opt-in, session 15)
 `pnpm test:postgres` runs `tests/postgres/studio-throttle.mjs`. PGlite has a single connection, so this script is the check that simultaneous MFA attempts from separate connections can't get past the 5-per-15-minutes limit. It also checks that the API roles can't record or reset attempts.
 - **Disposable cluster only.** Connection settings come from the standard libpq variables. `PGHOST` must be a Unix-socket directory or a loopback address. The script refuses any cluster that already has `anon`, `authenticated` or `service_role`, and it never connects to Supabase. It creates its own database and roles, and drops both at the end.

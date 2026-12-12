@@ -20,6 +20,7 @@ import { orderStatus } from '@/lib/labels';
 import type { CategoryRow } from '@/lib/admin/products';
 import { catalogPathFor, coverUrl, productPath } from '@/lib/commerce/readiness';
 import { productListQuery, type ProductDrawerTab } from '@/lib/admin/paths';
+import { noticeView, type NoticeRow } from '@/lib/admin/notifications';
 import s from '@/app/site.module.css';
 
 // Page bodies for the Studio dashboard. They render data they are given and authorize nothing:
@@ -37,6 +38,8 @@ export type OrderListRow = {
   created_at: string; paid_at: string | null; refund_requested_at: string | null; refund_reason: string | null; purchase_notice: string | null;
   /** Bank-transfer snapshot (null for orders placed before migration 7) and the customer's “입금했습니다” notice. */
   payment?: { bank_name: string; depositor_name: string } | null; transfer_reported_at?: string | null;
+  /** The operator's Telegram notification for the customer's notice (migration 8), if one was queued. */
+  notice?: Pick<NoticeRow, 'state'> | null;
 };
 export type AttemptListRow = { id: string; order_number: string; title: string; outcome: string; tone: Tone; created_at: string; received_at: string | null };
 export type AuditListRow = { id: number; occurred_at: string; kind: string; actor: string | null; order: string | null; detail: Record<string, unknown> };
@@ -263,9 +266,33 @@ function waiting(order: OrderListRow, now: Date) {
   return '—';
 }
 
-export function OrdersView({ base, range, result, products, product, status, open, sort, list, confirm, now = new Date() }: {
+// The list reads only the outbox state (a column since migration 1), so it keeps working before migration 8.
+const listNotice: Partial<Record<NoticeRow['state'], string>> = { queued: '텔레그램 미전송', attempted: '텔레그램 결과 확인 필요', failed: '텔레그램 알림 실패' };
+
+/**
+ * Payment confirmation for one order, against the real bank transaction. The same form in the order list
+ * and in the exact-order view; `back` 'order' returns to the latter. Without an action (local review copy)
+ * every control is disabled.
+ */
+export function ConfirmPaymentForm({ order, action, back }: { order: OrderListRow; action?: Action; back?: 'order' }) {
+  return <form action={action} className={s.stack}>
+    {back && <input type="hidden" name="return" value={back} />}
+    <p className={s.meta}>주문 {exactKst(order.created_at)} · 구매 안내 동의 버전: {order.purchase_notice ?? '기록 없음'}</p>
+    <TextInput name="evidence" required maxLength={200} label="입금 확인 참조" disabled={!action}
+      description="은행 거래 참조 번호 등 내부 메모. 계좌번호나 입금자 실명을 적지 마세요." autoComplete="off" />
+    <TextInput name="amount" required inputMode="numeric" label="통장에 실제로 들어온 금액(원)" disabled={!action} autoComplete="off"
+      description={`주문 금액 ${won(order.price_krw)}과 같아야 확인됩니다.`} />
+    <label><input type="checkbox" name="matched" required disabled={!action} /> 통장 입금 내역에서{order.payment ? ` ${order.payment.bank_name} 계좌, 입금자명 ${order.payment.depositor_name},` : ''} 금액을 직접 확인했습니다</label>
+    <div><PendingButton size="xs" disabled={!action}>입금 확인</PendingButton></div>
+    {!action && <p className={s.meta}>{disabledNote}</p>}
+  </form>;
+}
+
+export function OrdersView({ base, range, result, products, product, status, open, sort, list, confirm, orderHref, now = new Date() }: {
   base: string; range: StudioRange; result: Metrics; products: { slug: string; title: string }[];
-  product: string; status: string; open: boolean; sort: string; list: List<OrderListRow>; confirm?: (id: string) => Action; now?: Date;
+  product: string; status: string; open: boolean; sort: string; list: List<OrderListRow>; confirm?: (id: string) => Action;
+  /** Exact-order view link (real Studio only; the local review copy has no such page). */
+  orderHref?: (id: string) => string; now?: Date;
 }) {
   const path = `${base}/orders`;
   const filters = { ...(open ? {} : rangeQuery(range)), product, status, open: open ? '1' : undefined };
@@ -307,32 +334,87 @@ export function OrdersView({ base, range, result, products, product, status, ope
               <SortHeader label="주문 시각" list="orders" asc="created_asc" desc="created_desc" current={sort} path={path} params={filters} />
               <th scope="col">대기·처리</th><th scope="col">처리</th></tr></thead>
             <tbody>{list.rows.map((order) => <tr key={order.id}>
-              <th scope="row" className={s.mono}>{order.order_number}</th>
+              <th scope="row" className={s.mono}>{orderHref ? <Link href={orderHref(order.id)} aria-label={`주문 ${order.order_number} 상세`}>{order.order_number}</Link> : order.order_number}</th>
               <td><Issue title={order.title_snapshot} /></td>
               <td><Pill tone={orderTone[order.status]}>{orderStatus[order.status]}</Pill>
                 {order.payment && <span className={s.cellNote}>{order.payment.bank_name} · 입금자 {order.payment.depositor_name}</span>}
                 {order.status === 'awaiting_payment' && order.transfer_reported_at && <span className={s.cellNote} title={exactKst(order.transfer_reported_at)}>고객 입금 알림 {shortKst(order.transfer_reported_at)} (확인 아님)</span>}
+                {order.status === 'awaiting_payment' && order.notice && listNotice[order.notice.state] && <span className={s.cellNote} data-tone="danger">{listNotice[order.notice.state]}</span>}
                 {order.refund_reason && <span className={s.cellNote}>{order.refund_reason === 'change' ? '단순 변심' : '안내와 다르거나 정상 제공되지 않음'}</span>}</td>
               <td className={s.num}>{won(order.price_krw)}</td>
               <td><Time at={order.created_at} /></td>
               <td>{waiting(order, now)}</td>
               <td>{order.status === 'awaiting_payment' ? <details className={s.rowAction}>
                 <summary>입금 확인</summary>
-                <form action={confirm?.(order.id)} className={s.stack}>
-                  <p className={s.meta}>주문 {exactKst(order.created_at)} · 구매 안내 동의 버전: {order.purchase_notice ?? '기록 없음'}</p>
-                  <TextInput name="evidence" required maxLength={200} label="입금 확인 참조" disabled={!confirm}
-                    description="은행 거래 참조 번호 등 내부 메모. 계좌번호나 입금자 실명을 적지 마세요." autoComplete="off" />
-                  <TextInput name="amount" required inputMode="numeric" label="통장에 실제로 들어온 금액(원)" disabled={!confirm} autoComplete="off"
-                    description={`주문 금액 ${won(order.price_krw)}과 같아야 확인됩니다.`} />
-                  <label><input type="checkbox" name="matched" required disabled={!confirm} /> 통장 입금 내역에서{order.payment ? ` ${order.payment.bank_name} 계좌, 입금자명 ${order.payment.depositor_name},` : ''} 금액을 직접 확인했습니다</label>
-                  <div><PendingButton size="xs" disabled={!confirm}>입금 확인</PendingButton></div>
-                  {!confirm && <p className={s.meta}>{disabledNote}</p>}
-                </form>
+                <ConfirmPaymentForm order={order} action={confirm?.(order.id)} />
               </details> : <span className={s.meta}>—</span>}</td>
             </tr>)}</tbody>
           </table></div>
           <Pager path={path} params={listParams} page={list.page} total={list.total} />
         </>}
+    </section>
+  </div>;
+}
+
+// ---------------------------------------------------------------------------------------------
+// 주문 상세 (Telegram button destination)
+
+const noticeOutcome: Record<string, string> = {
+  accepted: '텔레그램이 알림을 받았습니다.',
+  failed: '알림을 보내지 못했습니다. 아래 상태를 확인해 주세요.',
+  unconfigured: '텔레그램 알림이 설정되지 않아 보내지 않았습니다. 알림은 대기 상태로 남습니다.',
+  skipped: '보낼 알림이 없습니다. 이미 처리되었거나 다른 요청이 보내는 중입니다.',
+};
+
+/**
+ * One order, readable on a phone: reference, product, amount, status, the payment snapshot and the
+ * customer's notice, the payment-confirmation form (same as the list) and the Telegram notification's
+ * delivery state with a controlled retry. Renders only what it is given, after requireAdmin().
+ */
+export function OrderDetailView({ order, notice, notifyStatus, confirm, retry, saved, outcome, listHref, now = new Date() }: {
+  order: OrderListRow; notice: NoticeRow | null; notifyStatus: string; confirm?: Action; retry?: Action;
+  saved?: string; outcome?: string; listHref: string; now?: Date;
+}) {
+  const awaiting = order.status === 'awaiting_payment';
+  const view = noticeView(notice, awaiting, now.getTime());
+  const fact = (term: string, value: ReactNode) => <div><dt>{term}</dt><dd>{value}</dd></div>;
+  return <div className={s.studioBody}>
+    <p className={s.meta}><Link href={listHref}>← 입금 대기 주문 목록</Link></p>
+    {saved === 'confirmed' && <p className={s.note} role="status">입금 확인을 기록했습니다.</p>}
+    {outcome && noticeOutcome[outcome] && <p className={s.note} role="status">{noticeOutcome[outcome]}</p>}
+    <section aria-labelledby="order-facts" className={s.studioSection}>
+      <h2 id="order-facts" className={s.sectionTitle}>주문 정보</h2>
+      <dl className={s.orderFacts}>
+        {fact('주문 번호', <span className={s.mono}>{order.order_number}</span>)}
+        {fact('상품', order.title_snapshot)}
+        {fact('주문 금액', <span className={s.mono}>{won(order.price_krw)}</span>)}
+        {fact('상태', <Pill tone={orderTone[order.status]}>{orderStatus[order.status]}</Pill>)}
+        {fact('주문 시각', exactKst(order.created_at))}
+        {order.payment && fact('입금 은행', order.payment.bank_name)}
+        {order.payment && fact('입금자명', order.payment.depositor_name)}
+        {fact('고객 입금 알림', order.transfer_reported_at ? `${exactKst(order.transfer_reported_at)} (확인 아님)` : '없음')}
+        {order.paid_at && fact('입금 확인', exactKst(order.paid_at))}
+        {order.refund_reason && fact('요청 사유', order.refund_reason === 'change' ? '단순 변심' : '안내와 다르거나 정상 제공되지 않음')}
+      </dl>
+    </section>
+    {awaiting && <section aria-labelledby="order-confirm" className={s.studioSection}>
+      <h2 id="order-confirm" className={s.sectionTitle}>입금 확인</h2>
+      <p className={s.meta}>고객 알림이나 텔레그램 메시지는 입금 확인이 아닙니다. 통장 입금 내역에서 은행, 입금자명, 금액을 직접 대조한 뒤에만 확인하세요.</p>
+      <div className={`${s.card} ${s.orderPanel}`}><ConfirmPaymentForm order={order} action={confirm} back="order" /></div>
+    </section>}
+    <section aria-labelledby="order-notice" className={s.studioSection}>
+      <h2 id="order-notice" className={s.sectionTitle}>운영자 알림 (텔레그램)</h2>
+      {!view ? <p className={s.meta}>{order.transfer_reported_at ? '이 주문의 고객 알림에는 텔레그램 알림 기록이 없습니다.' : '고객이 아직 “입금했습니다”를 누르지 않았습니다.'}</p>
+        : <div className={`${s.card} ${s.orderPanel}`}>
+          <p><Pill tone={view.tone}>{view.label}</Pill></p>
+          <p className={s.meta}>{view.detail}</p>
+          {notice?.last_attempt_at && <p className={s.meta}>마지막 시도 {exactKst(notice.last_attempt_at)}{notice.accepted_at ? ` · 전송 ${exactKst(notice.accepted_at)}` : ''}</p>}
+          {view.retry && <form action={retry} className={s.stack}>
+            {view.duplicateRisk && <p className={s.meta}>텔레그램이 이미 받았을 수 있어 다시 보내면 같은 알림이 두 번 올 수 있습니다.</p>}
+            <div><PendingButton size="xs" variant="default" disabled={!retry} pendingLabel="보내는 중…">{view.retryLabel}</PendingButton></div>
+          </form>}
+        </div>}
+      <p className={s.meta}>{notifyStatus}</p>
     </section>
   </div>;
 }

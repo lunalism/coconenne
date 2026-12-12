@@ -10,7 +10,7 @@ import {
 } from '@/components/studio-views';
 import { auditKinds } from '@/lib/admin/audit';
 import type { StudioMetrics } from '@/lib/admin/metrics';
-import { productListQuery, studioPath, studioSections } from '@/lib/admin/paths';
+import { productListQuery, studioOrderPath, studioPath, studioSections } from '@/lib/admin/paths';
 import { lastPage, pageRows, parsePage, parseSort } from '@/lib/admin/list';
 import { parseRange, rangeQuery } from '@/lib/admin/range';
 import { analyticsStatus, visitorAnalytics } from '@/lib/analytics/server';
@@ -28,7 +28,7 @@ export const maxDuration = 300;
 
 const descriptions: Record<string, string> = {
   '': '지금 처리할 일과 선택 기간의 입금 확인·주문·다운로드.',
-  orders: '입금 확인은 실제 입금 내역과 대조한 뒤에만 진행하세요. 고객 알림은 아직 연결되지 않았습니다.',
+  orders: '입금 확인은 실제 입금 내역과 대조한 뒤에만 진행하세요. 고객의 “입금했습니다”는 운영자에게 텔레그램으로 알리며, 고객에게 보내는 알림은 아직 연결되지 않았습니다.',
   products: '분류별 상품, 공개에 필요한 가격·파일·검증·안내와 상품별 성과.',
   downloads: '유료 교재 다운로드 시도와 전체 파일 수신 확인을 구분합니다.',
   analytics: 'Umami 방문 분석의 설정 상태와 대시보드 링크입니다. 방문 수치는 추정치이며 거래 기록과 섞지 마세요.',
@@ -122,22 +122,24 @@ async function StudioData({ section: key, supabase, query }: { section: string; 
     const open = query.open === '1' && (status === 'awaiting_payment' || status === 'refund_requested');
     const sort = parseSort('orders', query.sort, open ? 'created_asc' : undefined);
     const { data, error, count, page: shown } = await paged(page, (from, to) => {
-      let request = supabase.from('orders').select('id, order_number, title_snapshot, status, price_krw, created_at, paid_at, refund_requested_at, refund_reason, transfer_reported_at, consent_records(kind, document_id), order_payments(bank_name, depositor_name)', { count: 'exact' });
+      let request = supabase.from('orders').select('id, order_number, title_snapshot, status, price_krw, created_at, paid_at, refund_requested_at, refund_reason, transfer_reported_at, consent_records(kind, document_id), order_payments(bank_name, depositor_name), notification_outbox(kind, state)', { count: 'exact' });
       if (!open) request = request.gte('created_at', range.start).lt('created_at', range.end);
       if (productRow) request = request.eq('product_id', productRow.id);
       if (status) request = request.eq('status', status);
       return request.order(sort.column, { ascending: sort.ascending }).order('id', { ascending: sort.ascending }).range(from, to)
-        .overrideTypes<(Omit<OrderListRow, 'purchase_notice' | 'payment'> & { consent_records: { kind: string; document_id: string }[] | null;
-          order_payments: OrderListRow['payment'] | NonNullable<OrderListRow['payment']>[] })[], { merge: false }>();
+        .overrideTypes<(Omit<OrderListRow, 'purchase_notice' | 'payment' | 'notice'> & { consent_records: { kind: string; document_id: string }[] | null;
+          order_payments: OrderListRow['payment'] | NonNullable<OrderListRow['payment']>[];
+          notification_outbox: { kind: string; state: NonNullable<OrderListRow['notice']>['state'] }[] | null })[], { merge: false }>();
     });
     const list: List<OrderListRow> = error ? { ok: false, code: code(error) } : {
       ok: true, total: count ?? 0, page: shown,
-      rows: (data ?? []).map(({ consent_records: records, order_payments: payment, ...row }) => ({ ...row,
+      rows: (data ?? []).map(({ consent_records: records, order_payments: payment, notification_outbox: outbox, ...row }) => ({ ...row,
         purchase_notice: records?.find((record) => record.kind === 'purchase')?.document_id ?? null,
-        payment: (Array.isArray(payment) ? payment[0] : payment) ?? null })),
+        payment: (Array.isArray(payment) ? payment[0] : payment) ?? null,
+        notice: outbox?.find((item) => item.kind === 'transfer_reported') ?? null })),
     };
     body = <OrdersView base={base} range={range} result={metrics} products={products} product={product} status={status} open={open} sort={sort.key}
-      list={list} confirm={(id) => confirmPayment.bind(null, id)} />;
+      list={list} confirm={(id) => confirmPayment.bind(null, id)} orderHref={studioOrderPath} />;
   }
 
   if (active.key === 'products') {

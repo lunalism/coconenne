@@ -37,6 +37,12 @@ Sensitive profile access audited. Mask phone by default, do not display all pers
 Filter attempts by product/date/status; inspect failure patterns. Verified counts reconcile with DOWNLOADS rules.
 Notifications: queued, attempted, provider_accepted, delivered (only with trustworthy provider callback), failed; retries and template IDs. Provider acceptance is not delivery.
 
+### Order detail and Telegram notifications (DEC-058, session 29; local, uncommitted)
+- **Route:** `/studio/orders/<order id>` (lower-case UUID). Destination of the Telegram button. `requireAdmin('/studio/orders/<id>')` runs before anything is read: signed out → `/login?next=/studio/orders/<id>` (kept through Google OAuth in the `cn_auth_next` cookie); granted without a registered aal2 session → `/studio/mfa?next=/studio/orders/<id>` (`safeStudioPath` accepts exactly this shape); no grant → 403. Reads run as the operator under RLS.
+- **Page:** order number, product, amount, status, order time, the bank and depositor name of the payment snapshot, the customer's notice “(확인 아님)”, the same payment-confirmation form as the list (returns to this page), and “운영자 알림 (텔레그램)”: state (알림 대기 / 보내는 중 / 텔레그램 전송됨 / 알림 실패 / 결과 불명 / 보내지 않음), attempt count, last attempt, the reason as a fixed label, the configuration state (never values), and a retry button when allowed. Works at 360 px (stacked facts) and on desktop.
+- **List:** order numbers link to the page; open orders with a queued, failed or unknown notification show “텔레그램 미전송 / 알림 실패 / 결과 확인 필요”. The list reads only the outbox `state` (present since migration 1), so it keeps working before migration 8.
+- **Retry:** `retryTransferNotice` → `studio_notification_requeue` (full Studio authorization in SQL; refused once accepted, while an attempt is in flight, or when the order no longer awaits payment) → one awaited delivery pass. Audit: `operator_notification_requeued`, `operator_notification_failed`, `operator_notification_accepted` with attempt numbers and codes only.
+
 ## Graph interactions
 Period comparison, product/channel filters, source-data drilldown, accurate empty/error/loading states, accessible table alternative and aggregate CSV.
 No made-up fallback numbers. “0” means observed zero, “집계 전” means no tracking, “일부 누락” means incomplete coverage.

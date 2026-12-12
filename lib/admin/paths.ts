@@ -16,6 +16,14 @@ export type StudioSection = (typeof studioSections)[number]['key'];
 
 export const studioPath = (section: StudioSection = '') => (section ? `${studioBase}/${section}` : studioBase);
 
+/** One order in Studio (Telegram notification button, order list links). The id must be a UUID. */
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+export const studioOrderPath = (id: string) => {
+  if (!uuidPattern.test(id)) throw new Error('Order id must be a UUID.');
+  return `${studioPath('orders')}/${id}`;
+};
+const orderPathPattern = /^\/studio\/orders\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
+
 /** Studio settings: security (authenticators), payment accounts and product categories. /studio/settings opens security. */
 export const studioSettingsPath = `${studioBase}/settings`;
 export const studioSecurityPath = `${studioSettingsPath}/security`;
@@ -42,11 +50,13 @@ export const studioNavFor = (base: string) => [
 ];
 export const studioNav = studioNavFor(studioBase);
 
-/** A studio page to return to after the second-factor step; anything else falls back to /studio. */
+/** A studio page to return to after the second-factor step (fixed pages or one order by id); anything else falls back to /studio. */
 export function safeStudioPath(value: unknown): string {
   if (typeof value !== 'string') return studioBase;
   if (value === studioSecurityPath || value === studioPaymentAccountsPath || value === studioCategoriesPath) return value;
   if (value === `${studioPath('products')}/new` || value === `${studioPath('products')}/bulk`) return value;
+  // The exact-order view (lower-case UUID only), so a Telegram link survives the second-factor step.
+  if (orderPathPattern.test(value)) return value;
   const match = studioSections.find(({ key }) => studioPath(key) === value);
   return match ? studioPath(match.key) : studioBase;
 }

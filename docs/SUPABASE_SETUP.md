@@ -9,6 +9,8 @@ Updated 2026-12-11 (Asia/Seoul). These steps require owner accounts and were **n
 | `SUPABASE_PUBLISHABLE_KEY` | Vercel (all envs), `.env.local` | Publishable key (`sb_publishable_…`) or legacy anon key. Used with the visitor's session under RLS |
 | `SUPABASE_SECRET_KEY` | Vercel Production (sensitive) | Secret key (`sb_secret_…`) or legacy service_role. Server-only; used only to read paid PDFs after `begin_download` authorizes an attempt |
 | `COCONENNE_SITE_URL` | Vercel Production, `.env.local` | Exact public origin. The OAuth `redirectTo` is always exactly `<origin>/auth/callback`. Required: without it login reports “not configured” (no preview-URL fallback) |
+| `TELEGRAM_BOT_TOKEN` | Vercel Production (Sensitive) | Bot token for operator notifications (DEC-058). Server-only. Sending also needs `VERCEL_ENV=production`, `TELEGRAM_CHAT_ID`, an https `COCONENNE_SITE_URL` and `SUPABASE_SECRET_KEY` |
+| `TELEGRAM_CHAT_ID` | Vercel Production (Sensitive) | Numeric id of the operator's private chat with the bot (`scripts/telegram-setup.py`) |
 | `COCONENNE_DEMO` | local only | `1` enables `/demo/*` on loopback hosts. Ignored on Vercel. Do not set in Vercel |
 
 All are server-side; there are no `NEXT_PUBLIC_*` variables. See [.env.example](../.env.example). Missing Supabase settings make login show "not configured" and protected routes redirect to `/login`. The demo is never used as a fallback.
@@ -131,6 +133,23 @@ Not applied. It adds `products.description`, `cover_path` and `sort_order`; a pu
 - `issues_without_month` not 0: an issue row has an unexpected slug, month or year. Stop and send the output; do not set a year by hand (the issues state none).
 - No rollback is needed for safety. Prices and accounts live only in rows the owner creates; deactivating every account closes ordering immediately.
 
+### 1.6 Rollout of migration 8 (operator Telegram notifications, DEC-058)
+**Applied in production 2026-12-12 (owner-observed):** the state file returned `true, 6, 3, true, false, true` and all 54 `verify.sql` values matched step 4. The steps below are kept as the record. It lets `notification_outbox.kind` be `transfer_reported`, adds `attempts`, `lease_until`, `last_attempt_at`, `accepted_at`, `last_error`, `updated_at` (with a touch trigger and an index), replaces `public.report_transfer(uuid)` (same signature and grants; now also queues one outbox row the first time), and adds `operator_notification_claim(uuid)` and `operator_notification_finish(uuid, integer, text, text)` (secret key / `service_role` only) and `studio_notification_requeue(uuid)` (authenticated; full Studio authorization in SQL). No data rows are written; existing `library_ready` rows are untouched.
+
+- **Order: either is safe.** New code on the old database: `report_transfer` queues nothing, the claim RPC is missing, delivery logs `claim failed` with a code and returns; the customer's notice is unaffected; the order page shows “알림 상태를 읽지 못했습니다”; the order list still works. Old code on the new database: notices are queued and never sent until the new code is deployed (they then appear as “알림 대기” and can be sent from Studio).
+1. **Pre-check (read-only):** `supabase/checks/operator_notifications_state.sql` → `false, 0, 0, false, false, false` (outbox_kind, outbox_columns, notification_functions, service_role_claims, authenticated_claims, report_transfer_queues).
+2. **Apply:** run `supabase/migrations/20261218000000_operator_notifications.sql` whole, once.
+3. **Check:** the state file again → `true, 6, 3, true, false, true`.
+4. **Verify:** `supabase/verify.sql` → the 49 values of §1.5 unchanged plus `authenticated_claims_notifications false`, `service_role_claims_notifications true`, `authenticated_requeues_notifications true`, `anon_requeues_notifications false`, `authenticated_writes_outbox false` (54 values).
+5. **Deploy** the session 29 code (owner request only). Vercel Production must already have `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` (both Sensitive; owner-reported done 2026-12-12), `SUPABASE_SECRET_KEY` and `COCONENNE_SITE_URL=https://coconenne.net`. Environment variables apply to new deployments only.
+6. **After deployment (owner, read-only):** Studio → 주문·입금 → any order's detail shows “텔레그램 알림 사용 중”. Do not create a real order to test sending; the first real notice is the first live send.
+
+**If it fails:**
+- State file still shows the pre-check values: nothing changed; keep the error text.
+- `authenticated_claims_notifications true` or `service_role_claims_notifications false` or `authenticated_writes_outbox true`: re-run only the migration's final `revoke`/`grant` block. Never grant the claim or finish functions to `authenticated` or `anon`.
+- `report_transfer_queues false` with the functions present: the `report_transfer` replacement did not apply; re-run the migration's section 2 only and re-check.
+- No rollback is needed for safety: removing `TELEGRAM_BOT_TOKEN` from Vercel (and redeploying) stops all sending; rows then stay queued.
+
 ## 2. Google Cloud OAuth client
 1. Google Cloud Console → **APIs & Services → OAuth consent screen**: user type External, app name `coconenne`, the owner's real support email and privacy policy URL, and scopes `openid`, `email`, `profile` only. Publish the app when ready. Testing mode limits sign-in to listed test users.
 2. **Credentials → Create credentials → OAuth client ID → Web application**:
@@ -152,7 +171,8 @@ Not applied. It adds `products.description`, `cover_path` and `sort_order`; a pu
 3. Do not set `COCONENNE_DEMO`. `/demo/*` and `/api/demo/receipt` return 404 on Vercel regardless.
 4. Production URL: `https://coconenne.net` (DEC-036); set `COCONENNE_SITE_URL=https://coconenne.net` exactly. Keep `www.coconenne.net` as a redirect to the apex. `lunalism.com` is unchanged.
 5. Pushing to `main` triggers the connected Vercel production deployment; push only when the owner asks.
-6. Optional visitor analytics (DEC-050/051, Umami Cloud Hobby): `UMAMI_WEBSITE_ID`, `UMAMI_SCRIPT_URL`, `UMAMI_DASHBOARD_URL` (and `UMAMI_HOST_URL` only if the snippet has it) per ANALYTICS “Setup steps”. No API key on Hobby. Collection stays off unless `COCONENNE_ANALYTICS_TRACKING=1`; leave it unset until the privacy policy is published.
+6. Operator notifications (DEC-058): `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` in **Production only**, both marked **Sensitive**. Do not add them to Preview or Development (code also refuses to send outside `VERCEL_ENV=production`). Never set `COCONENNE_TELEGRAM_TEST_API` or `COCONENNE_TELEGRAM_TEST_TIMEOUT_MS` on Vercel (TEST ONLY; refused when `VERCEL` is set). To rotate the token: revoke it in @BotFather, replace the Vercel value, redeploy.
+7. Optional visitor analytics (DEC-050/051, Umami Cloud Hobby): `UMAMI_WEBSITE_ID`, `UMAMI_SCRIPT_URL`, `UMAMI_DASHBOARD_URL` (and `UMAMI_HOST_URL` only if the snippet has it) per ANALYTICS “Setup steps”. No API key on Hobby. Collection stays off unless `COCONENNE_ANALYTICS_TRACKING=1`; leave it unset until the privacy policy is published.
 
 ## 5. Administrator bootstrap
 Status 2026-12-11: the administrator is the owner's existing Google account (DEC-044, replacing DEC-036's administrator part). The owner grants it in the SQL Editor by its User UID; no other account gets a grant. Until then `/studio` returns 403 for every signed-in user, and `/admin` is a 404.

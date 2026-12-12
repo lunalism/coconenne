@@ -3,13 +3,18 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { cleanLabel } from '@/lib/admin/labels';
-import { productsReturnUrl, studioBase, studioPath, studioPaymentAccountsPath, studioSecurityPath } from '@/lib/admin/paths';
+import { productsReturnUrl, studioBase, studioOrderPath, studioPath, studioPaymentAccountsPath, studioSecurityPath } from '@/lib/admin/paths';
 import { requireAdmin } from '@/lib/auth/session';
 import { errorCode } from '@/lib/commerce/errors';
 import { isUuid } from '@/lib/commerce/labels';
 import { wonAmount } from '@/lib/commerce/readiness';
 import { verifyStoredAsset } from '@/lib/admin/assets';
 import { createServiceClient } from '@/lib/supabase/service';
+import { deliverTransferNotice } from '@/lib/notify/operator';
+
+/** The exact-order view for a lower-case UUID, otherwise the order list. */
+const orderBack = (id: string, form?: FormData) =>
+  form?.get('return') === 'order' && isUuid(id) && id === id.toLowerCase() ? studioOrderPath(id) : studioPath('orders');
 
 // Server actions can be invoked by POST to any page with the action's id, so the
 // /studio location protects nothing by itself. requireAdmin() is the server-side
@@ -21,7 +26,7 @@ import { createServiceClient } from '@/lib/supabase/service';
  * amount (checked again in SQL: CN_AMOUNT_MISMATCH); a repeated confirmation changes nothing.
  */
 export async function confirmPayment(id: string, form: FormData) {
-  const back = studioPath('orders');
+  const back = orderBack(id, form);
   const { supabase } = await requireAdmin(back);
   if (!isUuid(id)) redirect(`${back}?error=CN_ORDER_NOT_FOUND`);
   if (form.get('matched') !== 'on') redirect(`${back}?error=CN_MATCH_REQUIRED`);
@@ -30,7 +35,24 @@ export async function confirmPayment(id: string, form: FormData) {
   const { error } = await supabase.rpc('confirm_payment', { p_order: id, p_evidence_ref: String(form.get('evidence') ?? ''), p_amount_krw: amount });
   if (error) redirect(`${back}?error=${errorCode(error)}`);
   revalidatePath(studioBase, 'layout');
-  redirect(back);
+  redirect(back === studioPath('orders') ? back : `${back}?saved=confirmed`);
+}
+
+/**
+ * Operator retry of the order's “입금했습니다” Telegram notification. studio_notification_requeue re-checks
+ * full Studio authorization in SQL and only re-queues a failed row or one whose attempt outcome is unknown
+ * (lease passed); the server then claims and sends it once, awaited. A retry after an uncertain failure
+ * may produce a second message. Payment is never confirmed here.
+ */
+export async function retryTransferNotice(id: string) {
+  if (!isUuid(id) || id !== id.toLowerCase()) redirect(`${studioPath('orders')}?error=CN_ORDER_NOT_FOUND`);
+  const back = studioOrderPath(id);
+  const { supabase } = await requireAdmin(back);
+  const { error } = await supabase.rpc('studio_notification_requeue', { p_order: id });
+  if (error) redirect(`${back}?error=${errorCode(error)}`);
+  const outcome = await deliverTransferNotice(id);
+  revalidatePath(studioBase, 'layout');
+  redirect(`${back}?notice=${outcome}`);
 }
 
 /** New price for new orders only; existing orders keep their price and payment snapshot. */

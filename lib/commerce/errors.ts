@@ -70,6 +70,9 @@ const messages: Record<string, string> = {
   CN_PRODUCT_FIELDS: '제목(1~200자), 소개(2000자 이내), 표시 순서(0~100000)를 확인해 주세요. 공개된 상품에는 소개가 필요합니다.',
   CN_COVER_INVALID: '표지는 JPEG·PNG·WebP 2MB 이하로, 이 상품의 표지 폴더에 올린 파일이어야 합니다.',
   CN_ASSET_INVALID: '교재 파일 정보(이 상품 폴더의 PDF, 크기, SHA-256)가 올바르지 않습니다.',
+  CN_NOTIFICATION_NOT_FOUND: '이 주문에는 운영자 입금 알림 기록이 없습니다. 고객이 “입금했습니다”를 누른 주문만 알림을 보냅니다.',
+  CN_NOTIFICATION_SENT: '텔레그램이 이미 이 알림을 받았습니다. 다시 보내지 않습니다.',
+  CN_NOTIFICATION_BUSY: '알림을 보내는 중입니다. 잠시 후 상태를 다시 확인해 주세요.',
   CN_UNKNOWN: '요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.',
 };
 

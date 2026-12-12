@@ -440,6 +440,13 @@ th[aria-sort="ascending"] .sortLink, th[aria-sort="descending"] .sortLink { colo
 .rowAction[open] > :not(summary) { margin-top: 10px; }
 .checklist { list-style: none; margin: 0; padding: 0; font-size: 0.75rem; color: #8f2a1b; }
 .check { color: var(--color-accent); font-weight: var(--weight-strong); }
+.cellNote[data-tone="danger"] { color: #8f2a1b; }
+.orderPanel { max-width: 44rem; }
+.orderFacts { margin: 0; display: grid; gap: 0; border-top: 1px solid #e2e4dc; }
+.orderFacts div { display: grid; grid-template-columns: 9rem minmax(0, 1fr); gap: 4px 12px; padding: 10px 0; border-bottom: 1px solid #e2e4dc; }
+.orderFacts dt { color: var(--color-muted); font-size: 0.8125rem; }
+.orderFacts dd { margin: 0; overflow-wrap: anywhere; }
+@media (max-width: 480px) { .orderFacts div { grid-template-columns: minmax(0, 1fr); } }
 .detailList { margin: 8px 0 0; display: grid; gap: 4px; font-size: 0.75rem; white-space: normal; }
 .detailList div { display: grid; grid-template-columns: 7rem minmax(0, 1fr); gap: 8px; }
 .detailList dt { color: var(--color-muted); }

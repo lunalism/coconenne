@@ -402,6 +402,8 @@ test('supabase/verify.sql returns the documented expected values', async () => {
     authenticated_confirms_payment: true, authenticated_creates_products: true, anon_creates_products: false, covers_bucket_public: true,
     starting_categories: 3, products_without_category: 0, anon_reads_categories: true, anon_writes_categories: false,
     api_privileges_on_product_requests: 0, authenticated_saves_categories: true, anon_saves_categories: false, authenticated_updates_products: true, issues_without_month: 0,
+    authenticated_claims_notifications: false, service_role_claims_notifications: true, authenticated_requeues_notifications: true,
+    anon_requeues_notifications: false, authenticated_writes_outbox: false,
   });
   await db.close();
 });
@@ -678,6 +680,20 @@ test('STUDIO-06: with Supabase-style default privileges, API roles still get not
   assert.equal(await can('service_role', 'public.studio_replacement_begin(uuid, uuid, uuid, uuid)'), true);
   assert.equal(await can('service_role', 'public.studio_mfa_attempt(uuid, uuid)'), true);
   assert.equal(await can('service_role', 'public.studio_mfa_register(uuid, uuid, uuid)'), true);
+  // Operator notifications (migration 8): claim and outcome are secret-key only; requeue needs an operator session.
+  for (const fn of ['public.operator_notification_claim(uuid)', 'public.operator_notification_finish(uuid, integer, text, text)']) {
+    for (const role of ['anon', 'authenticated']) assert.equal(await can(role, fn), false, `${role} ${fn}`);
+    assert.equal(await can('service_role', fn), true, `service_role ${fn}`);
+  }
+  assert.equal(await can('anon', 'public.studio_notification_requeue(uuid)'), false);
+  assert.equal(await can('authenticated', 'public.studio_notification_requeue(uuid)'), true);
+  assert.equal(await can('service_role', 'public.studio_notification_requeue(uuid)'), false);
+  for (const role of ['anon', 'authenticated']) assert.equal(await can(role, 'private.notification_lease()'), false, `${role} lease`);
+  for (const p of ['insert', 'update', 'delete']) {
+    for (const role of ['anon', 'authenticated']) {
+      assert.equal((await db.query<{ ok: boolean }>(`select has_table_privilege($1, 'public.notification_outbox', $2) as ok`, [role, p])).rows[0].ok, false, `${role} ${p} outbox`);
+    }
+  }
   const tablePrivileges = (await db.query<{ grantee: string; t: string; p: string }>(`select grantee, table_name as t, privilege_type as p
     from information_schema.role_table_grants where table_schema = 'private' and grantee in ('anon', 'authenticated', 'service_role', 'PUBLIC')`)).rows;
   assert.deepEqual(tablePrivileges, []);
@@ -1214,6 +1230,113 @@ test('supabase/checks/checkout_state.sql tells "not applied" from "applied" for 
   assert.deepEqual(await read(before), [false, 0, 0, 2, false]);
   for (const [index, sql] of migrations.entries()) if (migrationFiles[index].startsWith('20261217000000')) await before.exec(sql);
   assert.deepEqual(await read(before), [true, 4, 23, 0, true]);
+  await before.close();
+});
+
+test('NOTIFY-01: a transfer notice queues one operator notification; claim, outcome and retry are server- or operator-only', async () => {
+  const { db, as, one, service, operator } = await fixture();
+  const staff = await operator();
+  const me = google(reader);
+  const id = await one<string>(me, place('test-workbook', ACCOUNT, 1234));
+  const outbox = async (order = id) => (await db.query<Record<string, unknown>>(
+    `select state, attempts, last_error, lease_until is not null as leased, accepted_at is not null as accepted from public.notification_outbox where order_id = $1 and kind = 'transfer_reported'`, [order])).rows;
+  const claim = (order = id) => service<Record<string, unknown>>(`select * from public.operator_notification_claim($1)`, [order]);
+  const finish = async (attempt: number, outcome: string, error: string | null = null, order = id) =>
+    (await service<{ ok: boolean }>(`select public.operator_notification_finish($1, $2, $3, $4) as ok`, [order, attempt, outcome, error]))[0].ok;
+
+  // Nothing is queued before the notice; repeated presses queue exactly one row.
+  assert.deepEqual(await outbox(), []);
+  const reported = await one<Date>(me, `select public.report_transfer($1)`, [id]);
+  assert.deepEqual(await one(me, `select public.report_transfer($1)`, [id]), reported);
+  assert.deepEqual(await outbox(), [{ state: 'queued', attempts: 0, last_error: null, leased: false, accepted: false }]);
+  // Customers cannot see it or write it; API roles cannot claim, finish or requeue for others.
+  assert.deepEqual(await as(me, `select * from public.notification_outbox`), []);
+  await fails(as(me, `update public.notification_outbox set state = 'provider_accepted'`), 'permission denied');
+  await fails(as(me, `insert into public.notification_outbox (order_id, kind) values ($1, 'library_ready')`, [id]), 'permission denied');
+  for (const who of [me, staff, null]) {
+    await fails(as(who, `select * from public.operator_notification_claim($1)`, [id]), 'permission denied');
+    await fails(as(who, `select public.operator_notification_finish($1, 1, 'accepted', null)`, [id]), 'permission denied');
+  }
+  await fails(as(null, `select public.studio_notification_requeue($1)`, [id]), 'permission denied');
+  await fails(as(me, `select public.studio_notification_requeue($1)`, [id]), 'CN_ADMIN_REQUIRED');
+  await fails(as(google(admin), `select public.studio_notification_requeue($1)`, [id]), 'CN_ADMIN_REQUIRED'); // granted, but not aal2
+  assert.equal((await as(staff, `select state from public.notification_outbox`)).length, 1); // operators read the state
+
+  // One claim wins; the payload is the order reference, title snapshot and amount only.
+  const [first] = await claim();
+  assert.deepEqual(Object.keys(first).sort(), ['amount_krw', 'attempt', 'order_number', 'title']);
+  assert.equal(first.attempt, 1);
+  assert.equal(first.title, 'Synthetic test workbook');
+  assert.equal(first.amount_krw, 1234);
+  assert.match(String(first.order_number), /^CN-\d{6}-[0-9A-F]{8}$/);
+  assert.deepEqual(await claim(), []);
+  assert.deepEqual(await outbox(), [{ state: 'attempted', attempts: 1, last_error: null, leased: true, accepted: false }]);
+  await fails(as(staff, `select public.studio_notification_requeue($1)`, [id]), 'CN_NOTIFICATION_BUSY');
+
+  // Outcomes apply to the current attempt only; error text is reduced to a short code.
+  await fails(service(`select public.operator_notification_finish($1, 1, 'delivered', null)`, [id]), 'CN_INVALID_STATUS');
+  assert.equal(await finish(2, 'accepted'), false);
+  assert.equal(await finish(1, 'failed', 'timeout'), true);
+  assert.equal(await finish(1, 'accepted'), false); // already finished
+  assert.deepEqual(await outbox(), [{ state: 'failed', attempts: 1, last_error: 'timeout', leased: false, accepted: false }]);
+  // The customer's notice is untouched by delivery problems.
+  assert.deepEqual(await one(me, `select transfer_reported_at from public.orders where id = $1`, [id]), reported);
+  assert.equal(await one(me, `select status from public.orders where id = $1`, [id]), 'awaiting_payment');
+
+  // Operator retry: requeue, then the server claims attempt 2. A stale lease (outcome unknown) is retryable.
+  assert.equal(await one(staff, `select public.studio_notification_requeue($1)`, [id]), 'queued');
+  assert.equal(await one(staff, `select public.studio_notification_requeue($1)`, [id]), 'queued'); // queued stays queued, no new audit
+  assert.equal((await claim())[0].attempt, 2);
+  await db.query(`update public.notification_outbox set lease_until = now() - interval '1 second' where order_id = $1`, [id]);
+  assert.equal(await one(staff, `select public.studio_notification_requeue($1)`, [id]), 'queued');
+  assert.equal(await finish(2, 'accepted'), false); // the stale attempt cannot overwrite the new state
+  assert.equal((await claim())[0].attempt, 3);
+  assert.equal(await finish(3, 'failed', `Bad Request: chat 100000001 not found`), true);
+  assert.equal((await outbox())[0].last_error, 'unknown');
+  await as(staff, `select public.studio_notification_requeue($1)`, [id]);
+  assert.equal((await claim())[0].attempt, 4);
+  assert.equal(await finish(4, 'accepted'), true);
+  assert.deepEqual(await outbox(), [{ state: 'provider_accepted', attempts: 4, last_error: null, leased: false, accepted: true }]);
+  await fails(as(staff, `select public.studio_notification_requeue($1)`, [id]), 'CN_NOTIFICATION_SENT');
+  assert.deepEqual(await claim(), []);
+  // The outbox never approves anything: payment confirmation stays a separate operator step.
+  assert.equal(await one(me, `select status from public.orders where id = $1`, [id]), 'awaiting_payment');
+
+  // An order confirmed before its notification is claimed is not announced; retry is refused.
+  const theirs = google(other);
+  const second = await one<string>(theirs, place('test-workbook', ACCOUNT, 1234));
+  await fails(as(staff, `select public.studio_notification_requeue($1)`, [second]), 'CN_NOTIFICATION_NOT_FOUND');
+  await as(theirs, `select public.report_transfer($1)`, [second]);
+  assert.equal(await one(staff, `select public.confirm_payment($1, 'bank-ref-n', 1234)`, [second]), 'confirmed');
+  assert.deepEqual(await claim(second), []);
+  assert.deepEqual(await outbox(second), [{ state: 'failed', attempts: 0, last_error: 'order_not_awaiting', leased: false, accepted: false }]);
+  await fails(as(staff, `select public.studio_notification_requeue($1)`, [second]), 'CN_NOT_AWAITING_PAYMENT');
+  await fails(as(staff, `select public.studio_notification_requeue($1)`, [randomUUID()]), 'CN_ORDER_NOT_FOUND');
+
+  // Audit: outcome and retry rows carry attempt numbers and codes only.
+  const audit = (await db.query<{ kind: string; actor: string | null; detail: Record<string, unknown> }>(
+    `select kind, actor, detail from public.audit_events where kind like 'operator_notification_%' order by id`)).rows;
+  assert.deepEqual(audit.map((row) => row.kind), ['operator_notification_failed', 'operator_notification_requeued', 'operator_notification_requeued',
+    'operator_notification_failed', 'operator_notification_requeued', 'operator_notification_accepted']);
+  assert.deepEqual(audit[0], { kind: 'operator_notification_failed', actor: null, detail: { attempt: 1, error: 'timeout' } });
+  assert.deepEqual(audit[1], { kind: 'operator_notification_requeued', actor: admin, detail: { from: 'failed', attempts: 1 } });
+  assert.deepEqual(audit[2].detail, { from: 'attempted', attempts: 2 });
+  assert.doesNotMatch(JSON.stringify(audit), /Payer|Synthetic Bank|000-0000|example\.test|100000001/);
+  await db.close();
+});
+
+test('supabase/checks/operator_notifications_state.sql tells "not applied" from "applied" for migration 8', async () => {
+  const state = readFileSync(join(root, 'supabase/checks/operator_notifications_state.sql'), 'utf8');
+  const read = async (db: PGlite) => {
+    const [row] = (await db.query<Record<string, unknown>>(state)).rows;
+    return Object.values(row).map((value) => (typeof value === 'boolean' ? value : Number(value)));
+  };
+  const before = new PGlite();
+  await before.exec(stub);
+  for (const [index, sql] of migrations.entries()) if (migrationFiles[index] < '20261218000000') await before.exec(sql);
+  assert.deepEqual(await read(before), [false, 0, 0, false, false, false]);
+  for (const [index, sql] of migrations.entries()) if (migrationFiles[index].startsWith('20261218000000')) await before.exec(sql);
+  assert.deepEqual(await read(before), [true, 6, 3, true, false, true]);
   await before.close();
 });
 

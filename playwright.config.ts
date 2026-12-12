@@ -40,6 +40,10 @@ export default defineConfig({
         // TEST ONLY: visitor analytics on, against the mock's Umami stand-in (real tracker, local endpoints).
         COCONENNE_ANALYTICS_TRACKING: '1', UMAMI_SCRIPT_URL: 'http://127.0.0.1:54329/umami/script.js', UMAMI_HOST_URL: 'http://127.0.0.1:54329/umami',
         UMAMI_WEBSITE_ID: '4b7d2f1e-1c2b-4a5d-9e8f-0a1b2c3d4e5f', UMAMI_API_URL: 'http://127.0.0.1:54329/umami/v1', UMAMI_API_KEY: 'umami_test_key_0123456789',
+        // TEST ONLY: operator notifications go to the mock's Telegram stand-in (loopback), never to Telegram.
+        // Synthetic token and chat id; a 1 s timeout so the slow-answer case finishes quickly.
+        TELEGRAM_BOT_TOKEN: '123456789:TEST_ONLY_not_a_real_bot_token_abcdef', TELEGRAM_CHAT_ID: '100000001',
+        COCONENNE_TELEGRAM_TEST_API: 'http://127.0.0.1:54329/telegram', COCONENNE_TELEGRAM_TEST_TIMEOUT_MS: '1000',
       },
       url: 'http://127.0.0.1:3277',
     },

@@ -23,6 +23,12 @@ Validate file type/size, upload role and version provenance. Redact access logs/
 Rate limit receipt/API/login and abuse-prone sample endpoints; logs sufficient for debugging without unnecessary identity collection.
 CSV exports neutralize spreadsheet-formula cells; names and emails do not become executable content.
 
+## Operator notifications (Telegram, DEC-058)
+- Sent to Telegram (a third-party provider) per customer notice: order number, product title snapshot, expected amount, the fixed heading and a link to `/studio/orders/<order id>`. Not sent: customer or depositor names, emails, bank details, download links, credentials. The order id in the link only opens the order after Google login, an operator grant and MFA.
+- Secrets: `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` are server-only Vercel Production Sensitive variables. The code never logs the token, chat id, request URLs or raw responses; errors become fixed codes (`timeout`, `network`, `api_<status>`, `bad_response`); log lines carry only those codes. Plain text messages (no `parse_mode`), control characters removed, title length capped; redirects refused; 6 s timeout.
+- Authority: Telegram only notifies. No webhook, bot commands or callback buttons; payment confirmation stays in Studio under full operator authorization.
+- Environments: sending only with `VERCEL_ENV=production`; the loopback test API (`COCONENNE_TELEGRAM_TEST_API`) is refused on Vercel.
+
 ## Data minimization
 Owner decision DEC-042: the application profile is **name and email only**, plus the stable Supabase user id and session id needed for authorization. Profile photos are not used. The full inventory is below. The Google account email is kept in Supabase Auth and not copied into app tables; the name is copied once into `profiles.display_name` at sign-up. Payer label only for actual reconciliation needs; phone only for configured Alimtalk purpose. No address/date of birth for a PDF without a concrete need.
 Separate service communication from marketing consent. Optional analytics consent/refusal behavior and provider processing/transfer disclosures must be finalized before launch. No fingerprinting or retroactive anonymous-to-real-name surveillance.

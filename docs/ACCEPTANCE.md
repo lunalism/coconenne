@@ -21,7 +21,8 @@ These are release scenarios. See [HANDOFF](HANDOFF.md) for the prototype checks 
 | T16 | FR-09/FR-10 | Product file changed; new asset version/hash and explicit correction policy, old purchase not silently replaced |
 | T17 | FR-01 | Keyboard focus, semantic forms, dialog focus return, readable contrast and table alternative to charts |
 | T18 | FR-11 | Google OAuth: forged or replayed code and PKCE verifier mismatch rejected, arbitrary `next` redirect ignored, non-Google session refused, logout revokes the session and replayed cookies fail, rate limits configured |
-| T19 | FR-12 | Staging notifications use fake recipient/provider; no accidental live send |
+| T19 | FR-12 | Staging notifications use fake recipient/provider; no accidental live send. Operator Telegram (DEC-058): sends only on Vercel Production; tests use a loopback stand-in (NOTIFY-01/02, NOTIFY-UNIT-01) |
+| T22 | FR-04/FR-07 | Customer presses “입금했습니다” (repeatedly, concurrently, provider down or slow, settings missing): notice recorded once, at most one operator message per attempt, customer never told it was delivered, operator sees state and can retry; Telegram button opens the exact order only after login + MFA (NOTIFY-01/02, NOTIFY-01 SQL, `test:postgres` H) |
 | T20 | FR-08 | No self-selected design-preview clicks reported as a randomized experiment (no E/F/G experiment planned, DEC-024) |
 | T21 | FR-06 | Defective/misdescribed delivered product retains support/refund review path |
 

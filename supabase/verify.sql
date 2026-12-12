@@ -1,4 +1,5 @@
--- Read-only check after running all seven migrations in the SQL Editor.
+-- Read-only check after running all eight migrations in the SQL Editor (before migration 8, use
+-- supabase/checks/operator_notifications_state.sql; the last five values below need it).
 -- Expected: tables 12, tables_without_rls 0, bucket_public false, functions 19,
 -- anon_reads_orders false, authenticated_writes_orders false,
 -- service_role_inserts_verifications true, definer_reads_auth_sessions true,
@@ -15,7 +16,10 @@
 -- service_role_lists_accounts false, authenticated_confirms_payment true, authenticated_creates_products true,
 -- anon_creates_products false, covers_bucket_public true,
 -- starting_categories 3, products_without_category 0, anon_reads_categories true, anon_writes_categories false,
--- api_privileges_on_product_requests 0, authenticated_saves_categories true, anon_saves_categories false.
+-- api_privileges_on_product_requests 0, authenticated_saves_categories true, anon_saves_categories false,
+-- authenticated_updates_products true, issues_without_month 0,
+-- authenticated_claims_notifications false, service_role_claims_notifications true,
+-- authenticated_requeues_notifications true, anon_requeues_notifications false, authenticated_writes_outbox false.
 select
   (select count(*) from pg_tables where schemaname = 'public' and tablename in (
     'profiles', 'admin_grants', 'products', 'asset_versions', 'orders', 'payment_confirmations', 'download_attempts',
@@ -79,4 +83,10 @@ select
   has_function_privilege('anon', 'public.studio_category_save(uuid, text, text, text)', 'execute') as anon_saves_categories,
   has_function_privilege('authenticated', 'public.studio_update_product(text, text, text, text, integer, jsonb)', 'execute') as authenticated_updates_products,
   (select count(*) from public.products where slug ~ '^bimoji-monthly-(0[1-9]|1[0-2])$'
-    and (issue_month is distinct from substring(slug from 16)::integer or issue_year is not null)) as issues_without_month;
+    and (issue_month is distinct from substring(slug from 16)::integer or issue_year is not null)) as issues_without_month,
+  -- Migration 8: operator notifications. Claim and outcome are secret-key only; operators re-queue.
+  has_function_privilege('authenticated', 'public.operator_notification_claim(uuid)', 'execute') as authenticated_claims_notifications,
+  has_function_privilege('service_role', 'public.operator_notification_claim(uuid)', 'execute') as service_role_claims_notifications,
+  has_function_privilege('authenticated', 'public.studio_notification_requeue(uuid)', 'execute') as authenticated_requeues_notifications,
+  has_function_privilege('anon', 'public.studio_notification_requeue(uuid)', 'execute') as anon_requeues_notifications,
+  has_table_privilege('authenticated', 'public.notification_outbox', 'update') as authenticated_writes_outbox;

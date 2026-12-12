@@ -17,6 +17,13 @@ No paid service signup, DNS update, account creation, live refund or customer me
 ## Daily bank reconciliation
 Compare bank statement with pending orders; investigate mismatches. Confirm exact order once. Check outbox failures and verify customer library status. Record private bank evidence reference, never full statement in public Git.
 
+## Telegram operator notifications (DEC-058)
+- **Setup (owner-reported done 2026-12-12):** bot and private recipient confirmed with `scripts/telegram-setup.py`; `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` in Vercel Production as Sensitive. Still needed: migration 8 (SUPABASE_SETUP §1.6) and a deployment.
+- **When a message arrives:** it is a request to check, not a payment. Open the button (Google login and MFA if needed), compare bank, depositor name and amount in the bank app, then confirm on the order page.
+- **Daily:** Studio → 주문·입금 → 입금 대기 (전체): rows marked “텔레그램 미전송 / 알림 실패 / 결과 확인 필요” were not (or not certainly) announced. Open the order; retry only if useful. After a timeout or “결과 불명”, check Telegram first: the message may already be there and a retry would duplicate it.
+- **Stop sending:** remove `TELEGRAM_BOT_TOKEN` in Vercel and redeploy (notices keep working; rows stay queued). **Token leak:** revoke in @BotFather, set the new value, redeploy.
+- **Never:** set a webhook on this bot, add commands that change orders, or forward messages that contain order data outside the operator's chat.
+
 ## Refund handling
 Classify pre-receipt/simple-change-of-mind versus required-remedy case. Suspend new delivery under lock. Resolve active/ambiguous attempts without assumptions. Execute bank refund in authorized banking workflow, then confirm actual settlement reference and revoke entitlement. An application status update is not a money transfer.
 

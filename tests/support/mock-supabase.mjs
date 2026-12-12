@@ -23,7 +23,13 @@ const state = {
   authorize: [], exchanges: [], logouts: [], rpc: [], storage: [], challenges: new Map(), sessions: new Map(), signed: new Map(),
   // TEST ONLY Umami stand-in (DEC-050): payloads the real tracker sent, API calls the app made (no key recorded), failure mode.
   umamiSends: [], umamiCalls: [], umamiMode: 'ok',
+  // TEST ONLY Telegram Bot API stand-in (DEC-058): sendMessage calls the app made and the answer mode
+  // ('ok' | 'reject' (400) | 'unauthorized' (401) | 'outage' (502) | 'slow' (answers ok after 2.5 s, past the app's test timeout)).
+  telegramCalls: [], telegramMode: 'ok',
 };
+// TEST ONLY synthetic bot token and chat id the 3277 server is configured with (never real values).
+const TELEGRAM_TEST_TOKEN = '123456789:TEST_ONLY_not_a_real_bot_token_abcdef';
+const TELEGRAM_TEST_CHAT = '100000001';
 const UMAMI_KEY = 'umami_test_key_0123456789';
 const UMAMI_WEBSITE = '4b7d2f1e-1c2b-4a5d-9e8f-0a1b2c3d4e5f';
 const umamiTracker = readFileSync(new URL('./vendor/umami-script.js', import.meta.url));
@@ -113,6 +119,21 @@ createServer(async (request, response) => {
 
   if (path === '/health') return send(response, 200, { ok: true });
 
+  // --- Telegram Bot API (TEST ONLY): records what the app sent; the token itself is never stored ---
+  const telegram = /^\/telegram\/bot([^/]+)\/sendMessage$/.exec(path);
+  if (telegram && request.method === 'POST') {
+    const parsed = JSON.parse(body || '{}');
+    const call = { tokenOk: telegram[1] === TELEGRAM_TEST_TOKEN, chatOk: parsed.chat_id === TELEGRAM_TEST_CHAT, keys: Object.keys(parsed).sort(),
+      text: parsed.text, reply_markup: parsed.reply_markup, parse_mode: parsed.parse_mode ?? null, mode: state.telegramMode, at: Date.now() };
+    state.telegramCalls.push(call);
+    if (!call.tokenOk) return send(response, 401, { ok: false, error_code: 401, description: 'Unauthorized' });
+    if (state.telegramMode === 'reject') return send(response, 400, { ok: false, error_code: 400, description: 'Bad Request: chat not found' });
+    if (state.telegramMode === 'unauthorized') return send(response, 401, { ok: false, error_code: 401, description: 'Unauthorized' });
+    if (state.telegramMode === 'outage') return send(response, 502, { ok: false, error_code: 502, description: 'Bad Gateway' });
+    if (state.telegramMode === 'slow') await new Promise((resolve) => setTimeout(resolve, 2500));
+    return send(response, 200, { ok: true, result: { message_id: state.telegramCalls.length, chat: { id: Number(TELEGRAM_TEST_CHAT), type: 'private', first_name: 'Synthetic' }, date: Math.floor(Date.now() / 1000) } });
+  }
+
   // --- Umami (TEST ONLY): the vendored real tracker, its collection endpoint, and the read API ---
   if (path === '/umami/script.js') {
     response.writeHead(200, { 'Content-Type': 'application/javascript' });
@@ -163,6 +184,8 @@ createServer(async (request, response) => {
       for (const key of ['purchaseConsent', 'failCreate', 'loseCreate']) if (key in shop) state.shop[key] = shop[key];
       // TEST ONLY: set fields of a shop product directly (synthetic cover/file state for catalog tests).
       if (shop.patchProduct) Object.assign(state.shop.shopProducts.find((p) => p.slug === shop.patchProduct.slug) ?? {}, shop.patchProduct);
+      // TEST ONLY: change an operator notification row (e.g. an expired lease, as after a crashed send).
+      if (shop.patchNotification) Object.assign(state.shop.notifications[shop.patchNotification.order] ?? {}, shop.patchNotification.set);
     }
     if (ageReplacement && state.replacement) state.replacement.expires = Date.now() - 1000;
     if (resetMfa) Object.assign(state, freshMfa());

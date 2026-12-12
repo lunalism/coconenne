@@ -25,6 +25,9 @@ export const freshShop = () => ({
   objects: new Map(), // 'bucket/path' -> Buffer (uploads through signed upload URLs)
   uploadTokens: new Map(), // token -> 'bucket/path'
   verifications: [],
+  // Operator Telegram notifications (migration 8): order id -> outbox row for kind 'transfer_reported'.
+  notifications: {},
+  notificationCalls: [], // claim/finish calls (TEST ONLY record; no secrets)
 });
 
 /** Synthetic seed for the review scenario: two accounts and one orderable product using the synthetic PDF. */
@@ -92,6 +95,28 @@ const filterRows = (rows, url) => {
 export function handlePublic(ctx) {
   const { shop, path, request, url, body, raw, send, response, legacyProducts, downloadConsent } = ctx;
   const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'PUT, OPTIONS', 'Access-Control-Allow-Headers': 'content-type, x-upsert, authorization' };
+  // Operator notification claim and outcome: secret key only, like the service_role-only SQL functions.
+  if (path === '/rest/v1/rpc/operator_notification_claim' || path === '/rest/v1/rpc/operator_notification_finish') {
+    if (request.headers.authorization !== 'Bearer sb_secret_mock') { send(response, 401, { code: '42501', message: 'permission denied' }); return true; }
+    const a = JSON.parse(body || '{}');
+    const order = shop.shopOrders.find((o) => o.id === a.p_order);
+    const n = shop.notifications[a.p_order];
+    shop.notificationCalls.push({ name: path.slice('/rest/v1/rpc/'.length), args: a });
+    if (path.endsWith('_claim')) {
+      // Single-threaded mock: the check and the update cannot interleave, like the SQL row lock.
+      if (!order || !n || n.state !== 'queued') { send(response, 200, []); return true; }
+      if (order.status !== 'awaiting_payment') { Object.assign(n, { state: 'failed', last_error: 'order_not_awaiting', lease_until: null }); send(response, 200, []); return true; }
+      Object.assign(n, { state: 'attempted', attempts: n.attempts + 1, lease_until: new Date(Date.now() + 45_000).toISOString(), last_attempt_at: new Date().toISOString(), last_error: null });
+      send(response, 200, [{ attempt: n.attempts, order_number: order.order_number, title: order.title_snapshot, amount_krw: order.payment.amount_krw }]);
+      return true;
+    }
+    if (!['accepted', 'failed'].includes(a.p_outcome)) { send(response, 400, { code: 'P0001', message: 'CN_INVALID_STATUS' }); return true; }
+    const ok = !!n && n.state === 'attempted' && n.attempts === a.p_attempt;
+    if (ok) Object.assign(n, a.p_outcome === 'accepted' ? { state: 'provider_accepted', accepted_at: new Date().toISOString(), last_error: null, lease_until: null }
+      : { state: 'failed', last_error: /^[a-z0-9_]{1,40}$/.test(a.p_error ?? '') ? a.p_error : 'unknown', lease_until: null });
+    send(response, 200, ok);
+    return true;
+  }
   const sign = /^\/storage\/v1\/object\/upload\/sign\/(product-covers|paid-workbooks)\/(.+)$/.exec(path);
   if (sign && request.method === 'POST') {
     if (request.headers.authorization !== 'Bearer sb_secret_mock') { send(response, 403, { message: 'secret key required' }); return true; }
@@ -166,10 +191,18 @@ function route(ctx) {
   if (path === '/rest/v1/orders' && request.method === 'GET' && shop.shopOrders.length) {
     const rows = filterRows(shop.shopOrders.filter((o) => operator || o.user_id === user), url)
       .map(({ payment, ...o }) => ({ ...o, download_attempts: [], consent_records: [{ kind: 'purchase', document_id: purchaseDoc.id, recorded_at: o.created_at }],
-        order_payments: { bank_name: payment.bank_name, depositor_name: payment.depositor_name } }))
+        order_payments: { bank_name: payment.bank_name, depositor_name: payment.depositor_name },
+        notification_outbox: shop.notifications[o.id] ? [{ kind: 'transfer_reported', state: shop.notifications[o.id].state }] : [] }))
       .sort((a, b) => b.created_at.localeCompare(a.created_at));
     const single = (request.headers.accept ?? '').includes('vnd.pgrst.object');
     send(response, 200, single ? rows[0] ?? null : rows, { 'Content-Range': rows.length ? `0-${rows.length - 1}/${rows.length}` : '*/0' });
+    return true;
+  }
+  if (path === '/rest/v1/notification_outbox' && request.method === 'GET') {
+    // RLS: operators only; customers read nothing.
+    const rows = operator ? Object.entries(shop.notifications).map(([order_id, n]) => ({ order_id, kind: 'transfer_reported', ...n })) : [];
+    const list = filterRows(rows, url);
+    send(response, 200, (request.headers.accept ?? '').includes('vnd.pgrst.object') ? list[0] ?? null : list);
     return true;
   }
   if (path === '/rest/v1/products' && request.method === 'GET' && operator) {
@@ -213,8 +246,26 @@ function route(ctx) {
     const order = shop.shopOrders.find((o) => o.id === a.p_order && o.user_id === user);
     if (!order) return err(send, response, 'CN_ORDER_NOT_FOUND'), true;
     if (order.status !== 'awaiting_payment') return err(send, response, 'CN_NOT_AWAITING_PAYMENT'), true;
-    order.transfer_reported_at ??= now();
+    if (!order.transfer_reported_at) {
+      order.transfer_reported_at = now();
+      audit('transfer_reported', {});
+      shop.notifications[order.id] ??= { state: 'queued', attempts: 0, last_error: null, lease_until: null, last_attempt_at: null, accepted_at: null };
+    }
     return send(response, 200, order.transfer_reported_at), true;
+  }
+  if (name === 'studio_notification_requeue') {
+    if (!operator) return err(send, response, 'CN_ADMIN_REQUIRED'), true;
+    const order = shop.shopOrders.find((o) => o.id === a.p_order);
+    if (!order) return err(send, response, 'CN_ORDER_NOT_FOUND'), true;
+    const n = shop.notifications[order.id];
+    if (!n) return err(send, response, 'CN_NOTIFICATION_NOT_FOUND'), true;
+    if (order.status !== 'awaiting_payment') return err(send, response, 'CN_NOT_AWAITING_PAYMENT'), true;
+    if (n.state === 'queued') return send(response, 200, 'queued'), true;
+    if (n.state === 'provider_accepted') return err(send, response, 'CN_NOTIFICATION_SENT'), true;
+    if (n.state === 'attempted' && Date.parse(n.lease_until) > Date.now()) return err(send, response, 'CN_NOTIFICATION_BUSY'), true;
+    audit('operator_notification_requeued', { from: n.state, attempts: n.attempts });
+    Object.assign(n, { state: 'queued', lease_until: null });
+    return send(response, 200, 'queued'), true;
   }
   if (name === 'request_refund') {
     const order = shop.shopOrders.find((o) => o.id === a.p_order && o.user_id === user);

@@ -7,6 +7,7 @@ import { saleState } from '@/lib/commerce/sale';
 import { errorCode } from '@/lib/commerce/errors';
 import { isUuid } from '@/lib/commerce/labels';
 import { depositorName, productPath, validSlug, wonAmount } from '@/lib/commerce/readiness';
+import { deliverTransferNotice } from '@/lib/notify/operator';
 
 /**
  * Price, readiness, the payment account, duplicate orders and the purchase-consent version are decided
@@ -38,13 +39,19 @@ export async function placeOrder(slug: string, form: FormData) {
   redirect(`/orders/${data}`);
 }
 
-/** “입금했습니다”: a notice for the operator. It never confirms payment or unlocks downloads. */
+/**
+ * “입금했습니다”: a notice for the operator. It never confirms payment or unlocks downloads.
+ * report_transfer records the notice and, the first time only, queues one operator notification in the
+ * same transaction (migration 8). The Telegram send is awaited afterwards with a bounded timeout; its
+ * outcome is stored for Studio and never shown to, or able to fail, the customer's recorded notice.
+ */
 export async function reportTransfer(id: string) {
   if (!isUuid(id)) redirect('/library');
   const target = `/orders/${id}`;
   const { supabase } = await requireCustomer(target);
   const { error } = await supabase.rpc('report_transfer', { p_order: id });
   if (error) redirect(`${target}?error=${errorCode(error)}`);
+  await deliverTransferNotice(id.toLowerCase());
   revalidatePath(target);
   redirect(`${target}?reported=1`);
 }

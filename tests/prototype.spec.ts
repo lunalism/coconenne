@@ -2727,3 +2727,216 @@ test('CATALOG-03: categories in Studio settings; /diaries and /products from the
     await control({ shop: 'reset', consent: false, grant: null, resetMfa: true });
   }
 });
+
+test('NOTIFY-01: “입금했습니다” notifies the operator once via Telegram (mock); the button opens the exact order through login and MFA; failures, retry, confirmation, 360 px (local mock)', async ({ browser }, info) => {
+  test.setTimeout(180_000);
+  const app = 'http://127.0.0.1:3277';
+  const mock = 'http://127.0.0.1:54329';
+  const control = (body: object) => fetch(`${mock}/__control`, { method: 'POST', body: JSON.stringify(body) });
+  const mockState = async () => (await fetch(`${mock}/__state`)).json();
+  const { totp } = await import('./support/totp.mjs');
+  await control({ provider: 'google', resetMfa: true, grant: null, withOrder: false, consent: true, products: [], rpc: [], storage: [], shop: 'reset',
+    telegramCalls: [], telegramMode: 'outage' });
+  await control({ shop: { seed: 'two' } });
+  try {
+    // The synthetic customer (the mock has one Google identity; operator rights come later) places an order.
+    const customer = await browser.newContext({ baseURL: app, viewport: { width: 1440, height: 900 } });
+    const page = await customer.newPage();
+    await page.goto('/login?next=%2Fbooks%2Fbimoji-monthly-01');
+    await page.getByRole('button', { name: 'Google로 계속하기' }).click();
+    await page.waitForURL(`${app}/books/bimoji-monthly-01`);
+    const form = page.locator('form', { has: page.getByRole('heading', { name: '계좌이체로 주문' }) });
+    await form.getByRole('radio', { name: '테스트은행' }).check();
+    await form.getByLabel('입금자명').fill('합성 입금자');
+    await form.getByRole('checkbox').check();
+    await form.getByRole('button', { name: '₩1,500 주문하기' }).click();
+    await expect(page).toHaveURL(/\/orders\/[0-9a-f-]{36}$/);
+    const orderId = page.url().split('/').at(-1)!;
+    const orderNumber = (await mockState()).shop.shopOrders[0].order_number as string;
+
+    // Two tabs press “입금했습니다” at the same moment while Telegram is down: one notice, one send attempt.
+    const second = await customer.newPage();
+    await second.goto(`/orders/${orderId}`);
+    await Promise.all([page.getByRole('button', { name: '입금했습니다' }).click(), second.getByRole('button', { name: '입금했습니다' }).click()]);
+    for (const tab of [page, second]) {
+      await expect(tab.getByText('입금 알림을 받았습니다')).toBeVisible();
+      await expect(tab.locator('main')).not.toContainText(/텔레그램|Telegram|전송|운영자에게 알렸/);
+      await expect(tab.locator('main').getByRole('alert')).toHaveCount(0); // the delivery failure is not the customer's error
+    }
+    let state = await mockState();
+    expect(state.telegramCalls).toHaveLength(1);
+    expect(state.shop.notifications[orderId]).toMatchObject({ state: 'failed', attempts: 1, last_error: 'api_502' });
+    expect(state.shop.shopOrders[0]).toMatchObject({ status: 'awaiting_payment' });
+    expect(state.shop.shopOrders[0].transfer_reported_at).toBeTruthy();
+    // Message content: label, reference, title, amount and one URL button; nothing about the customer or bank.
+    const call = state.telegramCalls[0];
+    expect(call).toMatchObject({ tokenOk: true, chatOk: true, parse_mode: null, keys: ['chat_id', 'link_preview_options', 'reply_markup', 'text'] });
+    expect(call.text.split('\n')[0]).toBe('입금 확인 요청 · 실제 입금 확인 전');
+    for (const text of [`주문 ${orderNumber}`, '상품 365일 일본어 바른 글씨 습관 — 1월호', '금액 ₩1,500']) expect(call.text).toContain(text);
+    for (const text of ['합성 입금자', '테스트은행', '000-0000-0001', '합성 예금주', 'reader@example.test', 'Synthetic Google User', '/api/', 'sb_', 'TEST_ONLY']) {
+      expect(call.text).not.toContain(text);
+    }
+    const button = `${app}/studio/orders/${orderId}`;
+    expect(call.reply_markup).toEqual({ inline_keyboard: [[{ text: '스튜디오에서 주문 확인', url: button }]] });
+
+    // Unauthorized: signed out -> login with the exact order kept; signed in without a grant -> 403, no order data.
+    const signedOut = await browser.newContext({ baseURL: app });
+    const anon = await signedOut.newPage();
+    const anonResponse = await anon.request.get(button, { maxRedirects: 0 });
+    expect(anonResponse.status()).toBe(307);
+    expect(anonResponse.headers().location).toContain(`/login?next=${encodeURIComponent(`/studio/orders/${orderId}`)}`);
+    const denied = await page.goto(button);
+    expect(denied?.status()).toBe(403);
+    await expect(page.locator('body')).not.toContainText(orderNumber);
+    await expect(page.locator('body')).not.toContainText('합성 입금자');
+    const deniedList = await page.goto('/studio/orders');
+    expect(deniedList?.status()).toBe(403);
+
+    // The operator taps the button on a phone (360 px), signed out: Google login, then MFA, then the exact order.
+    await control({ grant: { enroll_until: new Date(Date.now() + 30 * 60_000).toISOString(), revoked: false } });
+    const phone = await browser.newContext({ baseURL: app, viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true });
+    const op = await phone.newPage();
+    await op.goto(button);
+    await expect(op).toHaveURL((url) => url.pathname === '/login' && url.searchParams.get('next') === `/studio/orders/${orderId}`);
+    await op.getByRole('button', { name: 'Google로 계속하기' }).click();
+    await expect(op).toHaveURL((url) => url.pathname === '/studio/mfa' && url.searchParams.get('next') === `/studio/orders/${orderId}`);
+    await op.getByLabel('인증 앱 이름').fill('notify phone');
+    await op.getByRole('button', { name: '인증 앱 등록 시작' }).click();
+    const secret = (await op.getByTestId('totp-secret').innerText()).trim();
+    await op.getByLabel('인증 앱의 6자리 코드').fill(totp(secret));
+    await op.getByRole('button', { name: '등록 확인' }).click();
+    await expect(op).toHaveURL(button);
+    await expect(op.getByRole('heading', { level: 1 })).toContainText(orderNumber);
+    const facts = op.getByRole('region', { name: '주문 정보' });
+    for (const text of [orderNumber, '365일 일본어 바른 글씨 습관 — 1월호', '₩1,500', '입금 대기', '테스트은행', '합성 입금자', '(확인 아님)']) await expect(facts).toContainText(text);
+    const notice = op.getByRole('region', { name: '운영자 알림 (텔레그램)' });
+    await expect(notice).toContainText('알림 실패');
+    await expect(notice).toContainText('텔레그램 서버 오류 (받았을 수도 있음)');
+    await expect(notice).toContainText('같은 알림이 두 번 올 수 있습니다');
+    await expect(notice).toContainText('텔레그램 알림 사용 중');
+    await expect(op.locator('main')).not.toContainText('KST KST');
+    expect(await op.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+    await op.screenshot({ path: info.outputPath('studio-order-360.png'), fullPage: true });
+
+    // Retry while Telegram answers too slowly: bounded wait, recorded as an uncertain failure.
+    await control({ telegramMode: 'slow' });
+    const started = Date.now();
+    await notice.getByRole('button', { name: '다시 보내기' }).click();
+    await expect(op.getByRole('status').filter({ hasText: '알림을 보내지 못했습니다' })).toBeVisible();
+    expect(Date.now() - started).toBeLessThan(15_000);
+    await expect(notice).toContainText('응답 시간 초과 (텔레그램이 받았을 수도 있음)');
+    state = await mockState();
+    expect(state.telegramCalls).toHaveLength(2);
+    expect(state.shop.notifications[orderId]).toMatchObject({ state: 'failed', attempts: 2, last_error: 'timeout' });
+
+    // A send that never recorded its outcome (lease passed): shown as unknown, retry offered with the duplicate warning.
+    await control({ telegramMode: 'ok', shop: { patchNotification: { order: orderId, set: { state: 'attempted', lease_until: new Date(Date.now() - 1000).toISOString() } } } });
+    await op.reload();
+    await expect(notice).toContainText('결과 불명');
+    await expect(notice).toContainText('같은 알림이 두 번 올 수 있습니다');
+    await notice.getByRole('button', { name: '다시 보내기' }).click();
+    await expect(op.getByRole('status').filter({ hasText: '텔레그램이 알림을 받았습니다.' })).toBeVisible();
+    await expect(notice).toContainText('텔레그램 전송됨');
+    await expect(notice).toContainText('읽음 확인은 아님');
+    await expect(notice.getByRole('button')).toHaveCount(0);
+    state = await mockState();
+    expect(state.telegramCalls).toHaveLength(3);
+    expect(state.shop.notifications[orderId]).toMatchObject({ state: 'provider_accepted', attempts: 3 });
+    // Telegram does not confirm anything: the order still awaits payment.
+    expect(state.shop.shopOrders[0].status).toBe('awaiting_payment');
+
+    // Reloading or revisiting never sends again.
+    await op.reload();
+    expect((await mockState()).telegramCalls).toHaveLength(3);
+
+    // The order list links to the exact order and shows the delivery state for open problems only.
+    await op.setViewportSize({ width: 1440, height: 900 });
+    await op.goto('/studio/orders?status=awaiting_payment&open=1');
+    const row = op.getByRole('row').filter({ hasText: orderNumber });
+    await expect(row).not.toContainText('텔레그램');
+    await row.getByRole('link', { name: `주문 ${orderNumber} 상세` }).click();
+    await expect(op).toHaveURL(button);
+    await op.screenshot({ path: info.outputPath('studio-order-1440.png'), fullPage: true });
+
+    // Payment is confirmed only here, against the bank record; the page returns to the same order.
+    const confirm = op.getByRole('region', { name: '입금 확인' });
+    await confirm.getByLabel('입금 확인 참조').fill('bank-ref-synthetic');
+    await confirm.getByLabel('통장에 실제로 들어온 금액(원)').fill('1000');
+    await confirm.getByRole('checkbox').check();
+    await confirm.getByRole('button', { name: '입금 확인' }).click();
+    await expect(op.locator('main').getByRole('alert')).toContainText('주문 금액과 다릅니다');
+    await expect(op).toHaveURL((url) => url.pathname === `/studio/orders/${orderId}`);
+    await confirm.getByLabel('입금 확인 참조').fill('bank-ref-synthetic');
+    await confirm.getByLabel('통장에 실제로 들어온 금액(원)').fill('1,500');
+    await confirm.getByRole('checkbox').check();
+    await confirm.getByRole('button', { name: '입금 확인' }).click();
+    await expect(op.getByRole('status').filter({ hasText: '입금 확인을 기록했습니다.' })).toBeVisible();
+    await expect(op).toHaveURL(`${button}?saved=confirmed`);
+    await expect(facts).toContainText('입금 확인');
+    await expect(op.getByRole('region', { name: '입금 확인' })).toHaveCount(0);
+    expect((await mockState()).shop.shopOrders[0].status).toBe('paid');
+    await op.setViewportSize({ width: 360, height: 740 });
+    expect(await op.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+    await op.screenshot({ path: info.outputPath('studio-order-paid-360.png'), fullPage: true });
+
+    // A revoked grant closes the order view again.
+    await control({ grant: { enroll_until: null, revoked: true } });
+    expect((await op.goto(button))?.status()).toBe(403);
+    for (const context of [customer, signedOut, phone]) await context.close();
+    expect((await mockState()).telegramCalls).toHaveLength(3);
+  } finally {
+    await control({ shop: 'reset', consent: false, grant: null, resetMfa: true, telegramCalls: [], telegramMode: 'ok' });
+  }
+});
+
+test('NOTIFY-02: without Telegram settings the notice is recorded, nothing is sent, and Studio shows a queued notification (local mock, port 3278)', async ({ browser }, info) => {
+  test.setTimeout(120_000);
+  const app = 'http://127.0.0.1:3278';
+  const mock = 'http://127.0.0.1:54329';
+  const control = (body: object) => fetch(`${mock}/__control`, { method: 'POST', body: JSON.stringify(body) });
+  const mockState = async () => (await fetch(`${mock}/__state`)).json();
+  await control({ provider: 'google', resetMfa: true, grant: null, withOrder: false, consent: true, products: [], rpc: [], storage: [], shop: 'reset',
+    telegramCalls: [], telegramMode: 'ok' });
+  await control({ shop: { seed: 'two' } });
+  try {
+    const { context, page } = await operatorPage(browser, app, '/books/bimoji-monthly-01');
+    await page.goto('/books/bimoji-monthly-01');
+    const form = page.locator('form', { has: page.getByRole('heading', { name: '계좌이체로 주문' }) });
+    await form.getByRole('radio', { name: '예시뱅크' }).check();
+    await form.getByLabel('입금자명').fill('합성 입금자');
+    await form.getByRole('checkbox').check();
+    await form.getByRole('button', { name: '₩1,500 주문하기' }).click();
+    await expect(page).toHaveURL(/\/orders\/[0-9a-f-]{36}$/);
+    const orderId = page.url().split('/').at(-1)!;
+    await page.getByRole('button', { name: '입금했습니다' }).click();
+    await expect(page.getByText('입금 알림을 받았습니다')).toBeVisible();
+    let state = await mockState();
+    expect(state.telegramCalls).toHaveLength(0);
+    expect(state.shop.notificationCalls).toHaveLength(0); // not even claimed
+    expect(state.shop.notifications[orderId]).toMatchObject({ state: 'queued', attempts: 0 });
+
+    await page.goto('/studio/orders?status=awaiting_payment&open=1');
+    await expect(page.getByRole('row').filter({ hasText: '365일' })).toContainText('텔레그램 미전송');
+    await page.goto(`/studio/orders/${orderId}`);
+    const notice = page.getByRole('region', { name: '운영자 알림 (텔레그램)' });
+    await expect(notice).toContainText('알림 대기');
+    await expect(notice).toContainText('텔레그램 알림이 설정되지 않았습니다 (TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID).');
+    await notice.getByRole('button', { name: '지금 보내기' }).click();
+    await expect(page.getByRole('status').filter({ hasText: '텔레그램 알림이 설정되지 않아 보내지 않았습니다' })).toBeVisible();
+    state = await mockState();
+    expect(state.telegramCalls).toHaveLength(0);
+    expect(state.shop.notifications[orderId]).toMatchObject({ state: 'queued', attempts: 0 });
+    await page.screenshot({ path: info.outputPath('studio-order-unconfigured-1440.png'), fullPage: true });
+    // Commerce keeps working: payment confirmation from the same page.
+    const confirm = page.getByRole('region', { name: '입금 확인' });
+    await confirm.getByLabel('입금 확인 참조').fill('bank-ref-synthetic');
+    await confirm.getByLabel('통장에 실제로 들어온 금액(원)').fill('1500');
+    await confirm.getByRole('checkbox').check();
+    await confirm.getByRole('button', { name: '입금 확인' }).click();
+    await expect(page.getByRole('status').filter({ hasText: '입금 확인을 기록했습니다.' })).toBeVisible();
+    expect((await mockState()).shop.shopOrders[0].status).toBe('paid');
+    await context.close();
+  } finally {
+    await control({ shop: 'reset', consent: false, grant: null, resetMfa: true, telegramCalls: [] });
+  }
+});
