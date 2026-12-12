@@ -181,7 +181,9 @@ createServer(async (request, response) => {
     if (shop === 'reset') state.shop = freshShop();
     else if (shop && typeof shop === 'object') {
       if (shop.seed) seedShop(state.shop, { pdfSha, pdfBytes: pdf.length, accounts: shop.seed, product: shop.product !== false });
-      for (const key of ['purchaseConsent', 'failCreate', 'loseCreate']) if (key in shop) state.shop[key] = shop[key];
+      for (const key of ['purchaseConsent', 'failCreate', 'loseCreate', 'sellerFail']) if (key in shop) state.shop[key] = shop[key];
+      // TEST ONLY: preset seller values (synthetic), as if saved in Studio.
+      if (shop.seller) state.shop.seller = { values: { ...state.shop.seller.values, ...shop.seller }, revision: state.shop.seller.revision + 1, updated_at: new Date().toISOString() };
       // TEST ONLY: set fields of a shop product directly (synthetic cover/file state for catalog tests).
       if (shop.patchProduct) Object.assign(state.shop.shopProducts.find((p) => p.slug === shop.patchProduct.slug) ?? {}, shop.patchProduct);
       // TEST ONLY: change an operator notification row (e.g. an expired lease, as after a crashed send).

@@ -150,6 +150,26 @@ Not applied. It adds `products.description`, `cover_path` and `sort_order`; a pu
 - `report_transfer_queues false` with the functions present: the `report_transfer` replacement did not apply; re-run the migration's section 2 only and re-check.
 - No rollback is needed for safety: removing `TELEGRAM_BOT_TOKEN` from Vercel (and redeploying) stops all sending; rows then stay queued.
 
+### 1.7 Rollout of migration 9 (seller and customer-support details, DEC-059)
+**Applied in production 2026-12-12 (owner-observed, not queried by the agent):** the state file returned `true, 3, true, false, true, false`, `seller_settings_rows.sql` returned `1, 0, 0, 0`, and all 59 `verify.sql` values matched step 4. The steps below are kept as the record; step 6 (entering the details) is the owner's. It adds `private.seller_settings` (exactly one row, every value NULL, no Data API privilege; internal `revision`, `updated_at`, `updated_by`), the validator `private.seller_field_valid` used by the table's check constraints and the save, `public.seller_info()` (the ten display fields only; anon and authenticated), and `public.studio_seller_settings()` / `public.studio_seller_settings_save(jsonb, integer)` (authenticated; full Studio authorization in SQL; stale revision refused; audit `seller_settings_updated` with field names and the new revision, never values). It writes no seller data and does not touch products, prices, payment accounts, consent documents, consent records, orders or notifications.
+
+**No real data goes into SQL.** The owner types the real details into Studio → 설정 → 판매자·고객지원 after deployment; they never appear in this repository, its SQL or its tests.
+
+- **Order: either is safe; recommended migrate, check, then deploy.** New code on the old database: `seller_info` is missing, so pages render without any seller block (no placeholder, no error to customers; the server logs `Seller info query failed: PGRST202`) and the Studio page says it could not load the details (saving impossible). Old code (`ca6b020`) on the new database: nothing calls the new functions; nothing changes for customers.
+1. **Pre-check (read-only):** `supabase/checks/seller_settings_state.sql` → `false, 0, false, false, false, false` (settings_table, seller_functions, anon_reads_seller_info, anon_saves_seller, authenticated_saves_seller, api_privileges_on_seller_settings). `supabase/verify.sql` fails at this point (it names the new functions); before migration 9 it is not the check to run.
+2. **Apply:** run `supabase/migrations/20261219000000_seller_settings.sql` whole, once.
+3. **Check:** the state file again → `true, 3, true, false, true, false`; then `supabase/checks/seller_settings_rows.sql` (after migration 9 only; counts, never values) → `1, 0, 0, 0` (rows, values_set, revision, audit_rows).
+4. **Verify:** `supabase/verify.sql` → 59 values: the 54 of §1.6 unchanged plus `anon_reads_seller_info true`, `anon_reads_seller_settings false`, `authenticated_saves_seller true`, `anon_saves_seller false`, `api_privileges_on_seller_settings 0`.
+5. **Deploy** the session 30 code (owner request only). No new environment variable.
+6. **Enter the details (owner, in Studio):** 설정 → 판매자·고객지원. Fill the eight seller/contact fields (support hours and payment-confirmation timing are optional and stay unset unless written), check the preview, press **공개 정보 저장**. Then, signed out, check the footer of `/` and a book page. `seller_settings_rows.sql` then shows the number of filled fields and `revision`/`audit_rows` 1. The support email can be changed later (for example to a coconenne.net address) the same way, with no deployment.
+
+**If it fails:**
+- State file still shows the pre-check values: nothing changed; keep the error text.
+- Mixed state values: do not run the whole file again (the table and its row already exist) and do not drop anything; send the output for a forward fix.
+- `anon_saves_seller true`, `authenticated_saves_seller false`, `anon_reads_seller_info false` or `api_privileges_on_seller_settings true`/not 0: re-run only the migration's final “Privileges” block. Never grant table privileges on `private.seller_settings`.
+- `seller_settings_rows.sql` shows `rows 0`: the first Studio save creates the row; or insert it with `insert into private.seller_settings (id) values (true);` (no values).
+- No rollback is needed for safety: an empty row shows only “판매자 정보 준비 중”; clearing a field in Studio removes it from every page.
+
 ## 2. Google Cloud OAuth client
 1. Google Cloud Console → **APIs & Services → OAuth consent screen**: user type External, app name `coconenne`, the owner's real support email and privacy policy URL, and scopes `openid`, `email`, `profile` only. Publish the app when ready. Testing mode limits sign-in to listed test users.
 2. **Credentials → Create credentials → OAuth client ID → Web application**:

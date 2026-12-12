@@ -387,7 +387,8 @@ test('supabase/verify.sql returns the documented expected values', async () => {
   const { db } = await fixture();
   const [row] = (await db.query<Record<string, unknown>>(readFileSync(join(root, 'supabase/verify.sql'), 'utf8'))).rows;
   const numeric = ['tables', 'tables_without_rls', 'functions', 'studio_tables', 'api_privileges_on_studio_tables', 'checkout_tables',
-    'api_privileges_on_payment_accounts', 'old_checkout_signatures', 'starting_categories', 'products_without_category', 'api_privileges_on_product_requests'];
+    'api_privileges_on_payment_accounts', 'old_checkout_signatures', 'starting_categories', 'products_without_category', 'api_privileges_on_product_requests',
+    'api_privileges_on_seller_settings'];
   assert.deepEqual({ ...row, ...Object.fromEntries(numeric.map((key) => [key, Number(row[key])])) }, {
     tables: 12, tables_without_rls: 0, bucket_public: false, functions: 19, anon_reads_orders: false,
     authenticated_writes_orders: false, service_role_inserts_verifications: true, definer_reads_auth_sessions: true,
@@ -404,6 +405,8 @@ test('supabase/verify.sql returns the documented expected values', async () => {
     api_privileges_on_product_requests: 0, authenticated_saves_categories: true, anon_saves_categories: false, authenticated_updates_products: true, issues_without_month: 0,
     authenticated_claims_notifications: false, service_role_claims_notifications: true, authenticated_requeues_notifications: true,
     anon_requeues_notifications: false, authenticated_writes_outbox: false,
+    anon_reads_seller_info: true, anon_reads_seller_settings: false, authenticated_saves_seller: true, anon_saves_seller: false,
+    api_privileges_on_seller_settings: 0,
   });
   await db.close();
 });
@@ -689,6 +692,16 @@ test('STUDIO-06: with Supabase-style default privileges, API roles still get not
   assert.equal(await can('authenticated', 'public.studio_notification_requeue(uuid)'), true);
   assert.equal(await can('service_role', 'public.studio_notification_requeue(uuid)'), false);
   for (const role of ['anon', 'authenticated']) assert.equal(await can(role, 'private.notification_lease()'), false, `${role} lease`);
+  // Seller details (migration 9): the display read is public; the Studio read and save need an operator session.
+  for (const role of ['anon', 'authenticated']) assert.equal(await can(role, 'public.seller_info()'), true, `${role} seller_info`);
+  for (const fn of ['public.studio_seller_settings()', 'public.studio_seller_settings_save(jsonb, integer)']) {
+    assert.equal(await can('anon', fn), false, `anon ${fn}`);
+    assert.equal(await can('authenticated', fn), true, `authenticated ${fn}`);
+    assert.equal(await can('service_role', fn), false, `service_role ${fn}`);
+  }
+  for (const fn of ['private.seller_keys()', 'private.seller_field_valid(text, text)']) {
+    for (const role of ['anon', 'authenticated']) assert.equal(await can(role, fn), false, `${role} ${fn}`);
+  }
   for (const p of ['insert', 'update', 'delete']) {
     for (const role of ['anon', 'authenticated']) {
       assert.equal((await db.query<{ ok: boolean }>(`select has_table_privilege($1, 'public.notification_outbox', $2) as ok`, [role, p])).rows[0].ok, false, `${role} ${p} outbox`);
@@ -1524,5 +1537,129 @@ test('CATEGORY-01: categories in the database; per-category sequences never reus
   assert.ok(blockers.includes('not_sellable'));
   const listed = await as<Record<string, unknown>>(staff, `select * from public.studio_categories()`);
   assert.deepEqual(listed.map((r) => [r.code, r.status]), [['handwriting', 'active'], ['diary', 'active'], ['font', 'active'], ['stickers', 'archived']]);
+  await db.close();
+});
+
+test('supabase/checks/seller_settings_state.sql and seller_settings_rows.sql tell "not applied" from "applied" for migration 9', async () => {
+  const state = readFileSync(join(root, 'supabase/checks/seller_settings_state.sql'), 'utf8');
+  const rows = readFileSync(join(root, 'supabase/checks/seller_settings_rows.sql'), 'utf8');
+  const read = async (db: PGlite, sql: string) => {
+    const [row] = (await db.query<Record<string, unknown>>(sql)).rows;
+    return Object.values(row).map((value) => (typeof value === 'boolean' ? value : Number(value)));
+  };
+  const before = new PGlite();
+  await before.exec(stub);
+  for (const [index, sql] of migrations.entries()) if (migrationFiles[index] < '20261219000000') await before.exec(sql);
+  assert.deepEqual(await read(before, state), [false, 0, false, false, false, false]);
+  await assert.rejects(before.query(rows), /seller_settings/); // the row check needs migration 9
+  await assert.rejects(before.query(readFileSync(join(root, 'supabase/verify.sql'), 'utf8')), /seller_info|studio_seller_settings/); // so does verify.sql
+  for (const [index, sql] of migrations.entries()) if (migrationFiles[index].startsWith('20261219000000')) await before.exec(sql);
+  assert.deepEqual(await read(before, state), [true, 3, true, false, true, false]);
+  assert.deepEqual(await read(before, rows), [1, 0, 0, 0]);
+  await before.close();
+});
+
+// Synthetic seller details (TEST ONLY; not a real business, person, number or address).
+const SELLER = {
+  business_name: '합성상점 코코', representative: '합성 대표자', business_number: '000-00-00001', address: '합성시 예시구 테스트로 1',
+  mail_order_number: '제0000-합성-00001호', registration_authority: '합성구청', support_phone: '02-000-0000',
+  support_email: 'help@example.test', support_hours: null, confirmation_timing: null,
+} as Record<string, string | null>;
+
+test('SELLER-01: seller details are private settings; the public read has display fields only; operator-only validated saves audit field names, never values; nothing else changes', async () => {
+  const { db, as, one, operator, order } = await fixture();
+  const staff = await operator();
+  const buyer = google(reader);
+  const placed = await order(buyer);
+  // Everything a seller-details save must leave untouched: products, prices, notices, consent records, orders, payment snapshots, accounts.
+  const untouched = async () => JSON.stringify(await Promise.all([
+    'select * from public.products order by slug', 'select * from public.consent_documents order by id', 'select * from public.consent_records order by id',
+    'select * from public.orders order by id', 'select * from public.order_payments order by order_id', 'select * from private.payment_accounts order by id',
+    'select * from public.notification_outbox order by order_id',
+  ].map(async (sql) => (await db.query(sql)).rows)));
+  const baseline = await untouched();
+  const save = (who: Claims | null, values: unknown, revision: number | null) =>
+    one<{ revision: number; changed: string[] }>(who, `select public.studio_seller_settings_save($1::jsonb, $2)`, [values === undefined ? null : JSON.stringify(values), revision]);
+  const publicRow = async () => (await as(null, 'select * from public.seller_info()'))[0];
+  const auditRows = async () => (await db.query<{ actor: string; detail: Record<string, unknown> }>(`select actor, detail from public.audit_events where kind = 'seller_settings_updated' order by id`)).rows;
+
+  // Empty until the owner saves: every display field null, nothing invented.
+  assert.deepEqual(Object.keys(await publicRow()), Object.keys(SELLER));
+  assert.ok(Object.values(await publicRow()).every((value) => value === null));
+  // The public read never carries internal metadata; the table itself is out of reach for every API role.
+  for (const who of [null, buyer, staff]) await fails(as(who, 'select * from private.seller_settings'), 'permission denied');
+  await fails(as(staff, `update private.seller_settings set business_name = 'x'`), 'permission denied');
+  // Studio read and save: anon has no privilege; signed-in non-operators, an aal1 operator session and a revoked grant are refused in SQL.
+  await fails(as(null, 'select public.studio_seller_settings()'), 'permission denied');
+  await fails(as(null, `select public.studio_seller_settings_save('{}'::jsonb, 0)`), 'permission denied');
+  for (const who of [buyer, google(admin)]) {
+    await fails(as(who, 'select public.studio_seller_settings()'), 'CN_ADMIN_REQUIRED');
+    await fails(save(who, SELLER, 0), 'CN_ADMIN_REQUIRED');
+  }
+  const loaded = await one<{ values: Record<string, unknown>; revision: number; updated_at: string }>(staff, 'select public.studio_seller_settings()');
+  assert.equal(loaded.revision, 0);
+  assert.deepEqual(Object.keys(loaded).sort(), ['revision', 'updated_at', 'values']);
+  assert.ok(Object.values(loaded.values).every((value) => value === null));
+
+  // A valid save: all display fields public at once; optional fields stay unset; the audit row names fields only.
+  assert.deepEqual(await save(staff, SELLER, 0), { revision: 1, changed: Object.keys(SELLER).filter((key) => SELLER[key] !== null) });
+  assert.deepEqual(await publicRow(), SELLER);
+  assert.deepEqual((await as(buyer, 'select * from public.seller_info()'))[0], SELLER);
+  let audit = await auditRows();
+  assert.equal(audit.length, 1);
+  assert.equal(audit[0].actor, admin);
+  assert.deepEqual(audit[0].detail, { fields: Object.keys(SELLER).filter((key) => SELLER[key] !== null), revision: 1 });
+  for (const value of Object.values(SELLER)) if (value) assert.ok(!JSON.stringify(audit).includes(value), `audit must not contain ${value}`);
+
+  // An identical save changes nothing and writes no audit row; a stale revision is refused.
+  assert.deepEqual(await save(staff, SELLER, 1), { revision: 1, changed: [] });
+  assert.equal((await auditRows()).length, 1);
+  await fails(save(staff, { ...SELLER, support_email: 'other@example.test' }, 0), 'CN_SELLER_STALE');
+  assert.equal((await publicRow()).support_email, SELLER.support_email);
+  // One field changed, then an optional field set and cleared again (unset stays unset).
+  assert.deepEqual(await save(staff, { ...SELLER, support_email: 'other@example.test' }, 1), { revision: 2, changed: ['support_email'] });
+  assert.deepEqual(await save(staff, { ...SELLER, support_email: 'other@example.test', support_hours: '합성 응대 시간 문구' }, 2), { revision: 3, changed: ['support_hours'] });
+  assert.deepEqual(await save(staff, { ...SELLER, support_email: 'other@example.test' }, 3), { revision: 4, changed: ['support_hours'] });
+  assert.equal((await publicRow()).support_hours, null);
+  audit = await auditRows();
+  assert.deepEqual(audit.map((row) => row.detail.fields), [Object.keys(SELLER).filter((key) => SELLER[key] !== null), ['support_email'], ['support_hours'], ['support_hours']]);
+  assert.ok(!JSON.stringify(audit).includes('example.test') && !JSON.stringify(audit).includes('합성 응대'));
+
+  // Invalid values: refused as a whole, nothing saved. Only canonical forms are accepted (the app formats first).
+  const current: Record<string, string | null> = { ...SELLER, support_email: 'other@example.test' };
+  const invalid: [string, string][] = [
+    ['business_number', '0000000001'], ['business_number', '000-00-0000'], ['business_number', '000-00-0000a'],
+    ['support_phone', '0200000000'], ['support_phone', '02-000-000'], ['support_phone', '+82-2-000-0000'], ['support_phone', 'tel:02-000-0000'],
+    ['support_email', 'help@'], ['support_email', 'a b@example.test'], ['support_email', 'help@example.test?cc=x@example.test'],
+    ['support_email', 'javascript:alert(1)'], ['support_email', `${'a'.repeat(65)}@example.test`],
+    ['business_name', ' 앞 공백'], ['business_name', '두  칸'], ['business_name', '줄\n바꿈'], ['business_name', 'a‮b'], ['business_name', 'a​b'],
+    ['business_name', 'x'.repeat(101)], ['representative', 'x'.repeat(61)], ['address', 'x'.repeat(201)], ['address', ''],
+    ['mail_order_number', '제호'], ['mail_order_number', '<script>1</script>'], ['registration_authority', 'x'.repeat(61)],
+    ['support_hours', 'x'.repeat(201)], ['confirmation_timing', '\u0007'],
+  ];
+  for (const [key, value] of invalid) await fails(save(staff, { ...current, [key]: value }, 4), 'CN_SELLER_INVALID');
+  // Wrong shape: missing, unknown or non-string fields, or no object at all.
+  const { support_hours: _dropped, ...missing } = current;
+  for (const shape of [missing, { ...current, extra: 'x' }, { ...current, support_phone: 2000000 }, { ...current, address: ['x'] }, [current], 'text', null]) {
+    await fails(save(staff, shape, 4), 'CN_SELLER_FIELDS');
+  }
+  assert.deepEqual(await publicRow(), { ...current });
+  assert.equal((await auditRows()).length, 4);
+  // The table's own checks hold even for a privileged direct write.
+  await assert.rejects(db.query(`update private.seller_settings set support_email = 'not an email'`), /check constraint/);
+  await assert.rejects(db.query(`insert into private.seller_settings (id) values (false)`), /check constraint|duplicate/);
+
+  // Korean formats accepted: 02 / mobile / area / 15xx numbers, mail-order numbers with Hangul, longer domains.
+  let revision = 4;
+  for (const [key, value] of [['support_phone', '010-0000-0000'], ['support_phone', '031-000-0000'], ['support_phone', '1500-0000'],
+    ['mail_order_number', '2026-합성테스트-0001'], ['support_email', 'help+orders@mail.example.co.kr']] as const) {
+    const result = await save(staff, { ...current, [key]: value }, revision);
+    revision = result.revision;
+    assert.equal((await publicRow())[key], value);
+  }
+
+  // Nothing else moved: products stay unpublished and priced as before, notices and consent records unchanged, the order's snapshots intact.
+  assert.equal(await untouched(), baseline);
+  assert.equal((await db.query<{ status: string }>(`select status from public.orders where id = $1`, [placed])).rows[0].status, 'awaiting_payment');
   await db.close();
 });

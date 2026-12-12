@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { Suspense } from 'react';
 import { FooterAuth } from '@/components/footer-auth';
 import { FooterStatus } from '@/components/footer-status';
+import { SellerFooter } from '@/components/seller-footer';
 import { HeaderAuth } from '@/components/header-auth';
 import { NavigationProgress } from '@/components/navigation-progress';
 import { VisitorTracker } from '@/components/visitor-tracker';
@@ -61,6 +62,8 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             <FooterStatus className={s.homeOnly} />
             <FooterAuth />
           </div>
+          {/* Seller and support details saved in Studio (migration 9); absent when unavailable. */}
+          <SellerFooter />
         </footer>
         <div className={s.placeholderFooter}>‘글씨 옆의 작은 이야기’는 콘텐츠 구성 예시이며, FUMIUNE 문구는 시스템 글꼴로 표시한 배치 예시입니다.</div>
         <div className={s.mobileBar}><Link href="/#books">손글씨 교재 둘러보기</Link></div>

@@ -3,11 +3,12 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { cleanLabel } from '@/lib/admin/labels';
-import { productsReturnUrl, studioBase, studioOrderPath, studioPath, studioPaymentAccountsPath, studioSecurityPath } from '@/lib/admin/paths';
+import { productsReturnUrl, studioBase, studioOrderPath, studioPath, studioPaymentAccountsPath, studioSecurityPath, studioSellerPath } from '@/lib/admin/paths';
 import { requireAdmin } from '@/lib/auth/session';
 import { errorCode } from '@/lib/commerce/errors';
 import { isUuid } from '@/lib/commerce/labels';
 import { wonAmount } from '@/lib/commerce/readiness';
+import { parseSeller, sellerFormInput, sellerKeys, type SellerKey, type SellerSaveState } from '@/lib/commerce/seller';
 import { verifyStoredAsset } from '@/lib/admin/assets';
 import { createServiceClient } from '@/lib/supabase/service';
 import { deliverTransferNotice } from '@/lib/notify/operator';
@@ -231,4 +232,26 @@ export async function removeRevokedFactor(factorId: string) {
   if (error) redirect(`${back}?error=${errorCode(error)}`);
   revalidatePath(studioBase, 'layout');
   redirect(back);
+}
+
+/**
+ * Studio → 설정 → 판매자·고객지원: “공개 정보 저장”. Full Studio authorization here and again in SQL
+ * (public.studio_seller_settings_save). All ten fields are saved together and become public at once; the
+ * revision guards against overwriting a save made elsewhere since the form was loaded. Values are never
+ * logged; the audit row (SQL) lists changed field names only. Products, notices, prices and accounts are
+ * not touched.
+ */
+export async function saveSellerSettings(_previous: SellerSaveState, form: FormData): Promise<SellerSaveState> {
+  const { supabase } = await requireAdmin(studioSellerPath);
+  const parsed = parseSeller(sellerFormInput(form));
+  if (!parsed.ok) return { status: 'invalid', values: parsed.values, errors: parsed.errors };
+  const revision = Number(form.get('revision'));
+  if (!Number.isInteger(revision) || revision < 0) return { status: 'error', values: parsed.values, code: 'CN_SELLER_FIELDS' };
+  const { data, error } = await supabase.rpc('studio_seller_settings_save', { p_values: parsed.values, p_revision: revision });
+  if (error) return { status: 'error', values: parsed.values, code: errorCode(error) };
+  const result = data as { revision: number; changed: string[] };
+  const changed = result.changed.filter((key): key is SellerKey => (sellerKeys as readonly string[]).includes(key));
+  if (changed.length === 0) return { status: 'unchanged', values: parsed.values, revision: result.revision };
+  revalidatePath('/', 'layout');
+  return { status: 'saved', values: parsed.values, revision: result.revision, changed };
 }

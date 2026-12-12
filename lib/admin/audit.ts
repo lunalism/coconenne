@@ -18,6 +18,7 @@ const labels: Record<string, string> = {
   payment_account_status: '입금 계좌 상태 변경',
   payment_account_reordered: '입금 계좌 순서 변경',
   payment_account_deleted: '입금 계좌 삭제',
+  seller_settings_updated: '판매자·고객지원 정보 변경',
   cancelled: '주문 취소',
   refund_requested: '환불 요청',
   download_receipt_verified: '파일 수신 확인',

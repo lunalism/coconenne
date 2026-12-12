@@ -35,3 +35,11 @@ Mocked Telegram only: unit tests with a fake `fetch` (NOTIFY-UNIT-01…05), PGli
   - A committed attempt survived a later failed registration.
   - An attempt inside a transaction its caller rolls back isn't kept (the documented boundary).
   - The run was repeated to confirm cleanup. The script refused a non-local host and a cluster that already had an `anon` role.
+
+## Telegram setup helper (mocked, session 29)
+`python3 -I tests/python/telegram_setup_test.py` (Python 3.9+, stdlib only, the HTTP opener is replaced; no network): `--test-send` sends exactly one plain-text message only after `SEND`; cancels on anything else; timeout, dropped connection, 5xx, unreadable answer and Ctrl-C during the send are reported as uncertain with no retry; 400/403/429, `ok: false` and DNS failure as not sent; bad token/chat inputs and failed getMe/getChat make no send; no token, secret part, full chat ID, API URL, API description or raw response in the output; redirects refused; the default mode still never sends. Result 2026-12-12: 12/12.
+
+## Seller and support settings (session 30, DEC-059)
+- Unit `tests/seller.test.ts` SELLER-UNIT-01…05: canonical formatting (business number, phone groupings), validation identical to SQL (lengths in characters, Korean formats, email, control/invisible characters), form parsing (unset stays unset), public filter (known valid fields only), mailto/tel builders refuse injection, settings path and safe return.
+- Database (PGlite) SELLER-01: empty public row; table unreachable for every API role; anon/customer/aal1-operator refused; save → display fields public, audit field names only; identical save no-op; stale refused; optional set/clear; 26 invalid values and 7 wrong shapes refused with nothing saved; table checks hold for direct writes; Korean formats accepted; products, notices, consent records, orders, payment snapshots, accounts and the outbox byte-for-byte unchanged. State checks before/after migration 9; `verify.sql` 59 values; STUDIO-06 privileges.
+- Browser SELLER-01 on the 3277 mock (synthetic values only); real PostgreSQL section I (25 simultaneous saves → 1). Results 2026-12-12: unit/database 96/96, browser 26/26, `test:postgres` A–I pass.

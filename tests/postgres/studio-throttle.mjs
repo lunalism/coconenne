@@ -1,5 +1,6 @@
 // Multi-connection check of the studio MFA attempt limit (public.studio_mfa_attempt), the
-// authenticator replacement (migration 6) and bank-transfer checkout (migration 7) on a real PostgreSQL server. PGlite has one connection, so tests/database.test.ts cannot show that
+// authenticator replacement (migration 6), bank-transfer checkout (migration 7), operator notifications (migration 8) and
+// seller details (migration 9) on a real PostgreSQL server. PGlite has one connection, so tests/database.test.ts cannot show that
 // simultaneous attempts from separate connections serialize; this script does.
 //
 // Run ONLY against a disposable local cluster (see docs/VALIDATION.md, "Studio throttle on real
@@ -344,6 +345,26 @@ try {
   assert.deepEqual(await outboxRows(), [{ state: 'attempted', attempts: 2 }]);
   assert.equal(await claimAll(), 0, 'no claim while attempt 2 holds its lease');
   results.push(`H operator notifications: ${CONNECTIONS} simultaneous notices -> 1 outbox row, 1 audit row; ${CONNECTIONS} simultaneous claims -> 1 (attempt 1); ${CONNECTIONS} claims during its lease -> 0; ${CONNECTIONS} repeat notices -> still 1 row, attempts 1; ${CONNECTIONS} outcomes -> 1; ${CONNECTIONS} claims after failure -> 0; ${CONNECTIONS} operator retries -> 1 requeue; ${CONNECTIONS} claims -> 1 (attempt 2); stale attempt-1 outcome refused; ${CONNECTIONS} claims during attempt 2 -> 0`);
+
+  // I. Seller details (migration 9). Simultaneous saves from the same loaded revision: exactly one applies (row lock +
+  //    revision check), the rest are refused as stale; one audit row with field names only. Synthetic values.
+  const sellerKeys = ['business_name', 'representative', 'business_number', 'address', 'mail_order_number', 'registration_authority',
+    'support_phone', 'support_email', 'support_hours', 'confirmation_timing'];
+  const sellerValues = (index) => ({ ...Object.fromEntries(sellerKeys.map((key) => [key, null])), business_name: `합성상점 ${index}`, support_email: `help${index}@example.test` });
+  const sellerSaves = await Promise.allSettled(clients.map((client, index) =>
+    operator(client, bound, 'select public.studio_seller_settings_save($1::jsonb, 0) as r', [JSON.stringify(sellerValues(index))])));
+  const sellerWon = sellerSaves.filter((result) => result.status === 'fulfilled');
+  assert.equal(sellerWon.length, 1, 'exactly one simultaneous seller save applies');
+  assert.ok(sellerSaves.filter((result) => result.status === 'rejected').every((result) => /CN_SELLER_STALE/.test(result.reason.message)), 'the rest are stale');
+  const sellerRow = (await setup.query(`select business_name, support_email, revision from private.seller_settings`)).rows;
+  assert.equal(sellerRow.length, 1);
+  assert.equal(sellerRow[0].revision, 1);
+  assert.deepEqual(sellerWon[0].value[0].r, { revision: 1, changed: ['business_name', 'support_email'] });
+  const sellerAudit = (await setup.query(`select detail from public.audit_events where kind = 'seller_settings_updated'`)).rows;
+  assert.deepEqual(sellerAudit.map((row) => row.detail), [{ fields: ['business_name', 'support_email'], revision: 1 }]);
+  assert.ok(!JSON.stringify(sellerAudit).includes('example.test'), 'audit holds no values');
+  assert.equal(sellerRow[0].support_email, sellerValues(Number(sellerRow[0].business_name.split(' ')[1])).support_email, 'the winner saved its own values together');
+  results.push(`I seller details: ${CONNECTIONS} simultaneous saves from one revision -> 1 applied, ${CONNECTIONS - 1} refused CN_SELLER_STALE; 1 audit row with field names only`);
 
   console.log(`PostgreSQL ${version}, default isolation ${isolation}, ${CONNECTIONS} connections`);
   for (const line of results) console.log(`PASS ${line}`);

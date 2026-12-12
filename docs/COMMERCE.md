@@ -34,6 +34,8 @@ Show real preview/sample and restriction clearly before purchase, retain policy 
 Working copy: “첫 다운로드 전에는 취소·환불이 가능합니다. 다운로드 후에는 단순 변심에 따른 취소·환불이 제한됩니다. 안내와 다른 상품 또는 정상 제공되지 않은 상품은 관련 법령에 따라 처리합니다.”
 Legal references/revalidation: SECURITY_PRIVACY and RESEARCH. Exact time windows and operational text require verification before launch; do not imply indefinite pre-download eligibility without a published policy.
 
+Seller and support details (DEC-059): saved in Studio → 설정 → 판매자·고객지원 and shown as *current* information in the footer, beside the order form and on the customer's order page (support route; optional payment-confirmation note). They are not part of the versioned purchase/download notice the customer accepts and never rewrite it or any order snapshot. Missing details are shown as missing (“판매자 정보 준비 중”), never invented. Readiness is unchanged: seller details do not open or close sales by themselves.
+
 ## Notifications
 ### Operator: customer transfer notices (Telegram, DEC-058; migration 8 applied in production 2026-12-12, owner-observed)
 - Trigger: the first successful `report_transfer` of an order (“입금했습니다”). Repeated or concurrent presses record nothing new and queue nothing new (order row lock, `notification_outbox` primary key `(order_id, 'transfer_reported')`).

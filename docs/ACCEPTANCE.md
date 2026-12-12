@@ -25,6 +25,7 @@ These are release scenarios. See [HANDOFF](HANDOFF.md) for the prototype checks 
 | T22 | FR-04/FR-07 | Customer presses “입금했습니다” (repeatedly, concurrently, provider down or slow, settings missing): notice recorded once, at most one operator message per attempt, customer never told it was delivered, operator sees state and can retry; Telegram button opens the exact order only after login + MFA (NOTIFY-01/02, NOTIFY-01 SQL, `test:postgres` H) |
 | T20 | FR-08 | No self-selected design-preview clicks reported as a randomized experiment (no E/F/G experiment planned, DEC-024) |
 | T21 | FR-06 | Defective/misdescribed delivered product retains support/refund review path |
+| T23 | FR-06/FR-12 | Seller and support details (DEC-059): edited only by a fully authorized operator; only saved values are public (footer, purchase, order page); unset stays unset; invalid, stale and failed saves change nothing; saving never publishes products, activates notices, changes prices/accounts or rewrites order and consent snapshots; audit holds field names only; the site works when the details are unavailable. Tests: SELLER-UNIT-01…05, database SELLER-01 and the migration 9 state checks, browser SELLER-01, `test:postgres` I |
 
 ## Download spike matrix
 Use DOWNLOADS D01–D06 including iPhone Safari, macOS Safari/Chrome, Android Chrome, largest actual PDF and interrupted save stage. Report observed full receipt versus unknowable disk persistence.

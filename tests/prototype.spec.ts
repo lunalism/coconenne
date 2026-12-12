@@ -2940,3 +2940,159 @@ test('NOTIFY-02: without Telegram settings the notice is recorded, nothing is se
     await control({ shop: 'reset', consent: false, grant: null, resetMfa: true, telegramCalls: [] });
   }
 });
+
+test('SELLER-01: Studio 판매자·고객지원 — operator-only editor with preview; only saved values go public (footer, purchase, order); validation, stale and failure states; snapshots untouched; 360 px (local mock)', async ({ browser, request }, info) => {
+  test.setTimeout(180_000);
+  const app = 'http://127.0.0.1:3277';
+  const mock = 'http://127.0.0.1:54329';
+  const control = (body: object) => fetch(`${mock}/__control`, { method: 'POST', body: JSON.stringify(body) });
+  const mockState = async () => (await fetch(`${mock}/__state`)).json();
+  // Synthetic details (TEST ONLY; not a real business, person, number or address).
+  const typed = {
+    business_name: '합성상점  코코', representative: '합성 대표자', business_number: '0000000001', mail_order_number: '제0000-합성-00001호',
+    registration_authority: '합성구청', address: '합성시 예시구 테스트로 1', support_phone: '020000000', support_email: 'help@example',
+    support_hours: '합성 응대 시간 문구', confirmation_timing: '합성 입금 확인 안내 문구',
+  };
+  const labels: Record<string, string> = {
+    business_name: '상호', representative: '대표자', business_number: '사업자등록번호', mail_order_number: '통신판매업 신고번호',
+    registration_authority: '신고 기관', address: '사업장 주소', support_phone: '고객 문의 전화', support_email: '고객 문의 이메일',
+    support_hours: '문의 응대 시간 (선택)', confirmation_timing: '입금 확인 시점 안내 (선택)',
+  };
+  const publicFooter = async () => (await (await request.get(`${app}/books`)).text());
+  await control({ provider: 'google', resetMfa: true, grant: null, withOrder: false, consent: true, products: [], rpc: [], shop: 'reset' });
+  await control({ shop: { seed: 'two' } });
+  try {
+    // Before anything is saved: an honest placeholder in the footer, no seller card, nothing invented.
+    expect(await publicFooter()).toContain('판매자 정보 준비 중');
+    expect(await (await request.get(`${app}/books/bimoji-monthly-01`)).text()).not.toContain('판매자 정보 · 문의');
+    // The editor is operator-only: signed out it redirects to login with the exact return path.
+    const out = await request.get(`${app}/studio/settings/seller`, { maxRedirects: 0 });
+    expect([out.status(), out.headers().location]).toEqual([307, '/login?next=%2Fstudio%2Fsettings%2Fseller']);
+
+    const { context, page } = await operatorPage(browser, app, '/studio/settings/seller');
+    await page.goto('/studio/settings/seller');
+    await expect(page.getByRole('navigation', { name: '설정 메뉴' }).getByRole('link', { name: '판매자·고객지원' })).toHaveAttribute('aria-current', 'page');
+    await expect(page.locator('[data-missing]')).toContainText('상호, 대표자, 사업자등록번호');
+    await expect(page.getByText('공개', { exact: true })).toHaveCount(10); // every field is marked public
+    for (const [key, value] of Object.entries(typed)) await page.getByLabel(labels[key]).fill(value);
+    // The preview shows the draft as customers would see it, formatted; it is not public yet.
+    const preview = page.getByRole('region', { name: /고객에게 보이는 모습/ });
+    await expect(preview).toContainText('000-00-00001');
+    await expect(preview).toContainText('02-000-0000');
+    await expect(preview).toContainText('합성상점 코코');
+    await expect(preview).toContainText('형식을 확인할 항목은 미리보기에서 뺐습니다: 고객 문의 이메일');
+    await expect(page.getByText(/저장하지 않은 변경 10개/)).toBeVisible();
+    expect(await publicFooter()).toContain('판매자 정보 준비 중');
+    // Invalid email: refused before any database call, values kept, the field marked; nothing public changes.
+    await page.getByRole('button', { name: '공개 정보 저장' }).click();
+    await expect(page.locator('main').getByRole('alert')).toContainText('형식을 확인할 항목이 있습니다: 고객 문의 이메일');
+    await expect(page.getByLabel(labels.support_email)).toHaveAttribute('aria-invalid', 'true');
+    await expect(page.getByLabel(labels.representative)).toHaveValue('합성 대표자');
+    expect((await mockState()).rpc.filter((call: { name: string }) => call.name === 'studio_seller_settings_save')).toHaveLength(0);
+    expect(await publicFooter()).toContain('판매자 정보 준비 중');
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.screenshot({ path: info.outputPath('studio-seller-invalid-1440.png'), fullPage: true });
+
+    // Valid save: pending, then success; inputs show the canonical values; the audit lists field names only.
+    await page.getByLabel(labels.support_email).fill('help@example.test');
+    await page.getByRole('button', { name: '공개 정보 저장' }).click();
+    await expect(page.getByRole('status').filter({ hasText: '공개 정보를 저장했습니다' })).toBeVisible();
+    await expect(page.getByLabel(labels.business_number)).toHaveValue('000-00-00001');
+    await expect(page.getByLabel(labels.business_name)).toHaveValue('합성상점 코코');
+    await expect(page.getByText('저장된 내용과 같습니다')).toBeVisible();
+    await expect(page.getByText('필수 공개 항목을 모두 입력했습니다.')).toBeVisible();
+    const afterSave = await mockState();
+    const auditRow = afterSave.audit.filter((row: { kind: string }) => row.kind === 'seller_settings_updated');
+    expect(auditRow).toHaveLength(1);
+    expect(auditRow[0].detail.fields).toHaveLength(10);
+    for (const value of ['합성상점', 'help@example.test', '000-00-00001', '02-000-0000', '테스트로']) expect(JSON.stringify(afterSave.audit)).not.toContain(value);
+    // Saving touched nothing else: products, prices, notices.
+    expect(afterSave.shop.shopProducts.map((p: { slug: string; status: string; price_krw: number }) => [p.slug, p.status, p.price_krw])).toEqual([['bimoji-monthly-01', 'published', 1500]]);
+    expect(afterSave.shop.purchaseConsent).toBe(true);
+    await page.screenshot({ path: info.outputPath('studio-seller-saved-1440.png'), fullPage: true });
+
+    // Public without redeployment: footer on every page, the seller card beside the order form, safe links only.
+    const html = await publicFooter();
+    for (const text of ['상호 합성상점 코코', '대표자 합성 대표자', '사업자등록번호 000-00-00001', '통신판매업 신고번호 제0000-합성-00001호 (합성구청)', '주소 합성시 예시구 테스트로 1', '문의 시간 합성 응대 시간 문구']) {
+      expect(html).toContain(text);
+    }
+    expect(html).toContain('href="mailto:help@example.test"');
+    expect(html).toContain('href="tel:020000000"');
+    expect(html).not.toContain('판매자 정보 준비 중');
+    for (const viewport of [{ width: 1440, height: 900 }, { width: 360, height: 740 }]) {
+      await page.setViewportSize(viewport);
+      await page.goto('/books/bimoji-monthly-01');
+      const card = page.locator('[data-seller-card]');
+      await expect(card).toContainText('합성상점 코코');
+      await expect(card).toContainText('입금 확인합성 입금 확인 안내 문구');
+      await expect(card.getByRole('link', { name: 'help@example.test' })).toHaveAttribute('href', 'mailto:help@example.test');
+      await expect(page.locator('footer address')).toContainText('사업자등록번호 000-00-00001');
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
+      await page.screenshot({ path: info.outputPath(`seller-public-${viewport.width}.png`), fullPage: true });
+    }
+
+    // An order shows the support route and the confirmation note; its own snapshots do not follow later edits.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const form = page.locator('form', { has: page.getByRole('heading', { name: '계좌이체로 주문' }) });
+    await form.getByRole('radio', { name: '테스트은행' }).check();
+    await form.getByLabel('입금자명').fill('합성 입금자');
+    await form.getByRole('checkbox').check();
+    await form.getByRole('button', { name: '₩1,500 주문하기' }).click();
+    await expect(page).toHaveURL(/\/orders\/[0-9a-f-]{36}$/);
+    const orderUrl = page.url();
+    await expect(page.locator('[data-support-card]')).toContainText('help@example.test');
+    await expect(page.getByText('입금 확인 안내: 합성 입금 확인 안내 문구')).toBeVisible();
+    const orderBefore = (await mockState()).shop.shopOrders[0];
+
+    // Stale form: another save happened elsewhere; this one is refused and the typed value kept.
+    await page.goto('/studio/settings/seller');
+    await control({ shop: { seller: { support_email: 'other@example.test' } } });
+    await page.getByLabel(labels.support_hours).fill('합성 응대 시간 변경');
+    await page.getByRole('button', { name: '공개 정보 저장' }).click();
+    await expect(page.locator('main').getByRole('alert')).toContainText('다른 화면에서 판매자 정보가 저장되었습니다');
+    await expect(page.getByLabel(labels.support_hours)).toHaveValue('합성 응대 시간 변경');
+    // Save failure (server error): an alert, nothing saved, the value kept.
+    await page.reload();
+    await control({ shop: { sellerFail: 'save' } });
+    await page.getByLabel(labels.support_hours).fill('');
+    await page.getByRole('button', { name: '공개 정보 저장' }).click();
+    await expect(page.locator('main').getByRole('alert')).toContainText('아무것도 저장되지 않았습니다');
+    expect((await mockState()).shop.seller.values.support_hours).toBe('합성 응대 시간 문구');
+    await control({ shop: { sellerFail: null } });
+    // Clearing an optional field leaves it unset (not shown anywhere).
+    await page.getByRole('button', { name: '공개 정보 저장' }).click();
+    await expect(page.getByRole('status').filter({ hasText: '바뀐 항목: 문의 응대 시간' })).toBeVisible();
+    expect(await publicFooter()).not.toContain('문의 시간');
+    // The order still has its payment snapshot and consent version; only the current contact changed.
+    expect((await mockState()).shop.shopOrders[0]).toEqual(orderBefore);
+    await page.goto(orderUrl);
+    await expect(page.locator('[data-support-card]')).toContainText('other@example.test');
+    await expect(page.locator('main')).toContainText('구매 안내 동의: 버전 mock-purchase-v1');
+    await expect(page.locator('main')).toContainText('000-0000-0001');
+
+    // Studio at 360 px: one column, inputs full width, no horizontal overflow.
+    await page.setViewportSize({ width: 360, height: 740 });
+    await page.goto('/studio/settings/seller');
+    const widths = await Promise.all(['business_number', 'support_phone', 'business_name'].map(async (key) => (await page.getByLabel(labels[key]).boundingBox())!.width));
+    expect(Math.max(...widths) - Math.min(...widths)).toBeLessThan(2);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+    await page.screenshot({ path: info.outputPath('studio-seller-360.png'), fullPage: true });
+
+    // Unavailable reads: the editor says so; the public site keeps working without a seller block.
+    await control({ shop: { sellerFail: 'read' } });
+    await page.reload();
+    await expect(page.locator('main').getByRole('alert')).toContainText('판매자·고객지원 정보를 불러오지 못했습니다');
+    await control({ shop: { sellerFail: 'public' } });
+    const down = await request.get(`${app}/books`);
+    expect(down.status()).toBe(200);
+    const downHtml = await down.text();
+    expect(downHtml).not.toContain('판매자 정보 준비 중');
+    expect(downHtml).not.toContain('help@example.test');
+    // A revoked grant cannot open the editor (403) and cannot save.
+    await control({ shop: { sellerFail: null }, grant: { revoked: true } });
+    expect((await page.goto('/studio/settings/seller'))!.status()).toBe(403);
+    await context.close();
+  } finally {
+    await control({ shop: 'reset', consent: false, grant: null, resetMfa: true });
+  }
+});

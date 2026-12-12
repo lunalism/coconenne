@@ -3,6 +3,7 @@
 // supabase/migrations/20261217000000_bank_transfer_checkout.sql; the PGlite and PostgreSQL tests are
 // the authority for the SQL itself. Every account, product and person here is synthetic.
 import { createHash, randomUUID } from 'node:crypto';
+import { cleanSellerText, sellerFieldError, sellerKeys } from '../../lib/commerce/seller.ts';
 
 export const purchaseDoc = { id: 'mock-purchase-v1', kind: 'purchase', title: 'TEST ONLY purchase notice', body: 'Synthetic purchase notice for tests; not legal text.', body_sha256: 'y' };
 
@@ -28,6 +29,10 @@ export const freshShop = () => ({
   // Operator Telegram notifications (migration 8): order id -> outbox row for kind 'transfer_reported'.
   notifications: {},
   notificationCalls: [], // claim/finish calls (TEST ONLY record; no secrets)
+  // Seller details (migration 9): the one settings row, and a TEST ONLY failure switch
+  // (null | 'public' (seller_info fails) | 'read' (studio read fails) | 'save' (save fails with a server error)).
+  seller: { values: Object.fromEntries(sellerKeys.map((key) => [key, null])), revision: 0, updated_at: null },
+  sellerFail: null,
 });
 
 /** Synthetic seed for the review scenario: two accounts and one orderable product using the synthetic PDF. */
@@ -145,6 +150,12 @@ export function handlePublic(ctx) {
   if (path === '/rest/v1/product_categories' && request.method === 'GET') {
     const list = filterRows(shop.categories, url);
     send(response, 200, (request.headers.accept ?? '').includes('vnd.pgrst.object') ? list[0] ?? null : list);
+    return true;
+  }
+  // Seller display fields for everyone (SQL: public.seller_info(), anon + authenticated); internal metadata never included.
+  if (path === '/rest/v1/rpc/seller_info') {
+    if (shop.sellerFail === 'public') { send(response, 404, { code: 'PGRST202', message: 'Could not find the function public.seller_info' }); return true; }
+    send(response, 200, [{ ...shop.seller.values }]);
     return true;
   }
   if (path === '/rest/v1/rpc/catalog_sale') { send(response, 200, catalogSale(shop, legacyProducts, downloadConsent)); return true; }
@@ -301,12 +312,30 @@ function route(ctx) {
   }
   const studio = ['studio_set_product_price', 'studio_payment_accounts', 'studio_payment_account_save', 'studio_payment_account_set_status',
     'studio_payment_account_move', 'studio_payment_account_delete', 'studio_create_product', 'studio_update_product', 'studio_set_product_cover', 'studio_register_asset',
-    'studio_categories', 'studio_category_save', 'studio_category_set_status', 'studio_category_delete'];
+    'studio_categories', 'studio_category_save', 'studio_category_set_status', 'studio_category_delete', 'studio_seller_settings', 'studio_seller_settings_save'];
   if (!studio.includes(name)) return false;
   if (!operator) return err(send, response, 'CN_ADMIN_REQUIRED'), true;
   const productBySlug = shop.shopProducts.find((p) => p.slug === a.p_slug);
   const account = shop.accounts.find((x) => x.id === a.p_id);
   switch (name) {
+    // Seller details: mirrors public.studio_seller_settings / _save (canonical values only, stale revision refused,
+    // audit with field names only). The PGlite tests own the SQL.
+    case 'studio_seller_settings':
+      if (shop.sellerFail === 'read') return send(response, 500, { code: 'XX000', message: 'TEST ONLY read failure' }), true;
+      return send(response, 200, { values: { ...shop.seller.values }, revision: shop.seller.revision, updated_at: shop.seller.updated_at }), true;
+    case 'studio_seller_settings_save': {
+      if (shop.sellerFail === 'save') return send(response, 500, { code: 'XX000', message: 'TEST ONLY save failure' }), true;
+      const values = a.p_values;
+      if (!values || typeof values !== 'object' || Array.isArray(values) || Object.keys(values).sort().join() !== [...sellerKeys].sort().join()
+        || Object.values(values).some((v) => v !== null && typeof v !== 'string')) return err(send, response, 'CN_SELLER_FIELDS'), true;
+      if (sellerKeys.some((key) => values[key] !== null && (values[key] !== cleanSellerText(values[key]) || sellerFieldError(key, values[key])))) return err(send, response, 'CN_SELLER_INVALID'), true;
+      if (a.p_revision !== shop.seller.revision) return err(send, response, 'CN_SELLER_STALE'), true;
+      const changed = sellerKeys.filter((key) => shop.seller.values[key] !== values[key]);
+      if (changed.length === 0) return send(response, 200, { revision: shop.seller.revision, changed: [] }), true;
+      shop.seller = { values: { ...values }, revision: shop.seller.revision + 1, updated_at: now() };
+      audit('seller_settings_updated', { fields: changed, revision: shop.seller.revision });
+      return send(response, 200, { revision: shop.seller.revision, changed }), true;
+    }
     case 'studio_payment_accounts': return send(response, 200, accountsOut()), true;
     case 'studio_payment_account_save': {
       const bank = String(a.p_bank ?? '').trim(); const number = String(a.p_number ?? '').replace(/\s+/g, ''); const holder = String(a.p_holder ?? '').trim();

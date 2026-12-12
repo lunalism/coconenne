@@ -1,5 +1,7 @@
--- Read-only check after running all eight migrations in the SQL Editor (before migration 8, use
--- supabase/checks/operator_notifications_state.sql; the last five values below need it).
+-- Read-only check after running all nine migrations in the SQL Editor (before migration 8, use
+-- supabase/checks/operator_notifications_state.sql; before migration 9, use
+-- supabase/checks/seller_settings_state.sql: the last five notification values need migration 8 and the
+-- last five seller values need migration 9).
 -- Expected: tables 12, tables_without_rls 0, bucket_public false, functions 19,
 -- anon_reads_orders false, authenticated_writes_orders false,
 -- service_role_inserts_verifications true, definer_reads_auth_sessions true,
@@ -19,7 +21,9 @@
 -- api_privileges_on_product_requests 0, authenticated_saves_categories true, anon_saves_categories false,
 -- authenticated_updates_products true, issues_without_month 0,
 -- authenticated_claims_notifications false, service_role_claims_notifications true,
--- authenticated_requeues_notifications true, anon_requeues_notifications false, authenticated_writes_outbox false.
+-- authenticated_requeues_notifications true, anon_requeues_notifications false, authenticated_writes_outbox false,
+-- anon_reads_seller_info true, anon_reads_seller_settings false, authenticated_saves_seller true,
+-- anon_saves_seller false, api_privileges_on_seller_settings 0.
 select
   (select count(*) from pg_tables where schemaname = 'public' and tablename in (
     'profiles', 'admin_grants', 'products', 'asset_versions', 'orders', 'payment_confirmations', 'download_attempts',
@@ -89,4 +93,11 @@ select
   has_function_privilege('service_role', 'public.operator_notification_claim(uuid)', 'execute') as service_role_claims_notifications,
   has_function_privilege('authenticated', 'public.studio_notification_requeue(uuid)', 'execute') as authenticated_requeues_notifications,
   has_function_privilege('anon', 'public.studio_notification_requeue(uuid)', 'execute') as anon_requeues_notifications,
-  has_table_privilege('authenticated', 'public.notification_outbox', 'update') as authenticated_writes_outbox;
+  has_table_privilege('authenticated', 'public.notification_outbox', 'update') as authenticated_writes_outbox,
+  -- Migration 9: seller details. Display fields are public; the settings table has no API privilege.
+  has_function_privilege('anon', 'public.seller_info()', 'execute') as anon_reads_seller_info,
+  has_function_privilege('anon', 'public.studio_seller_settings()', 'execute') as anon_reads_seller_settings,
+  has_function_privilege('authenticated', 'public.studio_seller_settings_save(jsonb, integer)', 'execute') as authenticated_saves_seller,
+  has_function_privilege('anon', 'public.studio_seller_settings_save(jsonb, integer)', 'execute') as anon_saves_seller,
+  (select count(*) from information_schema.role_table_grants where table_schema = 'private' and table_name = 'seller_settings'
+    and grantee in ('anon', 'authenticated', 'service_role', 'PUBLIC')) as api_privileges_on_seller_settings;

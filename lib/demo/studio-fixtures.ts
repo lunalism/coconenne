@@ -6,6 +6,7 @@
 // the SQL itself is what the database tests check.
 // Relative .ts imports so node --test can load it (tests/studio-dashboard.test.ts).
 import type { PaymentAccountRow } from '@/components/studio-accounts';
+import { emptySeller, type SellerValues } from '../commerce/seller.ts';
 import type { CategoryRow } from '../admin/products.ts';
 import { lastPage, pageRows, type SortOption } from '../admin/list.ts';
 import { issues } from '../catalog.ts';
@@ -247,6 +248,19 @@ export function studioFixture(scenario: Scenario, now = new Date()) {
     accounts: scenario === 'error' ? { ok: false as const, code: 'PGRST202' } : { ok: true as const, rows: scenario === 'empty' ? [] : syntheticAccounts(now) },
     categories: scenario === 'error' ? { ok: false as const, code: 'PGRST202' } : { ok: true as const, rows: syntheticCategories(scenario, now) },
     revoked: scenario === 'error' ? [{ id: uuid(78), label: '합성 · 잃어버린 인증 앱', revoked_at: iso(now.getTime() - 5 * 60_000) }] : [],
+    // Seller details (migration 9): populated = every field set (synthetic), empty = nothing saved yet, error = read failed.
+    seller: scenario === 'error' ? { ok: false as const, code: 'PGRST202' }
+      : { ok: true as const, values: scenario === 'populated' ? syntheticSeller() : emptySeller(), revision: scenario === 'populated' ? 3 : 0,
+        updated_at: scenario === 'populated' ? iso(now.getTime() - 86_400_000) : null },
+  };
+}
+
+/** Synthetic seller details for the review copy: not a real business, person, number or address. */
+function syntheticSeller(): SellerValues {
+  return {
+    business_name: '합성상점 코코', representative: '합성 대표자', business_number: '000-00-00001', address: '합성시 예시구 테스트로 1, 2층',
+    mail_order_number: '제0000-합성-00001호', registration_authority: '합성구청', support_phone: '02-000-0000', support_email: 'help@example.test',
+    support_hours: '합성 응대 시간 안내 문구', confirmation_timing: '합성 입금 확인 안내 문구',
   };
 }
 

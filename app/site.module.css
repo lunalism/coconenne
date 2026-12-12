@@ -95,6 +95,11 @@
 .bar { background: #567749; height: 100%; }
 .footer { margin-top: 64px; padding-block: 24px calc(24px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--color-border); display: flex; gap: 16px; justify-content: space-between; align-items: center; flex-wrap: wrap; }
 .footer p { font-size: 0.84rem; color: var(--color-muted); }
+.sellerFooter { flex-basis: 100%; font-style: normal; font-size: 0.78rem; line-height: 1.6; color: var(--color-muted); display: grid; gap: 2px; overflow-wrap: anywhere; }
+.footer .sellerFooter p, .footer p.sellerFooter { font-size: 0.78rem; }
+.sellerFooter p { display: flex; flex-wrap: wrap; gap: 0 14px; }
+.sellerFooter a { color: inherit; }
+.missingValue { color: #8f2a1b; font-size: 0.8125rem; }
 @media (max-width: 780px) {
   .hero { grid-template-columns: 1fr; }
   .panel .art { width: min(100%, 170px); justify-self: center; }
@@ -679,3 +684,19 @@ th[aria-sort="ascending"] .sortLink, th[aria-sort="descending"] .sortLink { colo
 .drawerPanelBody .uploadRow > label { flex-basis: 100%; font-weight: var(--weight-medium); }
 .drawerPanelBody .uploadRow > [role="status"]:not(:empty) { flex-basis: 100%; }
 .drawerPanelBody .uploadRow input[type="file"] { width: 15rem; }
+
+/* Studio → 설정 → 판매자·고객지원: form beside a customer-facing preview; one column on narrow screens. */
+.sellerLayout { display: grid; gap: 24px; grid-template-columns: minmax(0, 44rem) minmax(16rem, 1fr); align-items: start; }
+.sellerGroup { border: 0; padding: 0; margin: 0; min-width: 0; display: grid; gap: 10px; }
+.sellerGroup > legend { padding: 0; margin-bottom: 6px; }
+.sellerGrid { display: grid; gap: 12px 14px; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.sellerFull { grid-column: span 6; }
+.sellerLong { grid-column: span 4; }
+.sellerShort { grid-column: span 2; }
+.sellerActions { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+.sellerPreview { display: grid; gap: 12px; position: sticky; top: 16px; }
+.previewFrame { border: 1px dashed #c9cdbf; padding: 12px 14px; background: #fffefb; display: grid; gap: 8px; }
+.previewFrame .sellerFooter { font-size: 0.78rem; }
+.publicTag { display: inline-block; margin-left: 4px; padding: 0 6px; border-radius: 3px; background: #e8ede1; color: #3f5a33; font-size: 0.6875rem; font-weight: var(--weight-medium); vertical-align: 1px; }
+@media (max-width: 1100px) { .sellerLayout { grid-template-columns: minmax(0, 1fr); } .sellerPreview { position: static; } }
+@media (max-width: 560px) { .sellerFull, .sellerLong, .sellerShort { grid-column: span 6; } }
