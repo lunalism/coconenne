@@ -2261,7 +2261,7 @@ test('PRODUCT-01: Studio registers products singly and in bulk by category with 
     const productRow = page.getByRole('row').filter({ hasText: '합성 교재 A' });
     await expect(productRow).toContainText('/products/handwriting-000001');
     const publishA = await openDrawer(productRow, '공개 설정');
-    await publishA.getByRole('button', { name: '공개(으)로 변경' }).click();
+    await publishA.getByRole('button', { name: '공개로 변경' }).click();
     await expect.poll(async () => (await mockState()).shop.shopProducts.find((p: { slug: string }) => p.slug === 'handwriting-000001').status).toBe('published');
     await page.goto('/books');
     await expect(page.getByRole('region', { name: '다른 교재' }).getByRole('link', { name: /합성 교재 A/ })).toHaveAttribute('href', '/products/handwriting-000001');
@@ -2450,12 +2450,13 @@ test('PRODUCT-02: file names suggest category and details only; manual values su
     // Publishing remains a separate step; customers can filter diaries by format, year and colour.
     await page.goto('/studio/products?category=diary');
     const drawerPublish = await openDrawer(page.getByRole('row').filter({ hasText: '합성 상반기 다이어리' }), '공개 설정');
-    await drawerPublish.getByRole('button', { name: '공개(으)로 변경' }).click();
+    await drawerPublish.getByRole('button', { name: '공개로 변경' }).click();
     await expect.poll(async () => (await mockState()).shop.shopProducts.find((p: { slug: string }) => p.slug === 'diary-000003').status).toBe('published');
     await page.goto('/diaries');
     const filters = page.getByRole('navigation', { name: '다이어리 고르기' });
     await expect(filters.getByRole('link', { name: '2027년' })).toBeVisible();
-    await expect(filters.getByRole('link', { name: '날짜 없음' })).toHaveCount(0); // only options published diaries have
+    await expect(filters.getByRole('link', { name: '날짜형' })).toBeVisible();
+    await expect(filters.getByRole('link', { name: '만년형' })).toHaveCount(0); // only options published diaries have
     await filters.getByRole('link', { name: '오트밀' }).click();
     await expect(page).toHaveURL(/colour=/);
     await expect(page.getByRole('link', { name: /합성 상반기 다이어리/ })).toBeVisible();
@@ -2464,7 +2465,7 @@ test('PRODUCT-02: file names suggest category and details only; manual values su
     await page.goto('/diaries?format=dated&colour=%EC%98%A4%ED%8A%B8%EB%B0%80');
     await expect(page.getByRole('link', { name: /합성 상반기 다이어리/ })).toBeVisible();
     await page.goto('/products/diary-000003');
-    await expect(page.getByText('날짜 있음 · 2027년 1월–6월')).toBeVisible();
+    await expect(page.getByText('날짜형 · 2027년 1월–6월')).toBeVisible();
     await expect(page.getByText('6개월 분량')).toBeVisible();
     for (const viewport of [{ width: 360, height: 740 }]) {
       await page.setViewportSize(viewport);
@@ -2991,10 +2992,12 @@ test('SERIES-00: transition — migration applied, nobody in the series yet: dia
     await page.goto('/diaries');
     const standalone = page.getByRole('link', { name: /TEST ONLY 다이어리 12개월 날짜 있음 2027-2027 aqua_2027/ });
     await expect(standalone).toHaveAttribute('href', '/products/diary-000001');
-    await expect(page.getByRole('link', { name: /판 고르기/ })).toHaveCount(0); // no series card without members
+    await expect(page.getByRole('link', { name: /색상 고르기/ })).toHaveCount(0); // no edition card without members
     expect(await page.content()).not.toContain('diary-000002');
     await page.goto('/products/diary-000001');
-    await expect(page.getByRole('heading', { name: '판 고르기' })).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: '색상 고르기' })).toHaveCount(0);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('TEST ONLY 다이어리 12개월 날짜 있음 2027-2027 aqua_2027'); // standalone: its own title
+    await expect(page.locator('[data-selected-colour]')).toHaveCount(0);
     const checkout = page.locator('form', { has: page.getByRole('heading', { name: '계좌이체로 주문' }) });
     await expect(checkout.locator('input[name="expectedPrice"]')).toHaveValue('10000');
     await expect(checkout.getByRole('button', { name: /주문/ }).first()).toBeVisible();
@@ -3002,10 +3005,12 @@ test('SERIES-00: transition — migration applied, nobody in the series yet: dia
     // Drafts joining the series expose nothing; the published edition becomes the series' only option, still orderable.
     for (const e of editions) await control({ shop: { patchProduct: { slug: e.slug, series: 'coconenne-diary' } } });
     await page.goto('/diaries');
-    await expect(page.getByRole('link', { name: '하루를 모으는 다이어리: 판 고르기' })).toHaveAttribute('href', '/products/diary-000001');
+    await expect(page.getByRole('link', { name: '하루를 모으는 다이어리 1년 · 2027 날짜형: 색상 고르기' })).toHaveAttribute('href', '/products/diary-000001');
     expect(await page.content()).not.toContain('diary-000002');
     await page.goto('/products/diary-000001');
-    await expect(page.getByRole('heading', { name: '판 고르기' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '색상 고르기' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('하루를 모으는 다이어리 1년 · 2027 날짜형');
+    await expect(page.locator('[data-selected-colour]')).toHaveText('선택한 색상 아쿠아 2027');
     await expect(checkout.locator('input[name="expectedPrice"]')).toHaveValue('10000');
     expect((await page.request.get(`${app}/products/diary-000002`)).status()).toBe(404);
     await context.close();
@@ -3014,7 +3019,7 @@ test('SERIES-00: transition — migration applied, nobody in the series yet: dia
   }
 });
 
-test('DIARY-04: one diary series — options link to exact published products, checkout follows the selection, nothing private leaks (local mock)', async ({ browser }, info) => {
+test('DIARY-04: diary editions — 11 products from 55 SKUs, colours only within an edition, related editions separate, checkout follows the SKU, nothing private leaks (local mock)', async ({ browser }, info) => {
   test.setTimeout(240_000);
   const app = 'http://127.0.0.1:3277';
   const mock = 'http://127.0.0.1:54329';
@@ -3028,83 +3033,108 @@ test('DIARY-04: one diary series — options link to exact published products, c
   await control({ shop: { addProducts: editions.map((e, i) => seriesProduct(e, i, i === 0 ? { status: 'published', price_krw: 10000 } : {})) } });
   try {
     const { context, page } = await operatorPage(browser, app, '/diaries');
-    const options = page.getByRole('region', { name: '판 고르기' }).or(page.locator('section', { has: page.getByRole('heading', { name: '판 고르기' }) }));
-    const group = (name: string) => page.locator('fieldset', { has: page.locator('legend', { hasText: name }) });
+    const group = page.locator('fieldset', { has: page.locator('legend', { hasText: '색상' }) });
     const checkout = page.locator('form', { has: page.getByRole('heading', { name: '계좌이체로 주문' }) });
+    const related = page.getByRole('region', { name: '같은 시리즈의 다른 다이어리' }).or(page.locator('section', { has: page.getByRole('heading', { name: '같은 시리즈의 다른 다이어리' }) }));
+    const cardFor = (name: string) => page.getByRole('link', { name: `하루를 모으는 다이어리 ${name}: 색상 고르기` });
 
-    // Partial publication: one series card for the one published edition; no draft slug or title anywhere.
+    // Partial publication: one card for the one published edition (1년 · 2027 날짜형); no draft slug or title anywhere.
     await page.goto('/diaries');
-    const card = page.getByRole('link', { name: '하루를 모으는 다이어리: 판 고르기' });
+    const card = cardFor('1년 · 2027 날짜형');
     await expect(card).toHaveAttribute('href', '/products/diary-000001');
-    await expect(card).toContainText('₩10,000 (주문할 수 있는 판)');
-    await expect(card).toContainText('공개된 판 1종');
+    await expect(card).toContainText('날짜형 · 2027년 1월–12월 · 아쿠아 2027');
+    await expect(card).toContainText('₩10,000');
+    await expect(page.locator('a[href^="/products/"]')).toHaveCount(1);
     const listing = await page.content();
     expect(listing).not.toContain('diary-000002');
+    expect(listing).not.toContain('날짜 있음 2027-2027 sage'); // no draft title
     expect(listing).not.toContain('날짜 없음 sage');
     await page.goto('/');
-    await expect(page.locator('section#diaries').getByRole('link', { name: '하루를 모으는 다이어리 판 고르기' })).toHaveAttribute('href', '/products/diary-000001');
+    await expect(page.locator('section#diaries').getByRole('link', { name: '하루를 모으는 다이어리 1년 · 2027 날짜형 색상 고르기' })).toHaveAttribute('href', '/products/diary-000001');
     await page.goto('/products/diary-000001');
-    await expect(page.getByRole('heading', { name: '판 고르기' })).toBeVisible();
-    await expect(group('기간').locator('[aria-current="true"]')).toHaveText('1년');
-    await expect(group('날짜').locator('[aria-current="true"]')).toHaveText('날짜 있음 (2027)');
-    await expect(group('색상').locator('[aria-current="true"]')).toHaveText('아쿠아 2027');
-    await expect(group('기간').locator('[aria-disabled="true"]').first()).toHaveText('6개월날짜 없는 판만 있음');
-    await expect(group('색상').locator('[aria-disabled="true"]')).toHaveCount(4);
+    await expect(page.getByRole('heading', { name: '색상 고르기' })).toBeVisible();
+    await expect(page.locator('legend')).toHaveText(['색상']); // no duration or date-format option
+    await expect(group.locator('[aria-current="true"]')).toHaveText('아쿠아 2027');
+    await expect(group.locator('[aria-disabled="true"]')).toHaveCount(4);
     await expect(page.locator('a[href^="/products/diary-"]')).toHaveCount(0); // no link to an unpublished edition
+    await expect(related).toHaveCount(0);
     expect(await page.content()).not.toContain('diary-000002');
     await expect(checkout.locator('input[name="expectedPrice"]')).toHaveValue('10000');
     expect((await page.request.get(`${app}/products/diary-000002`)).status()).toBe(404);
 
-    // All 55 published at the approved prices.
+    // All 55 published at the approved prices: 11 products; 1년 shows two; a colour filter opens that colour.
     for (const [i, e] of editions.entries()) await control({ shop: { patchProduct: { slug: e.slug, status: 'published', price_krw: seriesPrice[e.months], id: seriesProduct(e, i).id } } });
     await page.goto('/diaries');
-    await expect(page.getByRole('link', { name: '하루를 모으는 다이어리: 판 고르기' })).toContainText('₩5,000–₩30,000 (주문할 수 있는 판 기준)');
-    await expect(page.locator('a[href^="/products/"]')).toHaveCount(1); // one card, not 55
-    await page.goto('/diaries?duration=24&format=dated&colour=sage');
-    await expect(page.getByRole('link', { name: '하루를 모으는 다이어리: 판 고르기' })).toHaveAttribute('href', `/products/${slugOf(24, true, 'sage')}`);
+    await expect(page.locator('a[href^="/products/"]')).toHaveCount(11);
+    await expect(cardFor('1년 · 2027 날짜형')).toContainText('₩10,000');
+    await expect(cardFor('5년 · 2027–2031 날짜형')).toContainText('₩30,000');
+    await expect(cardFor('6개월 · 만년형')).toContainText('만년형 · 날짜를 직접 적어 씁니다 · 색상 5가지');
+    await expect(page.getByText('날짜 있음 · 없음')).toHaveCount(0);
+    await page.goto('/diaries?duration=12');
+    await expect(page.locator('a[href^="/products/"]')).toHaveCount(2);
+    await expect(page.locator('summary')).toContainText('결과 2개'); // the phone filter bar counts products, not SKUs
+    await expect(cardFor('1년 · 2027 날짜형')).toBeVisible();
+    await expect(cardFor('1년 · 만년형')).toBeVisible();
     await page.goto('/diaries?duration=6');
-    await expect(page.getByRole('link', { name: '하루를 모으는 다이어리: 판 고르기' })).toHaveAttribute('href', `/products/${slugOf(6, false, 'aqua_2027')}`);
+    await expect(cardFor('6개월 · 만년형')).toHaveAttribute('href', `/products/${slugOf(6, false, 'aqua_2027')}`);
+    await page.goto('/diaries?duration=24&format=dated&colour=sage');
+    await expect(cardFor('2년 · 2027–2028 날짜형')).toHaveAttribute('href', `/products/${slugOf(24, true, 'sage')}`);
+    await page.goto('/diaries?colour=sage');
+    const sageLinks = await page.locator('a[href^="/products/"]').evaluateAll((list) => list.map((a) => a.getAttribute('href')));
+    expect(sageLinks).toHaveLength(11);
+    expect(sageLinks.every((href) => editions.some((e) => `/products/${e.slug}` === href && e.colour === 'sage'))).toBe(true);
 
-    // Exact SKU URL selects that exact edition (shareable).
+    // Exact SKU URL selects that exact edition and colour (shareable); colours stay inside it; other editions are related products.
     await page.goto(`/products/${slugOf(36, false, 'oatmeal')}`);
-    await expect(group('기간').locator('[aria-current="true"]')).toHaveText('3년');
-    await expect(group('날짜').locator('[aria-current="true"]')).toHaveText('날짜 없음');
-    await expect(group('색상').locator('[aria-current="true"]')).toHaveText('오트밀');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('하루를 모으는 다이어리 3년 · 만년형'); // shared name, not the SKU title
+    await expect(page.locator('[data-selected-colour]')).toHaveText('선택한 색상 오트밀');
+    await expect(page).toHaveTitle(/하루를 모으는 다이어리 3년 · 만년형 · 오트밀/);
+    await expect(group.locator('[aria-current="true"]')).toHaveText('오트밀');
+    await expect(page.getByText('하루를 모으는 다이어리 3년 · 만년형의 색상입니다')).toBeVisible();
+    const colourHrefs = await group.locator('a').evaluateAll((list) => list.map((a) => a.getAttribute('href')));
+    expect(colourHrefs.sort()).toEqual(seriesColours.filter((c) => c !== 'oatmeal').map((c) => `/products/${slugOf(36, false, c)}`).sort());
+    await expect(related.getByRole('link', { name: '하루를 모으는 다이어리 3년 · 2027–2029 날짜형' })).toHaveAttribute('href', `/products/${slugOf(36, true, 'oatmeal')}`);
+    await expect(related.getByRole('link')).toHaveCount(10);
 
-    // Changing an option: title, cover, price, checkout target and agreement follow; the URL is the chosen product.
+    // Changing colour: title, cover, price, checkout target and agreement follow; the URL is the chosen SKU.
     await page.goto('/products/diary-000001');
     await checkout.getByRole('checkbox').check();
-    await group('색상').getByRole('link', { name: '색상 세이지' }).click();
+    await group.getByRole('link', { name: '색상 세이지' }).click();
     await expect(page).toHaveURL(`${app}/products/${slugOf(12, true, 'sage')}`);
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('TEST ONLY 다이어리 12개월 날짜 있음 2027-2027 sage');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('하루를 모으는 다이어리 1년 · 2027 날짜형'); // the heading stays the group's
+    await expect(page.locator('[data-selected-colour]')).toHaveText('선택한 색상 세이지');
+    await expect(checkout.locator('input[name="expectedPrice"]')).toHaveValue('10000');
     await expect(checkout.getByRole('checkbox')).not.toBeChecked(); // a different product never inherits the agreement
-    // The order form is disabled while the next product loads; a slow answer is shown only when it is the latest choice.
-    const slow = slugOf(24, true, 'sage');
-    const fast = slugOf(12, false, 'sage');
+    // The order form is disabled while the next SKU loads; a slow answer is shown only when it is the latest choice.
+    const slow = slugOf(12, true, 'rose_beige');
+    const fast = slugOf(12, true, 'oatmeal');
     let release: () => void = () => undefined;
     const held = new Promise<void>((resolve) => { release = resolve; });
     await page.route(`**/products/${slow}**`, async (route) => { await held; await route.continue(); });
-    await group('기간').getByRole('link', { name: '기간 2년' }).click();
-    await expect(page.getByRole('status').filter({ hasText: '고른 판을 불러오는 중입니다' })).toBeVisible();
+    await group.getByRole('link', { name: '색상 로즈 베이지' }).click();
+    await expect(page.getByRole('status').filter({ hasText: '고른 색상을 불러오는 중입니다' })).toBeVisible();
     await expect(checkout.getByRole('button', { name: /주문하기/ })).toBeDisabled();
     await page.screenshot({ path: info.outputPath('diary-options-loading-1440.png') });
-    await group('날짜').getByRole('link', { name: '날짜 날짜 없음' }).click(); // a newer choice while the older one is still loading
+    await group.getByRole('link', { name: '색상 오트밀' }).click(); // a newer choice while the older one is still loading
     await expect(page).toHaveURL(`${app}/products/${fast}`);
     release();
     await page.waitForTimeout(500);
     await expect(page).toHaveURL(`${app}/products/${fast}`); // the older answer never replaces the newer choice
     await expect(checkout.locator('input[name="expectedPrice"]')).toHaveValue('10000');
     await page.unroute(`**/products/${slow}**`);
-    // Keyboard: options are links in order; Enter opens the chosen product.
-    await group('기간').getByRole('link', { name: '기간 2년' }).focus();
+    // Keyboard: colours are links in order; Enter opens the chosen SKU.
+    await group.getByRole('link', { name: '색상 더스티 블루' }).focus();
     await page.keyboard.press('Enter');
-    await expect(page).toHaveURL(`${app}/products/${slugOf(24, false, 'sage')}`);
+    await expect(page).toHaveURL(`${app}/products/${slugOf(12, true, 'dusty_blue')}`);
+    await expect(page.locator('[data-selected-colour]')).toHaveText('선택한 색상 더스티 블루');
+    await expect(checkout.getByRole('button', { name: '₩10,000 주문하기' })).toBeEnabled();
+    // Another duration is a separate product, opened from the related list (same colour), never an option here.
+    await related.getByRole('link', { name: '하루를 모으는 다이어리 2년 · 2027–2028 날짜형' }).click();
+    await expect(page).toHaveURL(`${app}/products/${slugOf(24, true, 'dusty_blue')}`);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('하루를 모으는 다이어리 2년 · 2027–2028 날짜형');
+    await expect(page.locator('[data-selected-colour]')).toHaveText('선택한 색상 더스티 블루');
     await expect(checkout.getByRole('button', { name: '₩15,000 주문하기' })).toBeEnabled();
-    // Six months exist undated only: from a dated edition the option says so and links nowhere.
-    await page.goto(`/products/${slugOf(24, true, 'sage')}`);
-    await expect(group('기간').getByText('6개월')).toContainText('날짜 없는 판만 있음');
-    await expect(group('기간').getByRole('link', { name: '기간 6개월' })).toHaveCount(0);
-    // Ordering binds the chosen product and its price.
+    // Ordering binds the chosen SKU and its price.
     await checkout.getByRole('radio', { name: '테스트은행' }).check();
     await checkout.getByLabel('입금자명').fill('합성 입금자');
     await checkout.getByRole('checkbox').check();
@@ -3112,7 +3142,7 @@ test('DIARY-04: one diary series — options link to exact published products, c
     await expect(page).toHaveURL(/\/orders\/[0-9a-f-]{36}$/);
     const orders = (await mockState()).shop.shopOrders;
     const ordered = orders[orders.length - 1];
-    expect([ordered.title_snapshot, ordered.price_krw]).toEqual(['TEST ONLY 다이어리 24개월 날짜 있음 2027-2028 sage', 15000]);
+    expect([ordered.title_snapshot, ordered.price_krw]).toEqual(['TEST ONLY 다이어리 24개월 날짜 있음 2027-2028 dusty_blue', 15000]);
 
     for (const width of [1440, 360]) {
       await page.setViewportSize({ width, height: width === 360 ? 800 : 900 });
@@ -3123,7 +3153,6 @@ test('DIARY-04: one diary series — options link to exact published products, c
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
       await page.screenshot({ path: info.outputPath(`diaries-series-${width}.png`), fullPage: true });
     }
-    void options;
     await context.close();
   } finally {
     await control({ shop: 'reset', consent: false, grant: null, resetMfa: true });
@@ -3541,7 +3570,7 @@ test('CATALOG-03: categories in Studio settings; /diaries and /products from the
     await page.goto('/studio/products?category=diary');
     const row = page.getByRole('row').filter({ hasText: '합성 다이어리 2027' });
     const drawer = await openDrawer(row, '공개 설정');
-    await drawer.getByRole('button', { name: '공개(으)로 변경' }).click();
+    await drawer.getByRole('button', { name: '공개로 변경' }).click();
     await expect.poll(async () => (await mockState()).shop.shopProducts.find((p: { slug: string }) => p.slug === 'diary-000001').status).toBe('published');
     for (const viewport of [{ width: 1440, height: 900 }, { width: 360, height: 740 }]) {
       await page.setViewportSize(viewport);
@@ -3552,7 +3581,7 @@ test('CATALOG-03: categories in Studio settings; /diaries and /products from the
       await page.screenshot({ path: info.outputPath(`diaries-${viewport.width}.png`), fullPage: true });
       await page.goto('/products/diary-000001');
       await expect(page.getByRole('heading', { name: '합성 다이어리 2027', level: 1 })).toBeVisible();
-      await expect(page.getByText('날짜 있음 · 2027년')).toBeVisible();
+      await expect(page.getByText('날짜형 · 2027년')).toBeVisible();
       await expect(page.getByText('색상 합성 베이지')).toBeVisible();
       await expect(page.getByRole('heading', { name: '계좌이체로 주문' })).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
@@ -4454,7 +4483,7 @@ test('DIARY-03: homepage diary section, /diaries duration filter and diary wordi
     await expect(covers).toHaveCount(5);
     await expect.poll(() => covers.evaluateAll((list) => list.every((img) => (img as HTMLImageElement).complete && (img as HTMLImageElement).naturalWidth > 0))).toBe(true);
     const durations = section.getByRole('list', { name: '기간' }).getByRole('link');
-    await expect(durations).toHaveText(['6개월날짜 없음', '1년날짜 있음 · 없음', '2년날짜 있음 · 없음', '3년날짜 있음 · 없음', '4년날짜 있음 · 없음', '5년날짜 있음 · 없음']);
+    await expect(durations).toHaveText(['6개월만년형', '1년날짜형 · 만년형', '2년날짜형 · 만년형', '3년날짜형 · 만년형', '4년날짜형 · 만년형', '5년날짜형 · 만년형']);
     await expect(durations.first()).toHaveAttribute('href', '/diaries?duration=6');
     await expect(section.getByRole('list', { name: '색상' }).getByRole('listitem')).toHaveText(['세이지', '오트밀', '더스티 블루', '로즈 베이지', '아쿠아 2027']);
     await expect(section).not.toContainText('₩');
@@ -4492,10 +4521,10 @@ test('DIARY-03: homepage diary section, /diaries duration filter and diary wordi
     const cards = section.getByRole('article');
     await expect(cards).toHaveCount(3);
     await expect(section.getByRole('status')).toHaveCount(0);
-    await expect(cards.nth(0)).toContainText('1년 · 날짜 있음 2027 · 세이지');
+    await expect(cards.nth(0)).toContainText('1년 · 2027 날짜형 · 세이지');
     await expect(cards.nth(0)).toContainText('디지털 다이어리 · PDF · ₩3,000');
     for (const index of [0, 1, 2]) await expect(cards.nth(index)).not.toContainText('600×800'); // never per product, even for matching details
-    await expect(cards.nth(1)).toContainText('6개월 · 날짜 없음 · 오트밀');
+    await expect(cards.nth(1)).toContainText('6개월 · 만년형 · 오트밀');
     await expect(cards.nth(1)).toContainText('판매 준비 중');
     await expect(cards.nth(2)).toContainText('디지털 다이어리 · PDF · 판매 준비 중'); // no cover: not orderable, so no price
     await expect(cards.nth(2)).not.toContainText('600×800');
@@ -4742,8 +4771,8 @@ test('STUDIO-LIST-01: product list — canonical URLs and the edit route, contex
     // Publish: the preview names every product, current and proposed state and known blockers; readiness is re-checked
     // at apply time (diary-000003 loses its price after the preview).
     for (const slug of ['diary-000001', 'diary-000002', 'diary-000003', 'diary-000004']) await page.getByRole('checkbox', { name: new RegExp(`^${(await product(slug)).title} 선택$`) }).check();
-    await page.getByRole('button', { name: '공개(으)로…' }).click();
-    await expect(preview).toContainText('선택한 4개를 ‘공개’(으)로 바꿉니다');
+    await page.getByRole('button', { name: '공개로 변경…' }).click();
+    await expect(preview).toContainText('선택한 4개를 공개로 바꿉니다');
     await expect(preview).toContainText('선택 4개를 모두 보냅니다 — 바뀔 예정 2개 · 이미 그 상태 1개 · 공개 불가 예상 1개. 서버가 상품마다 지금 상태를 다시 확인해 적용합니다.');
     await expect(preview.getByRole('row', { name: new RegExp((await product('diary-000001')).title) })).toContainText('그대로 (이미 해당 상태)');
     await expect(preview.getByRole('row', { name: new RegExp((await product('diary-000004')).title) })).toContainText('공개 불가 예상');
@@ -4766,10 +4795,10 @@ test('STUDIO-LIST-01: product list — canonical URLs and the edit route, contex
     // Archive with a lost answer: "결과 확인 필요", then a safe resend reports the real state.
     await bulk.getByRole('button', { name: '선택 해제' }).click();
     await page.getByRole('checkbox', { name: new RegExp(`^${(await product('diary-000002')).title} 선택$`) }).check();
-    await page.getByRole('button', { name: '보관(으)로…' }).click();
+    await page.getByRole('button', { name: '보관으로 변경…' }).click();
     await expect(preview).toContainText('이미 받은 주문, 입금 확인, 구매한 상품의 다운로드와 다운로드 기록은 그대로입니다');
     await control({ shop: { loseStatus: true } });
-    await preview.getByRole('button', { name: '선택한 1개 보관(으)로 적용' }).click();
+    await preview.getByRole('button', { name: '선택한 1개 보관으로 변경' }).click();
     await expect(page.getByRole('status').filter({ hasText: '결과 확인 필요' })).toBeVisible();
     expect((await product('diary-000002')).status).toBe('archived');
     await page.getByRole('button', { name: '같은 요청 다시 보내기' }).click();

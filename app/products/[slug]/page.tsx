@@ -7,7 +7,7 @@ import { NavSection } from '@/components/nav-section';
 import { ProductCover } from '@/components/product-cover';
 import { Purchase, purchaseFallback } from '@/components/purchase';
 import { ActionLink, ErrorNote, Intro } from '@/components/storefront';
-import { freeWorkbook } from '@/lib/catalog';
+import { freeWorkbook, won } from '@/lib/catalog';
 import { diaryFormat } from '@/lib/commerce/diary';
 import { diaryOptions, knownSeries, seriesMembers } from '@/lib/commerce/diary-series';
 import { errorMessage } from '@/lib/commerce/errors';
@@ -25,8 +25,11 @@ type Params = { params: Promise<{ slug: string }> };
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { slug } = await params;
   if (isIssueSlug(slug)) return {};
-  const product = (await saleState()).items.get(slug);
-  return product ? { title: product.title, description: product.description ?? undefined, alternates: { canonical: productPath(slug) } } : {};
+  const sale = await saleState();
+  const product = sale.items.get(slug);
+  // A grouped diary (DEC-073) is titled by its shared product name and selected colour; others by their own title.
+  const view = product?.series ? diaryOptions(seriesMembers(sale.items.values(), product.series), product) : null;
+  return product ? { title: view ? `${view.name} · ${view.colour}` : product.title, description: product.description ?? undefined, alternates: { canonical: productPath(slug) } } : {};
 }
 
 export default async function ProductPage({ params, searchParams }: Params & { searchParams: Promise<{ error?: string }> }) {
@@ -36,9 +39,10 @@ export default async function ProductPage({ params, searchParams }: Params & { s
   const product = sale.items.get(slug);
   if (!product) notFound();
   const { error } = await searchParams;
-  // A member of a known series (DEC-069) offers its siblings' options; each option is another published product.
-  const groups = product.series ? diaryOptions(seriesMembers(sale.items.values(), product.series), product) : null;
-  const seriesName = groups && product.series ? knownSeries[product.series].name : null;
+  // A member of a known series (DEC-073) offers the colours of exactly its edition; other editions are separate
+  // products, listed below as related products, never as purchase options.
+  const view = product.series ? diaryOptions(seriesMembers(sale.items.values(), product.series), product, won) : null;
+  const seriesName = view && product.series ? knownSeries[product.series].name : null;
   const cover = coverUrl(product.coverPath, supabaseConfig()?.url);
   const diary = product.category === 'diary';
   const facts = diary ? diaryFacts(product.diary)
@@ -53,13 +57,24 @@ export default async function ProductPage({ params, searchParams }: Params & { s
         <Suspense fallback={purchaseFallback}><Purchase slug={product.slug} title={product.title} /></Suspense>
       </div>;
   return <><NavSection href={catalogPathFor(product.category)} />
-    <Intro label={seriesName ?? product.categoryName} title={product.title} />
-    <div className={s.split}><div className={s.visual}><ProductCover src={cover} alt={`${product.title} 표지`} eager /></div>
+    {/* Grouped diaries (DEC-073): the heading is the shared product name, as on its card and in the colour card;
+        the selected colour is shown on its own line. The database title, SKU, checkout target and order snapshot
+        are unchanged (the order form still names the exact SKU). Standalone or ambiguous products keep their title. */}
+    <Intro label={seriesName ?? product.categoryName} title={view ? view.name : product.title}>
+      {view && <span data-selected-colour>선택한 색상 <strong>{view.colour}</strong></span>}
+    </Intro>
+    <div className={s.split}><div className={s.visual}><ProductCover src={cover} alt={`${view ? `${view.name} ${view.colour}` : product.title} 표지`} eager /></div>
       <div className={s.stack}>
         <ErrorNote error={errorMessage(error)} />
-        {groups ? <DiaryOptions groups={groups} selected={product.slug}>{details}</DiaryOptions> : details}
+        {view ? <DiaryOptions edition={view.name} colours={view.colours} selected={product.slug}>{details}</DiaryOptions> : details}
       </div>
     </div>
+    {view && view.related.length > 0 && <section className={s.section} aria-labelledby="diary-related">
+      <div className={s.sectionHead}><h2 id="diary-related">같은 시리즈의 다른 다이어리</h2></div>
+      <p className={s.meta}>기간이나 날짜 형식이 다른 다이어리는 별도 상품입니다. 열면 그 상품의 표지·가격·주문으로 바뀝니다.</p>
+      <ul className={s.relatedList}>{view.related.map((entry) => <li key={entry.key}>
+        <Link href={productPath(entry.slug)}>{entry.name}</Link><span className={s.meta}>{entry.price}</span></li>)}</ul>
+    </section>}
     <section className={s.section}><div className={s.sectionHead}><h2>먼저 무료 워크북으로</h2><ActionLink href="/free-workbook" light>무료 워크북 보기</ActionLink></div>
       <p><Link href="/free-workbook">{freeWorkbook.title}</Link> · {freeWorkbook.label} · {freeWorkbook.pages}쪽</p>
     </section>

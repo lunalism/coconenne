@@ -783,6 +783,10 @@ th[aria-sort="ascending"] .sortLink, th[aria-sort="descending"] .sortLink { colo
 .optionGroup { border: 0; margin: 12px 0 0; padding: 0; min-width: 0; }
 .optionGroup legend { padding: 0; margin-bottom: 6px; font-size: 0.8125rem; color: var(--color-muted); }
 .optionList { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+/* Other editions of a diary series: separate products, listed as plain links (DEC-073). */
+.relatedList { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.relatedList li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; padding: 10px 0; border-bottom: 1px solid var(--color-border); }
+.relatedList a { color: var(--color-text); font-weight: var(--weight-medium); text-underline-offset: 3px; }
 .option { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 1px; min-height: 40px; justify-content: center;
   border: 1px solid var(--color-border); padding: 6px 14px; border-radius: 8px; font-size: 0.875rem; color: var(--color-text); text-decoration: none; background: #fffefb; }
 a.option:hover { border-color: var(--color-accent); }
@@ -1072,7 +1076,11 @@ a.option:focus-visible { outline: 2px solid var(--color-accent); outline-offset:
 .rowCheck { width: 18px; height: 18px; margin: 0; accent-color: var(--color-accent); cursor: pointer; }
 .checkCell { width: 32px; padding-right: 0 !important; }
 .bulkPanel { display: grid; gap: 10px; margin-bottom: 12px; }
-.bulkActions { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; }
+.bulkActions { display: grid; gap: 10px; }
+/* One button row of the product-list bulk panel: equal-height xs buttons, one gap, wrapping as a unit (DEC-073). */
+.bulkRow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.bulkLabel { min-width: 5.5rem; font-size: 0.8125rem; font-weight: var(--weight-medium); color: var(--color-muted); }
+.bulkLabel .meta { font-weight: normal; }
 .bulkActions .meta { margin: 0; }
 .previewBox { max-height: 340px; overflow: auto; border: 1px solid var(--color-border); border-radius: 8px; background: #fff; }
 .previewBox .table { margin: 0; }
@@ -1083,5 +1091,6 @@ a.option:focus-visible { outline: 2px solid var(--color-accent); outline-offset:
   .productFilters .toolbarFilters { display: none; }
   .productFilters .toolbarFilters[data-open] { display: grid; grid-template-columns: minmax(0, 1fr); padding: 12px; border: 1px solid var(--color-border); border-radius: 10px; background: #fffefb; }
   .productFilters .toolbarFilters[data-open] .toolbarSelect, .productFilters .toolbarFilters[data-open] select { width: 100%; }
-  .bulkActions { gap: 8px; }
+  .bulkActions { gap: 12px; }
+  .bulkLabel { flex-basis: 100%; }
 }

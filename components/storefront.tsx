@@ -39,14 +39,14 @@ export function IssueGrid({ items }: { items: readonly Issue[] }) {
 
 /**
  * Products registered in Studio (any category): cover, title and sale state from the database; links to
- * /products/<slug>. Members of a known diary series form one card (DEC-069) that opens a listed member, where
- * the options are chosen; its price range counts only products that can be ordered now.
+ * /products/<slug>. Each edition of a known diary series (duration, date format and record period) forms one card
+ * (DEC-073) that opens a listed colour of it; its price counts only products that can be ordered now.
  */
 export function ProductGrid({ items, covers }: { items: readonly SaleItem[]; covers: ReadonlyMap<string, string | null> }) {
   const diary = new Set(items.filter((item) => item.category === 'diary').map((item) => item.slug));
   const cards = catalogCards(items, won, (item) => (item.category === 'diary' ? diarySummary(item.diary) : ''));
   return <div className={s.grid}>{cards.map((card) => <Link key={card.key} href={productPath(card.slug)} className={s.tile}
-    aria-label={card.series ? `${card.title}: 판 고르기` : undefined}>
+    aria-label={card.series ? `${card.title}: 색상 고르기` : undefined}>
     <div className={s.tileArt}><ProductCover src={covers.get(card.slug) ?? null} alt="" /></div>
     <h3>{card.title}</h3>
     {card.summary && <p className={s.meta}>{card.summary}</p>}

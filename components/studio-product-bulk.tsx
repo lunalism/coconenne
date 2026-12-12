@@ -17,6 +17,7 @@ import { createContext, useContext, useEffect, useId, useMemo, useRef, useState,
 import { setProductsLanguage, setProductsStatus, type LanguageOutcome, type StatusOutcome } from '@/app/studio/products/status-actions';
 import { rememberDrawerOrigin } from '@/components/studio-drawer';
 import { errorMessage } from '@/lib/commerce/errors';
+import { ro } from '@/lib/korean';
 import s from '@/app/site.module.css';
 
 export type BulkItem = { slug: string; title: string; status: 'draft' | 'published' | 'archived'; ready: boolean; missing: string[];
@@ -158,16 +159,16 @@ export function ProductBulk({ scope, items, pageSlugs, languages, enabled, child
       const changes = lines.filter((line) => line.effect === 'change').length;
       const blocked = lines.filter((line) => line.effect === 'blocked').length;
       const same = lines.length - changes - blocked;
-      return { title: `선택한 ${chosen.length}개를 ‘${statusName[pending.target]}’(으)로 바꿉니다`, lines, changes,
+      return { title: `선택한 ${chosen.length}개를 ${ro(statusName[pending.target])} 바꿉니다`, lines, changes,
         // Products expected to be blocked are still sent: the server re-checks each one and may find it ready now.
         sendable: changes + blocked,
         summary: `선택 ${lines.length}개를 모두 보냅니다 — ${[`바뀔 예정 ${changes}개`, `이미 그 상태 ${same}개`, pending.target === 'published' && `공개 불가 예상 ${blocked}개`].filter(Boolean).join(' · ')}. 서버가 상품마다 지금 상태를 다시 확인해 적용합니다.`,
-        button: pending.target === 'published' ? `선택한 ${lines.length}개 검사·공개` : `선택한 ${lines.length}개 ${statusName[pending.target]}(으)로 적용`,
+        button: pending.target === 'published' ? `선택한 ${lines.length}개 검사·공개` : `선택한 ${lines.length}개 ${ro(statusName[pending.target])} 변경`,
         head: ['상품', '지금', '바뀔 상태'],
         row: (line: (typeof lines)[number]) => [statusName[line.item.status], line.effect === 'same' ? '그대로 (이미 해당 상태)' : line.effect === 'blocked' ? `공개 불가 예상 · ${line.note}` : statusName[pending.target]],
         notes: pending.target === 'published'
           ? ['공개는 적용하는 순간 서버가 상품마다 가격·소개·표지·검증된 파일·두 안내·입금 계좌를 다시 확인합니다. 위 표시는 목록을 불러온 시각 기준입니다.']
-          : [`${statusName[pending.target]}(으)로 바꾸면 상점 목록과 상품 페이지에서 내려가고 새 주문을 받지 않습니다.`,
+          : [`${ro(statusName[pending.target])} 바꾸면 상점 목록과 상품 페이지에서 내려가고 새 주문을 받지 않습니다.`,
             '이미 받은 주문, 입금 확인, 구매한 상품의 다운로드와 다운로드 기록은 그대로입니다. 상품 주소·파일·가격·시리즈도 바뀌지 않으며 아무것도 지우지 않습니다.'] };
     }
     const lines = chosen.map((item) => {
@@ -176,7 +177,7 @@ export function ProductBulk({ scope, items, pageSlugs, languages, enabled, child
       return { item, effect, now };
     });
     const label = pending.field === 'target' ? '학습 언어' : '설명 언어';
-    return { title: `선택한 ${chosen.length}개의 ${label}를 ‘${languageName(pending.code)}’(으)로 ${pending.code ? '지정합니다' : '지웁니다'}`, lines,
+    return { title: pending.code ? `선택한 ${chosen.length}개의 ${label}를 ${ro(languageName(pending.code))} 지정합니다` : `선택한 ${chosen.length}개의 ${label}를 지웁니다(미설정)`, lines,
       changes: lines.filter((line) => line.effect === 'change').length, head: ['상품', `지금 ${label}`, '바뀔 값'],
       sendable: lines.filter((line) => line.effect === 'change').length,
       summary: `선택 ${lines.length}개를 모두 보냅니다 — ${[`바뀔 예정 ${lines.filter((line) => line.effect === 'change').length}개`, `이미 그 값 ${lines.filter((line) => line.effect === 'same').length}개`,
@@ -197,21 +198,21 @@ export function ProductBulk({ scope, items, pageSlugs, languages, enabled, child
       <div className={s.bulkTools} role="group" aria-label="상품 선택">
         <p className={s.selectionLine} role="status"><strong>선택 {chosen.length}개</strong>
           <span className={s.meta}> · 이 페이지 {onPage}개{chosen.length > onPage ? ` · 다른 페이지 ${chosen.length - onPage}개 포함` : ''} · 조건에 맞는 전체 {items.length}개</span></p>
-        <div className={s.runActions}>
-          <Button size="compact-xs" variant="default" disabled={selection.disabled || !pageSlugs.length} onClick={() => selection.setMany(pageSlugs, true)}>이 페이지 {pageSlugs.length}개 선택</Button>
-          <Button size="compact-xs" variant="default" disabled={selection.disabled || !items.length} onClick={() => selection.setMany(items.map((item) => item.slug), true)}>조건에 맞는 전체 {items.length}개 선택</Button>
-          <Button size="compact-xs" variant="subtle" color="gray" disabled={selection.disabled || !chosen.length} onClick={() => { setSelected(new Set()); setPending(null); setResult(null); }}>선택 해제</Button>
+        <div className={s.bulkRow}>
+          <Button size="xs" variant="default" disabled={selection.disabled || !pageSlugs.length} onClick={() => selection.setMany(pageSlugs, true)}>이 페이지 {pageSlugs.length}개 선택</Button>
+          <Button size="xs" variant="default" disabled={selection.disabled || !items.length} onClick={() => selection.setMany(items.map((item) => item.slug), true)}>조건에 맞는 전체 {items.length}개 선택</Button>
+          <Button size="xs" variant="subtle" color="gray" disabled={selection.disabled || !chosen.length} onClick={() => { setSelected(new Set()); setPending(null); setResult(null); }}>선택 해제</Button>
         </div>
         <p className={s.meta}>선택은 지금 필터 안에서만 유지됩니다. 필터를 바꾸면 선택이 해제됩니다.</p>
       </div>
       {chosen.length > 0 && !pending && <div className={s.bulkActions}>
-        <div role="group" aria-label="공개 상태 바꾸기" className={s.runActions}>
-          <span className={s.meta}>상태</span>
+        <div role="group" aria-label="공개 상태 바꾸기" className={s.bulkRow}>
+          <span className={s.bulkLabel}>상태</span>
           {(['published', 'draft', 'archived'] as const).map((target) => <Button key={target} size="xs" variant="default" disabled={selection.disabled}
-            onClick={() => { setResult(null); setPending({ kind: 'status', target }); }}>{statusName[target]}(으)로…</Button>)}
+            onClick={() => { setResult(null); setPending({ kind: 'status', target }); }}>{ro(statusName[target])} 변경…</Button>)}
         </div>
-        {workbooks.length > 0 && <div role="group" aria-label="교재 언어 바꾸기" className={s.runActions}>
-          <span className={s.meta}>교재 언어 ({workbooks.length}개 교재)</span>
+        {workbooks.length > 0 && <div role="group" aria-label="교재 언어 바꾸기" className={s.bulkRow}>
+          <span className={s.bulkLabel}>교재 언어 <span className={s.meta}>({workbooks.length}개 교재)</span></span>
           <NativeSelect size="xs" aria-label="바꿀 언어 항목" value={field} onChange={(event) => setField(event.currentTarget.value as 'target' | 'explanation')}
             data={[{ value: 'target', label: '학습 언어' }, { value: 'explanation', label: '설명 언어' }]} />
           <NativeSelect size="xs" aria-label="새 언어 값" value={code} onChange={(event) => setCode(event.currentTarget.value)}
@@ -228,7 +229,7 @@ export function ProductBulk({ scope, items, pageSlugs, languages, enabled, child
             <th scope="row"><span className={s.clamp2}>{line.item.title}</span><span className={s.cellNote}>{line.item.slug}</span></th><td>{now}</td><td>{next}</td></tr>; })}</tbody>
         </table></div>
         <ul className={s.checklist}>{preview.notes.map((note) => <li key={note}>{note}</li>)}</ul>
-        <div className={s.runActions}>
+        <div className={s.bulkRow}>
           <Button size="xs" loading={busy} disabled={busy || preview.sendable === 0} onClick={() => pending && apply(pending, chosen.map((item) => item.slug))}>
             {preview.sendable === 0 ? '바뀌는 상품 없음' : preview.button}</Button>
           <Button size="xs" variant="subtle" color="gray" disabled={busy} onClick={() => setPending(null)}>취소</Button>

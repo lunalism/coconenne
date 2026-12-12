@@ -208,7 +208,7 @@ for (const n of SIZES) {
       list.selectAllMatching = { ms: await timed(page, 'click', () => page.getByRole('button', { name: /^조건에 맞는 전체 \d+개 선택$/ }).click(),
         (k: number) => !!document.querySelector('[aria-label="상품 선택"] [role="status"]')?.textContent?.includes(`선택 ${k}개`), n), ...(await phaseStats(page)) };
       await phaseStart(page);
-      list.previewArchiveAll = { ms: await timed(page, 'click', () => page.getByRole('button', { name: '보관(으)로…' }).click(),
+      list.previewArchiveAll = { ms: await timed(page, 'click', () => page.getByRole('button', { name: '보관으로 변경…' }).click(),
         (k: number) => document.querySelectorAll('[aria-label="적용 전 확인"] tbody tr').length === k, n), ...(await phaseStats(page)) };
       await page.getByRole('region', { name: '적용 전 확인' }).getByRole('button', { name: '취소' }).click();
       await phaseStart(page);

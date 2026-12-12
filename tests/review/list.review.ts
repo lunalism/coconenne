@@ -50,7 +50,7 @@ test('product list review captures', async ({ browser }) => {
       const title = (await mockState()).shop.shopProducts.find((p: { slug: string }) => p.slug === slug).title;
       await page.getByRole('checkbox', { name: `${title} 선택` }).check();
     }
-    await page.getByRole('button', { name: '공개(으)로…' }).click();
+    await page.getByRole('button', { name: '공개로 변경…' }).click();
     await preview.scrollIntoViewIfNeeded();
     await shot(page, '04-publish-preview', { viewportOnly: true });
     await preview.getByRole('button', { name: '선택한 4개 검사·공개' }).click();
@@ -58,10 +58,10 @@ test('product list review captures', async ({ browser }) => {
     await shot(page, '05-publish-result-partly-blocked', { viewportOnly: true });
     await bulk.getByRole('button', { name: '선택 해제' }).click();
     await page.getByRole('checkbox', { name: `${titleOf(editions()[1])} 선택` }).check();
-    await page.getByRole('button', { name: '보관(으)로…' }).click();
+    await page.getByRole('button', { name: '보관으로 변경…' }).click();
     await shot(page, '06-archive-preview', { viewportOnly: true });
     await control({ shop: { loseStatus: true } });
-    await preview.getByRole('button', { name: '선택한 1개 보관(으)로 적용' }).click();
+    await preview.getByRole('button', { name: '선택한 1개 보관으로 변경' }).click();
     await expect(page.getByRole('status').filter({ hasText: '결과 확인 필요' })).toBeVisible();
     await shot(page, '07-archive-result-unknown', { viewportOnly: true });
     await page.getByRole('button', { name: '같은 요청 다시 보내기' }).click();
@@ -88,7 +88,7 @@ test('product list review captures', async ({ browser }) => {
     await shot(page, '13-360-filter-open', { viewportOnly: true });
     await page.getByRole('button', { name: /^필터 · / }).click();
     await bulk.getByRole('button', { name: /^이 페이지/ }).click();
-    await page.getByRole('button', { name: '보관(으)로…' }).click();
+    await page.getByRole('button', { name: '보관으로 변경…' }).click();
     await preview.scrollIntoViewIfNeeded();
     await noOverflow(page);
     await shot(page, '14-360-archive-preview', { full: true });

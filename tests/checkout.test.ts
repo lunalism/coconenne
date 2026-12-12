@@ -119,9 +119,9 @@ test('registration review: category, fields, diary details and double-mapped fil
   assert.deepEqual(fieldsOf({ issueMonth: '13' }, 'workbook'), ['issueMonth']);
   assert.deepEqual(fieldsOf({ issueMonth: '1' }, 'diary'), ['issueMonth']);
   assert.deepEqual(draftIssues(draft({ issueMonth: '1' }), 'workbook'), []);
-  assert.deepEqual(diaryFacts({ durationMonths: 12, dated: true, yearFrom: 2027, yearTo: 2028, colour: '합성 초록' }), ['날짜 있음 · 2027–2028년', '1년(12개월) 분량', '색상 합성 초록']);
-  assert.deepEqual(diaryFacts({ durationMonths: 6, dated: true, yearFrom: 2027, monthFrom: 1, yearTo: 2027, monthTo: 6, colour: null }), ['날짜 있음 · 2027년 1월–6월', '6개월 분량']);
-  assert.deepEqual(diaryFacts({ durationMonths: null, dated: false, yearFrom: null, yearTo: null, colour: null }), ['날짜 없음 (언제든 시작)']);
+  assert.deepEqual(diaryFacts({ durationMonths: 12, dated: true, yearFrom: 2027, yearTo: 2028, colour: '합성 초록' }), ['날짜형 · 2027–2028년', '1년(12개월) 분량', '색상 합성 초록']);
+  assert.deepEqual(diaryFacts({ durationMonths: 6, dated: true, yearFrom: 2027, monthFrom: 1, yearTo: 2027, monthTo: 6, colour: null }), ['날짜형 · 2027년 1월–6월', '6개월 분량']);
+  assert.deepEqual(diaryFacts({ durationMonths: null, dated: false, yearFrom: null, yearTo: null, colour: null }), ['만년형 (날짜를 직접 적어 언제든 시작)']);
   assert.deepEqual([...doubleMapped(['p0', null, 'p0', 'p1'])], ['p0']);
   assert.equal(parsePrice(''), null);
   assert.equal(parsePrice('1,500'), 1500);

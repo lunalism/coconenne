@@ -5,6 +5,7 @@ import { Intro, ProductGrid } from '@/components/storefront';
 import { freeWorkbook } from '@/lib/catalog';
 import { colourLabel, diaryCovers, durationLabel, seriesNote } from '@/lib/commerce/diary';
 import { coverUrl, diaryFilterOptions, extraProducts, matchesDiary, parseDiaryFilter, type DiaryFilter } from '@/lib/commerce/readiness';
+import { groupCatalog } from '@/lib/commerce/diary-series';
 import { saleState } from '@/lib/commerce/sale';
 import { supabaseConfig } from '@/lib/supabase/config';
 import s from '@/app/site.module.css';
@@ -39,15 +40,15 @@ function DiaryFilters({ all, filter, count }: { all: Parameters<typeof diaryFilt
   if (options.durations.length + options.formats.length + options.years.length + options.colours.length === 0) return null;
   const applied = [
     filter.duration !== null && { label: durationLabel(filter.duration), clear: { ...filter, duration: null }, missing: !options.durations.includes(filter.duration) },
-    filter.format && { label: filter.format === 'dated' ? '날짜 있음' : '날짜 없음', clear: { ...filter, format: '' as const }, missing: !options.formats.includes(filter.format) },
+    filter.format && { label: filter.format === 'dated' ? '날짜형' : '만년형', clear: { ...filter, format: '' as const }, missing: !options.formats.includes(filter.format) },
     filter.year !== null && { label: `${filter.year}년`, clear: { ...filter, year: null }, missing: !options.years.includes(filter.year) },
     filter.colour && { label: colourLabel(filter.colour), clear: { ...filter, colour: '' }, missing: !options.colours.some((c) => c.toLowerCase() === filter.colour.toLowerCase()) },
   ].filter(Boolean) as { label: string; clear: DiaryFilter; missing: boolean }[];
   const groups = <>
     {options.durations.length > 0 && group('기간', [chip('전체', { ...filter, duration: null }, filter.duration === null),
       ...options.durations.map((months) => chip(durationLabel(months), { ...filter, duration: months }, filter.duration === months))])}
-    {options.formats.length > 0 && group('날짜', [chip('전체', { ...filter, format: '' }, filter.format === ''),
-      ...options.formats.map((format) => chip(format === 'dated' ? '날짜 있음' : '날짜 없음', { ...filter, format }, filter.format === format))])}
+    {options.formats.length > 0 && group('날짜 형식', [chip('전체', { ...filter, format: '' }, filter.format === ''),
+      ...options.formats.map((format) => chip(format === 'dated' ? '날짜형' : '만년형', { ...filter, format }, filter.format === format))])}
     {options.years.length > 0 && group('연도', [chip('전체', { ...filter, year: null }, filter.year === null),
       ...options.years.map((year) => chip(`${year}년`, { ...filter, year }, filter.year === year))])}
     {options.colours.length > 0 && group('색상', [chip('전체', { ...filter, colour: '' }, filter.colour === ''),
@@ -86,10 +87,10 @@ export default async function Diaries({ searchParams }: { searchParams: Promise<
       : all.length === 0 ? <div className={`${s.card} ${s.diaryPreparing}`}>
           <div className={s.diaryCovers} aria-label="다이어리 표지 예시" role="group">{diaryCovers.map((cover) =>
             <Image key={cover.src} className={s.coverImage} src={cover.src} alt={cover.alt} width={900} height={1200} sizes="(max-width: 650px) 30vw, 150px" />)}</div>
-          <div><h2>판매 준비 중</h2><p>아직 공개한 다이어리가 없습니다. 판매를 시작한 다이어리는 이 페이지에 기간·날짜 형식·색상과 함께 표시됩니다.</p></div>
+          <div><h2>판매 준비 중</h2><p>아직 공개한 다이어리가 없습니다. 판매를 시작한 다이어리는 이 페이지에 기간·날짜 형식별로 표시되고, 색상은 상품 안에서 고릅니다.</p></div>
         </div>
       : <>
-        <DiaryFilters all={all} filter={filter} count={items.length} />
+        <DiaryFilters all={all} filter={filter} count={groupCatalog(items).length} />
         {items.length === 0 ? <p className={s.note} role="status">고른 조건에 맞는 다이어리가 없습니다. <Link href="/diaries">전체 보기</Link></p>
           : <ProductGrid items={items} covers={new Map(items.map((item) => [item.slug, coverUrl(item.coverPath, base)]))} />}
       </>}

@@ -1,6 +1,15 @@
 # Handoff
 
-Updated 2026-12-12 (Asia/Seoul), session 48.
+Updated 2026-12-12 (Asia/Seoul), session 49.
+
+## Session 49: diary editions as separate products; Studio button polish (DEC-073; released, see the release entry below)
+- **Owner-reported production state (2026-12-12; not queried by the agent):** all 55 diary SKUs are explicitly in the `coconenne-diary` series, priced at the approved duration rates and published. Bulk publication reported 54 changed and 1 already published.
+- **Change:** customers now see 11 diary products instead of one series card — 6개월 만년형, and for 1–5년 a 날짜형 (by record period) and a 만년형 product; colour is the only option inside a product. Other editions appear as a separate related-products list. Wording 날짜형/만년형 replaces 날짜 있음/없음 on customer pages. One grouping implementation serves `/diaries`, the homepage and the product page. No migration; no production data touched.
+- **Studio:** bulk panel buttons have one size and spacing per row; labels 공개로 변경…, 준비 중으로 변경…, 보관으로 변경…, and the drawer's “공개로 변경”. Authorization and bulk semantics unchanged.
+- **Checks:** `pnpm test` 167/167, typecheck and build clean, full browser suite 38/38 (Chrome, local mock). Review captures `review-shots/diary-editions/` (desktop and 360 px). Real PostgreSQL not rerun: no SQL changed. Details in VALIDATION “Diary editions (session 49)”.
+- **Not done:** no commit, push, deploy or production SQL. After deployment the live `/diaries` should show 11 products; check it signed out.
+- **Heading (owner decision):** a grouped diary's detail page uses the shared product name as its H1 and browser title, with “선택한 색상 …” beneath. Database titles, SKUs, checkout targets and order snapshots are unchanged; the order form's 상품 row still shows the SKU's own title. Standalone or ambiguous products keep their own title.
+- **Checks after the heading change (new runs):** `pnpm test` 167/167 (`unit-2.log`), typecheck and build clean (`typecheck-2.log`, `build-3.log`), full browser suite 38/38 (`browser-full-3.log`; DIARY-04 and SERIES-00 now assert the H1, the selected-colour line and the browser title through colour switches, keyboard and related-product navigation, and that a standalone diary keeps its own title).
 
 ## Session 48: release of sessions 45–47 (DEC-069–072)
 - **Owner-authorized release** of the diary series and option selection, the reviewed duration-price tools, three-stage bulk registration with progress, recovery and batch management, the product-list filters, workbook language metadata and bulk status actions, the clean Studio URLs with authorization checks, and the final reviewed UI refinements (exact bulk-action counts; "전송 완료 · 서버 응답 대기").
@@ -15,6 +24,18 @@ Updated 2026-12-12 (Asia/Seoul), session 48.
   - Real PostgreSQL 17.12: 3/3 runs passed (21 checks each, including the new L5) **before** the final UI-only changes: the bulk-action wording, the upload acknowledgment state and a comment-only edit in migration 14. Those changes touch no SQL behaviour, and the PostgreSQL runs were **not** repeated after them.
 - **Not changed by the release:** prices, series membership, language fields, product statuses, notices, assets. No PDF uploaded, nothing published, no order created, no notification sent.
 - **Free workbook:** remains a fixed page outside the product catalog; no product is created for it.
+- **Released:** commit `c2767df`, author `Byungjin Choi <201077343+lunalism@users.noreply.github.com>`, no co-author trailer. Pushed to `origin/main` as a fast-forward from `7f2ca66`; Vercel commit status "success — Deployment has completed". This post-release record is committed with the next change (no docs-only commits).
+- **Production checks by Claude (2026-12-12, signed out, read-only; no order, notification or data change):**
+  - **Plain HTTP:**
+    - 200: `/`, `/diaries`, `/diaries?duration=12`, `/products/diary-000001`, `/books`, monthly issues 01 and 12, `/free-workbook`, `/fonts/fumiune`, `/login`.
+    - `diary-000001` is published at ₩10,000 with the order form and no 판 고르기 (no series assigned yet); `/diaries` and the homepage show ₩10,000.
+    - Draft products (`diary-000002`, `diary-000055`, `handwriting-000001`) → 404. No `/studio` link or analytics on the homepage.
+  - **Signed-out guards:** each → 307 to `/login?next=…`:
+    - `/studio`, `/studio/products`, `/studio/products/diary-000001` (also with `?tab=pdf`), `/studio/products/new`, `/studio/products/bulk`, `/studio/products/bulk/<uuid>`, `/studio/products/series`, `/library`.
+    - The login return path is path-only, as before this release. `/studio/products?edit=…` and filter queries return to `/studio/products` after login, and the edit-route path is kept.
+  - **Removed routes:** `/admin`, `/demo`, `/demo/studio/populated`, `/api/cron/delivery-cleanup` → 404.
+  - **Headless Chrome at 1440 and 360 px** (`/`, `/diaries`, `/products/diary-000001`, `/free-workbook`, monthly issue 01): no horizontal overflow, broken images or page errors. The only outside host is the project's Supabase storage (cover image). `/diaries` at 360 shows the compact 필터 bar. Screenshots were reviewed and are not kept in the repo (the footer shows seller details).
+  - **Not checked in production:** signed-in Studio, including the canonical redirect of old `?edit=` links after sign-in (browser-tested locally only), bulk registration, batches, series/prices, language editing and bulk status.
 
 
 ## Session 47: Studio registration UI finished to the reviewed design, product-list bulk status, structured filters, workbook languages, clean URLs (DEC-071, DEC-072; local, uncommitted, on top of sessions 45–46; needs migrations 12, 13 and 14)

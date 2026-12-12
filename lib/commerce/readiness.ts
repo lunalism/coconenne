@@ -147,9 +147,9 @@ export function diaryFacts(diary: DiaryDetails): string[] {
     const range = diary.yearFrom === null ? ''
       : diary.monthFrom && diary.monthTo && diary.yearTo ? ` · ${diary.yearFrom}년 ${diary.monthFrom}월–${diary.yearTo === diary.yearFrom ? '' : `${diary.yearTo}년 `}${diary.monthTo}월`
       : ` · ${diary.yearFrom}${diary.yearTo && diary.yearTo !== diary.yearFrom ? `–${diary.yearTo}` : ''}년`;
-    facts.push(`날짜 있음${range}`);
+    facts.push(`날짜형${range}`);
   }
-  if (diary.dated === false) facts.push('날짜 없음 (언제든 시작)');
+  if (diary.dated === false) facts.push('만년형 (날짜를 직접 적어 언제든 시작)');
   if (diary.durationMonths) facts.push(diary.durationMonths % 12 === 0 && diary.durationMonths >= 12 ? `${diary.durationMonths / 12}년(${diary.durationMonths}개월) 분량` : `${diary.durationMonths}개월 분량`);
   if (diary.colour) facts.push(`색상 ${colourLabel(diary.colour)}`);
   return facts;

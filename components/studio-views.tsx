@@ -30,6 +30,7 @@ import { ProductBulk, SelectCell, SelectPageHeader, type BulkItem } from '@/comp
 import { ProductFilters, type FilterChip, type FilterOption } from '@/components/studio-product-filters';
 import { noticeView, type NoticeRow } from '@/lib/admin/notifications';
 import { cancelReasonLabel, deadlineKst, paymentPhase, timeLeft, type CancelReason } from '@/lib/commerce/deadline';
+import { ro } from '@/lib/korean';
 import s from '@/app/site.module.css';
 
 // Page bodies for the Studio dashboard. They render data they are given and authorize nothing:
@@ -802,7 +803,7 @@ export function ProductsView({ base, range, result, verify, setStatus, setPrice,
                 <div className={s.inline}>{(['published', 'archived', 'draft'] as const).filter((next) => next !== open.status).map((next) =>
                   <form key={next} action={setStatus?.(open.slug, next)} data-scope={formId(`status-${next}`)}>
                     {ret}<DrawerPending scope={formId(`status-${next}`)} />
-                    <PendingButton variant="default" size="xs" disabled={!setStatus}>{productStatus[next]}(으)로 변경</PendingButton>
+                    <PendingButton variant="default" size="xs" disabled={!setStatus}>{ro(productStatus[next])} 변경</PendingButton>
                   </form>)}</div>
                 <p className={s.meta}>공개는 데이터베이스가 가격·소개·표지·검증된 파일·두 안내·사용 중인 입금 계좌를 다시 확인한 뒤에만 됩니다.
                   {open.status === 'published' && detail && catalogPathFor(detail.category) === null && ' 이 분류에는 공개 목록이 없습니다.'}</p>

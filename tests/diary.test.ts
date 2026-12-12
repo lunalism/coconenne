@@ -97,10 +97,10 @@ test('DIARY-02: product format wording never states dimensions; the series note 
 });
 
 test('DIARY-02: card summaries and labels show only registered details', () => {
-  assert.equal(diarySummary(item({ duration_months: 12, dated: true, year_from: 2027, colour: 'sage' }).diary), '1년 · 날짜 있음 2027 · 세이지');
-  assert.equal(diarySummary(item({ duration_months: 60, dated: true, year_from: 2027, year_to: 2031, colour: 'aqua_2027' }).diary), '5년 · 날짜 있음 2027–2031 · 아쿠아 2027');
-  assert.equal(diarySummary(item({ duration_months: 6, dated: false, colour: 'dusty_blue' }).diary), '6개월 · 날짜 없음 · 더스티 블루');
-  assert.equal(diarySummary(item({ dated: true }).diary), '날짜 있음'); // no year invented
+  assert.equal(diarySummary(item({ duration_months: 12, dated: true, year_from: 2027, colour: 'sage' }).diary), '1년 · 2027 날짜형 · 세이지');
+  assert.equal(diarySummary(item({ duration_months: 60, dated: true, year_from: 2027, year_to: 2031, colour: 'aqua_2027' }).diary), '5년 · 2027–2031 날짜형 · 아쿠아 2027');
+  assert.equal(diarySummary(item({ duration_months: 6, dated: false, colour: 'dusty_blue' }).diary), '6개월 · 만년형 · 더스티 블루');
+  assert.equal(diarySummary(item({ dated: true }).diary), '날짜형'); // no year invented
   assert.equal(diarySummary(item({}).diary), '');
   assert.equal(colourLabel('mint'), 'mint');
   // Lineup: six durations, and the 6-month edition is undated only.

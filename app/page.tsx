@@ -27,7 +27,7 @@ export default async function Home() {
   const freeReady = freeWorkbookUrl() !== null;
   // Published diaries from the catalog (DEC-067); nothing is shown as purchasable unless the database says so.
   const sale = await saleState();
-  // Members of a known series form one card (DEC-069).
+  // One card per edition of a known series (DEC-073), the same rule as /diaries.
   const diaries = sale.known ? catalogCards(extraProducts(sale.items, 'diary'), won, (item) => diarySummary(item.diary)).slice(0, 3) : [];
   const base = supabaseConfig()?.url;
 
@@ -89,7 +89,7 @@ export default async function Home() {
           {card.summary && <p>{card.summary}</p>}
           <div className={f.buyRow}>
             <span className={f.small}>{diaryFormat} · {card.price}</span>
-            <Link className={f.button} href={productPath(card.slug)} aria-label={`${card.title} ${card.series ? '판 고르기' : '자세히 보기'}`}>{card.series ? '판 고르기' : '자세히 보기'}</Link>
+            <Link className={f.button} href={productPath(card.slug)} aria-label={`${card.title} ${card.series ? '색상 고르기' : '자세히 보기'}`}>{card.series ? '색상 고르기' : '자세히 보기'}</Link>
           </div>
         </article>)}</div>
         : !sale.known ? <p className={f.preparing} role="status">지금은 다이어리 판매 정보를 불러오지 못했습니다. <Link href="/diaries">다이어리 페이지</Link>에서 다시 확인해 주세요.</p>

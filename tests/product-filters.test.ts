@@ -54,3 +54,8 @@ test('FILTER-03: one canonical URL per list state; edit route; reserved pages ar
   assert.equal(selectionScope(emptyFilter), 'all');
   assert.notEqual(selectionScope(f), selectionScope(parseFilter({ category: 'diary', status: 'draft' }, categories)));
 });
+
+test('FILTER-04: status and language labels use the right particle (공개로, 준비 중으로, 보관으로, 일본어로)', async () => {
+  const { ro } = await import('../lib/korean.ts');
+  assert.deepEqual(['공개', '준비 중', '보관', '일본어', '한국어', '서울', 'PDF'].map(ro), ['공개로', '준비 중으로', '보관으로', '일본어로', '한국어로', '서울로', 'PDF로']);
+});
