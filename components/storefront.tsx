@@ -1,6 +1,7 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import type { Issue } from '@/lib/catalog';
+import { diaryFormat, diarySummary } from '@/lib/commerce/diary';
 import { productPath, type SaleItem } from '@/lib/commerce/readiness';
 import { ProductCover } from './product-cover';
 import { won } from '@/lib/catalog';
@@ -40,7 +41,8 @@ export function ProductGrid({ items, covers }: { items: readonly SaleItem[]; cov
   return <div className={s.grid}>{items.map((item) => <Link key={item.slug} href={productPath(item.slug)} className={s.tile}>
     <div className={s.tileArt}><ProductCover src={covers.get(item.slug) ?? null} alt="" /></div>
     <h3>{item.title}</h3>
-    <p className={s.meta}>PDF · {item.orderable && item.price !== null ? won(item.price) : '판매 준비 중'}</p>
+    {item.category === 'diary' && diarySummary(item.diary) && <p className={s.meta}>{diarySummary(item.diary)}</p>}
+    <p className={s.meta}>{item.category === 'diary' ? diaryFormat : 'PDF'} · {item.orderable && item.price !== null ? won(item.price) : '판매 준비 중'}</p>
   </Link>)}</div>;
 }
 

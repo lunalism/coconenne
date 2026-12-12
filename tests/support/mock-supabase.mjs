@@ -186,6 +186,8 @@ createServer(async (request, response) => {
       // TEST ONLY: simulate a draft changed elsewhere (its hash no longer matches what the page loaded).
       if (shop.noticeStale) { const d = state.shop.notices.find((x) => x.id === shop.noticeStale); if (d) d.body_sha256 = 'f'.repeat(64); }
       if (shop.seller) state.shop.seller = { values: { ...state.shop.seller.values, ...shop.seller }, revision: state.shop.seller.revision + 1, updated_at: new Date().toISOString() };
+      // TEST ONLY: add synthetic products (e.g. published diaries for catalog and homepage tests).
+      if (Array.isArray(shop.addProducts)) state.shop.shopProducts.push(...shop.addProducts);
       // TEST ONLY: set fields of a shop product directly (synthetic cover/file state for catalog tests).
       if (shop.patchProduct) Object.assign(state.shop.shopProducts.find((p) => p.slug === shop.patchProduct.slug) ?? {}, shop.patchProduct);
       // TEST ONLY: change an operator notification row (e.g. an expired lease, as after a crashed send).

@@ -24,6 +24,18 @@ const aliases: Record<string, string> = {
   폰트: 'font', フォント: 'font',
 };
 const datedWords = new Set(['dated', '날짜형', '날짜있음', '日付あり']);
+
+// Colour names that contain a separator or digits (DEC-067). Kept whole so that “aqua_2027” is one colour and its
+// 2027 is never read as a year, and “dusty_blue” is not two leftover words.
+const compoundColours = ['dusty_blue', 'rose_beige', 'aqua_2027'];
+const compoundColourPattern = new RegExp(`(?<![a-z0-9])(${compoundColours.map((name) => name.replace('_', '[_ -]')).join('|')})(?![a-z0-9])`, 'g');
+
+/**
+ * The owner's diary files (session 38 inventory): coconenne_<N>year|6month_<dated_YYYY[_YYYY]|undated>_photo_<colour>.
+ * No category word, so the shape itself is the evidence; anything that does not match exactly goes through
+ * the general rules instead.
+ */
+const seriesPattern = /^coconenne_(\d{1,2})(year|month)_(?:dated_(\d{4})(?:_(\d{4}))?|undated)_photo_([a-z]+(?:_[a-z0-9]+)?)$/;
 const undatedWords = new Set(['undated', '만년', '만년형', '날짜없음', '日付なし']);
 
 /** Strips folders and the extension; NFKC (full-width digits), lower case, one dash and range style. */
@@ -39,10 +51,12 @@ function normalise(name: string) {
  */
 function tokens(name: string) {
   const protectedName = name
+    .replace(compoundColourPattern, (match) => `colour#${compoundColours.indexOf(match.replace(/[ -]/, '_'))}`)
     .replace(/bimoji-monthly-(\d{1,2})(?!\d)/g, 'bimojimonthly:$1')
     .replace(/month-(\d{1,2})(?!\d)/g, 'month:$1')
     .replace(/(?<!\d)(\d{4})-(\d{4}|\d{1,2})(?!\d)/g, '$1:$2')
-    .replace(/(?<!\d)(\d{2})-(\d{2})(?!\d)/g, '$1:$2');
+    .replace(/(?<!\d)(\d{2})-(\d{2})(?!\d)/g, '$1:$2')
+    .replace(/(?<![\d:~])(\d{4})_(\d{4})(?![\d:~])/g, '$1:$2'); // 2027_2031: a year range, like 2027-2031
   return protectedName.split(/[\s_.,+-]+/).filter(Boolean);
 }
 
@@ -50,6 +64,8 @@ type YM = { year: number; month: number };
 const plausibleYear = (year: number) => year >= 2000 && year <= 2100;
 
 export function parseFilename(file: string, categories: readonly CategoryRef[]): Suggestion {
+  const series = normalise(file).match(seriesPattern);
+  if (series) return parseSeries(file, series, categories);
   const values: Suggestion['values'] = {};
   const notes: string[] = [];
   const warnings: string[] = [];
@@ -65,11 +81,13 @@ export function parseFilename(file: string, categories: readonly CategoryRef[]):
   const years: number[] = [];
   const months: number[] = [];
   const unknown: string[] = [];
+  const colours: string[] = [];
   const addCategory = (code: string) => { if (known.has(code)) found.add(code); };
 
   for (const token of tokens(normalise(file))) {
     let m: RegExpMatchArray | null;
     if (known.has(token)) { found.add(token); continue; }
+    if ((m = token.match(/^colour#(\d)$/))) { colours.push(compoundColours[Number(m[1])]); continue; }
     if (aliases[token]) { addCategory(aliases[token]); continue; }
     if (datedWords.has(token)) { flag = flag === 'undated' ? 'both' : flag === 'both' ? 'both' : 'dated'; continue; }
     if (undatedWords.has(token)) { flag = flag === 'dated' ? 'both' : flag === 'both' ? 'both' : 'undated'; continue; }
@@ -118,6 +136,7 @@ export function parseFilename(file: string, categories: readonly CategoryRef[]):
   }
 
   // Words nobody recognised (the colour is taken out first for diaries).
+  if (treatAs !== 'diary') unknown.push(...colours);
   if (unknown.length) warnings.push(`알 수 없는 부분: ${unknown.join(', ')}`);
   notes.push(...describe(values));
   return { file, values, notes, warnings };
@@ -173,7 +192,14 @@ export function parseFilename(file: string, categories: readonly CategoryRef[]):
       warnings.push('연도 범위만으로는 정확한 개월 수를 알 수 없어 기간을 비워 둠');
     }
 
-    // Colour: by convention the last word. Exactly one leftover word, letters only, and last in the name.
+    // Colour: a known compound colour name, else by convention the last word (one leftover word, letters only).
+    const words = unknown.filter((word) => /^\p{L}+$/u.test(word));
+    if (colours.length > 1 || (colours.length === 1 && words.length)) {
+      warnings.push(`색상 후보가 여럿(${[...colours, ...words].join(', ')})이라 비워 둠`);
+      unknown.splice(0, unknown.length, ...unknown.filter((word) => !words.includes(word)));
+      return;
+    }
+    if (colours.length === 1) { values.colour = colours[0]; return; }
     const all = tokens(normalise(file));
     const last = all[all.length - 1];
     if (unknown.length === 1 && unknown[0] === last && /^\p{L}{2,40}$/u.test(last)) {
@@ -210,6 +236,45 @@ export function parseFilename(file: string, categories: readonly CategoryRef[]):
   function clear(fields: SuggestField[]) {
     for (const field of fields) delete values[field];
   }
+}
+
+/**
+ * A file named like the owner's diary series. Category: the one active diary-kind category (blank if there
+ * is none or several). Dated names give the start year (and end year); undated names give none. Months are
+ * never derived (the names do not state them). The colour is the rest of the name, verbatim.
+ */
+function parseSeries(file: string, m: RegExpMatchArray, categories: readonly CategoryRef[]): Suggestion {
+  const values: Suggestion['values'] = {};
+  const notes: string[] = ['coconenne 다이어리 파일 이름 형식으로 읽음'];
+  const warnings: string[] = [];
+  const diaries = categories.filter((item) => item.status !== 'archived' && item.kind === 'diary');
+  if (diaries.length !== 1) {
+    warnings.push(diaries.length ? `다이어리 분류가 여럿(${diaries.map((item) => item.code).join(', ')})이라 비워 둠` : '다이어리 분류가 없어 비워 둠');
+    return { file, values, notes, warnings };
+  }
+  const [, count, unit, from, to, colour] = m;
+  values.category = diaries[0].code;
+  const months = Number(count) * (unit === 'year' ? 12 : 1);
+  if (months >= 1 && months <= 60) values.duration = String(months);
+  else warnings.push(`기간 ${months}개월은 1~60개월 밖이라 비워 둠`);
+  if (from) {
+    values.dated = 'dated';
+    const start = Number(from), end = to ? Number(to) : null;
+    if (!plausibleYear(start) || (end !== null && !plausibleYear(end))) warnings.push('연도는 2000~2100만 씀');
+    else if (end !== null && (end < start || end > start + 10)) warnings.push('연도 범위가 맞지 않아 비워 둠');
+    else { values.yearFrom = String(start); if (end !== null) values.yearTo = String(end); }
+  } else values.dated = 'undated';
+  values.colour = colour;
+  if (/\d/.test(colour)) notes.push(`색상 이름 ‘${colour}’의 숫자는 연도로 쓰지 않음`);
+  if (!compoundColours.includes(colour) && !['sage', 'oatmeal'].includes(colour)) warnings.push(`확인된 색상(sage, oatmeal, ${compoundColours.join(', ')})이 아님: 색상 확인 필요`);
+  // Duration and years must agree (the same rule the form and the database apply); a conflict is never guessed.
+  if (values.duration && values.yearFrom) {
+    const checked = productDetails({ ...emptyDetails, duration: values.duration, dated: 'dated', yearFrom: values.yearFrom, yearTo: values.yearTo ?? '' }, 'diary');
+    const issue = checked.issues.find((item) => item.field === 'duration');
+    if (issue) { warnings.push(`${issue.message}: 기간을 비워 둠`); delete values.duration; }
+  }
+  notes.push(...describe(values));
+  return { file, values, notes, warnings };
 }
 
 /** Same suggested category and details on more than one file: each is flagged, none is dropped. */

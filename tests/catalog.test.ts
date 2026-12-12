@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import { freeWorkbook, issues, issuesFromThisMonth, isIssueSlug } from '../lib/catalog.ts';
 import { freeWorkbookUrlFrom } from '../lib/delivery/free-workbook.ts';
 import { allPreviewSources, freePreviews, issuePreviews } from '../lib/previews.ts';
+import { diaryCovers } from '../lib/commerce/diary.ts';
 
 const root = join(import.meta.dirname, '..');
 
@@ -70,10 +71,11 @@ test('Previews: 4–6 free pages and 3–4 pages per issue, each a whole page th
   }
 });
 
-test('Catalog: covers and interior previews are the only workbook files in public assets', () => {
+test('Catalog: covers and interior previews are the only product files in public assets', () => {
   assert.deepEqual(readdirSync(join(root, 'public')).sort(), ['covers', 'previews']);
   const files = readdirSync(join(root, 'public/covers')).sort();
-  assert.deepEqual(files, [...issues.map((issue) => issue.cover), freeWorkbook.cover].map((path) => path.slice('/covers/'.length)).sort());
+  // Diary covers (DEC-067): page 1 of five local diary files, as images only.
+  assert.deepEqual(files, [...issues.map((issue) => issue.cover), freeWorkbook.cover, ...diaryCovers.map((cover) => cover.src)].map((path) => path.slice('/covers/'.length)).sort());
   for (const file of files) {
     const bytes = readFileSync(join(root, 'public/covers', file));
     assert.equal(bytes.subarray(0, 3).toString('hex'), 'ffd8ff', `${file} is a JPEG`);

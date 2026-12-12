@@ -127,5 +127,7 @@ test('customer diary filters', () => {
   assert.deepEqual(pick({ year: '2029' }), ['diary-000001']);
   assert.deepEqual(pick({ year: '2027', colour: 'SAGE' }), ['diary-000001']);
   assert.deepEqual(pick({ year: 'abc', format: 'weird' }), ['diary-000001', 'diary-000002', 'diary-000003']);
-  assert.deepEqual(diaryFilterOptions(items), { formats: ['dated', 'undated'], years: [2027, 2028, 2029, 2030, 2031], colours: ['oatmeal', 'sage'] });
+  assert.deepEqual(pick({ duration: '60' }), ['diary-000003']);
+  assert.deepEqual(pick({ duration: '99' }), ['diary-000001', 'diary-000002', 'diary-000003']); // out of range: ignored
+  assert.deepEqual(diaryFilterOptions(items), { durations: [60], formats: ['dated', 'undated'], years: [2027, 2028, 2029, 2030, 2031], colours: ['oatmeal', 'sage'] });
 });

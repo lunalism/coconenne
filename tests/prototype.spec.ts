@@ -10,8 +10,11 @@ async function expectCoversLoaded(page: import('@playwright/test').Page) {
   for (const cover of await covers.all()) {
     await cover.scrollIntoViewIfNeeded();
     await expect.poll(() => cover.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
-    const ratio = await cover.evaluate((img: HTMLImageElement) => img.getBoundingClientRect().height / img.getBoundingClientRect().width);
-    expect(Math.abs(ratio - 1273 / 900)).toBeLessThan(0.02); // uncropped, undistorted
+    const [ratio, natural, src] = await cover.evaluate((img: HTMLImageElement) =>
+      [img.getBoundingClientRect().height / img.getBoundingClientRect().width, img.naturalHeight / img.naturalWidth, img.currentSrc] as const);
+    // Workbook covers are A4 (1273/900); diary covers (DEC-067) are 3:4 (1200/900). Either way uncropped and undistorted.
+    expect(Math.abs(natural - (/diary-/.test(src) ? 1200 / 900 : 1273 / 900))).toBeLessThan(0.02);
+    expect(Math.abs(ratio - natural)).toBeLessThan(0.02);
   }
 }
 
@@ -3577,6 +3580,134 @@ test('NOTICE-02: ready-made notices — loaded into the editor only (no save or 
     await page.screenshot({ path: info.outputPath('notices-template-360.png'), fullPage: true });
     await context.close();
   } finally {
+    await control({ shop: 'reset', consent: false, grant: null, resetMfa: true });
+  }
+});
+
+test('DIARY-03: homepage diary section, /diaries duration filter and diary wording from the database (local mock)', async ({ browser }, info) => {
+  test.setTimeout(120_000);
+  const mock = 'http://127.0.0.1:54329';
+  const control = (body: object) => fetch(`${mock}/__control`, { method: 'POST', body: JSON.stringify(body) });
+  await control({ provider: 'google', resetMfa: true, grant: null, withOrder: false, consent: true, products: [], rpc: [], shop: 'reset' });
+  await control({ shop: { seed: 'two' } });
+  const context = await browser.newContext({ baseURL: 'http://127.0.0.1:3277', viewport: { width: 1440, height: 900 } });
+  const page = await context.newPage();
+  const noOverflow = async (width: number) => expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  try {
+    // No published diary: an honest preparation state, the guide and five example covers; nothing purchasable.
+    await page.goto('/');
+    const section = page.locator('section#diaries');
+    await expect(section.getByRole('heading', { name: '하루를 모으는 다이어리', level: 2 })).toBeVisible();
+    await expect(section.getByRole('status')).toContainText('다이어리는 판매 준비 중입니다');
+    await expect(section.getByRole('link', { name: '다이어리 보기' })).toHaveAttribute('href', '/diaries');
+    const covers = section.getByRole('group', { name: '다이어리 표지 예시' }).getByRole('img');
+    await expect(covers).toHaveCount(5);
+    await expect.poll(() => covers.evaluateAll((list) => list.every((img) => (img as HTMLImageElement).complete && (img as HTMLImageElement).naturalWidth > 0))).toBe(true);
+    const durations = section.getByRole('list', { name: '기간' }).getByRole('link');
+    await expect(durations).toHaveText(['6개월날짜 없음', '1년날짜 있음 · 없음', '2년날짜 있음 · 없음', '3년날짜 있음 · 없음', '4년날짜 있음 · 없음', '5년날짜 있음 · 없음']);
+    await expect(durations.first()).toHaveAttribute('href', '/diaries?duration=6');
+    await expect(section.getByRole('list', { name: '색상' }).getByRole('listitem')).toHaveText(['세이지', '오트밀', '더스티 블루', '로즈 베이지', '아쿠아 2027']);
+    await expect(section).not.toContainText('₩');
+    await expect(section.locator('a[href^="/products/"]')).toHaveCount(0);
+    // The workbook entry points stay: free workbook, the monthly section and its catalog link.
+    await expect(page.getByRole('link', { name: '무료 워크북 살펴보기' })).toHaveAttribute('href', '/free-workbook');
+    await expect(page.getByRole('link', { name: '12권 모두 보기' })).toHaveAttribute('href', '/books');
+    // The page size is stated only in the series note of the static introduction (DEC-067).
+    await expect(section).toContainText('준비 중인 coconenne 다이어리 시리즈(6개월~5년, 55종)는 600×800pt 페이지의 PDF');
+    for (const width of [1440, 360]) {
+      await page.setViewportSize({ width, height: width === 360 ? 740 : 900 });
+      await page.goto('/');
+      await noOverflow(width);
+      await page.screenshot({ path: info.outputPath(`home-diaries-empty-${width}.png`), fullPage: true });
+    }
+    await page.goto('/diaries');
+    await expect(page.getByRole('heading', { name: '판매 준비 중' })).toBeVisible();
+    await expect(page.getByRole('navigation', { name: '다이어리 고르기' })).toHaveCount(0);
+    await noOverflow(360);
+    await page.screenshot({ path: info.outputPath('diaries-empty-360.png'), fullPage: true });
+
+    // Three synthetic published diaries: a verified edition on sale, a verified edition without a price, and another file.
+    const asset = { id: '2c2c2c2c-0000-4000-8000-00000000c901', object_path: 'test/synthetic-diary.pdf', byte_length: 1000, sha256: 'a'.repeat(64) };
+    const base = { status: 'published', category: 'diary', month_from: null, month_to: null, issue_year: null, issue_month: null, verified: true };
+    await control({ shop: { addProducts: [
+      { ...base, id: '1b1b1b1b-0000-4000-8000-00000000b901', slug: 'diary-000101', title: '합성 1년 다이어리 2027', description: 'TEST ONLY diary', cover_path: '/covers/diary-1year-dated-2027-sage.jpg',
+        sort_order: 10, price_krw: 3000, duration_months: 12, dated: true, year_from: 2027, year_to: null, colour: 'sage', asset },
+      { ...base, id: '1b1b1b1b-0000-4000-8000-00000000b902', slug: 'diary-000102', title: '합성 6개월 다이어리', description: 'TEST ONLY diary', cover_path: '/covers/diary-6month-undated-oatmeal.jpg',
+        sort_order: 11, price_krw: null, duration_months: 6, dated: false, year_from: null, year_to: null, colour: 'oatmeal', asset: { ...asset, id: '2c2c2c2c-0000-4000-8000-00000000c902' } },
+      { ...base, id: '1b1b1b1b-0000-4000-8000-00000000b903', slug: 'diary-000103', title: '합성 다른 다이어리', description: 'TEST ONLY diary', cover_path: null,
+        sort_order: 12, price_krw: 2000, duration_months: 18, dated: false, year_from: null, year_to: null, colour: '라벤더', asset: { ...asset, id: '2c2c2c2c-0000-4000-8000-00000000c903' } },
+    ] } });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/');
+    const cards = section.getByRole('article');
+    await expect(cards).toHaveCount(3);
+    await expect(section.getByRole('status')).toHaveCount(0);
+    await expect(cards.nth(0)).toContainText('1년 · 날짜 있음 2027 · 세이지');
+    await expect(cards.nth(0)).toContainText('디지털 다이어리 · PDF · ₩3,000');
+    for (const index of [0, 1, 2]) await expect(cards.nth(index)).not.toContainText('600×800'); // never per product, even for matching details
+    await expect(cards.nth(1)).toContainText('6개월 · 날짜 없음 · 오트밀');
+    await expect(cards.nth(1)).toContainText('판매 준비 중');
+    await expect(cards.nth(2)).toContainText('디지털 다이어리 · PDF · 판매 준비 중'); // no cover: not orderable, so no price
+    await expect(cards.nth(2)).not.toContainText('600×800');
+    for (const width of [1440, 360]) {
+      await page.setViewportSize({ width, height: width === 360 ? 740 : 900 });
+      await page.goto('/');
+      await noOverflow(width);
+      const shown = section.getByRole('article').locator('img');
+      for (const img of await shown.all()) await img.scrollIntoViewIfNeeded(); // covers are lazy-loaded
+      await expect.poll(() => shown.evaluateAll((list) => list.every((img) => (img as HTMLImageElement).complete && (img as HTMLImageElement).naturalWidth > 0))).toBe(true);
+      await page.screenshot({ path: info.outputPath(`home-diaries-published-${width}.png`), fullPage: true });
+    }
+
+    // /diaries: duration filter built from the listed diaries; colours by name.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/diaries');
+    const filters = page.getByRole('navigation', { name: '다이어리 고르기' });
+    await expect(filters.getByRole('list', { name: '기간' }).getByRole('link')).toHaveText(['전체', '6개월', '1년', '18개월']);
+    await expect(filters.getByRole('list', { name: '색상' }).getByRole('link')).toHaveText(['전체', '오트밀', '세이지', '라벤더']); // stored codes in order, shown by name
+    await filters.getByRole('link', { name: '1년', exact: true }).click();
+    await expect(page).toHaveURL(/duration=12/);
+    await expect(page.getByRole('link', { name: /합성 1년 다이어리 2027/ })).toBeVisible();
+    await expect(page.getByRole('link', { name: /합성 6개월 다이어리/ })).toHaveCount(0);
+    await expect(filters.getByRole('link', { name: '1년', exact: true })).toHaveAttribute('aria-current', 'true');
+    for (const width of [1440, 360]) {
+      await page.setViewportSize({ width, height: width === 360 ? 740 : 900 });
+      await page.goto('/diaries');
+      await noOverflow(width);
+      for (const img of await page.locator('main img').all()) await img.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: info.outputPath(`diaries-published-${width}.png`), fullPage: true });
+    }
+
+    // Product pages: the page size only for a verified edition; usage scope on every diary.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/products/diary-000101');
+    // Details matching the inspected series do not prove the uploaded file: no dimensions on the product page.
+    await expect(page.getByText('디지털 다이어리 · PDF · 입금 확인 후 내 서재에서 받기')).toBeVisible();
+    await expect(page.locator('main')).not.toContainText('600×800');
+    await expect(page.locator('main')).not.toContainText('책갈피');
+    const usage = page.locator('div', { has: page.getByRole('heading', { name: '이용 범위' }) }).last();
+    await expect(usage).toContainText('개인 용도로 인쇄할 수 있습니다');
+    await expect(usage).toContainText('공유하거나 재판매·재배포할 수 없습니다');
+    await expect(page.getByText('색상 세이지')).toBeVisible();
+    await expect(page.getByRole('heading', { name: '계좌이체로 주문' })).toBeVisible();
+    await expect(page.locator('body')).not.toContainText(/GoodNotes|굿노트|아이패드|iPad/);
+    for (const width of [1440, 360]) {
+      await page.setViewportSize({ width, height: width === 360 ? 740 : 900 });
+      await page.goto('/products/diary-000101');
+      await noOverflow(width);
+      await page.screenshot({ path: info.outputPath(`product-diary-verified-${width}.png`), fullPage: true });
+    }
+    await page.goto('/products/diary-000103');
+    await expect(page.locator('body')).not.toContainText('600×800');
+    await expect(page.locator('body')).not.toContainText('책갈피');
+    await expect(page.getByText('디지털 다이어리 · PDF · 입금 확인 후 내 서재에서 받기')).toBeVisible();
+    await expect(page.getByText('개인 용도로 인쇄할 수 있습니다')).toBeVisible();
+    // Workbooks keep their own format wording.
+    await page.goto('/books/bimoji-monthly-01');
+    await expect(page.locator('body')).toContainText('A4 PDF');
+    await expect(page.locator('body')).not.toContainText('600×800');
+  } finally {
+    await context.close();
     await control({ shop: 'reset', consent: false, grant: null, resetMfa: true });
   }
 });

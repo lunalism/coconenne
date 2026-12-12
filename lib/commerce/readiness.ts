@@ -4,6 +4,7 @@
 // A price alone never makes a product orderable.
 // Relative .ts import so node --test can load this module.
 import { isIssueSlug } from '../catalog.ts';
+import { colourLabel } from './diary.ts';
 
 export { isIssueSlug };
 
@@ -145,7 +146,7 @@ export function diaryFacts(diary: DiaryDetails): string[] {
   }
   if (diary.dated === false) facts.push('날짜 없음 (언제든 시작)');
   if (diary.durationMonths) facts.push(diary.durationMonths % 12 === 0 && diary.durationMonths >= 12 ? `${diary.durationMonths / 12}년(${diary.durationMonths}개월) 분량` : `${diary.durationMonths}개월 분량`);
-  if (diary.colour) facts.push(`색상 ${diary.colour}`);
+  if (diary.colour) facts.push(`색상 ${colourLabel(diary.colour)}`);
   return facts;
 }
 
@@ -156,15 +157,18 @@ export const diaryYears = (diary: DiaryDetails) => {
   return Array.from({ length: to - diary.yearFrom + 1 }, (_, index) => diary.yearFrom! + index);
 };
 
-/** Customer diary filters (/diaries?format=&year=&colour=). Unknown values are ignored, never errors. */
-export type DiaryFilter = { format: 'dated' | 'undated' | ''; year: number | null; colour: string };
+/** Customer diary filters (/diaries?duration=&format=&year=&colour=). Unknown values are ignored, never errors. */
+export type DiaryFilter = { duration: number | null; format: 'dated' | 'undated' | ''; year: number | null; colour: string };
 export function parseDiaryFilter(query: Record<string, string | string[] | undefined>): DiaryFilter {
   const one = (value: string | string[] | undefined) => (typeof value === 'string' ? value : '');
   const format = one(query.format) === 'dated' || one(query.format) === 'undated' ? one(query.format) as 'dated' | 'undated' : '';
   const year = /^\d{4}$/.test(one(query.year)) ? Number(one(query.year)) : null;
-  return { format, year: year && year >= 2000 && year <= 2100 ? year : null, colour: one(query.colour).trim().slice(0, 40) };
+  const duration = /^\d{1,2}$/.test(one(query.duration)) ? Number(one(query.duration)) : null;
+  return { duration: duration && duration >= 1 && duration <= 60 ? duration : null, format,
+    year: year && year >= 2000 && year <= 2100 ? year : null, colour: one(query.colour).trim().slice(0, 40) };
 }
 export function matchesDiary(item: SaleItem, filter: DiaryFilter) {
+  if (filter.duration !== null && item.diary.durationMonths !== filter.duration) return false;
   if (filter.format === 'dated' && item.diary.dated !== true) return false;
   if (filter.format === 'undated' && item.diary.dated !== false) return false;
   if (filter.year !== null && !diaryYears(item.diary).includes(filter.year)) return false;
@@ -174,6 +178,7 @@ export function matchesDiary(item: SaleItem, filter: DiaryFilter) {
 /** Filter choices that actually exist among the listed diaries (no empty choices). */
 export function diaryFilterOptions(items: readonly SaleItem[]) {
   return {
+    durations: [...new Set(items.map((item) => item.diary.durationMonths).filter((months): months is number => months !== null))].sort((a, b) => a - b),
     formats: (['dated', 'undated'] as const).filter((format) => items.some((item) => item.diary.dated === (format === 'dated'))),
     years: [...new Set(items.flatMap((item) => diaryYears(item.diary)))].sort((a, b) => a - b),
     colours: [...new Set(items.map((item) => item.diary.colour).filter((colour): colour is string => !!colour))].sort((a, b) => a.localeCompare(b)),

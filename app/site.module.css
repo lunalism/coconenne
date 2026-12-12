@@ -739,3 +739,34 @@ th[aria-sort="ascending"] .sortLink, th[aria-sort="descending"] .sortLink { colo
 /* Notice editor: editor and preview share the width, so the preview is about as wide as the customer's order form. */
 .noticeLayout { display: grid; gap: 24px; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
 @media (max-width: 1100px) { .noticeLayout { grid-template-columns: minmax(0, 1fr); } }
+
+/* Diaries (DEC-067): guide to durations, date formats and colours; preparation state with example covers. */
+.diaryGuide { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr); gap: 22px 28px; margin-bottom: 14px; }
+.diaryGuide h3 { font-size: 0.95rem; font-weight: var(--weight-strong); margin-bottom: 10px; }
+.durationList { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.durationList a, .durationItem { display: grid; gap: 2px; padding: 10px 12px; border: 1px solid var(--color-border); color: var(--color-text); text-decoration: none; min-height: 44px; }
+.durationList a:hover { border-color: var(--color-ink); }
+.durationList b { font-weight: var(--weight-strong); font-size: 1rem; }
+.durationList span span { font-size: 0.78rem; color: var(--color-muted); }
+.durationList a span { font-size: 0.78rem; color: var(--color-muted); }
+.formatList { display: grid; gap: 10px; margin: 0; }
+.formatList dt { font-weight: 500; }
+.formatList dd { margin: 2px 0 0; color: var(--color-muted); font-size: 0.89rem; }
+.swatchList { list-style: none; padding: 0; margin: 0 0 8px; display: grid; gap: 7px; font-size: 0.89rem; }
+.swatchList li { display: flex; align-items: center; gap: 9px; }
+.swatch { width: 18px; height: 18px; border-radius: 50%; border: 1px solid rgb(0 0 0 / 16%); flex: none; }
+.filterLabel { font-size: 0.8125rem; color: var(--color-muted); }
+.diaryPreparing { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 24px; align-items: center; }
+.diaryCovers { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.plainList { margin: 0; padding-left: 1.1em; display: grid; gap: 6px; }
+@media (max-width: 900px) {
+  .diaryGuide { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .diaryGuide > div:first-child { grid-column: 1 / -1; }
+}
+@media (max-width: 650px) {
+  .diaryGuide { grid-template-columns: minmax(0, 1fr); }
+  .durationList { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .diaryPreparing { grid-template-columns: minmax(0, 1fr); }
+  .diaryCovers { gap: 5px; }
+}
+

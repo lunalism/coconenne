@@ -7,6 +7,7 @@ import { ProductCover } from '@/components/product-cover';
 import { Purchase, purchaseFallback } from '@/components/purchase';
 import { ActionLink, ErrorNote, Intro } from '@/components/storefront';
 import { freeWorkbook } from '@/lib/catalog';
+import { diaryFormat } from '@/lib/commerce/diary';
 import { errorMessage } from '@/lib/commerce/errors';
 import { catalogPathFor, coverUrl, diaryFacts, isIssueSlug, productPath } from '@/lib/commerce/readiness';
 import { saleState } from '@/lib/commerce/sale';
@@ -33,7 +34,8 @@ export default async function ProductPage({ params, searchParams }: Params & { s
   if (!product) notFound();
   const { error } = await searchParams;
   const cover = coverUrl(product.coverPath, supabaseConfig()?.url);
-  const facts = product.category === 'diary' ? diaryFacts(product.diary)
+  const diary = product.category === 'diary';
+  const facts = diary ? diaryFacts(product.diary)
     : product.issue.month ? [`${product.issue.year ? `${product.issue.year}년 ` : ''}${product.issue.month}월호`] : [];
   return <><NavSection href={catalogPathFor(product.category)} />
     <Intro label={product.categoryName} title={product.title} />
@@ -41,7 +43,11 @@ export default async function ProductPage({ params, searchParams }: Params & { s
       <div className={s.stack}>
         <ErrorNote error={errorMessage(error)} />
         {product.description && <div className={s.card}><h2>소개</h2><p className={s.prewrap}>{product.description}</p>
-          <div className={s.facts}><p>PDF · 입금 확인 후 내 서재에서 받기</p>{facts.map((fact) => <p key={fact}>{fact}</p>)}</div></div>}
+          <div className={s.facts}><p>{diary ? diaryFormat : 'PDF'} · 입금 확인 후 내 서재에서 받기</p>{facts.map((fact) => <p key={fact}>{fact}</p>)}</div></div>}
+        {diary && <div className={s.card}><h2>이용 범위</h2><ul className={s.plainList}>
+          {!product.description && <li>{diaryFormat}{facts.length ? ` · ${facts.join(' · ')}` : ''}</li>}
+          <li>구매한 분의 기기에서 쓰고 개인 용도로 인쇄할 수 있습니다. 파일이나 인쇄물을 다른 사람과 공유하거나 재판매·재배포할 수 없습니다.</li>
+        </ul></div>}
         <Suspense fallback={purchaseFallback}><Purchase slug={product.slug} title={product.title} /></Suspense>
       </div>
     </div>

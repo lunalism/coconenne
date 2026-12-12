@@ -267,11 +267,12 @@ The storefront reads published products from the database (`catalog_sale`). The 
 - `diary_undated_5y_sage.pdf` → diary, undated, 60 months, sage.
 - `diary_dated_2027-01_2027-06_oatmeal.pdf` → diary, dated, January–June 2027, oatmeal.
 - `handwriting_2027-01.pdf` → handwriting, January 2027 issue. `handwriting_month-01.pdf` → handwriting, January, no year.
+- The owner's diary files (DEC-067), with no category word: `coconenne_<N>year|6month_<dated_YYYY[_YYYY]|undated>_photo_<colour>.pdf`, e.g. `coconenne_2year_dated_2027_2028_photo_aqua_2027.pdf` → diary (the one active diary-kind category), 24 months, dated, 2027–2028, colour `aqua_2027`; `coconenne_6month_undated_photo_oatmeal.pdf` → diary, 6 months, undated, oatmeal. The duration comes from `Nyear`/`6month`; months are never derived; a colour containing digits (`aqua_2027`) is never a year. All 55 files in the owner's diary folder give complete suggestions without warnings. A name that does not match exactly falls back to the general rules (no category).
 - Existing names: `1월.pdf` → January (category 확인 필요), `bimoji-monthly-01` and `365日の美文字習慣_1月号` → handwriting, January, **no year**.
 
 Missing years are never taken from today's date, the upload time or file times. Unrecognised or conflicting parts (invalid months, reversed or over-10-year ranges, two-digit years, several candidates, a duration that contradicts the range) are left blank and listed under 확인 필요. A value you type is yours: **파일 이름 다시 적용** or picking another file never overwrites it and shows the suggestion beside it. The server action and the database validate the final values again.
 
-**Filters:** Studio → 상품 filters by category, date format, year and colour (`?category=&format=&year=&colour=`). `/diaries` offers 날짜, 연도 and 색상 chips built from published diaries only.
+**Filters:** Studio → 상품 filters by category, date format, year and colour (`?category=&format=&year=&colour=`). `/diaries` offers 기간, 날짜, 연도 and 색상 chips (`?duration=&format=&year=&colour=`) built from published diaries only; colours of the verified files are shown by Korean name.
 
 **Categories:** Studio → 설정 → 상품 분류. Add a category with a name, a code (lowercase letters and digits, 2–20, starting with a letter; it becomes the address prefix) and a kind (교재, 다이어리, 폰트). A code cannot change once a number has been allocated or a product uses it; such a category can be archived (no new products, no moves into it; existing products and addresses stay) but not deleted. Changing a product's category in 상품 → 관리 moves it to that category's list and keeps its address. A font category's products cannot be published in this release.
 

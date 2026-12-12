@@ -37,7 +37,7 @@
 .product h3 { font-size: 18px; font-weight: var(--weight-strong); line-height: 1.45; letter-spacing: -0.01em; margin: 15px 0 4px; }
 .product p { color: var(--color-muted); font-size: 14px; }
 .buyRow { display: flex; gap: 8px; align-items: center; justify-content: space-between; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--color-border); }
-.buyRow .button { min-height: 40px; padding: 8px 18px; font-size: 14px; }
+.buyRow .button { min-height: 40px; padding: 8px 18px; font-size: 14px; white-space: nowrap; flex: none; }
 .libraryCall {
   display: flex; align-items: center; justify-content: space-between; gap: 25px;
   margin: 0 var(--page-inset) 40px; padding: 25px; border: 1px solid var(--color-border);
@@ -56,6 +56,19 @@
 .specimen { font: 37px/1.8 var(--font-specimen); border-left: 1px solid var(--color-border); padding-left: 35px; }
 .specimen :lang(ja), .glyph:lang(ja) { font-family: var(--font-specimen); }
 .specimen small { font: 13px/1.6 var(--font-sans); }
+
+/* Diaries (DEC-067): five representative covers beside the guide; published diaries reuse the product cards. */
+.sectionHead .eyebrow { display: block; color: var(--color-muted); }
+.diarySection { border-top: 1px solid var(--color-border); }
+.diaryIntro { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 40px; align-items: start; margin-bottom: 30px; }
+.diaryCovers { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; padding: 26px 22px; background: var(--color-surface); }
+.diaryCovers .diaryCover { width: 100%; height: auto; display: block; box-shadow: 0 1px 4px rgb(0 0 0 / 18%); }
+.diaryLead { color: var(--color-muted); margin-bottom: 22px; max-width: 34rem; }
+.productArt img { width: auto; height: 100%; max-width: 100%; object-fit: contain; }
+.diaryIntro .diaryGuide { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.diaryIntro .diaryGuide > div:first-child { grid-column: 1 / -1; }
+.preparing { padding: 18px 20px; border: 1px solid var(--color-border); color: var(--color-muted); font-size: 15px; }
+.preparing a { color: var(--color-text); border-bottom: 1px solid; }
 
 @media (max-width: 650px) {
   .balance { display: block; padding: 32px var(--page-inset) 25px; }
@@ -76,5 +89,9 @@
   .glyph { grid-row: span 2; height: 105px; font-size: 45px; margin: 0; }
   .story h3 { margin: 5px 0; }
   .fontStrip { grid-template-columns: minmax(0, 1fr); margin-inline: var(--page-inset); gap: 25px; }
+  .diaryIntro { grid-template-columns: minmax(0, 1fr); gap: 22px; }
+  .diaryIntro .diaryGuide { grid-template-columns: minmax(0, 1fr); }
+  .diaryCovers { gap: 6px; padding: 16px 12px; }
+  .sectionHead { align-items: end; }
   .specimen { font-size: 27px; padding-left: 20px; }
 }
