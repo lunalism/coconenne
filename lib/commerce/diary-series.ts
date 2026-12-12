@@ -104,10 +104,39 @@ export function diaryOptions(members: readonly Member[], current: SaleItem, won:
   }
   const related = [...others].sort(([, a], [, b]) => a[0].choice.months - b[0].choice.months || Number(b[0].choice.dated) - Number(a[0].choice.dated)
     || formatKey(a[0].choice).localeCompare(formatKey(b[0].choice))).map(([relatedKey, list]): Related => {
-    const target = list.find((entry) => entry.choice.colour === self.choice.colour) ?? list.find((entry) => entry.item.orderable) ?? list[0];
+    const target = list.find((entry) => entry.choice.colour === self.choice.colour) ?? list.find((entry) => entry.item === defaultMember(list[0].choice, list.map((m) => m.item)))!;
     return { key: relatedKey, name: editionName(spec.name, list[0].choice), slug: target.item.slug, price: priceText(list.map((entry) => entry.item), won) };
   });
   return { name: editionName(spec.name, self.choice), colour: colourLabel(self.choice.colour), colours, related };
+}
+
+/**
+ * Card colours (DEC-074). Each edition's card shows one of four everyday colours by default, chosen from the
+ * edition's identity alone (duration, date format, first year), never from the list order or a filter, so cards are
+ * varied across products and the same card shows the same colour on every visit and filter. aqua_2027 is the
+ * hover/focus preview colour. Only SKUs actually listed (published) in the exact edition are ever used.
+ */
+export const cardColours = ['sage', 'oatmeal', 'dusty_blue', 'rose_beige'] as const;
+export const previewColour = 'aqua_2027';
+/** Preferred default colour of an edition: 6개월 0, 1년 날짜형 1, 1년 만년형 2, 2년 날짜형 3, … (mod 4); dated editions of a later first year shift by the year difference. */
+export function preferredColour(choice: Pick<Choice, 'months' | 'dated' | 'yearFrom'>): string {
+  const ordinal = (choice.months % 12 === 0 ? (choice.months / 12) * 2 - (choice.dated ? 1 : 0) : Math.round(choice.months / 6) - 1)
+    + (choice.dated && choice.yearFrom ? choice.yearFrom - 2027 : 0);
+  return cardColours[((ordinal % 4) + 4) % 4];
+}
+/**
+ * The listed member a card shows and links to by default: among members that can be ordered now (else all
+ * listed members), the preferred colour, else the next of the four colours in turn, else the first in display
+ * order (e.g. only aqua_2027 listed). Deterministic; never a member of another edition.
+ */
+export function defaultMember(choice: Pick<Choice, 'months' | 'dated' | 'yearFrom'>, members: readonly SaleItem[]): SaleItem {
+  const pool = members.some((item) => item.orderable) ? members.filter((item) => item.orderable) : members;
+  const start = cardColours.indexOf(preferredColour(choice) as (typeof cardColours)[number]);
+  for (let step = 0; step < cardColours.length; step += 1) {
+    const hit = pool.find((item) => choiceOf(item)?.colour === cardColours[(start + step) % cardColours.length]);
+    if (hit) return hit;
+  }
+  return pool[0];
 }
 
 /** A catalog entry: one card per edition of a known series (its listed colours), or one product. */
@@ -117,8 +146,8 @@ export type CatalogEntry =
 
 /**
  * Groups listed (published, already filtered) diaries. Members of a known series with complete details form one
- * card per edition (series + duration + format + record period) that links to a representative listed member —
- * the first orderable one in display order, else the first — so a colour-filtered list opens that colour.
+ * card per edition (series + duration + format + record period) that links to its default listed member
+ * (`defaultMember`: a fixed everyday colour per edition), so a colour-filtered list opens that colour.
  * Incomplete details, unknown series and two listed SKUs claiming the same choice are never merged: each such
  * product keeps its own card. Everything else stays one card per product, in the original order.
  */
@@ -141,7 +170,7 @@ export function groupCatalog(items: readonly SaleItem[]): CatalogEntry[] {
     seen.set(key, created);
     out.push(created);
   }
-  for (const entry of seen.values()) entry.representative = entry.members.find((item) => item.orderable) ?? entry.members[0];
+  for (const entry of seen.values()) entry.representative = defaultMember(entry.choice, entry.members);
   return out;
 }
 
@@ -154,16 +183,29 @@ export function editionSummary(choice: Choice, members: readonly SaleItem[]) {
   return `${period} · ${colours.length === 1 ? colourLabel(colours[0]) : `색상 ${colours.length}가지`}`;
 }
 
-/** What a catalog card shows. Prices come only from products that can be ordered now. */
-export type CatalogCard = { key: string; slug: string; title: string; summary: string; price: string; coverPath: string | null; series: boolean };
-export function catalogCards(items: readonly SaleItem[], won: (amount: number) => string, summaryOf: (item: SaleItem) => string): CatalogCard[] {
+/**
+ * What a catalog card shows. Prices come only from products that can be ordered now. `preview` is the listed
+ * aqua_2027 SKU of the same edition, shown on desktop hover or keyboard focus as a picture only (the link stays
+ * `slug`); none when previews are off (an active colour filter), aqua is not listed, or it is the default itself.
+ * `colours` is how many colours the edition lists, for the accessible name.
+ */
+export type CatalogCard = { key: string; slug: string; title: string; summary: string; price: string; coverPath: string | null; series: boolean;
+  colours: number; colourLabel: string | null; preview: { slug: string; coverPath: string } | null };
+export function catalogCards(items: readonly SaleItem[], won: (amount: number) => string, summaryOf: (item: SaleItem) => string,
+  options: { previews?: boolean } = {}): CatalogCard[] {
+  const previews = options.previews ?? true;
   return groupCatalog(items).map((entry) => {
     if (entry.kind === 'item') {
       const { item } = entry;
       return { key: item.slug, slug: item.slug, title: item.title, summary: summaryOf(item), coverPath: item.coverPath, series: false,
-        price: item.orderable && item.price !== null ? won(item.price) : '판매 준비 중' };
+        price: item.orderable && item.price !== null ? won(item.price) : '판매 준비 중', colours: 1, colourLabel: null, preview: null };
     }
-    return { key: `edition:${entry.key}`, slug: entry.representative.slug, title: entry.name, coverPath: entry.representative.coverPath, series: true,
-      summary: editionSummary(entry.choice, entry.members), price: priceText(entry.members, won) };
+    const colours = [...new Set(entry.members.map((item) => choiceOf(item)?.colour))];
+    const aqua = previews ? entry.members.find((item) => choiceOf(item)?.colour === previewColour) : undefined;
+    const shown = entry.representative;
+    return { key: `edition:${entry.key}`, slug: shown.slug, title: entry.name, coverPath: shown.coverPath, series: true,
+      summary: editionSummary(entry.choice, entry.members), price: priceText(entry.members, won), colours: colours.length,
+      colourLabel: colours.length === 1 ? colourLabel(colours[0]!) : null,
+      preview: aqua && aqua !== shown && aqua.coverPath && aqua.coverPath !== shown.coverPath ? { slug: aqua.slug, coverPath: aqua.coverPath } : null };
   });
 }

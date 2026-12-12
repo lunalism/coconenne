@@ -1,7 +1,7 @@
 // Diary series (DEC-069, DEC-073): edition grouping, colour options, availability, price ranges and Studio review/preview. Synthetic data only.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { catalogCards, choiceOf, diaryOptions, groupCatalog, priceRange, seriesMembers, type EditionView } from '../lib/commerce/diary-series.ts';
+import { catalogCards, choiceOf, defaultMember, diaryOptions, groupCatalog, preferredColour, priceRange, seriesMembers, type EditionView } from '../lib/commerce/diary-series.ts';
 import { matchesDiary, parseDiaryFilter, saleItems, type SaleRow } from '../lib/commerce/readiness.ts';
 import { approvedDiaryPrices, parsePriceTable, pricePreview, reviewSeries, type StudioDiary } from '../lib/admin/series.ts';
 
@@ -187,3 +187,54 @@ test('SERIES-UNIT-06: price preview shows exact targets, current and proposed pr
   assert.deepEqual(parsePriceTable({ 6: '5,000원', 12: '0', 24: '', 36: 'abc' }), { prices: { 6: 5000 }, errors: ['1년: 1원~1,000만 원 정수', '3년: 1원~1,000만 원 정수'] });
   assert.deepEqual(approvedDiaryPrices, { 6: 5000, 12: 10000, 24: 15000, 36: 20000, 48: 25000, 60: 30000 });
 });
+
+test('SERIES-UNIT-07: card colours (DEC-074) — varied, fixed per edition, only listed SKUs of the exact edition; aqua preview never crosses editions', () => {
+  const all = items(editions.map((e) => row(e)));
+  const list = [...all.values()];
+  const colourOf = (slug: string) => editions.find((e) => e.slug === slug)!.colour;
+  const editionOf = (slug: string) => { const e = editions.find((x) => x.slug === slug)!; return `${e.months}|${e.dated}|${e.from}`; };
+  const cards = catalogCards(list, won, () => '');
+  assert.equal(cards.length, 11);
+  // Varied: all four everyday colours appear, no two neighbours share one, aqua is never the default.
+  const defaults = cards.map((card) => colourOf(card.slug));
+  assert.deepEqual([...new Set(defaults)].sort(), ['dusty_blue', 'oatmeal', 'rose_beige', 'sage']);
+  assert.ok(defaults.every((colour, i) => i === 0 || colour !== defaults[i - 1]), defaults.join());
+  // The fixed rule: 6개월 sage, 1년 날짜형 oatmeal, 1년 만년형 dusty_blue, 2년 날짜형 rose_beige, …
+  assert.deepEqual(['6|false', '12|true', '12|false', '24|true', '24|false'].map((k) => { const [m, d] = k.split('|'); return preferredColour({ months: +m, dated: d === 'true', yearFrom: d === 'true' ? 2027 : null }); }),
+    ['sage', 'oatmeal', 'dusty_blue', 'rose_beige', 'sage']);
+  // Stable: reversed order, a duration filter and a format filter give each edition the same default and preview.
+  const byTitle = (cs: typeof cards) => new Map(cs.map((c) => [c.title, [c.slug, c.preview?.slug]]));
+  const base = byTitle(cards);
+  for (const subset of [[...list].reverse(), list.filter((i) => i.diary.durationMonths === 12), list.filter((i) => i.diary.dated === false)])
+    for (const [title, value] of byTitle(catalogCards(subset, won, () => ''))) assert.deepEqual(value, base.get(title), title);
+  // Every preview is the aqua SKU of the card's own edition; the card link stays the default; title, price and summary are the edition's.
+  for (const card of cards) {
+    assert.ok(card.preview, card.title);
+    assert.equal(colourOf(card.preview!.slug), 'aqua_2027');
+    assert.equal(editionOf(card.preview!.slug), editionOf(card.slug));
+    assert.notEqual(card.preview!.slug, card.slug);
+    assert.equal(card.colours, 5);
+  }
+  // Previews off (an active colour filter): none. A colour filter shows and links to exactly that colour.
+  assert.ok(catalogCards(list, won, () => '', { previews: false }).every((c) => c.preview === null));
+  const aquaOnly = catalogCards(list.filter((i) => i.diary.colour === 'aqua_2027'), won, () => '', { previews: false });
+  assert.ok(aquaOnly.every((c) => colourOf(c.slug) === 'aqua_2027' && c.colourLabel === '아쿠아 2027' && c.preview === null));
+  // Partial publication: preferred colour missing → the next of the four in turn; aqua missing → no preview; only aqua → aqua, no preview.
+  const oneYearDated = editions.filter((e) => e.months === 12 && e.dated);
+  const pick = (colours: string[]) => catalogCards([...items(oneYearDated.filter((e) => colours.includes(e.colour)).map((e) => row(e))).values()], won, () => '')[0];
+  assert.equal(colourOf(pick(['sage', 'dusty_blue', 'aqua_2027']).slug), 'dusty_blue'); // oatmeal preferred, not listed
+  assert.equal(pick(['sage', 'dusty_blue', 'aqua_2027']).preview?.slug, find(12, true, 'aqua_2027'));
+  assert.equal(pick(['sage', 'rose_beige']).preview, null);
+  assert.equal(colourOf(pick(['aqua_2027']).slug), 'aqua_2027');
+  assert.equal(pick(['aqua_2027']).preview, null);
+  // An unorderable preferred colour is skipped for one that can be ordered.
+  const unpriced = items(oneYearDated.map((e) => row(e, e.colour === 'oatmeal' ? { orderable: false, price_krw: null, reason: 'price' } : {})));
+  assert.equal(colourOf(defaultMember(choiceOf([...unpriced.values()][0])!, [...unpriced.values()]).slug), 'dusty_blue');
+  // A later record period shifts the colour (and stays its own card).
+  assert.equal(preferredColour({ months: 12, dated: true, yearFrom: 2028 }), 'dusty_blue');
+  // Related products on a product page use the same colour, else the edition's default (never another edition).
+  const partial = items(editions.filter((e) => !(e.months === 24 && e.dated && e.colour === 'aqua_2027')).map((e) => row(e)));
+  const view = diaryOptions(seriesMembers(partial.values(), 'coconenne-diary'), partial.get(find(12, true, 'aqua_2027'))!, won)!;
+  assert.equal(view.related.find((r) => r.name.includes('2년 · 2027–2028'))!.slug, find(24, true, 'rose_beige'));
+});
+

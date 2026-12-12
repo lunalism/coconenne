@@ -4,6 +4,7 @@ import type { Issue } from '@/lib/catalog';
 import { diaryFormat, diarySummary } from '@/lib/commerce/diary';
 import { catalogCards } from '@/lib/commerce/diary-series';
 import { productPath, type SaleItem } from '@/lib/commerce/readiness';
+import { DiaryCardCover } from './diary-card-cover';
 import { ProductCover } from './product-cover';
 import { won } from '@/lib/catalog';
 import s from '@/app/site.module.css';
@@ -42,16 +43,23 @@ export function IssueGrid({ items }: { items: readonly Issue[] }) {
  * /products/<slug>. Each edition of a known diary series (duration, date format and record period) forms one card
  * (DEC-073) that opens a listed colour of it; its price counts only products that can be ordered now.
  */
-export function ProductGrid({ items, covers }: { items: readonly SaleItem[]; covers: ReadonlyMap<string, string | null> }) {
+export function ProductGrid({ items, covers, previews = true }: { items: readonly SaleItem[]; covers: ReadonlyMap<string, string | null>; previews?: boolean }) {
   const diary = new Set(items.filter((item) => item.category === 'diary').map((item) => item.slug));
-  const cards = catalogCards(items, won, (item) => (item.category === 'diary' ? diarySummary(item.diary) : ''));
+  const cards = catalogCards(items, won, (item) => (item.category === 'diary' ? diarySummary(item.diary) : ''), { previews });
   return <div className={s.grid}>{cards.map((card) => <Link key={card.key} href={productPath(card.slug)} className={s.tile}
-    aria-label={card.series ? `${card.title}: 색상 고르기` : undefined}>
-    <div className={s.tileArt}><ProductCover src={covers.get(card.slug) ?? null} alt="" /></div>
+    aria-label={card.series ? cardLabel(card) : undefined}>
+    <div className={s.tileArt}>{card.series
+      ? <DiaryCardCover src={covers.get(card.slug) ?? null} preview={card.preview ? covers.get(card.preview.slug) ?? null : null} />
+      : <ProductCover src={covers.get(card.slug) ?? null} alt="" />}</div>
     <h3>{card.title}</h3>
     {card.summary && <p className={s.meta}>{card.summary}</p>}
     <p className={s.meta}>{diary.has(card.slug) ? diaryFormat : 'PDF'} · {card.price}</p>
   </Link>)}</div>;
+}
+
+/** Accessible name of a diary edition card: its name and the colours it offers (or the one colour shown). */
+export function cardLabel(card: { title: string; colours: number; colourLabel: string | null }) {
+  return `${card.title}: ${card.colourLabel ? `${card.colourLabel} 보기` : `색상 ${card.colours}가지 중 고르기`}`;
 }
 
 export function ErrorNote({ error }: { error?: string }) {

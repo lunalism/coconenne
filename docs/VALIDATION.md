@@ -290,3 +290,38 @@ Local only; uncommitted. No migration, production SQL or data change. Owner-repo
 - **Screenshots** (`review-shots/diary-editions/`, git-ignored; realistic synthetic titles, approved prices, diary cover previews only; `tests/review/diary.review.ts`, `REVIEW_SET=diary-editions`): 01 `/diaries` 11 products, 02 1년, 03 colour filter, 04 1년 2027 날짜형 product, 05 6개월 만년형 product, 06 homepage — each at 1440 and 360 px (viewport and full page); 07 Studio bulk buttons (1440 and 360), 08 준비 중 preview. 360 px: no horizontal overflow.
 - **Not tested:** production (not deployed), browsers other than Chrome, real phones.
 - **Heading change (owner decision, rerun after it):** `pnpm test` 167/167 (`unit-2.log`; SERIES-UNIT-03 checks the selected colour label), typecheck and build clean (`typecheck-2.log`, `build-3.log`), full browser suite 38/38 (`browser-full-3.log`): grouped diaries show the shared name as H1 and browser title with “선택한 색상 …” updating on colour switches, keyboard selection and related navigation while the order form keeps the exact SKU and price; a standalone diary keeps its own H1. Screenshots re-captured (`review-shots/diary-editions/04`, `05`).
+
+## Diary card covers (session 50, DEC-074, 2026-12-13)
+Local only; uncommitted. No migration, production SQL or data change.
+
+- **Unit and database:** `pnpm test` 168/168 (`test-logs/session49/unit-3.log`). New `tests/diary-series.test.ts` SERIES-UNIT-07:
+  - 11 cards with all four everyday colours, no two neighbours alike, and never aqua by default.
+  - The fixed rule per edition. The same default and preview under reversed order, a duration filter and a format filter.
+  - Every preview is the aqua SKU of the card's own edition, with the link unchanged. No previews when previews are off. A colour filter gives exactly that colour.
+  - Partial publication: a missing preferred colour falls back to the next in turn; no aqua means no preview; only aqua means aqua with no preview; an unorderable preferred colour is skipped.
+  - A later record period shifts the colour. The related link falls back to the edition default.
+- **Typecheck and build:** clean (`typecheck-3.log`, `build-4.log`).
+- **Browser (Chrome via Playwright, local mock):** full suite 38/38 (`browser-full-4.log`). DIARY-04 now also checks:
+  - Defaults are varied and stable on reload. The accessible name is “…: 색상 5가지 중 고르기”. Only one image loads before hover.
+  - Hover adds the aqua image (`data-preview=on`, 0.24 s transition) with the href and card size unchanged; leaving turns it off.
+  - Keyboard Tab focus previews, and Enter opens the default SKU (선택한 색상 세이지, ₩5,000). A hovered card's click opens its default SKU.
+  - `?colour=rose_beige` gives “…: 로즈 베이지 보기”, an exact rose_beige link and image, and no preview on hover.
+  - Reduced motion gives a 0 s transition.
+  - A 360 px touch context (hasTouch, isMobile): no overflow, the first tap navigates, and no preview image is ever requested.
+  - The homepage card has the same default and the hover preview.
+- **Fixture note (superseded):** the first captures used the five site cover previews (one per colour, from different durations). They have been replaced by exact covers; see below.
+- **Exact covers for review (2026-12-13):**
+  - `tests/review/diary.review.ts` reads the owner's cover folder read-only (`~/Documents/다이어리/상품표지`, or `DIARY_COVER_DIR`). It matches each of the 55 SKUs by `상품등록_manifest.csv` metadata (duration, date format, record period 2027.01–YYYY.12 or undated, colour), requires the file name to equal the SKU's own and its SHA-256 to equal `manifest.csv`, then uploads it to the local mock's public cover bucket only.
+  - Nothing is copied into the repository, and `public/covers` is untouched. A missing or mismatched cover fails the run; nothing is substituted.
+  - Result: 55/55 matched, with no missing file and no mismatch (`test-logs/session49/cover-match.log`).
+  - On all 11 cards, the default image is the linked SKU's own cover, and the aqua preview is the same duration, date format and record period (`…_photo_<colour>` vs `…_photo_aqua_2027`).
+- **Bug found and fixed in these captures:** on the homepage, the cover wrapper added for the preview defeated the `.productArt img { height: 100% }` sizing, so covers rendered at natural size over the card text. `app/concept-f.module.css` now sizes the wrapper (`.productArt > span { height: 100%; max-width: 100% }`), and DIARY-04 asserts that the homepage cover stays within its frame. After the fix: fresh build (`build-5.log`), typecheck clean (`typecheck-4.log`), full browser suite 38/38 (`browser-full-5.log`). Unit/database 168/168 was run before the fix (`unit-3.log`); the fix is CSS-only. Not verified on real devices or browsers other than Chrome.
+- **Screenshots** (`review-shots/diary-editions/`, `tests/review/diary.review.ts`, `REVIEW_SET=diary-editions`):
+  - 09: default
+  - 10: hover on 1년 · 2027 날짜형
+  - 11: after leaving
+  - 12: colour filter, hovered, no preview
+  - 13: homepage hover
+  - 14: 360 px
+- **Not tested:** real touch devices (emulated), other browsers, production (not deployed).
+

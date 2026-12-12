@@ -2966,11 +2966,16 @@ function seriesEditions(): SeriesEdition[] {
   for (const colour of seriesColours) out.push({ slug: slug(), months: 6, dated: false, from: null, to: null, colour });
   return out;
 }
+// One real diary cover preview per colour (public/covers), so a card's colour is visible in tests and captures.
+const seriesCover: Record<string, string> = {
+  sage: '/covers/diary-1year-dated-2027-sage.jpg', oatmeal: '/covers/diary-6month-undated-oatmeal.jpg', dusty_blue: '/covers/diary-2year-undated-dusty-blue.jpg',
+  rose_beige: '/covers/diary-3year-dated-2027-2029-rose-beige.jpg', aqua_2027: '/covers/diary-5year-dated-2027-2031-aqua-2027.jpg',
+};
 const seriesPrice: Record<number, number> = { 6: 5000, 12: 10000, 24: 15000, 36: 20000, 48: 25000, 60: 30000 };
 const seriesProduct = (e: SeriesEdition, index: number, extra: Record<string, unknown> = {}) => ({
   id: `5e5e5e5e-0000-4000-8000-${String(index + 1).padStart(12, '0')}`, slug: e.slug,
   title: `TEST ONLY 다이어리 ${e.months}개월 ${e.dated ? `날짜 있음 ${e.from}-${e.to}` : '날짜 없음'} ${e.colour}`,
-  description: 'TEST ONLY 합성 다이어리 소개', cover_path: '/covers/diary-1year-dated-2027-sage.jpg', sort_order: 1000 + index,
+  description: 'TEST ONLY 합성 다이어리 소개', cover_path: seriesCover[e.colour], sort_order: 1000 + index,
   price_krw: null, status: 'draft', category: 'diary', duration_months: e.months, dated: e.dated, year_from: e.from, month_from: e.dated ? 1 : null,
   year_to: e.to, month_to: e.dated ? 12 : null, colour: e.colour, issue_year: null, issue_month: null, series: 'coconenne-diary', verified: true,
   asset: { id: `6f6f6f6f-0000-4000-8000-${String(index + 1).padStart(12, '0')}`, object_path: `test/${e.slug}.pdf`, byte_length: 1000, sha256: 'a'.repeat(64) },
@@ -2992,7 +2997,7 @@ test('SERIES-00: transition — migration applied, nobody in the series yet: dia
     await page.goto('/diaries');
     const standalone = page.getByRole('link', { name: /TEST ONLY 다이어리 12개월 날짜 있음 2027-2027 aqua_2027/ });
     await expect(standalone).toHaveAttribute('href', '/products/diary-000001');
-    await expect(page.getByRole('link', { name: /색상 고르기/ })).toHaveCount(0); // no edition card without members
+    await expect(page.getByRole('link', { name: /^하루를 모으는 다이어리/ })).toHaveCount(0); // no edition card without members
     expect(await page.content()).not.toContain('diary-000002');
     await page.goto('/products/diary-000001');
     await expect(page.getByRole('heading', { name: '색상 고르기' })).toHaveCount(0);
@@ -3005,7 +3010,7 @@ test('SERIES-00: transition — migration applied, nobody in the series yet: dia
     // Drafts joining the series expose nothing; the published edition becomes the series' only option, still orderable.
     for (const e of editions) await control({ shop: { patchProduct: { slug: e.slug, series: 'coconenne-diary' } } });
     await page.goto('/diaries');
-    await expect(page.getByRole('link', { name: '하루를 모으는 다이어리 1년 · 2027 날짜형: 색상 고르기' })).toHaveAttribute('href', '/products/diary-000001');
+    await expect(page.getByRole('link', { name: '하루를 모으는 다이어리 1년 · 2027 날짜형: 아쿠아 2027 보기' })).toHaveAttribute('href', '/products/diary-000001');
     expect(await page.content()).not.toContain('diary-000002');
     await page.goto('/products/diary-000001');
     await expect(page.getByRole('heading', { name: '색상 고르기' })).toBeVisible();
@@ -3036,7 +3041,7 @@ test('DIARY-04: diary editions — 11 products from 55 SKUs, colours only within
     const group = page.locator('fieldset', { has: page.locator('legend', { hasText: '색상' }) });
     const checkout = page.locator('form', { has: page.getByRole('heading', { name: '계좌이체로 주문' }) });
     const related = page.getByRole('region', { name: '같은 시리즈의 다른 다이어리' }).or(page.locator('section', { has: page.getByRole('heading', { name: '같은 시리즈의 다른 다이어리' }) }));
-    const cardFor = (name: string) => page.getByRole('link', { name: `하루를 모으는 다이어리 ${name}: 색상 고르기` });
+    const cardFor = (name: string) => page.getByRole('link', { name: new RegExp(`^하루를 모으는 다이어리 ${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}: `) });
 
     // Partial publication: one card for the one published edition (1년 · 2027 날짜형); no draft slug or title anywhere.
     await page.goto('/diaries');
@@ -3050,7 +3055,7 @@ test('DIARY-04: diary editions — 11 products from 55 SKUs, colours only within
     expect(listing).not.toContain('날짜 있음 2027-2027 sage'); // no draft title
     expect(listing).not.toContain('날짜 없음 sage');
     await page.goto('/');
-    await expect(page.locator('section#diaries').getByRole('link', { name: '하루를 모으는 다이어리 1년 · 2027 날짜형 색상 고르기' })).toHaveAttribute('href', '/products/diary-000001');
+    await expect(page.locator('section#diaries').getByRole('link', { name: '하루를 모으는 다이어리 1년 · 2027 날짜형: 아쿠아 2027 보기' })).toHaveAttribute('href', '/products/diary-000001');
     await page.goto('/products/diary-000001');
     await expect(page.getByRole('heading', { name: '색상 고르기' })).toBeVisible();
     await expect(page.locator('legend')).toHaveText(['색상']); // no duration or date-format option
@@ -3076,13 +3081,94 @@ test('DIARY-04: diary editions — 11 products from 55 SKUs, colours only within
     await expect(cardFor('1년 · 2027 날짜형')).toBeVisible();
     await expect(cardFor('1년 · 만년형')).toBeVisible();
     await page.goto('/diaries?duration=6');
-    await expect(cardFor('6개월 · 만년형')).toHaveAttribute('href', `/products/${slugOf(6, false, 'aqua_2027')}`);
+    await expect(cardFor('6개월 · 만년형')).toHaveAttribute('href', `/products/${slugOf(6, false, 'sage')}`); // its fixed default colour (DEC-074)
     await page.goto('/diaries?duration=24&format=dated&colour=sage');
     await expect(cardFor('2년 · 2027–2028 날짜형')).toHaveAttribute('href', `/products/${slugOf(24, true, 'sage')}`);
     await page.goto('/diaries?colour=sage');
     const sageLinks = await page.locator('a[href^="/products/"]').evaluateAll((list) => list.map((a) => a.getAttribute('href')));
     expect(sageLinks).toHaveLength(11);
     expect(sageLinks.every((href) => editions.some((e) => `/products/${e.slug}` === href && e.colour === 'sage'))).toBe(true);
+
+    // Card covers (DEC-074): fixed, varied defaults; aqua_2027 previewed on desktop hover or keyboard focus only, as a picture.
+    await page.goto('/diaries');
+    const shownColour = async (href: string | null) => editions.find((e) => `/products/${e.slug}` === href)!.colour;
+    const defaults = await page.locator('a[href^="/products/"]').evaluateAll((list) => list.map((a) => a.getAttribute('href')));
+    const defaultColours = await Promise.all(defaults.map(shownColour));
+    expect(new Set(defaultColours)).toEqual(new Set(['sage', 'oatmeal', 'dusty_blue', 'rose_beige']));
+    await page.reload();
+    expect(await page.locator('a[href^="/products/"]').evaluateAll((list) => list.map((a) => a.getAttribute('href')))).toEqual(defaults); // stable on refresh
+    const oneYear = cardFor('1년 · 2027 날짜형');
+    await expect(oneYear).toHaveAttribute('href', `/products/${slugOf(12, true, 'oatmeal')}`);
+    await expect(oneYear).toHaveAccessibleName('하루를 모으는 다이어리 1년 · 2027 날짜형: 색상 5가지 중 고르기');
+    await expect(oneYear.locator('img')).toHaveCount(1); // the preview is not requested before it is wanted
+    await expect(oneYear.locator('img')).toHaveAttribute('src', seriesCover.oatmeal);
+    const box = await oneYear.boundingBox();
+    await oneYear.hover();
+    await expect(oneYear.locator('img')).toHaveCount(2);
+    await expect(oneYear.locator('img').nth(1)).toHaveAttribute('src', seriesCover.aqua_2027);
+    await expect(oneYear.locator('[data-preview]')).toHaveAttribute('data-preview', 'on');
+    expect(await oneYear.locator('img').nth(1).evaluate((img) => getComputedStyle(img).transitionDuration)).toBe('0.24s');
+    await expect(oneYear).toHaveAttribute('href', `/products/${slugOf(12, true, 'oatmeal')}`); // the link never changes
+    const after = await oneYear.boundingBox();
+    expect([after!.width, after!.height]).toEqual([box!.width, box!.height]); // no layout shift (hover may scroll the page)
+    await page.screenshot({ path: info.outputPath('diaries-hover-1440.png') });
+    await page.mouse.move(5, 5);
+    await expect(oneYear.locator('[data-preview]')).toHaveAttribute('data-preview', 'off');
+    // Keyboard focus previews too; Enter opens the default SKU (the checkout follows it, not the preview).
+    const sixMonths = cardFor('6개월 · 만년형');
+    await page.locator('body').click({ position: { x: 1, y: 1 } });
+    for (let i = 0; i < 80 && !(await sixMonths.evaluate((a) => a === document.activeElement)); i += 1) await page.keyboard.press('Tab');
+    await expect(sixMonths).toBeFocused();
+    await expect(sixMonths.locator('[data-preview]')).toHaveAttribute('data-preview', 'on');
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(`${app}/products/${slugOf(6, false, 'sage')}`);
+    await expect(page.locator('[data-selected-colour]')).toHaveText('선택한 색상 세이지');
+    await expect(checkout.locator('input[name="expectedPrice"]')).toHaveValue('5000');
+    // A hovered card still opens its default SKU.
+    await page.goto('/diaries');
+    await cardFor('2년 · 만년형').hover();
+    await cardFor('2년 · 만년형').click();
+    await expect(page).toHaveURL(`${app}/products/${slugOf(24, false, 'sage')}`);
+    // An active colour filter shows and links to exactly that colour, with no preview.
+    await page.goto('/diaries?colour=rose_beige');
+    const roseCard = cardFor('1년 · 2027 날짜형');
+    await expect(roseCard).toHaveAccessibleName('하루를 모으는 다이어리 1년 · 2027 날짜형: 로즈 베이지 보기');
+    await expect(roseCard).toHaveAttribute('href', `/products/${slugOf(12, true, 'rose_beige')}`);
+    await roseCard.hover();
+    await expect(roseCard.locator('img')).toHaveCount(1);
+    await expect(roseCard.locator('img')).toHaveAttribute('src', seriesCover.rose_beige);
+    await expect(roseCard.locator('[data-preview]')).toHaveCount(0);
+    // Reduced motion: the preview swaps without a transition.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/diaries');
+    await oneYear.hover();
+    await expect(oneYear.locator('[data-preview]')).toHaveAttribute('data-preview', 'on');
+    expect(await oneYear.locator('img').nth(1).evaluate((img) => getComputedStyle(img).transitionDuration)).toBe('0s');
+    await page.emulateMedia({ reducedMotion: null });
+    // Touch at 360 px: no preview, and the first tap follows the link.
+    const touch = await browser.newContext({ viewport: { width: 360, height: 780 }, hasTouch: true, isMobile: true });
+    const phone = await touch.newPage();
+    await phone.goto(`${app}/diaries`);
+    const phoneCard = phone.getByRole('link', { name: /^하루를 모으는 다이어리 1년 · 2027 날짜형: / });
+    await phoneCard.scrollIntoViewIfNeeded();
+    expect(await phone.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+    await phoneCard.tap();
+    await expect(phone).toHaveURL(`${app}/products/${slugOf(12, true, 'oatmeal')}`);
+    await phone.goBack();
+    await expect(phone.getByRole('link', { name: /^하루를 모으는 다이어리 1년 · 2027 날짜형: / }).locator('img')).toHaveCount(1); // never previewed
+    await touch.close();
+    // The homepage uses the same cards and defaults.
+    await page.goto('/');
+    await expect(page.locator('section#diaries').getByRole('link', { name: '하루를 모으는 다이어리 1년 · 2027 날짜형: 색상 5가지 중 고르기' })).toHaveAttribute('href', `/products/${slugOf(12, true, 'oatmeal')}`);
+    const homeCard = page.locator('section#diaries article').first().getByRole('link').first();
+    // The cover stays inside its frame (the preview wrapper must not let it grow to its natural size).
+    const frame = await homeCard.locator('div').first().boundingBox();
+    const cover = await homeCard.locator('img').first().boundingBox();
+    expect(cover!.height).toBeLessThanOrEqual(frame!.height);
+    expect(cover!.width).toBeLessThanOrEqual(frame!.width);
+    await homeCard.hover();
+    await expect(homeCard.locator('[data-preview]')).toHaveAttribute('data-preview', 'on');
+    await expect(homeCard).toHaveAttribute('href', `/products/${slugOf(12, true, 'oatmeal')}`);
 
     // Exact SKU URL selects that exact edition and colour (shareable); colours stay inside it; other editions are related products.
     await page.goto(`/products/${slugOf(36, false, 'oatmeal')}`);

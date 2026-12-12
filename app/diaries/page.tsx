@@ -92,7 +92,7 @@ export default async function Diaries({ searchParams }: { searchParams: Promise<
       : <>
         <DiaryFilters all={all} filter={filter} count={groupCatalog(items).length} />
         {items.length === 0 ? <p className={s.note} role="status">고른 조건에 맞는 다이어리가 없습니다. <Link href="/diaries">전체 보기</Link></p>
-          : <ProductGrid items={items} covers={new Map(items.map((item) => [item.slug, coverUrl(item.coverPath, base)]))} />}
+          : <ProductGrid items={items} previews={!filter.colour} covers={new Map(items.map((item) => [item.slug, coverUrl(item.coverPath, base)]))} />}
       </>}
     <section className={s.section} aria-labelledby="diary-choose"><div className={s.sectionHead}><h2 id="diary-choose">고르는 법</h2></div>
       <DiaryGuide />

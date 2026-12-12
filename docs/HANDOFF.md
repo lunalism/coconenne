@@ -1,6 +1,6 @@
 # Handoff
 
-Updated 2026-12-12 (Asia/Seoul), session 49.
+Updated 2026-12-13 (Asia/Seoul), session 50.
 
 ## Session 49: diary editions as separate products; Studio button polish (DEC-073; released, see the release entry below)
 - **Owner-reported production state (2026-12-12; not queried by the agent):** all 55 diary SKUs are explicitly in the `coconenne-diary` series, priced at the approved duration rates and published. Bulk publication reported 54 changed and 1 already published.
@@ -10,6 +10,23 @@ Updated 2026-12-12 (Asia/Seoul), session 49.
 - **Not done:** no commit, push, deploy or production SQL. After deployment the live `/diaries` should show 11 products; check it signed out.
 - **Heading (owner decision):** a grouped diary's detail page uses the shared product name as its H1 and browser title, with “선택한 색상 …” beneath. Database titles, SKUs, checkout targets and order snapshots are unchanged; the order form's 상품 row still shows the SKU's own title. Standalone or ambiguous products keep their own title.
 - **Checks after the heading change (new runs):** `pnpm test` 167/167 (`unit-2.log`), typecheck and build clean (`typecheck-2.log`, `build-3.log`), full browser suite 38/38 (`browser-full-3.log`; DIARY-04 and SERIES-00 now assert the H1, the selected-colour line and the browser title through colour switches, keyboard and related-product navigation, and that a standalone diary keeps its own title).
+
+## Session 50: diary card covers — varied defaults and aqua hover preview (DEC-074; owner-authorized release 2026-12-13)
+- **Change:** diary edition cards on `/diaries` and the homepage show a fixed, varied everyday colour per product (sage/oatmeal/dusty_blue/rose_beige) instead of the first listed SKU. Desktop hover or keyboard focus previews the same product's aqua_2027 cover, and leaving restores the default. With a colour filter active, the card shows and links to that colour without a preview. Touch has no preview. Card links, names, prices and checkout follow the default SKU. Code: `lib/commerce/diary-series.ts` (`preferredColour`, `defaultMember`, `catalogCards` preview), `components/diary-card-cover.tsx`, `components/storefront.tsx`, `app/page.tsx`, `app/diaries/page.tsx`, CSS `.cardCover`/`.cardPreview`.
+- **Visible effect in production after deploy:** the card links change from the aqua SKU (the first orderable in display order) to each edition's default colour; e.g. 1년 · 2027 날짜형 opens oatmeal. No data changes; no migration.
+- **Checks:** `pnpm test` 168/168, typecheck and build clean, full browser suite 38/38 (Chrome, local mock). Details in VALIDATION “Diary card covers (session 50)”. Screenshots `review-shots/diary-editions/09`–`14`.
+- **Visual verification with exact covers:** the review fixture now uses each SKU's own cover from the owner's folder, matched by manifest and SHA-256 (55/55, no mismatch), uploaded only to the local mock. This found and fixed a homepage bug: the preview wrapper made covers render at full size over the card text (`app/concept-f.module.css`). Browser 38/38 after the fix. Screenshots `review-shots/diary-editions/09`–`14`.
+- **Not done:** no commit, push, deploy or production SQL. Not tested on real touch devices or other browsers (touch emulated in Chrome).
+
+## Session 49 release (2026-12-13)
+- **Released:** commit `5bd4381` (author `Byungjin Choi <201077343+lunalism@users.noreply.github.com>`, no co-author trailer), pushed to `origin/main` as a fast-forward from `c2767df`; Vercel commit status “success — Deployment has completed”. No migration, environment variable or production SQL; no product data, price, membership, status, notice or asset changed; no order or notification.
+- **Production checks by Claude (signed out, read-only; `test-logs/session49/production-check.log`):**
+  - `/diaries` → 11 product cards with the shared names; `?duration=12` → 2 (1년 · 2027 날짜형, 1년 · 만년형); `?duration=6` → 1. Card prices ₩5,000 / 10,000 / 15,000 / 20,000 / 25,000 / 30,000 by duration.
+  - For each colour filter (5 colours × 11 cards = all 55 SKUs): the card opens a SKU whose page shows “선택한 색상 <that colour>”, the same colour as current, only a 색상 option group with 4 links, all to SKUs with the same heading; the browser title carries the name and colour. Each edition: 5 SKUs, one heading, one 결제 금액 (signed-out purchase card), 10 related products.
+  - Homepage diary links: 1년 · 2027 날짜형, 1년 · 만년형, 2년 · 2027–2028 날짜형 (“색상 고르기”).
+  - Signed-out guards: `/studio`, `/studio/products` (also `?edit=`), `/studio/products/diary-000001`, `/new`, `/bulk`, `/series`, `/library` → 307 to `/login?next=…`; `/admin`, `/demo`, an unknown product → 404. `/`, `/free-workbook`, `/books` → 200.
+  - Chrome at 1440 and 360 px (`/diaries`, `?duration=12`, two product pages, `/`): no horizontal overflow, no broken images, no page errors. Screenshots `review-shots/production-session49/`.
+  - **Not checked in production:** signed-in ordering form and colour-switch interaction (the signed-out page shows a login prompt instead of the form; tested locally in DIARY-04), signed-in Studio, other browsers, real phones.
 
 ## Session 48: release of sessions 45–47 (DEC-069–072)
 - **Owner-authorized release** of the diary series and option selection, the reviewed duration-price tools, three-stage bulk registration with progress, recovery and batch management, the product-list filters, workbook language metadata and bulk status actions, the clean Studio URLs with authorization checks, and the final reviewed UI refinements (exact bulk-action counts; "전송 완료 · 서버 응답 대기").

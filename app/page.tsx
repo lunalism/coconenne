@@ -3,7 +3,8 @@ import Link from 'next/link';
 import { DiaryGuide } from '@/components/diary-guide';
 import { IssuePrice } from '@/components/issue-price';
 import { ProductCover } from '@/components/product-cover';
-import { CoverImage } from '@/components/storefront';
+import { DiaryCardCover } from '@/components/diary-card-cover';
+import { CoverImage, cardLabel } from '@/components/storefront';
 import { freeWorkbook, issuesFromThisMonth, won } from '@/lib/catalog';
 import { diaryCovers, diaryFormat, diarySummary, seriesNote } from '@/lib/commerce/diary';
 import { catalogCards } from '@/lib/commerce/diary-series';
@@ -83,13 +84,15 @@ export default async function Home() {
       </div>
       {diaries.length > 0 ? <div className={f.products}>{diaries.map((card) => <article className={f.product} key={card.key}>
           <Link href={productPath(card.slug)}>
-            <div className={f.productArt}><ProductCover src={coverUrl(card.coverPath, base)} alt="" /></div>
+            <div className={f.productArt}>{card.series
+              ? <DiaryCardCover src={coverUrl(card.coverPath, base)} preview={card.preview ? coverUrl(card.preview.coverPath, base) : null} />
+              : <ProductCover src={coverUrl(card.coverPath, base)} alt="" />}</div>
             <h3>{card.title}</h3>
           </Link>
           {card.summary && <p>{card.summary}</p>}
           <div className={f.buyRow}>
             <span className={f.small}>{diaryFormat} · {card.price}</span>
-            <Link className={f.button} href={productPath(card.slug)} aria-label={`${card.title} ${card.series ? '색상 고르기' : '자세히 보기'}`}>{card.series ? '색상 고르기' : '자세히 보기'}</Link>
+            <Link className={f.button} href={productPath(card.slug)} aria-label={card.series ? cardLabel(card) : `${card.title} 자세히 보기`}>{card.series ? '색상 고르기' : '자세히 보기'}</Link>
           </div>
         </article>)}</div>
         : !sale.known ? <p className={f.preparing} role="status">지금은 다이어리 판매 정보를 불러오지 못했습니다. <Link href="/diaries">다이어리 페이지</Link>에서 다시 확인해 주세요.</p>
