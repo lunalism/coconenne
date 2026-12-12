@@ -1,6 +1,6 @@
 // Multi-connection check of the studio MFA attempt limit (public.studio_mfa_attempt), the
-// authenticator replacement (migration 6), bank-transfer checkout (migration 7), operator notifications (migration 8) and
-// seller details (migration 9) on a real PostgreSQL server. PGlite has one connection, so tests/database.test.ts cannot show that
+// authenticator replacement (migration 6), bank-transfer checkout (migration 7), operator notifications (migration 8),
+// seller details (migration 9), notices (migration 10) and the payment deadline (migration 11) on a real PostgreSQL server. PGlite has one connection, so tests/database.test.ts cannot show that
 // simultaneous attempts from separate connections serialize; this script does.
 //
 // Run ONLY against a disposable local cluster (see docs/VALIDATION.md, "Studio throttle on real
@@ -10,12 +10,13 @@
 // own database and those roles from tests/support/supabase-stub.sql, applies every migration in
 // order, and drops the database and roles again at the end. Synthetic ids only; no keys or tokens.
 //
-//   pnpm test:postgres
+//   pnpm test:postgres   (runs this file through tests/postgres/run-logged.mjs, which keeps stdout, stderr and the exit status)
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { inspect } from 'node:util';
 import pg from 'pg';
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -28,7 +29,17 @@ const CONNECTIONS = 25;
 const ROUNDS = 10;
 const DB = `studio_throttle_${process.pid}`;
 const API_ROLES = ['anon', 'authenticated', 'service_role'];
-const connect = async (database = DB) => { const client = new pg.Client({ database }); await client.connect(); return client; };
+// The scenario being run, for failure reports (see the catch block at the end). Progress is printed as it happens,
+// so a crash still shows how far the run got. tests/postgres/run-logged.mjs keeps stdout, stderr and the exit status.
+let scenario = 'connect';
+const step = (name) => { scenario = name; console.log(`START ${name} (${new Date().toISOString()})`); };
+const connect = async (database = DB) => {
+  const client = new pg.Client({ database });
+  // A connection-level error (e.g. the server terminating a backend) is reported with the scenario, not swallowed.
+  client.on('error', (error) => console.error(`CLIENT ERROR during ${scenario}: ${error.stack ?? error}`));
+  await client.connect();
+  return client;
+};
 
 const root = await connect(process.env.PGDATABASE ?? 'postgres');
 const existing = (await root.query(`select rolname from pg_roles where rolname = any($1)`, [API_ROLES])).rows;
@@ -41,10 +52,12 @@ if (existing.length) {
 const admin = randomUUID();
 const session = randomUUID();
 const results = [];
+const pass = (line) => { results.push(line); console.log(`PASS ${line}`); };
 await root.query(`create database ${DB}`);
 const setup = await connect();
 let clients = [];
 try {
+  step('setup: stub and migrations');
   await setup.query(readFileSync(join(repo, 'tests/support/supabase-stub.sql'), 'utf8'));
   for (const file of readdirSync(join(repo, 'supabase/migrations')).filter((name) => name.endsWith('.sql')).sort()) {
     await setup.query(readFileSync(join(repo, 'supabase/migrations', file), 'utf8'));
@@ -61,7 +74,7 @@ try {
       has_function_privilege($1, 'public.studio_mfa_register(uuid, uuid, uuid)', 'execute') as r`, [role])).rows[0];
     assert.deepEqual(allowed, { a: false, r: false }, `${role} cannot call the attempt or registration functions`);
   }
-  results.push('privileges: anon and authenticated cannot execute studio_mfa_attempt or studio_mfa_register');
+  pass('privileges: anon and authenticated cannot execute studio_mfa_attempt or studio_mfa_register');
 
   // One attempt as the app's server makes it: secret-key role, its own transaction, committed.
   const attempt = async (client) => {
@@ -82,6 +95,7 @@ try {
   assert.equal(pids.size, CONNECTIONS, 'each attempt uses its own server connection');
 
   // A. Simultaneous bursts from no throttle row (first-insert race) and from an expired window (reset race).
+  step('A');
   for (const [label, prepare] of [
     ['no row yet', () => setup.query(`delete from private.studio_throttle`)],
     ['expired window', () => setup.query(`update private.studio_throttle set window_started_at = now() - interval '16 minutes', attempts = 5`)],
@@ -98,10 +112,11 @@ try {
       assert.equal(after.allowedRows - before.allowedRows, 5);
       assert.equal(after.lockedRows - before.lockedRows, CONNECTIONS - 5);
     }
-    results.push(`A ${label}: ${ROUNDS} rounds x ${CONNECTIONS} simultaneous connections -> exactly 5 allowed (attempts 1-5), all ${CONNECTIONS} counted`);
+    pass(`A ${label}: ${ROUNDS} rounds x ${CONNECTIONS} simultaneous connections -> exactly 5 allowed (attempts 1-5), all ${CONNECTIONS} counted`);
   }
 
   // B. The row lock serializes callers: a second attempt waits on the first one's uncommitted update.
+  step('B');
   await setup.query(`delete from private.studio_throttle`);
   const [first, second, watcher] = clients;
   await first.query('begin');
@@ -117,9 +132,10 @@ try {
   assert.ok(waiting, 'second attempt blocks on the first attempt\'s row lock');
   await first.query('commit');
   assert.equal((await pending).attempt, 2, 'after the first commits, the second counts as attempt 2');
-  results.push('B second attempt waited on the row lock (pg_stat_activity wait_event_type=Lock), then counted as attempt 2');
+  pass('B second attempt waited on the row lock (pg_stat_activity wait_event_type=Lock), then counted as attempt 2');
 
   // C. A committed attempt survives a failure that follows it on another connection.
+  step('C');
   await setup.query(`delete from private.studio_throttle`);
   await attempt(first);
   await second.query('begin');
@@ -127,18 +143,20 @@ try {
   await assert.rejects(second.query('select public.studio_mfa_register($1, $2, $3)', [admin, session, randomUUID()]), /CN_/);
   await second.query('rollback');
   assert.equal((await counts()).attempts, 1, 'committed attempt survives a failed registration');
-  results.push('C committed attempt survived a failed registration on another connection');
+  pass('C committed attempt survived a failed registration on another connection');
 
   // D. Boundary: an attempt is durable once its own transaction commits. Supabase's Data API commits
+  step('D');
   //    each RPC request separately and the app never wraps it; a caller that rolls back undoes it.
   await first.query('begin');
   await first.query('set local role service_role');
   await first.query('select public.studio_mfa_attempt($1, $2)', [admin, session]);
   await first.query('rollback');
   assert.equal((await counts()).attempts, 1, 'rolled-back attempt is not kept (PostgreSQL semantics)');
-  results.push('D an attempt inside a caller-rolled-back transaction is not kept (documented boundary)');
+  pass('D an attempt inside a caller-rolled-back transaction is not kept (documented boundary)');
 
   // E. Authenticator replacement (migration 6): simultaneous begins open one replacement; simultaneous
+  step('E');
   //    registrations of the new factor consume the single-use authorization once and keep the limit of two.
   const service = async (client, sql, params) => {
     await client.query('begin');
@@ -188,9 +206,10 @@ try {
   assert.equal(Number((await setup.query(`select count(*) from public.audit_events where kind = 'studio_mfa_factor_approved' and detail ->> 'factor' = $1`, [fresh])).rows[0].count), 1, 'approved once');
   assert.equal((await setup.query(`select stage from private.studio_replacements where id = $1`, [replacementId])).rows[0].stage, 'completed');
   assert.equal(Number((await setup.query(`select count(*) from private.studio_factors where user_id = $1 and revoked_at is null`, [admin])).rows[0].count), 2, 'still two approved factors');
-  results.push(`E replacement: ${CONNECTIONS} simultaneous begins -> 1 open replacement; ${CONNECTIONS} simultaneous revokes -> 1 revocation; ${CONNECTIONS} simultaneous registrations -> 1 approval, completed, 2 approved factors`);
+  pass(`E replacement: ${CONNECTIONS} simultaneous begins -> 1 open replacement; ${CONNECTIONS} simultaneous revokes -> 1 revocation; ${CONNECTIONS} simultaneous registrations -> 1 approval, completed, 2 approved factors`);
 
   // F. Bank-transfer checkout (migration 7). Synthetic product, notices and account only.
+  step('F');
   const product = (await setup.query(`insert into public.products (slug, title, price_krw, description, cover_path) values ('test-concurrent', 'Synthetic concurrent workbook', 1500, 'TEST ONLY', '/covers/test.jpg') returning id`)).rows[0].id;
   const assetId = (await setup.query(`insert into public.asset_versions (product_id, object_path, byte_length, sha256, label)
     values ($1, 'test/concurrent.pdf', 10, $2, 'v1') returning id`, [product, 'a'.repeat(64)])).rows[0].id;
@@ -216,11 +235,13 @@ try {
   };
   const placeSql = `select public.place_order('test-concurrent', 'test-buy', $1, 'Synthetic Payer', 1500) as id`;
   // F1. The same customer submits 25 times at once: one order, one snapshot, every call gets its id.
+  step('F1');
   const buyer = await newCustomer();
   const same = await Promise.all(clients.map((client) => customer(client, buyer.user, buyer.sid, placeSql, [account])));
   assert.equal(new Set(same.map((rows) => rows[0].id)).size, 1, 'one order id for all duplicate submissions');
   assert.equal(Number((await setup.query(`select count(*) from public.order_payments where user_id = $1`, [buyer.user])).rows[0].count), 1);
   // F2. 24 customers order while the operator deactivates the only account, for ${ROUNDS} rounds. Each order either
+  step('F2');
   //     commits with a full snapshot or is refused with CN_NO_PAYMENT_ACCOUNT; afterwards nobody can order.
   let committed = 0; let refused = 0;
   for (let round = 0; round < ROUNDS; round += 1) {
@@ -239,6 +260,7 @@ try {
     await assert.rejects(customer(setup, late.user, late.sid, placeSql, [account]), /CN_NO_PAYMENT_ACCOUNT/);
   }
   // F3. Deterministic lock orders. (a) The deactivation holds the account row lock: orders started meanwhile
+  step('F3');
   //     wait, then are all refused. (b) An order holds its share lock: the deactivation waits for it to commit.
   const claims = (user, sid, aal) => JSON.stringify({ sub: user, role: 'authenticated', session_id: sid, ...(aal ? { aal } : {}),
     app_metadata: { provider: 'google', providers: ['google'] }, amr: aal ? [{ method: 'totp', timestamp: 2 }, { method: 'oauth', timestamp: 1 }] : [{ method: 'oauth', timestamp: 1 }] });
@@ -283,13 +305,15 @@ try {
   assert.equal(orphans, 0, 'every committed order has its payment snapshot');
   assert.equal(Number((await setup.query(`select count(*) from public.orders where product_id = $1`, [product])).rows[0].count), committed + 1);
   // F4. 25 simultaneous confirmations of one order: one confirmation row, one audit row.
+  step('F4');
   const confirms = await Promise.all(clients.map((client) => operator(client, bound, 'select public.confirm_payment($1, $2, 1500) as r', [same[0][0].id, 'bank-ref-concurrent'])));
   assert.equal(confirms.filter((rows) => rows[0].r === 'confirmed').length, 1);
   assert.ok(confirms.every((rows) => ['confirmed', 'already_confirmed'].includes(rows[0].r)));
   assert.equal(Number((await setup.query(`select count(*) from public.payment_confirmations where order_id = $1`, [same[0][0].id])).rows[0].count), 1);
-  results.push(`F checkout: ${CONNECTIONS} duplicate submissions -> 1 order; ${ROUNDS} free races of ${CONNECTIONS - 1} orders vs a deactivation plus two forced lock orders -> ${committed} committed with snapshots, ${refused} refused CN_NO_PAYMENT_ACCOUNT (incl. all ${lockWaiters} that waited on the deactivation), none after; an order holding its lock made the deactivation wait; ${CONNECTIONS} simultaneous confirmations -> 1`);
+  pass(`F checkout: ${CONNECTIONS} duplicate submissions -> 1 order; ${ROUNDS} free races of ${CONNECTIONS - 1} orders vs a deactivation plus two forced lock orders -> ${committed} committed with snapshots, ${refused} refused CN_NO_PAYMENT_ACCOUNT (incl. all ${lockWaiters} that waited on the deactivation), none after; an order holding its lock made the deactivation wait; ${CONNECTIONS} simultaneous confirmations -> 1`);
 
   // G. Product URLs (migration 7). Simultaneous registrations with distinct request ids get distinct consecutive
+  step('G');
   //    numbers from the category's counter; simultaneous retries of one request id create one product and one number.
   const createSql = `select public.studio_create_product($1, 'diary', $2, null, null, 1000, null) as r`;
   const distinct = await Promise.all(clients.map((client, index) => operator(client, bound, createSql, [randomUUID(), `Synthetic diary ${index}`])));
@@ -304,9 +328,10 @@ try {
   assert.equal(Number((await setup.query(`select count(*) from public.products where title = 'Synthetic retried diary'`)).rows[0].count), 1);
   assert.equal((await setup.query(`select c.code from public.products p join public.product_categories c on c.id = p.category_id where p.slug = 'test-concurrent'`)).rows[0].code,
     'handwriting', 'a product inserted without a category defaults to handwriting');
-  results.push(`G product URLs: ${CONNECTIONS} simultaneous registrations -> ${CONNECTIONS} distinct consecutive diary-000001..; ${CONNECTIONS} simultaneous retries of one request -> 1 product, 1 number`);
+  pass(`G product URLs: ${CONNECTIONS} simultaneous registrations -> ${CONNECTIONS} distinct consecutive diary-000001..; ${CONNECTIONS} simultaneous retries of one request -> 1 product, 1 number`);
 
   // H. Operator notifications (migration 8). Simultaneous “입금했습니다” presses queue one outbox row; simultaneous
+  step('H');
   //    server claims send at most once per attempt; simultaneous operator retries re-queue once.
   await operator(setup, bound, `select public.studio_payment_account_set_status($1, 'active')`, [account]); // F ends with it inactive
   const reporter = await newCustomer();
@@ -344,9 +369,10 @@ try {
   assert.equal((await serviceCall(setup, `select public.operator_notification_finish($1, 1, 'accepted', null) as ok`, [reportedOrder]))[0].ok, false, 'a stale attempt-1 outcome changes nothing');
   assert.deepEqual(await outboxRows(), [{ state: 'attempted', attempts: 2 }]);
   assert.equal(await claimAll(), 0, 'no claim while attempt 2 holds its lease');
-  results.push(`H operator notifications: ${CONNECTIONS} simultaneous notices -> 1 outbox row, 1 audit row; ${CONNECTIONS} simultaneous claims -> 1 (attempt 1); ${CONNECTIONS} claims during its lease -> 0; ${CONNECTIONS} repeat notices -> still 1 row, attempts 1; ${CONNECTIONS} outcomes -> 1; ${CONNECTIONS} claims after failure -> 0; ${CONNECTIONS} operator retries -> 1 requeue; ${CONNECTIONS} claims -> 1 (attempt 2); stale attempt-1 outcome refused; ${CONNECTIONS} claims during attempt 2 -> 0`);
+  pass(`H operator notifications: ${CONNECTIONS} simultaneous notices -> 1 outbox row, 1 audit row; ${CONNECTIONS} simultaneous claims -> 1 (attempt 1); ${CONNECTIONS} claims during its lease -> 0; ${CONNECTIONS} repeat notices -> still 1 row, attempts 1; ${CONNECTIONS} outcomes -> 1; ${CONNECTIONS} claims after failure -> 0; ${CONNECTIONS} operator retries -> 1 requeue; ${CONNECTIONS} claims -> 1 (attempt 2); stale attempt-1 outcome refused; ${CONNECTIONS} claims during attempt 2 -> 0`);
 
   // I. Seller details (migration 9). Simultaneous saves from the same loaded revision: exactly one applies (row lock +
+  step('I');
   //    revision check), the rest are refused as stale; one audit row with field names only. Synthetic values.
   const sellerKeys = ['business_name', 'representative', 'business_number', 'address', 'mail_order_number', 'registration_authority',
     'support_phone', 'support_email', 'support_hours', 'confirmation_timing'];
@@ -364,14 +390,193 @@ try {
   assert.deepEqual(sellerAudit.map((row) => row.detail), [{ fields: ['business_name', 'support_email'], revision: 1 }]);
   assert.ok(!JSON.stringify(sellerAudit).includes('example.test'), 'audit holds no values');
   assert.equal(sellerRow[0].support_email, sellerValues(Number(sellerRow[0].business_name.split(' ')[1])).support_email, 'the winner saved its own values together');
-  results.push(`I seller details: ${CONNECTIONS} simultaneous saves from one revision -> 1 applied, ${CONNECTIONS - 1} refused CN_SELLER_STALE; 1 audit row with field names only`);
+  pass(`I seller details: ${CONNECTIONS} simultaneous saves from one revision -> 1 applied, ${CONNECTIONS - 1} refused CN_SELLER_STALE; 1 audit row with field names only`);
 
+  // J. Notices (migration 10). 25 drafts of one kind activated at the same moment, each by an operator who saw no
+  step('J');
+  //    active version: exactly one becomes active, the rest are refused as stale and stay drafts. Then 25 simultaneous
+  //    replacements of one draft from the same loaded hash: one applies. Synthetic TEST ONLY text.
+  const noticeIds = clients.map((_, index) => `syn-download-${String(index).padStart(2, '0')}`);
+  const noticeHashes = [];
+  for (const [index, id] of noticeIds.entries()) {
+    const [{ r }] = await operator(setup, bound, `select public.studio_consent_draft_save($1, 'download', 'TEST ONLY', $2, null) as r`, [id, `TEST ONLY 합성 안내 ${index}`]);
+    noticeHashes.push(r.body_sha256);
+  }
+  // Every operator saw the same active download notice (the one sections F–H use), which the winner retires.
+  const seenActive = (await setup.query(`select id from public.consent_documents where kind = 'download' and status = 'active'`)).rows[0]?.id ?? null;
+  const activations = await Promise.allSettled(clients.map((client, index) =>
+    operator(client, bound, 'select public.studio_consent_activate($1, $2, $3, $4) as r', [noticeIds[index], noticeHashes[index], seenActive, 'TEST ONLY approval'])));
+  const activated = activations.filter((result) => result.status === 'fulfilled');
+  assert.equal(activated.length, 1, 'exactly one simultaneous activation applies');
+  assert.ok(activations.filter((result) => result.status === 'rejected').every((result) => /CN_CONSENT_STALE/.test(result.reason.message)), 'the rest are stale');
+  const noticeStates = (await setup.query(`select status, count(*)::int as n from public.consent_documents where id like 'syn-download-%' group by status order by status`)).rows;
+  assert.deepEqual(noticeStates, [{ status: 'active', n: 1 }, { status: 'draft', n: CONNECTIONS - 1 }]);
+  assert.equal((await setup.query(`select count(*)::int as n from public.audit_events where kind = 'consent_activated'`)).rows[0].n, 1);
+  assert.deepEqual((await setup.query(`select count(*)::int as n from public.consent_documents where kind = 'download' and status = 'active'`)).rows[0].n, 1);
+  if (seenActive) assert.equal((await setup.query(`select status from public.consent_documents where id = $1`, [seenActive])).rows[0].status, 'retired');
+  const spare = noticeIds.find((id) => id !== activated[0].value[0].r.id);
+  const spareHash = noticeHashes[noticeIds.indexOf(spare)];
+  const replaces = await Promise.allSettled(clients.map((client, index) =>
+    operator(client, bound, `select public.studio_consent_draft_save($1, 'download', 'TEST ONLY', $2, $3) as r`, [spare, `TEST ONLY 교체 ${index}`, spareHash])));
+  assert.equal(replaces.filter((result) => result.status === 'fulfilled').length, 1, 'exactly one simultaneous replacement applies');
+  assert.ok(replaces.filter((result) => result.status === 'rejected').every((result) => /CN_CONSENT_STALE|CN_CONSENT_NOT_DRAFT/.test(result.reason.message)), 'the rest change nothing');
+  assert.equal((await setup.query(`select count(*)::int as n from public.consent_documents where id = $1`, [spare])).rows[0].n, 1);
+  pass(`J notices: ${CONNECTIONS} simultaneous activations of different drafts -> 1 active, ${CONNECTIONS - 1} refused CN_CONSENT_STALE (still drafts), 1 audit row; ${CONNECTIONS} simultaneous replacements of one draft -> 1 applied`);
+
+  // K. Payment deadline (migration 11). The scheduled job is private.expire_unpaid_orders(), run here exactly as pg_cron
+  step('K');
+  //    runs it: by the database owner on its own connection, with no request or page visit. Synthetic orders only.
+  await operator(setup, bound, `select public.studio_payment_account_set_status($1, 'active')`, [account]);
+  const getDoc = (await setup.query(`select id from public.consent_documents where kind = 'download' and status = 'active'`)).rows[0].id;
+  const placeFor = async (person) => (await customer(setup, person.user, person.sid, placeSql, [account]))[0].id;
+  const due = (ids, sql) => setup.query(`update public.orders set payment_due_at = ${sql} where id = any($1)`, [ids]);
+  const runJob = (client) => client.query('select private.expire_unpaid_orders() as n').then((r) => Number(r.rows[0].n));
+  const jitter = (ms) => new Promise((resolve) => setTimeout(resolve, Math.floor(Math.random() * ms)));
+  const kPeople = await Promise.all(clients.map(() => newCustomer()));
+  // K1. 25 overdue orders, 25 simultaneous scheduler runs, then 25 more: each order cancelled once, one audit row each.
+  step('K1');
+  const overdue = [];
+  for (const person of kPeople) overdue.push(await placeFor(person));
+  await due(overdue, `now() - interval '1 second'`);
+  const firstRuns = await Promise.all(clients.map(runJob));
+  const againRuns = await Promise.all(clients.map(runJob));
+  assert.equal(firstRuns.reduce((a, b) => a + b, 0), CONNECTIONS, 'every overdue order cancelled exactly once across simultaneous runs');
+  assert.equal(againRuns.reduce((a, b) => a + b, 0), 0, 'repeated runs cancel nothing');
+  const expiredRows = (await setup.query(`select count(*)::int as n from public.orders where id = any($1) and status = 'cancelled' and cancel_reason = 'payment_expired'`, [overdue])).rows[0].n;
+  const expiredAudit = (await setup.query(`select count(*)::int as n from public.audit_events where order_id = any($1) and kind = 'order_expired'`, [overdue])).rows[0].n;
+  assert.deepEqual([expiredRows, expiredAudit], [CONNECTIONS, CONNECTIONS]);
+  pass(`K1 scheduler: ${CONNECTIONS} overdue orders, ${CONNECTIONS} simultaneous runs -> ${CONNECTIONS} cancelled once (${CONNECTIONS} audit rows); ${CONNECTIONS} repeat runs -> 0`);
+
+  // K2/K3. Confirmation and customer notices racing the deadline and the scheduler, for ROUNDS rounds. Each order's
+  //    deadline falls inside the race window; every outcome must be one of the allowed ones, never a mixture.
+  step('K2/K3');
+  let kPaid = 0; let kExpired = 0; let kHeld = 0; let kRefusedNotice = 0;
+  for (let round = 0; round < ROUNDS; round += 1) {
+    const people = await Promise.all(Array.from({ length: 12 }, () => newCustomer()));
+    const ids = [];
+    for (const person of people) ids.push(await placeFor(person));
+    const [confirmIds, noticeIds2] = [ids.slice(0, 6), ids.slice(6)];
+    await due(ids, `now() + interval '150 milliseconds'`);
+    const work = [
+      ...confirmIds.map((id, index) => jitter(300).then(() => operator(clients[index], bound, `select public.confirm_payment($1, 'TEST-race', 1500) as r`, [id]))),
+      ...noticeIds2.map((id, index) => jitter(300).then(() => customer(clients[6 + index], people[6 + index].user, people[6 + index].sid, 'select public.report_transfer($1) as at', [id]))),
+      ...clients.slice(12).map((client) => jitter(300).then(() => runJob(client))),
+    ];
+    const settled = await Promise.allSettled(work);
+    for (const outcome of settled) if (outcome.status === 'rejected') assert.match(outcome.reason.message, /CN_NOT_AWAITING_PAYMENT/, `only "already cancelled" may fail (round ${round}): ${outcome.reason.stack}`);
+    await Promise.all(clients.slice(0, 3).map(runJob)); // the next scheduler runs, after the deadline
+    // Instants are compared in SQL: node-pg turns timestamptz into a JavaScript Date (milliseconds), so an event a few
+    // microseconds before the deadline would compare as equal in JavaScript. (A JS comparison here is the most likely
+    // cause of the unexplained K2/K3 failure of 2026-12-12; see docs/VALIDATION.md.)
+    const rows = (await setup.query(`select o.id, o.status, o.cancel_reason, o.paid_at, o.payment_due_at, o.transfer_reported_at, o.cancelled_at,
+        o.paid_at < o.payment_due_at as paid_before_due, o.transfer_reported_at < o.payment_due_at as reported_before_due,
+        o.cancelled_at >= o.payment_due_at as cancelled_at_or_after_due,
+        (select count(*)::int from public.payment_confirmations c where c.order_id = o.id) as confirmations,
+        (select count(*)::int from public.notification_outbox n where n.order_id = o.id and n.kind = 'transfer_reported') as notices,
+        (select count(*)::int from public.audit_events e where e.order_id = o.id and e.kind = 'order_expired') as expiries
+      from public.orders o where o.id = any($1)`, [ids])).rows;
+    for (const row of rows) {
+      if (row.status === 'paid') {
+        assert.ok(confirmIds.includes(row.id) && row.confirmations === 1 && row.expiries === 0 && row.paid_before_due === true, `paid only if confirmed before the deadline: ${inspect(row)}`);
+        kPaid += 1;
+      } else if (row.status === 'awaiting_payment') {
+        assert.ok(noticeIds2.includes(row.id) && row.reported_before_due === true && row.notices === 1 && row.expiries === 0, `held only with a notice before the deadline: ${inspect(row)}`);
+        kHeld += 1;
+      } else {
+        assert.equal(row.status, 'cancelled');
+        assert.ok(row.cancel_reason === 'payment_expired' && row.confirmations === 0 && row.notices === 0 && row.transfer_reported_at === null
+          && row.expiries === 1 && row.cancelled_at_or_after_due === true, `cancelled once, at or after the deadline, with no confirmation or notice: ${inspect(row)}`);
+        if (confirmIds.includes(row.id)) kExpired += 1; else kRefusedNotice += 1;
+      }
+    }
+  }
+  pass(`K2/K3 deadline races (${ROUNDS} rounds x 6 confirmations + 6 notices + ${CONNECTIONS - 12} scheduler runs, deadline inside the window): confirmed before deadline ${kPaid}, expired instead ${kExpired}; notices held ${kHeld}, too late (cancelled) ${kRefusedNotice}; no order both paid/held and cancelled, one expiry audit each`);
+
+  // K4. Change-of-mind refund racing the verified completion of an in-flight download, ${ROUNDS} x 12 orders: either the
+  step('K4');
+  //     refund wins (refund_requested, attempt not verified) or the receipt wins (verified, refund refused). Never both.
+  let refundWon = 0; let receiptWon = 0;
+  for (let round = 0; round < ROUNDS; round += 1) {
+    const people = await Promise.all(Array.from({ length: 12 }, () => newCustomer()));
+    const pairs = [];
+    for (const person of people) {
+      const id = await placeFor(person);
+      await operator(setup, bound, `select public.confirm_payment($1, 'TEST-paid', 1500)`, [id]);
+      const [{ a }] = await customer(setup, person.user, person.sid, 'select public.issue_download($1, $2) as a', [id, getDoc]);
+      await customer(setup, person.user, person.sid, 'select * from public.begin_download($1)', [a]);
+      pairs.push({ person, id, attempt: a });
+    }
+    const settled = await Promise.allSettled(pairs.flatMap(({ person, id, attempt }, index) => [
+      jitter(40).then(() => customer(clients[2 * index], person.user, person.sid, `select public.request_refund($1, 'change') as r`, [id])),
+      jitter(40).then(() => customer(clients[2 * index + 1], person.user, person.sid, `select public.finish_download($1, 10, $2, false) as v`, [attempt, 'a'.repeat(64)])),
+    ]));
+    for (const [index, { id, attempt }] of pairs.entries()) {
+      const [refund, finish] = [settled[2 * index], settled[2 * index + 1]];
+      const [{ status }] = (await setup.query(`select status from public.orders where id = $1`, [id])).rows;
+      const [{ state }] = (await setup.query(`select state from public.download_attempts where id = $1`, [attempt])).rows;
+      assert.equal(finish.status, 'fulfilled');
+      if (status === 'refund_requested') {
+        assert.ok(refund.status === 'fulfilled' && finish.value[0].v === false && state === 'ambiguous', 'refund first: the attempt is not verified');
+        refundWon += 1;
+      } else {
+        assert.ok(status === 'paid' && state === 'receipt_verified' && finish.value[0].v === true && refund.status === 'rejected'
+          && /CN_CHANGE_OF_MIND_RESTRICTED/.test(refund.reason.message), 'receipt first: change of mind refused');
+        receiptWon += 1;
+      }
+    }
+  }
+  pass(`K4 refund vs verified completion (${ROUNDS} rounds x 12 simultaneous pairs): refund first ${refundWon} (attempt left unverified), receipt first ${receiptWon} (change of mind refused); never both`);
+
+  // K5. A deposit found for an expired order, recorded by 25 operators at once while the customer orders again:
+  step('K5');
+  //     either the order is reopened once (the new order call returns it) or a new order exists and reopening is refused.
+  let reopened = 0; let reorderFirst = 0;
+  for (let round = 0; round < ROUNDS; round += 1) {
+    const person = await newCustomer();
+    const id = await placeFor(person);
+    await due([id], `now() - interval '1 second'`);
+    await runJob(setup);
+    // Odd rounds give the customer's new order a head start, so both outcomes are exercised.
+    const head = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    const settled = await Promise.allSettled([
+      ...clients.slice(1).map((client) => head(round % 2 ? 60 : 0).then(() => operator(client, bound, `select public.studio_late_deposit($1, 1500, 'TEST-late', 'reinstate') as r`, [id]))),
+      head(round % 2 ? 0 : 60).then(() => customer(clients[0], person.user, person.sid, placeSql, [account])),
+    ]);
+    const order = settled.at(-1);
+    assert.equal(order.status, 'fulfilled');
+    const recorded = Number((await setup.query(`select count(*) from public.payment_reviews where order_id = $1`, [id])).rows[0].count);
+    const confirmations = Number((await setup.query(`select count(*) from public.payment_confirmations where order_id = $1`, [id])).rows[0].count);
+    const open = Number((await setup.query(`select count(*) from public.orders where user_id = $1 and status <> 'cancelled'`, [person.user])).rows[0].count);
+    assert.equal(open, 1, 'one open order per product');
+    if (order.value[0].id === id) {
+      assert.ok(settled.slice(0, -1).every((result) => result.status === 'fulfilled' && result.value[0].r === 'late_deposit_reinstated'));
+      assert.deepEqual([recorded, confirmations], [1, 1]);
+      reopened += 1;
+    } else {
+      assert.ok(settled.slice(0, -1).every((result) => result.status === 'rejected' && /CN_OPEN_ORDER_EXISTS/.test(result.reason.message)));
+      assert.deepEqual([recorded, confirmations], [0, 0]);
+      reorderFirst += 1;
+    }
+  }
+  pass(`K5 late deposit (${ROUNDS} rounds, ${CONNECTIONS - 1} simultaneous reopen calls + the customer ordering again): reopened once ${reopened}, new order first (reopen refused) ${reorderFirst}; always one open order and at most one confirmation`);
+
+  step('done');
   console.log(`PostgreSQL ${version}, default isolation ${isolation}, ${CONNECTIONS} connections`);
-  for (const line of results) console.log(`PASS ${line}`);
+  console.log(`ALL PASSED (${results.length} checks)`);
+} catch (error) {
+  // Every failure names its scenario and keeps the assertion's actual/expected values and the stack.
+  process.exitCode = 1;
+  console.error(`FAIL during ${scenario}: ${error?.message ?? error}`);
+  if (error && typeof error === 'object' && 'actual' in error) console.error(`  actual: ${inspect(error.actual, { depth: 6 })}\n  expected: ${inspect(error.expected, { depth: 6 })}`);
+  console.error(error?.stack ?? String(error));
+  console.error(`Passed before the failure: ${results.length} check(s) (listed above as PASS).`);
 } finally {
-  await Promise.all(clients.map((client) => client.end().catch(() => {})));
-  await setup.end().catch(() => {});
-  await root.query(`drop database if exists ${DB} with (force)`);
-  for (const role of API_ROLES) await root.query(`drop role if exists ${role}`);
-  await root.end();
+  // Cleanup problems are reported separately and never replace the original failure.
+  const tidy = async (label, work) => { try { await work(); } catch (error) { process.exitCode = 1; console.error(`CLEANUP FAILED (${label}): ${error?.stack ?? error}`); } };
+  await tidy('client connections', () => Promise.all(clients.map((client) => client.end())));
+  await tidy('setup connection', () => setup.end());
+  await tidy(`drop database ${DB}`, () => root.query(`drop database if exists ${DB} with (force)`));
+  for (const role of API_ROLES) await tidy(`drop role ${role}`, () => root.query(`drop role if exists ${role}`));
+  await tidy('root connection', () => root.end());
+  console.log(`EXIT ${process.exitCode ?? 0} after ${scenario}`);
 }

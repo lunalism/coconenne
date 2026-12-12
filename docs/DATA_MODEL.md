@@ -40,6 +40,8 @@ Logical model below. UUID internal keys; separate opaque customer-facing order n
 | AnalyticsEvent | event_id unique, schema_version, name, time, minimized dimensions; separate access |
 | DailyAggregate | day_KST, metric_version, allowed dimensions, count/amount, recomputed_at |
 
+Migration 11 (DEC-061, applied in production 2026-12-12, owner-reported): `orders.payment_due_at` (UTC, `created_at + 24 h` by trigger), `cancelled_at`, `cancel_reason` (`customer` | `payment_expired` | `no_deposit`; required when cancelled); `public.payment_reviews` (operator-only, immutable: `no_deposit`, `late_deposit_reinstated`, `late_deposit_refund_due`, `late_deposit_refunded` with amount and internal evidence reference); `private.order_expiry_runs` (last scheduler run).
+
 ## Integrity
 Financial confirmations and refund corrections are append-only ledger events, never history deletion.
 One transaction couples confirmation, entitlement activation, business event and outbox.

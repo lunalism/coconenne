@@ -2974,6 +2974,10 @@ test('SELLER-01: Studio 판매자·고객지원 — operator-only editor with pr
     await expect(page.getByRole('navigation', { name: '설정 메뉴' }).getByRole('link', { name: '판매자·고객지원' })).toHaveAttribute('aria-current', 'page');
     await expect(page.locator('[data-missing]')).toContainText('상호, 대표자, 사업자등록번호');
     await expect(page.getByText('공개', { exact: true })).toHaveCount(10); // every field is marked public
+    const scope = page.locator('[data-preview-state]');
+    await expect(scope).toHaveAttribute('data-preview-state', 'empty');
+    await expect(scope).toContainText('공개된 판매자 정보 없음');
+    await expect(page.locator('main')).toContainText('아직 저장한 적이 없습니다');
     for (const [key, value] of Object.entries(typed)) await page.getByLabel(labels[key]).fill(value);
     // The preview shows the draft as customers would see it, formatted; it is not public yet.
     const preview = page.getByRole('region', { name: /고객에게 보이는 모습/ });
@@ -2982,6 +2986,8 @@ test('SELLER-01: Studio 판매자·고객지원 — operator-only editor with pr
     await expect(preview).toContainText('합성상점 코코');
     await expect(preview).toContainText('형식을 확인할 항목은 미리보기에서 뺐습니다: 고객 문의 이메일');
     await expect(page.getByText(/저장하지 않은 변경 10개/)).toBeVisible();
+    await expect(scope).toHaveAttribute('data-preview-state', 'draft');
+    await expect(scope).toHaveText('저장 전 미리보기 · 바뀐 10개 항목은 아직 공개되지 않음');
     expect(await publicFooter()).toContain('판매자 정보 준비 중');
     // Invalid email: refused before any database call, values kept, the field marked; nothing public changes.
     await page.getByRole('button', { name: '공개 정보 저장' }).click();
@@ -3001,6 +3007,27 @@ test('SELLER-01: Studio 판매자·고객지원 — operator-only editor with pr
     await expect(page.getByLabel(labels.business_name)).toHaveValue('합성상점 코코');
     await expect(page.getByText('저장된 내용과 같습니다')).toBeVisible();
     await expect(page.getByText('필수 공개 항목을 모두 입력했습니다.')).toBeVisible();
+    // After the save the preview is what customers see now, not an unpublished draft.
+    await expect(scope).toHaveAttribute('data-preview-state', 'public');
+    await expect(scope).toHaveText('현재 공개 중인 내용 · 저장된 정보와 같습니다');
+    await expect(page.locator('main')).not.toContainText('아직 공개되지 않음');
+    // The last-saved time is the stored instant (read back from the database, not the browser clock), in Asia/Seoul,
+    // labelled once. Expected value computed independently with Intl.
+    const stored = (await mockState()).shop.seller.updated_at as string;
+    const seoulText = (instant: string) => {
+      const f = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit',
+        hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(instant)).map((x) => [x.type, x.value]));
+      return `${f.year}-${f.month}-${f.day} ${f.hour}:${f.minute}:${f.second} KST`;
+    };
+    await expect(page.locator('main')).toContainText(`마지막 저장 ${seoulText(stored)} ·`);
+    await expect(page.locator('main')).not.toContainText('KST KST');
+    await page.reload();
+    await expect(page.locator('main')).toContainText(`마지막 저장 ${seoulText(stored)} ·`);
+    await expect(scope).toHaveAttribute('data-preview-state', 'public');
+    await page.getByLabel(labels.support_hours).fill('합성 임시 수정');
+    await expect(scope).toHaveText('저장 전 미리보기 · 바뀐 1개 항목은 아직 공개되지 않음');
+    await page.getByLabel(labels.support_hours).fill(typed.support_hours ?? '');
+    await expect(scope).toHaveAttribute('data-preview-state', 'public');
     const afterSave = await mockState();
     const auditRow = afterSave.audit.filter((row: { kind: string }) => row.kind === 'seller_settings_updated');
     expect(auditRow).toHaveLength(1);
@@ -3091,6 +3118,319 @@ test('SELLER-01: Studio 판매자·고객지원 — operator-only editor with pr
     // A revoked grant cannot open the editor (403) and cannot save.
     await control({ shop: { sellerFail: null }, grant: { revoked: true } });
     expect((await page.goto('/studio/settings/seller'))!.status()).toBe(403);
+    await context.close();
+  } finally {
+    await control({ shop: 'reset', consent: false, grant: null, resetMfa: true });
+  }
+});
+
+test('NOTICE-01: Studio 구매·다운로드 안내 — operator-only drafts with the customer preview; activation is separate (note + review check); accepted versions and order records unchanged; 360 px (local mock)', async ({ browser, request }, info) => {
+  test.setTimeout(180_000);
+  const app = 'http://127.0.0.1:3277';
+  const mock = 'http://127.0.0.1:54329';
+  const control = (body: object) => fetch(`${mock}/__control`, { method: 'POST', body: JSON.stringify(body) });
+  const mockState = async () => (await fetch(`${mock}/__state`)).json();
+  const calls = async (name: string) => (await mockState()).rpc.filter((call: { name: string }) => call.name === name).length;
+  // TEST ONLY synthetic notice text (not legal text). Includes markup-like text, which must render as text.
+  const TITLE = '합성 구매 안내 제목';
+  const BODY = 'TEST ONLY 합성 구매 안내 첫 줄\n- <b>굵게</b> 는 글자 그대로\n- 셋째 줄';
+  await control({ provider: 'google', resetMfa: true, grant: null, withOrder: false, consent: true, products: [], rpc: [], shop: 'reset' });
+  await control({ shop: { seed: 'two' } });
+  try {
+    const out = await request.get(`${app}/studio/settings/notices`, { maxRedirects: 0 });
+    expect([out.status(), out.headers().location]).toEqual([307, '/login?next=%2Fstudio%2Fsettings%2Fnotices']);
+
+    const { context, page } = await operatorPage(browser, app, '/studio/settings/notices');
+    await page.setViewportSize({ width: 1440, height: 900 });
+    // The signed-in product page (the order form and its notice are shown only to signed-in customers).
+    const productPage = async () => { const tab = await context.newPage(); await tab.goto('/books/bimoji-monthly-01'); const html = await tab.content(); await tab.close(); return html; };
+    // An order accepted under the current version (mock-purchase-v1) before anything changes.
+    await page.goto('/books/bimoji-monthly-01');
+    const form = page.locator('form', { has: page.getByRole('heading', { name: '계좌이체로 주문' }) });
+    await expect(form).toContainText('TEST ONLY purchase notice');
+    await form.getByRole('radio', { name: '테스트은행' }).check();
+    await form.getByLabel('입금자명').fill('합성 입금자');
+    await form.getByRole('checkbox').check();
+    await form.getByRole('button', { name: '₩1,500 주문하기' }).click();
+    await expect(page).toHaveURL(/\/orders\/[0-9a-f-]{36}$/);
+    const orderUrl = page.url();
+    const before = await mockState();
+    const orderBefore = before.shop.shopOrders[0];
+    const productsBefore = JSON.stringify(before.shop.shopProducts);
+    const accountsBefore = JSON.stringify(before.shop.accounts);
+
+    await page.goto('/studio/settings/notices');
+    await expect(page.getByRole('navigation', { name: '설정 메뉴' }).getByRole('link', { name: '구매·다운로드 안내' })).toHaveAttribute('aria-current', 'page');
+    const purchase = page.locator('[data-notice-kind="purchase"]');
+    await expect(purchase.locator('[data-active-summary]')).toContainText('활성 버전 mock-purchase-v1');
+    await expect(purchase.locator('[data-active-summary]')).toContainText('동의 기록 1건');
+    await expect(page.locator('[data-notice-kind="download"] [data-active-summary]')).toContainText('활성 버전 mock-download-v1');
+
+    // New draft: validation before any database call; the preview is the customer markup, text only.
+    await purchase.getByRole('button', { name: '새 초안' }).click();
+    const editor = purchase.locator('[data-notice-editor="new"]');
+    await editor.getByLabel('버전 ID', { exact: true }).fill('Bad ID');
+    await editor.getByLabel('제목', { exact: true }).fill(TITLE);
+    await editor.getByLabel('본문', { exact: true }).fill(BODY);
+    const preview = purchase.locator('[data-notice-preview]');
+    await expect(preview.locator('h4')).toHaveText(TITLE);
+    await expect(preview).toContainText('<b>굵게</b> 는 글자 그대로');
+    expect(await preview.locator('b').count()).toBe(0);
+    await expect(purchase.locator('[data-notice-scope]')).toHaveText('초안 미리보기 · 저장 전 · 고객에게 보이지 않음');
+    await editor.getByRole('button', { name: '초안 저장' }).click();
+    await expect(editor.getByText('버전 ID는 영문 소문자')).toBeVisible();
+    expect(await calls('studio_consent_draft_save')).toBe(0);
+    await editor.getByLabel('버전 ID', { exact: true }).fill('syn-purchase-2027-01');
+    await expect(editor.getByText('버전 ID는 영문 소문자')).toHaveCount(0); // the error clears once corrected
+    await expect(editor.getByRole('alert')).toHaveCount(0);
+    await expect(preview).toContainText('안내 버전 syn-purchase-2027-01');
+    await expect(preview).toContainText('위 안내(버전 syn-purchase-2027-01)를 확인하고 주문합니다.');
+    await page.screenshot({ path: info.outputPath('studio-notices-draft-1440.png'), fullPage: true });
+    await editor.getByRole('button', { name: '초안 저장' }).click();
+    await expect(page.getByRole('status').filter({ hasText: '초안 syn-purchase-2027-01을(를) 저장했습니다' })).toBeVisible();
+    await expect(purchase.locator('[data-notice-row="syn-purchase-2027-01"]')).toContainText('초안');
+    // A saved draft is not public: customers still see and accept the active version.
+    let html = await productPage();
+    expect(html).not.toContain(TITLE);
+    expect(html).toContain('mock-purchase-v1');
+
+    // Unsaved edits block activation; the saved text (by its hash) is what gets activated.
+    const draftEditor = purchase.locator('[data-notice-editor="syn-purchase-2027-01"]');
+    const panel = purchase.locator('[data-activate="syn-purchase-2027-01"]');
+    await expect(panel).toContainText('현재 활성 버전mock-purchase-v1 → 보관됨 (동의 기록 1건은 그대로)');
+    await expect(panel).toContainText('공개된 상품 1개의 주문 양식이 이 안내로 열립니다');
+    await draftEditor.getByLabel('본문', { exact: true }).fill(`${BODY}\n- 넷째 줄`);
+    await expect(panel.locator('[data-activate-blocked]')).toBeVisible();
+    await draftEditor.getByRole('button', { name: '초안 저장' }).click();
+    await expect(panel.locator('[data-activate-blocked]')).toHaveCount(0); // saved: the page now holds the new text and hash
+    await expect(page.getByRole('status').filter({ hasText: '초안 syn-purchase-2027-01을(를) 저장했습니다' })).toBeVisible();
+    const draftDoc = (await mockState()).shop.notices.find((d: { id: string }) => d.id === 'syn-purchase-2027-01');
+    expect(draftDoc.body).toBe(`${BODY}\n- 넷째 줄`);
+    await expect(panel).toContainText(draftDoc.body_sha256);
+
+    // Activation needs the review check and a note; refused locally first, nothing changes.
+    await panel.getByRole('button', { name: '이 버전 활성화' }).click();
+    await expect(panel.getByRole('alert')).toContainText('확인란을 선택해 주세요');
+    await panel.getByRole('checkbox').check();
+    await panel.getByRole('button', { name: '이 버전 활성화' }).click();
+    await expect(panel.getByRole('alert')).toContainText('승인 기록을 적어 주세요');
+    expect(await calls('studio_consent_activate')).toBe(0);
+    // A server failure says nothing changed.
+    await control({ shop: { noticeFail: 'activate' } });
+    await panel.getByLabel(/승인 기록/).fill('TEST ONLY 합성 승인 기록');
+    await panel.getByRole('checkbox').check();
+    await panel.getByRole('button', { name: '이 버전 활성화' }).click();
+    await expect(panel.getByRole('alert')).toContainText('아무것도 바뀌지 않았습니다');
+    expect(activeId(await mockState())).toBe('mock-purchase-v1');
+    await control({ shop: { noticeFail: null } });
+    await panel.getByRole('checkbox').check();
+    await panel.getByRole('button', { name: '이 버전 활성화' }).click();
+    await expect(page.getByRole('status').filter({ hasText: '버전 syn-purchase-2027-01을(를) 활성화했습니다 (이전 버전 mock-purchase-v1은(는) 보관됨)' })).toBeVisible();
+    await expect(purchase.locator('[data-active-summary]')).toContainText('활성 버전 syn-purchase-2027-01');
+    await expect(purchase.locator('[data-notice-row="mock-purchase-v1"]')).toContainText('보관');
+    await expect(purchase.locator('[data-notice-view="syn-purchase-2027-01"]')).toContainText('이 버전의 문구는 고칠 수 없습니다');
+
+    // Audit: ids, kinds and hashes only.
+    const after = await mockState();
+    const audits = after.audit.filter((row: { kind: string }) => row.kind.startsWith('consent_'));
+    expect(audits.map((row: { kind: string }) => row.kind)).toEqual(['consent_draft_saved', 'consent_draft_saved', 'consent_activated']);
+    expect(JSON.stringify(audits)).not.toContain('TEST ONLY');
+    // Activation published nothing and changed no price, account or existing order.
+    expect(JSON.stringify(after.shop.shopProducts)).toBe(productsBefore);
+    expect(JSON.stringify(after.shop.accounts)).toBe(accountsBefore);
+    expect(after.shop.shopOrders[0]).toEqual(orderBefore);
+
+    // Customers now see the new version, as text; the earlier order keeps its accepted version and can re-read it.
+    html = await productPage();
+    expect(html).toContain(TITLE);
+    expect(html).toContain('&lt;b&gt;굵게&lt;/b&gt;');
+    expect(html).toContain('위 안내(버전 syn-purchase-2027-01)를 확인하고 주문합니다.');
+    await page.goto(orderUrl);
+    await expect(page.locator('main')).toContainText('구매 안내 동의: 버전 mock-purchase-v1');
+    const accepted = page.locator('[data-accepted-notice]');
+    await accepted.locator('summary').click();
+    await expect(accepted).toContainText('Synthetic purchase notice for tests; not legal text.');
+    await expect(accepted).not.toContainText(TITLE);
+
+    // A retired version is read-only; its text can seed a new draft, and drafts can be deleted.
+    await page.goto('/studio/settings/notices');
+    await purchase.locator('[data-notice-row="mock-purchase-v1"]').getByRole('button', { name: '보기' }).click();
+    await expect(purchase.locator('[data-notice-view="mock-purchase-v1"]')).toContainText('보관 (더 이상 표시·동의되지 않음)');
+    await purchase.getByRole('button', { name: '이 문구로 새 초안 만들기' }).click();
+    await expect(purchase.locator('[data-notice-editor="new"]').getByLabel('본문', { exact: true })).toHaveValue('Synthetic purchase notice for tests; not legal text.');
+    await purchase.locator('[data-notice-editor="new"]').getByLabel('버전 ID', { exact: true }).fill('syn-purchase-copy');
+    await purchase.locator('[data-notice-editor="new"]').getByRole('button', { name: '초안 저장' }).click();
+    await expect(page.getByRole('status').filter({ hasText: '초안 syn-purchase-copy' })).toBeVisible();
+    // Stale replace: the draft changed elsewhere (TEST ONLY: hash altered in the mock), so nothing is saved.
+    const copy = purchase.locator('[data-notice-editor="syn-purchase-copy"]');
+    await control({ shop: { noticeStale: 'syn-purchase-copy' } });
+    await copy.getByLabel('제목', { exact: true }).fill('합성 다른 제목');
+    await copy.getByRole('button', { name: '초안 저장' }).click();
+    await expect(copy.getByRole('alert')).toContainText('그 사이 이 안내가 바뀌었습니다');
+    await page.reload();
+    await purchase.locator('[data-notice-row="syn-purchase-copy"]').getByRole('button', { name: '편집·활성화' }).click();
+    await copy.getByRole('button', { name: '초안 삭제' }).click();
+    await expect(page.getByRole('status').filter({ hasText: '초안 syn-purchase-copy을(를) 삭제했습니다' })).toBeVisible();
+    await expect(purchase.locator('[data-notice-row="syn-purchase-copy"]')).toHaveCount(0);
+
+    // 360 px: editor and preview stack in one column without horizontal overflow.
+    await page.setViewportSize({ width: 360, height: 740 });
+    await purchase.getByRole('button', { name: '새 초안' }).click();
+    await purchase.locator('[data-notice-editor="new"]').getByLabel('본문', { exact: true }).fill(BODY);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+    await page.screenshot({ path: info.outputPath('studio-notices-360.png'), fullPage: true });
+
+    // Read failure is reported; a revoked grant cannot open the page.
+    await control({ shop: { noticeFail: 'read' } });
+    await page.reload();
+    await expect(page.locator('main').getByRole('alert')).toContainText('안내 버전을 불러오지 못했습니다');
+    await control({ shop: { noticeFail: null }, grant: { revoked: true } });
+    expect((await page.goto('/studio/settings/notices'))!.status()).toBe(403);
+    await context.close();
+  } finally {
+    await control({ shop: 'reset', consent: false, grant: null, resetMfa: true });
+  }
+});
+const activeId = (state: { shop: { notices: { kind: string; status: string; id: string }[]; builtinPurchaseRetired: unknown } }) =>
+  state.shop.notices.find((d) => d.kind === 'purchase' && d.status === 'active')?.id ?? (state.shop.builtinPurchaseRetired ? null : 'mock-purchase-v1');
+
+test('EXPIRY-01: 24-hour payment deadline shown in KST; scheduled cancellation without visits; held notices, notice at the deadline, confirmation after it, no-deposit cancel, deposits after cancellation (refund and reopen); 360 px (local mock)', async ({ browser }, info) => {
+  test.setTimeout(180_000);
+  const app = 'http://127.0.0.1:3277';
+  const mock = 'http://127.0.0.1:54329';
+  const control = (body: object) => fetch(`${mock}/__control`, { method: 'POST', body: JSON.stringify(body) });
+  const mockState = async () => (await fetch(`${mock}/__state`)).json();
+  type ShopOrder = { id: string; order_number: string; status: string; cancel_reason: string | null; payment_due_at: string; created_at: string };
+  const shopOrder = async (id: string) => ((await mockState()).shop.shopOrders as ShopOrder[]).find((o) => o.id === id)!;
+  await control({ provider: 'google', resetMfa: true, grant: null, withOrder: false, consent: true, products: [], rpc: [], storage: [], shop: 'reset' });
+  await control({ shop: { seed: 'two' } });
+  try {
+    const { context, page } = await operatorPage(browser, app, '/books/bimoji-monthly-01');
+    const place = async () => {
+      await page.goto('/books/bimoji-monthly-01');
+      const form = page.locator('form', { has: page.getByRole('heading', { name: '계좌이체로 주문' }) });
+      await expect(form.locator('[data-deadline-rule]')).toContainText('주문 후 24시간 안에 입금해 주세요');
+      await form.getByRole('radio', { name: '테스트은행' }).check();
+      await form.getByLabel('입금자명').fill('합성 입금자');
+      await form.getByRole('checkbox').check();
+      await form.getByRole('button', { name: '₩1,500 주문하기' }).click();
+      await expect(page).toHaveURL(/\/orders\/[0-9a-f-]{36}$/);
+      return page.url().split('/').at(-1)!;
+    };
+    const kst = (iso: string) => new Intl.DateTimeFormat('ko-KR', { year: 'numeric', month: 'numeric', day: 'numeric', weekday: 'short',
+      hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Seoul' }).format(new Date(iso));
+
+    // A. The deadline: stored created_at + 24 h, shown once in Asia/Seoul on the order, the instructions and the library.
+    const a = await place();
+    const stored = await shopOrder(a);
+    expect(Date.parse(stored.payment_due_at) - Date.parse(stored.created_at)).toBe(24 * 3600 * 1000);
+    await expect(page.locator('[data-deadline="open"]')).toContainText(`입금 기한 ${kst(stored.payment_due_at)} KST`);
+    await expect(page.locator('[data-deadline="open"]')).toContainText(/23시간 5\d분 남음/);
+    await expect(page.getByRole('region', { name: '입금 안내' })).toContainText(kst(stored.payment_due_at));
+    await page.setViewportSize({ width: 360, height: 800 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
+    await page.screenshot({ path: info.outputPath('order-deadline-360.png'), fullPage: true });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/library');
+    await expect(page.locator('[data-library-deadline="open"]')).toContainText(`${kst(stored.payment_due_at)} KST까지 입금해 주세요`);
+
+    // A notice before the deadline holds the order: the scheduler skips it after the deadline.
+    await page.goto(`/orders/${a}`);
+    await page.getByRole('button', { name: '입금했습니다' }).click();
+    await expect(page.locator('[data-deadline="reported"]')).toContainText('자동으로 취소되지 않고');
+    await expect(page.locator('[data-deadline="reported"]')).toContainText('알림은 입금 확인이 아니며');
+    await control({ shop: { orderDue: { order: a, offsetMs: -3_600_000 } } });
+    await control({ shop: { runExpiry: true } });
+    expect((await shopOrder(a)).status).toBe('awaiting_payment');
+    await page.goto('/studio/orders?status=awaiting_payment&open=1');
+    const panel = page.getByRole('region', { name: /입금 기한 · 자동 취소/ });
+    await expect(panel).toHaveAttribute('data-expiry-status', 'running');
+    await expect(panel).toContainText('기한이 지난 입금 알림 주문 1건');
+    const rowA = page.getByRole('row').filter({ hasText: stored.order_number });
+    await expect(rowA.locator('[data-deadline="held"]')).toContainText('통장 확인 필요');
+    // The operator found no deposit: cancelled with a reference; the customer sees why.
+    await page.goto(`/studio/orders/${a}`);
+    const noDeposit = page.getByRole('region', { name: '입금 없음 처리' });
+    await expect(noDeposit).toContainText('자동으로 취소되지 않습니다');
+    // The required checkbox blocks an unchecked submit in the browser (the action re-checks it: CN_CHECK_REQUIRED).
+    await expect(noDeposit.getByRole('checkbox')).toHaveAttribute('required', '');
+    await noDeposit.getByLabel('확인 메모').fill('TEST statement checked');
+    await noDeposit.getByRole('checkbox').check();
+    await noDeposit.getByRole('button', { name: '입금 없음 · 주문 취소' }).click();
+    await expect(page.getByRole('status').filter({ hasText: '입금이 없음을 기록하고' })).toBeVisible();
+    expect((await shopOrder(a)).cancel_reason).toBe('no_deposit');
+    // Then a deposit turns up for it after all: recorded as owed back, then the refund transfer.
+    const late = page.getByRole('region', { name: '취소 후 입금' });
+    await late.getByLabel('입금 확인 참조').fill('TEST-late-a');
+    await late.getByLabel('통장에 실제로 들어온 금액(원)').fill('2,000');
+    await late.getByRole('radio', { name: /입금액 돌려드리기/ }).check();
+    await late.getByRole('checkbox').check();
+    await late.getByRole('button', { name: '취소 후 입금 기록' }).click();
+    await expect(page.getByRole('status').filter({ hasText: '환불할 금액으로 기록했습니다' })).toBeVisible();
+    await expect(late.locator('[data-late-deposit="late_deposit_refund_due"]')).toContainText('₩2,000');
+    await page.screenshot({ path: info.outputPath('studio-late-deposit-1440.png'), fullPage: true });
+    await page.goto('/studio/orders');
+    await expect(page.locator('[data-refunds-due="1"]')).toContainText(stored.order_number);
+    await page.goto(`/studio/orders/${a}`);
+    await late.getByLabel('환불 이체 참조').fill('TEST-refund-a');
+    await late.getByRole('checkbox').check();
+    await late.getByRole('button', { name: '환불 완료 기록' }).click();
+    await expect(page.getByRole('status').filter({ hasText: '환불 이체 완료를 기록했습니다' })).toBeVisible();
+    await expect(page.getByRole('region', { name: '입금 처리 기록' })).toContainText('환불 완료');
+    await page.goto(`/orders/${a}`);
+    await expect(page.locator('[data-cancelled="no_deposit"]')).toContainText('입금이 확인되지 않아 취소된 주문');
+    await expect(page.getByRole('button', { name: '입금했습니다' })).toHaveCount(0);
+
+    // B. A notice pressed at the deadline (page loaded before it): refused, and the order is cancelled in that call.
+    const b = await place();
+    await expect(page.locator('[data-deadline="open"]')).toBeVisible();
+    await control({ shop: { orderDue: { order: b, offsetMs: -1 } } });
+    await page.getByRole('button', { name: '입금했습니다' }).click();
+    await expect(page.locator('main').getByRole('alert').first()).toContainText('입금 기한이 지나 주문이 자동으로 취소되었습니다');
+    await expect(page.locator('[data-cancelled="payment_expired"]')).toBeVisible();
+    expect(((await mockState()).shop.notifications as Record<string, unknown>)[b]).toBeUndefined();
+
+    // D. Past the deadline but not yet swept: the customer is told not to pay; an operator confirmation records the expiry instead.
+    const d = await place();
+    await control({ shop: { orderDue: { order: d, offsetMs: -1000 } } });
+    await page.reload();
+    await expect(page.locator('[data-deadline="expiring"]')).toContainText('이 주문으로는 입금하지 마세요');
+    await expect(page.getByRole('region', { name: '입금 안내' })).toHaveCount(0);
+    await page.goto(`/studio/orders/${d}`);
+    const confirm = page.getByRole('region', { name: '입금 확인' });
+    await expect(confirm).toContainText('확인 대신 취소가 기록됩니다');
+    await confirm.getByLabel('입금 확인 참조').fill('TEST-late-confirm');
+    await confirm.getByLabel('통장에 실제로 들어온 금액(원)').fill('1,500');
+    await confirm.getByRole('checkbox').check();
+    await confirm.getByRole('button', { name: '입금 확인' }).click();
+    await expect(page.locator('main').getByRole('alert')).toContainText('확인 대신 자동 취소되었습니다');
+    expect((await shopOrder(d)).cancel_reason).toBe('payment_expired');
+
+    // C. Nobody visits: the scheduler alone cancels it (no session, audit without an actor). A real deposit then reopens it.
+    const c = await place();
+    await control({ shop: { orderDue: { order: c, offsetMs: -1 } } });
+    await control({ shop: { runExpiry: true } });
+    await control({ shop: { runExpiry: true } });
+    const state = await mockState();
+    expect(state.shop.shopOrders.find((o: ShopOrder) => o.id === c).cancel_reason).toBe('payment_expired');
+    expect(state.audit.filter((row: { kind: string; actor: string | null; detail: { order?: string } }) => row.kind === 'order_expired' && row.detail.order === c)
+      .map((row: { actor: string | null }) => row.actor)).toEqual([null]);
+    await page.goto(`/orders/${c}`);
+    await expect(page.locator('[data-cancelled="payment_expired"]')).toContainText('24시간 안에 입금이 확인되지 않아 자동으로 취소');
+    await expect(page.getByRole('heading', { name: '교재 받기' })).toHaveCount(0);
+    await page.goto(`/studio/orders/${c}`);
+    await late.getByLabel('입금 확인 참조').fill('TEST-late-c');
+    await late.getByLabel('통장에 실제로 들어온 금액(원)').fill('1,500');
+    await late.getByRole('radio', { name: /주문 다시 열기/ }).check();
+    await late.getByRole('checkbox').check();
+    await late.getByRole('button', { name: '취소 후 입금 기록' }).click();
+    await expect(page.getByRole('status').filter({ hasText: '주문을 다시 열었습니다' })).toBeVisible();
+    await page.goto(`/orders/${c}`);
+    await expect(page.getByRole('heading', { name: '교재 받기' })).toBeVisible();
+    await expect(page.locator('[data-refund-state="open"]')).toContainText('단순 변심으로도 환불을 요청할 수 있습니다');
+    await expect(page.getByLabel('사유').locator('option[value="change"]')).toHaveCount(1);
+    await page.goto('/studio/audit');
+    await expect(page.locator('main')).toContainText('입금 기한 만료로 자동 취소');
     await context.close();
   } finally {
     await control({ shop: 'reset', consent: false, grant: null, resetMfa: true });

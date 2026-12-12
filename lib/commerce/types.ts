@@ -11,6 +11,8 @@ export type OrderRow = {
   id: string; order_number: string; user_id: string; title_snapshot: string; price_krw: number; status: OrderStatus;
   refund_reason: 'change' | 'remedy' | null; created_at: string; paid_at: string | null; first_receipt_at: string | null;
   transfer_reported_at?: string | null;
+  /** Migration 11: deadline (UTC, created_at + 24 h) and how the order was cancelled. Absent before the migration. */
+  payment_due_at?: string | null; cancelled_at?: string | null; cancel_reason?: 'customer' | 'payment_expired' | 'no_deposit' | null;
 };
 
 /** Payment-destination snapshot of one order (public.order_payments); never changes after the order. */

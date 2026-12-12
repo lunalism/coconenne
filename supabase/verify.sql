@@ -1,7 +1,9 @@
--- Read-only check after running all nine migrations in the SQL Editor (before migration 8, use
+-- Read-only check after running all eleven migrations in the SQL Editor (before migration 8, use
 -- supabase/checks/operator_notifications_state.sql; before migration 9, use
--- supabase/checks/seller_settings_state.sql: the last five notification values need migration 8 and the
--- last five seller values need migration 9).
+-- supabase/checks/seller_settings_state.sql; before migration 10, use supabase/checks/consent_studio_state.sql;
+-- before migration 11, use supabase/checks/order_expiry_state.sql: the five notification values need migration 8,
+-- the next five seller values migration 9, the next five notice values migration 10 and the last seven
+-- payment-deadline values migration 11).
 -- Expected: tables 12, tables_without_rls 0, bucket_public false, functions 19,
 -- anon_reads_orders false, authenticated_writes_orders false,
 -- service_role_inserts_verifications true, definer_reads_auth_sessions true,
@@ -23,7 +25,12 @@
 -- authenticated_claims_notifications false, service_role_claims_notifications true,
 -- authenticated_requeues_notifications true, anon_requeues_notifications false, authenticated_writes_outbox false,
 -- anon_reads_seller_info true, anon_reads_seller_settings false, authenticated_saves_seller true,
--- anon_saves_seller false, api_privileges_on_seller_settings 0.
+-- anon_saves_seller false, api_privileges_on_seller_settings 0,
+-- authenticated_saves_notice_drafts true, anon_saves_notice_drafts false, authenticated_activates_notices true,
+-- anon_activates_notices false, service_role_activates_notices false,
+-- orders_have_deadline true, authenticated_cancels_unpaid true, anon_cancels_unpaid false,
+-- authenticated_records_late_deposits true, anon_reads_payment_reviews false,
+-- authenticated_runs_expiry false, service_role_runs_expiry false.
 select
   (select count(*) from pg_tables where schemaname = 'public' and tablename in (
     'profiles', 'admin_grants', 'products', 'asset_versions', 'orders', 'payment_confirmations', 'download_attempts',
@@ -100,4 +107,18 @@ select
   has_function_privilege('authenticated', 'public.studio_seller_settings_save(jsonb, integer)', 'execute') as authenticated_saves_seller,
   has_function_privilege('anon', 'public.studio_seller_settings_save(jsonb, integer)', 'execute') as anon_saves_seller,
   (select count(*) from information_schema.role_table_grants where table_schema = 'private' and table_name = 'seller_settings'
-    and grantee in ('anon', 'authenticated', 'service_role', 'PUBLIC')) as api_privileges_on_seller_settings;
+    and grantee in ('anon', 'authenticated', 'service_role', 'PUBLIC')) as api_privileges_on_seller_settings,
+  -- Migration 10: notices in Studio. Operators save drafts and activate; nobody else can.
+  has_function_privilege('authenticated', 'public.studio_consent_draft_save(text, text, text, text, text)', 'execute') as authenticated_saves_notice_drafts,
+  has_function_privilege('anon', 'public.studio_consent_draft_save(text, text, text, text, text)', 'execute') as anon_saves_notice_drafts,
+  has_function_privilege('authenticated', 'public.studio_consent_activate(text, text, text, text)', 'execute') as authenticated_activates_notices,
+  has_function_privilege('anon', 'public.studio_consent_activate(text, text, text, text)', 'execute') as anon_activates_notices,
+  has_function_privilege('service_role', 'public.studio_consent_activate(text, text, text, text)', 'execute') as service_role_activates_notices,
+  exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'orders'
+    and column_name = 'payment_due_at' and is_nullable = 'NO') as orders_have_deadline,
+  has_function_privilege('authenticated', 'public.studio_cancel_unpaid(uuid, text)', 'execute') as authenticated_cancels_unpaid,
+  has_function_privilege('anon', 'public.studio_cancel_unpaid(uuid, text)', 'execute') as anon_cancels_unpaid,
+  has_function_privilege('authenticated', 'public.studio_late_deposit(uuid, integer, text, text)', 'execute') as authenticated_records_late_deposits,
+  has_table_privilege('anon', 'public.payment_reviews', 'select') as anon_reads_payment_reviews,
+  has_function_privilege('authenticated', 'private.expire_unpaid_orders(integer)', 'execute') as authenticated_runs_expiry,
+  has_function_privilege('service_role', 'private.expire_unpaid_orders(integer)', 'execute') as service_role_runs_expiry;

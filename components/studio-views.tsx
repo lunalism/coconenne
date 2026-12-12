@@ -21,6 +21,7 @@ import type { CategoryRow } from '@/lib/admin/products';
 import { catalogPathFor, coverUrl, productPath } from '@/lib/commerce/readiness';
 import { productListQuery, type ProductDrawerTab } from '@/lib/admin/paths';
 import { noticeView, type NoticeRow } from '@/lib/admin/notifications';
+import { cancelReasonLabel, deadlineKst, paymentPhase, timeLeft, type CancelReason } from '@/lib/commerce/deadline';
 import s from '@/app/site.module.css';
 
 // Page bodies for the Studio dashboard. They render data they are given and authorize nothing:
@@ -40,7 +41,16 @@ export type OrderListRow = {
   payment?: { bank_name: string; depositor_name: string } | null; transfer_reported_at?: string | null;
   /** The operator's Telegram notification for the customer's notice (migration 8), if one was queued. */
   notice?: Pick<NoticeRow, 'state'> | null;
+  /** Migration 11: payment deadline (UTC) and how the order was cancelled. */
+  payment_due_at?: string | null; cancelled_at?: string | null; cancel_reason?: CancelReason | null;
 };
+/** Operator payment decisions other than a confirmation (public.payment_reviews, migration 11). */
+export type PaymentReviewRow = { kind: 'no_deposit' | 'late_deposit_reinstated' | 'late_deposit_refund_due' | 'late_deposit_refunded';
+  amount_krw: number | null; evidence_ref: string; recorded_at: string };
+/** public.studio_order_expiry_status(): whether the scheduled cancellation runs, and what waits for the operator. */
+export type ExpiryStatus = { ok: true; last_run_at: string | null; overdue: number; held: number;
+  /** Deposits for cancelled orders recorded as owed back and not yet marked refunded. */
+  refunds: { order_id: string; order_number: string; amount_krw: number }[] } | { ok: false; code: string };
 export type AttemptListRow = { id: string; order_number: string; title: string; outcome: string; tone: Tone; created_at: string; received_at: string | null };
 export type AuditListRow = { id: number; occurred_at: string; kind: string; actor: string | null; order: string | null; detail: Record<string, unknown> };
 
@@ -260,6 +270,9 @@ export function SummaryView({ base, range, result, visitors, now = new Date() }:
 // ---------------------------------------------------------------------------------------------
 // 주문·입금
 function waiting(order: OrderListRow, now: Date) {
+  const phase = paymentPhase(order, now);
+  if (phase?.kind === 'open') return `입금 대기 ${since(order.created_at, now)} · 기한까지 ${timeLeft(phase.due, now)}`;
+  if (phase) return `입금 대기 ${since(order.created_at, now)} · 기한 지남`;
   if (order.status === 'awaiting_payment') return `입금 대기 ${since(order.created_at, now)}`;
   if (order.status === 'refund_requested') return `검토 대기 ${since(order.refund_requested_at, now)}`;
   if (order.paid_at) return `확인까지 ${duration((Date.parse(order.paid_at) - Date.parse(order.created_at)) / 1000)}`;
@@ -274,6 +287,37 @@ const listNotice: Partial<Record<NoticeRow['state'], string>> = { queued: '텔�
  * and in the exact-order view; `back` 'order' returns to the latter. Without an action (local review copy)
  * every control is disabled.
  */
+/** One line about the payment deadline or the cancellation, for the list and the exact-order view. */
+function DeadlineNote({ order, now }: { order: OrderListRow; now: Date }) {
+  const phase = paymentPhase(order, now);
+  if (order.status === 'cancelled' && order.cancel_reason) return <span className={s.cellNote} data-cancel-reason={order.cancel_reason}>{cancelReasonLabel[order.cancel_reason]}</span>;
+  if (!phase) return null;
+  if (phase.kind === 'open') return <span className={s.cellNote} title={exactKst(phase.due.toISOString())} data-deadline="open">입금 기한 {shortKst(phase.due.toISOString())}</span>;
+  if (phase.kind !== 'reported') return <span className={s.cellNote} data-tone="danger" data-deadline="expiring">기한 지남 · 자동 취소 대기</span>;
+  return <span className={s.cellNote} data-tone={phase.overdue ? 'danger' : undefined} data-deadline={phase.overdue ? 'held' : 'reported'}>
+    {phase.overdue ? '기한 지남 · 입금 알림 있음 → 통장 확인 필요' : `입금 기한 ${shortKst(phase.due.toISOString())} · 알림 있음`}</span>;
+}
+
+/** Whether the scheduled cancellation runs (last run within 5 minutes) and what it leaves for the operator. */
+export function ExpiryStatusPanel({ status, path, orderHref, now = new Date() }: { status: ExpiryStatus; path: string; orderHref?: (id: string) => string; now?: Date }) {
+  if (!status.ok) return <p className={s.note} role="status" data-expiry-status="error">자동 취소 상태를 읽지 못했습니다 ({status.code}). 마이그레이션 11 적용 여부를 확인해 주세요.</p>;
+  const last = status.last_run_at ? new Date(status.last_run_at) : null;
+  const running = !!last && now.getTime() - last.getTime() < 5 * 60_000;
+  return <section aria-labelledby="expiry-status" className={s.studioSection} data-expiry-status={running ? 'running' : 'stopped'}>
+    <h2 id="expiry-status" className={s.sectionTitle}>입금 기한 · 자동 취소 <span className={s.scope}>주문 후 24시간, 입금 알림 없는 주문만</span></h2>
+    <p className={running ? s.meta : s.note}>{running
+      ? `자동 취소가 동작 중입니다 · 마지막 실행 ${exactKst(last!.toISOString())}`
+      : last ? `자동 취소가 ${exactKst(last.toISOString())} 이후 실행되지 않았습니다. 데이터베이스 예약 작업(pg_cron)을 확인해 주세요. 기한은 주문을 처리할 때도 적용됩니다.`
+        : '자동 취소가 아직 한 번도 실행되지 않았습니다. 데이터베이스 예약 작업(pg_cron)을 설정해 주세요. 기한은 주문을 처리할 때도 적용됩니다.'}</p>
+    <ul className={s.plainList}>
+      {status.overdue > 0 && <li data-tone="danger">기한이 지났는데 아직 취소되지 않은 주문 {count(status.overdue)}건</li>}
+      <li><Link href={href(path, { status: 'awaiting_payment', open: '1' })}>기한이 지난 입금 알림 주문 {count(status.held)}건</Link> · 자동 취소되지 않습니다. 통장을 확인해 입금 확인 또는 ‘입금 없음’ 처리를 해 주세요.</li>
+      <li data-refunds-due={status.refunds.length}>돌려드릴 취소 후 입금 {count(status.refunds.length)}건{status.refunds.map((refund) => <span key={refund.order_id}>
+        {' · '}{orderHref ? <Link href={orderHref(refund.order_id)} className={s.mono}>{refund.order_number}</Link> : <span className={s.mono}>{refund.order_number}</span>} {won(refund.amount_krw)}</span>)}</li>
+    </ul>
+  </section>;
+}
+
 export function ConfirmPaymentForm({ order, action, back }: { order: OrderListRow; action?: Action; back?: 'order' }) {
   return <form action={action} className={s.stack}>
     {back && <input type="hidden" name="return" value={back} />}
@@ -288,8 +332,8 @@ export function ConfirmPaymentForm({ order, action, back }: { order: OrderListRo
   </form>;
 }
 
-export function OrdersView({ base, range, result, products, product, status, open, sort, list, confirm, orderHref, now = new Date() }: {
-  base: string; range: StudioRange; result: Metrics; products: { slug: string; title: string }[];
+export function OrdersView({ base, range, result, products, product, status, open, sort, list, confirm, orderHref, expiry, now = new Date() }: {
+  base: string; range: StudioRange; result: Metrics; products: { slug: string; title: string }[]; expiry?: ExpiryStatus;
   product: string; status: string; open: boolean; sort: string; list: List<OrderListRow>; confirm?: (id: string) => Action;
   /** Exact-order view link (real Studio only; the local review copy has no such page). */
   orderHref?: (id: string) => string; now?: Date;
@@ -302,6 +346,7 @@ export function OrdersView({ base, range, result, products, product, status, ope
       <Select label="교재" name="product" value={product} options={productOptions(products)} />
       <Select label="상태" name="status" value={status} options={Object.entries(orderStatus)} />
     </>} />
+    {expiry && <ExpiryStatusPanel status={expiry} path={path} orderHref={orderHref} now={now} />}
     {!result.ok ? <LoadError what="주문 집계" code={result.code} /> : <section aria-labelledby="order-counts" className={s.studioSection}>
       <h2 id="order-counts" className={s.sectionTitle}>상태별 주문 <span className={s.scope}>이 기간에 생성된 주문의 현재 상태</span></h2>
       <nav className={s.statusChips} aria-label="상태로 거르기">
@@ -340,6 +385,7 @@ export function OrdersView({ base, range, result, products, product, status, ope
                 {order.payment && <span className={s.cellNote}>{order.payment.bank_name} · 입금자 {order.payment.depositor_name}</span>}
                 {order.status === 'awaiting_payment' && order.transfer_reported_at && <span className={s.cellNote} title={exactKst(order.transfer_reported_at)}>고객 입금 알림 {shortKst(order.transfer_reported_at)} (확인 아님)</span>}
                 {order.status === 'awaiting_payment' && order.notice && listNotice[order.notice.state] && <span className={s.cellNote} data-tone="danger">{listNotice[order.notice.state]}</span>}
+                <DeadlineNote order={order} now={now} />
                 {order.refund_reason && <span className={s.cellNote}>{order.refund_reason === 'change' ? '단순 변심' : '안내와 다르거나 정상 제공되지 않음'}</span>}</td>
               <td className={s.num}>{won(order.price_krw)}</td>
               <td><Time at={order.created_at} /></td>
@@ -371,16 +417,84 @@ const noticeOutcome: Record<string, string> = {
  * customer's notice, the payment-confirmation form (same as the list) and the Telegram notification's
  * delivery state with a controlled retry. Renders only what it is given, after requireAdmin().
  */
-export function OrderDetailView({ order, notice, notifyStatus, confirm, retry, saved, outcome, listHref, now = new Date() }: {
+const savedMessage: Record<string, string> = {
+  confirmed: '입금 확인을 기록했습니다.',
+  no_deposit: '입금이 없음을 기록하고 주문을 취소했습니다.',
+  reinstated: '취소 후 입금을 확인해 주문을 다시 열었습니다. 고객이 내 서재에서 교재를 받을 수 있습니다.',
+  refund_due: '취소 후 입금을 환불할 금액으로 기록했습니다. 환불 이체 후 완료를 기록해 주세요.',
+  refunded: '환불 이체 완료를 기록했습니다.',
+};
+const reviewLabel: Record<PaymentReviewRow['kind'], string> = {
+  no_deposit: '입금 없음 확인 · 취소', late_deposit_reinstated: '취소 후 입금 · 주문 재개',
+  late_deposit_refund_due: '취소 후 입금 · 환불 예정', late_deposit_refunded: '취소 후 입금 · 환불 완료',
+};
+
+/** Decisions for one unpaid or cancelled order (migration 11). Without actions (local review copy) every control is disabled. */
+function PaymentDecisions({ order, reviews, cancelUnpaid, lateDeposit, lateRefunded, now }: {
+  order: OrderListRow; reviews: PaymentReviewRow[] | null; cancelUnpaid?: Action; lateDeposit?: Action; lateRefunded?: Action; now: Date;
+}) {
+  const phase = paymentPhase(order, now);
+  const late = reviews?.find((row) => row.kind === 'late_deposit_reinstated' || row.kind === 'late_deposit_refund_due');
+  const refunded = reviews?.find((row) => row.kind === 'late_deposit_refunded');
+  const reopenable = order.cancel_reason === 'payment_expired' || order.cancel_reason === 'no_deposit';
+  return <>
+    {order.status === 'awaiting_payment' && <section aria-labelledby="order-no-deposit" className={s.studioSection}>
+      <h2 id="order-no-deposit" className={s.sectionTitle}>입금 없음 처리</h2>
+      <p className={s.meta}>{phase?.kind === 'reported'
+        ? '고객이 기한 안에 “입금했습니다”를 눌러 이 주문은 자동으로 취소되지 않습니다. 통장에서 입금을 찾지 못했을 때만 취소하세요.'
+        : '입금 알림이 없는 주문은 기한에 자동으로 취소됩니다. 그 전에 입금이 없음을 확인했을 때만 직접 취소하세요.'}</p>
+      <form action={cancelUnpaid} className={`${s.card} ${s.orderPanel} ${s.stack}`} data-cancel-unpaid>
+        <TextInput name="evidence" required maxLength={200} label="확인 메모" disabled={!cancelUnpaid} autoComplete="off"
+          description="예: 12/14 09:00 기준 통장 내역 확인. 계좌번호나 실명을 적지 마세요." />
+        <label><input type="checkbox" name="checked" required disabled={!cancelUnpaid} /> 통장 입금 내역에서 이 주문의 입금이 없음을 확인했습니다</label>
+        <div><PendingButton size="xs" variant="default" disabled={!cancelUnpaid} pendingLabel="취소하는 중…">입금 없음 · 주문 취소</PendingButton></div>
+        {!cancelUnpaid && <p className={s.meta}>{disabledNote}</p>}
+      </form>
+    </section>}
+    {order.status !== 'awaiting_payment' && (order.status === 'cancelled' || late) && <section aria-labelledby="order-late" className={s.studioSection}>
+      <h2 id="order-late" className={s.sectionTitle}>취소 후 입금</h2>
+      {late ? <div className={`${s.card} ${s.orderPanel}`} data-late-deposit={late.kind}>
+        <p><Pill tone={late.kind === 'late_deposit_reinstated' || refunded ? 'ok' : 'danger'}>{refunded ? reviewLabel.late_deposit_refunded : reviewLabel[late.kind]}</Pill></p>
+        <p className={s.meta}>입금액 {won(late.amount_krw ?? 0)} · {exactKst(late.recorded_at)} 기록{refunded ? ` · 환불 ${exactKst(refunded.recorded_at)}` : ''}</p>
+        {late.kind === 'late_deposit_refund_due' && !refunded && <form action={lateRefunded} className={s.stack} data-late-refunded>
+          <TextInput name="evidence" required maxLength={200} label="환불 이체 참조" disabled={!lateRefunded} autoComplete="off"
+            description="은행 이체 참조 번호 등 내부 메모. 계좌번호나 실명을 적지 마세요." />
+          <label><input type="checkbox" name="sent" required disabled={!lateRefunded} /> {won(late.amount_krw ?? 0)}을 고객에게 이체했습니다</label>
+          <div><PendingButton size="xs" disabled={!lateRefunded} pendingLabel="기록하는 중…">환불 완료 기록</PendingButton></div>
+        </form>}
+      </div>
+        : <form action={lateDeposit} className={`${s.card} ${s.orderPanel} ${s.stack}`} data-late-deposit-form>
+          <p className={s.meta}>취소된 주문으로 입금이 들어온 경우에만 기록하세요. 기록하기 전에는 다운로드가 열리지 않고, 입금이 사라지지도 않습니다.</p>
+          <TextInput name="evidence" required maxLength={200} label="입금 확인 참조" disabled={!lateDeposit} autoComplete="off"
+            description="은행 거래 참조 번호 등 내부 메모. 계좌번호나 입금자 실명을 적지 마세요." />
+          <TextInput name="amount" required inputMode="numeric" label="통장에 실제로 들어온 금액(원)" disabled={!lateDeposit} autoComplete="off"
+            description={`주문을 다시 열려면 주문 금액 ${won(order.price_krw)}과 같아야 합니다.`} />
+          <fieldset className={s.fieldset} disabled={!lateDeposit}><legend>처리</legend>
+            <label><input type="radio" name="resolution" value="reinstate" required disabled={!reopenable} /> 주문 다시 열기 (입금 확인 · 고객이 교재를 받을 수 있음)</label>
+            {!reopenable && <p className={s.meta}>고객이 직접 취소한 주문은 다시 열 수 없습니다.</p>}
+            <label><input type="radio" name="resolution" value="refund" required /> 입금액 돌려드리기 (환불 예정으로 기록)</label>
+          </fieldset>
+          <label><input type="checkbox" name="matched" required disabled={!lateDeposit} /> 통장 입금 내역에서 이 주문의 입금을 직접 확인했습니다</label>
+          <div><PendingButton size="xs" disabled={!lateDeposit} pendingLabel="기록하는 중…">취소 후 입금 기록</PendingButton></div>
+          {!lateDeposit && <p className={s.meta}>{disabledNote}</p>}
+        </form>}
+    </section>}
+  </>;
+}
+
+export function OrderDetailView({ order, notice, notifyStatus, confirm, retry, saved, outcome, listHref, reviews = null,
+  cancelUnpaid, lateDeposit, lateRefunded, now = new Date() }: {
   order: OrderListRow; notice: NoticeRow | null; notifyStatus: string; confirm?: Action; retry?: Action;
   saved?: string; outcome?: string; listHref: string; now?: Date;
+  reviews?: PaymentReviewRow[] | null; cancelUnpaid?: Action; lateDeposit?: Action; lateRefunded?: Action;
 }) {
   const awaiting = order.status === 'awaiting_payment';
+  const phase = paymentPhase(order, now);
   const view = noticeView(notice, awaiting, now.getTime());
   const fact = (term: string, value: ReactNode) => <div><dt>{term}</dt><dd>{value}</dd></div>;
   return <div className={s.studioBody}>
     <p className={s.meta}><Link href={listHref}>← 입금 대기 주문 목록</Link></p>
-    {saved === 'confirmed' && <p className={s.note} role="status">입금 확인을 기록했습니다.</p>}
+    {saved && savedMessage[saved] && <p className={s.note} role="status">{savedMessage[saved]}</p>}
     {outcome && noticeOutcome[outcome] && <p className={s.note} role="status">{noticeOutcome[outcome]}</p>}
     <section aria-labelledby="order-facts" className={s.studioSection}>
       <h2 id="order-facts" className={s.sectionTitle}>주문 정보</h2>
@@ -390,6 +504,8 @@ export function OrderDetailView({ order, notice, notifyStatus, confirm, retry, s
         {fact('주문 금액', <span className={s.mono}>{won(order.price_krw)}</span>)}
         {fact('상태', <Pill tone={orderTone[order.status]}>{orderStatus[order.status]}</Pill>)}
         {fact('주문 시각', exactKst(order.created_at))}
+        {order.payment_due_at && fact('입금 기한', <>{deadlineKst(order.payment_due_at)}{awaiting && <> <DeadlineNote order={order} now={now} /></>}</>)}
+        {order.status === 'cancelled' && fact('취소', `${order.cancel_reason ? cancelReasonLabel[order.cancel_reason] : '—'}${order.cancelled_at ? ` · ${exactKst(order.cancelled_at)}` : ''}`)}
         {order.payment && fact('입금 은행', order.payment.bank_name)}
         {order.payment && fact('입금자명', order.payment.depositor_name)}
         {fact('고객 입금 알림', order.transfer_reported_at ? `${exactKst(order.transfer_reported_at)} (확인 아님)` : '없음')}
@@ -400,7 +516,14 @@ export function OrderDetailView({ order, notice, notifyStatus, confirm, retry, s
     {awaiting && <section aria-labelledby="order-confirm" className={s.studioSection}>
       <h2 id="order-confirm" className={s.sectionTitle}>입금 확인</h2>
       <p className={s.meta}>고객 알림이나 텔레그램 메시지는 입금 확인이 아닙니다. 통장 입금 내역에서 은행, 입금자명, 금액을 직접 대조한 뒤에만 확인하세요.</p>
+      {phase?.kind === 'expiring' && <p className={s.note} role="status">입금 기한이 지났고 고객 입금 알림이 없어 곧 자동으로 취소됩니다. 지금 확인을 누르면 확인 대신 취소가 기록됩니다. 실제로 입금이 들어왔다면 취소된 뒤 ‘취소 후 입금’으로 기록하세요.</p>}
       <div className={`${s.card} ${s.orderPanel}`}><ConfirmPaymentForm order={order} action={confirm} back="order" /></div>
+    </section>}
+    <PaymentDecisions order={order} reviews={reviews} cancelUnpaid={cancelUnpaid} lateDeposit={lateDeposit} lateRefunded={lateRefunded} now={now} />
+    {reviews && reviews.length > 0 && <section aria-labelledby="order-reviews" className={s.studioSection}>
+      <h2 id="order-reviews" className={s.sectionTitle}>입금 처리 기록</h2>
+      <ul className={s.plainList} data-payment-reviews>{reviews.map((row) => <li key={`${row.kind}-${row.recorded_at}`}>
+        {exactKst(row.recorded_at)} · {reviewLabel[row.kind]}{row.amount_krw !== null ? ` · ${won(row.amount_krw)}` : ''} · 참조 {row.evidence_ref}</li>)}</ul>
     </section>}
     <section aria-labelledby="order-notice" className={s.studioSection}>
       <h2 id="order-notice" className={s.sectionTitle}>운영자 알림 (텔레그램)</h2>

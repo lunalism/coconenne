@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation';
-import { confirmPayment, retryTransferNotice } from '@/app/studio/actions';
+import { cancelUnpaid, confirmPayment, markLateRefunded, recordLateDeposit, retryTransferNotice } from '@/app/studio/actions';
+import { orderReviews } from '@/lib/admin/expiry';
 import { StudioShell } from '@/components/studio-shell';
 import { OrderDetailView, href, type OrderListRow } from '@/components/studio-views';
 import type { NoticeRow } from '@/lib/admin/notifications';
@@ -31,12 +32,13 @@ export default async function StudioOrder({ params, searchParams }: {
   const path = studioOrderPath(id);
   const { supabase, access } = await requireAdmin(path);
   const query = await searchParams;
-  const [{ data: row, error }, { data: noticeRow, error: noticeError }] = await Promise.all([
+  const [{ data: row, error }, { data: noticeRow, error: noticeError }, reviews] = await Promise.all([
     supabase.from('orders')
-      .select('id, order_number, title_snapshot, status, price_krw, created_at, paid_at, refund_requested_at, refund_reason, transfer_reported_at, consent_records(kind, document_id), order_payments(bank_name, depositor_name)')
+      .select('id, order_number, title_snapshot, status, price_krw, created_at, paid_at, refund_requested_at, refund_reason, transfer_reported_at, payment_due_at, cancelled_at, cancel_reason, consent_records(kind, document_id), order_payments(bank_name, depositor_name)')
       .eq('id', id).maybeSingle<Row>(),
     supabase.from('notification_outbox').select('state, attempts, last_error, last_attempt_at, accepted_at, lease_until')
       .eq('order_id', id).eq('kind', 'transfer_reported').maybeSingle<NoticeRow>(),
+    orderReviews(supabase, id),
   ]);
   if (error) throw new Error(`Studio order query failed: ${error.code ?? 'unknown'}`);
   if (!row) notFound();
@@ -49,6 +51,7 @@ export default async function StudioOrder({ params, searchParams }: {
     <OrderDetailView order={order} notice={noticeError ? null : noticeRow ?? null}
       notifyStatus={noticeError ? `알림 상태를 읽지 못했습니다 (${noticeError.code ?? 'unknown'}).` : telegramStatusLabel[status]}
       confirm={confirmPayment.bind(null, id)} retry={retryTransferNotice.bind(null, id)}
-      saved={query.saved} outcome={query.notice} listHref={href(studioPath('orders'), { status: 'awaiting_payment', open: '1' })} />
+      saved={query.saved} outcome={query.notice} reviews={reviews}
+      cancelUnpaid={cancelUnpaid.bind(null, id)} lateDeposit={recordLateDeposit.bind(null, id)} lateRefunded={markLateRefunded.bind(null, id)} listHref={href(studioPath('orders'), { status: 'awaiting_payment', open: '1' })} />
   </StudioShell>;
 }

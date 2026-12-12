@@ -7,6 +7,7 @@
 // Relative .ts imports so node --test can load it (tests/studio-dashboard.test.ts).
 import type { PaymentAccountRow } from '@/components/studio-accounts';
 import { emptySeller, type SellerValues } from '../commerce/seller.ts';
+import type { NoticeDoc } from '../commerce/notices.ts';
 import type { CategoryRow } from '../admin/products.ts';
 import { lastPage, pageRows, type SortOption } from '../admin/list.ts';
 import { issues } from '../catalog.ts';
@@ -252,6 +253,9 @@ export function studioFixture(scenario: Scenario, now = new Date()) {
     seller: scenario === 'error' ? { ok: false as const, code: 'PGRST202' }
       : { ok: true as const, values: scenario === 'populated' ? syntheticSeller() : emptySeller(), revision: scenario === 'populated' ? 3 : 0,
         updated_at: scenario === 'populated' ? iso(now.getTime() - 86_400_000) : null },
+    // Notice versions (migration 10): populated = an active, a retired and a draft version (synthetic text), empty = none.
+    notices: scenario === 'error' ? { ok: false as const, code: 'PGRST202' }
+      : { ok: true as const, docs: scenario === 'populated' ? syntheticNotices(now) : [], published: scenario === 'populated' ? 4 : 0, paid: scenario === 'populated' ? 12 : 0 },
   };
 }
 
@@ -307,4 +311,20 @@ export function demoProductDetails(scenario: Scenario, slugs: readonly string[])
     return [slug, { ...base, category: 'handwriting', issue_month: month ? Number(month[1]) : null,
       duration_months: null, dated: null, year_from: null, month_from: null, year_to: null, month_to: null, colour: null }];
   }));
+}
+
+/** Synthetic notice versions for the review copy (TEST ONLY text, not legal text; hashes are placeholders). */
+function syntheticNotices(now: Date): NoticeDoc[] {
+  const at = (days: number) => iso(now.getTime() - days * 86_400_000);
+  const doc = (id: string, kind: NoticeDoc['kind'], status: NoticeDoc['status'], n: number, extra: Partial<NoticeDoc>): NoticeDoc => ({
+    id, kind, status, title: `합성 ${kind === 'purchase' ? '구매' : '다운로드'} 안내 ${n}`,
+    body: `TEST ONLY 검토용 합성 문구 ${n}입니다. 실제 안내가 아닙니다.\n- 줄바꿈이 그대로 보이는지 확인하는 둘째 줄\n- 셋째 줄`,
+    body_sha256: String(n).repeat(64).slice(0, 64), approval_note: null, created_at: at(40), activated_at: null, retired_at: null, accepted: 0, ...extra,
+  });
+  return [
+    doc('synthetic-purchase-v2', 'purchase', 'active', 2, { approval_note: 'TEST ONLY 합성 승인 기록', activated_at: at(10), accepted: 7 }),
+    doc('synthetic-purchase-v3', 'purchase', 'draft', 3, { created_at: at(1) }),
+    doc('synthetic-purchase-v1', 'purchase', 'retired', 1, { approval_note: 'TEST ONLY 합성 승인 기록', activated_at: at(30), retired_at: at(10), accepted: 34 }),
+    doc('synthetic-download-v1', 'download', 'active', 4, { approval_note: 'TEST ONLY 합성 승인 기록', activated_at: at(30), accepted: 19 }),
+  ];
 }

@@ -24,6 +24,12 @@ Compare bank statement with pending orders; investigate mismatches. Confirm exac
 - **Stop sending:** remove `TELEGRAM_BOT_TOKEN` in Vercel and redeploy (notices keep working; rows stay queued). **Token leak:** revoke in @BotFather, set the new value, redeploy.
 - **Never:** set a webhook on this bot, add commands that change orders, or forward messages that contain order data outside the operator's chat.
 
+## Payment deadline and automatic cancellation (DEC-061, migration 11)
+- **Scheduler:** Supabase Cron job `coconenne-expire-unpaid-orders` runs `private.expire_unpaid_orders()` every minute (SUPABASE_SETUP §1.9). Studio → 주문·입금 shows whether it ran in the last five minutes; if not, check Dashboard → Cron → History (`cron.job_run_details`). Deadlines are also enforced whenever an order is touched, so a stopped scheduler delays the cancellation of untouched orders but never changes an outcome.
+- **Held orders:** an order whose customer pressed “입금했습니다” before its deadline is never cancelled automatically. Studio lists “기한이 지난 입금 알림 주문”: check the bank; confirm the deposit, or record “입금 없음 · 주문 취소” with a reference.
+- **Deposit for a cancelled order:** open the order in Studio → 취소 후 입금. Reopen it (only after cancellation for non-payment, exact amount, and if the customer has not ordered the product again) or record it as owed back; after the bank transfer, record “환불 완료”. Studio lists deposits still owed. Nothing here moves money.
+- **Customer message:** the order page tells customers of cancelled orders to contact support with the order number if they already paid; there is no automatic customer notification.
+
 ## Refund handling
 Classify pre-receipt/simple-change-of-mind versus required-remedy case. Suspend new delivery under lock. Resolve active/ambiguous attempts without assumptions. Execute bank refund in authorized banking workflow, then confirm actual settlement reference and revoke entitlement. An application status update is not a money transfer.
 

@@ -3,11 +3,15 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { cleanLabel } from '@/lib/admin/labels';
-import { productsReturnUrl, studioBase, studioOrderPath, studioPath, studioPaymentAccountsPath, studioSecurityPath, studioSellerPath } from '@/lib/admin/paths';
+import { productsReturnUrl, studioBase, studioOrderPath, studioPath, studioPaymentAccountsPath, studioNoticesPath, studioSecurityPath, studioSellerPath } from '@/lib/admin/paths';
 import { requireAdmin } from '@/lib/auth/session';
 import { errorCode } from '@/lib/commerce/errors';
 import { isUuid } from '@/lib/commerce/labels';
 import { wonAmount } from '@/lib/commerce/readiness';
+import {
+  cleanNoticeBody, cleanNoticeNote, cleanNoticeTitle, isNoticeKind, noticeDraftErrors, noticeNoteError,
+  type NoticeActivateState, type NoticeDraftState,
+} from '@/lib/commerce/notices';
 import { parseSeller, sellerFormInput, sellerKeys, type SellerKey, type SellerSaveState } from '@/lib/commerce/seller';
 import { verifyStoredAsset } from '@/lib/admin/assets';
 import { createServiceClient } from '@/lib/supabase/service';
@@ -33,10 +37,59 @@ export async function confirmPayment(id: string, form: FormData) {
   if (form.get('matched') !== 'on') redirect(`${back}?error=CN_MATCH_REQUIRED`);
   const amount = wonAmount(form.get('amount'));
   if (amount === null) redirect(`${back}?error=CN_AMOUNT_MISMATCH`);
-  const { error } = await supabase.rpc('confirm_payment', { p_order: id, p_evidence_ref: String(form.get('evidence') ?? ''), p_amount_krw: amount });
+  const { data, error } = await supabase.rpc('confirm_payment', { p_order: id, p_evidence_ref: String(form.get('evidence') ?? ''), p_amount_krw: amount });
   if (error) redirect(`${back}?error=${errorCode(error)}`);
   revalidatePath(studioBase, 'layout');
+  // 'expired' (migration 11): the deadline had passed without a customer notice, so the database cancelled the
+  // order in this call instead of confirming it. A real deposit is then recorded as a deposit after cancellation.
+  if (data === 'expired') redirect(`${studioOrderPath(id.toLowerCase())}?error=CN_ORDER_EXPIRED`);
   redirect(back === studioPath('orders') ? back : `${back}?saved=confirmed`);
+}
+
+// Migration 11 (DEC-061): operator decisions on unpaid and cancelled orders. Each re-checks full Studio
+// authorization and the order state in SQL under the order row lock; repeats change nothing.
+const orderDetail = (id: string) => {
+  if (!isUuid(id) || id !== id.toLowerCase()) redirect(`${studioPath('orders')}?error=CN_ORDER_NOT_FOUND`);
+  return studioOrderPath(id);
+};
+
+/** No deposit arrived (checked in the bank account): cancel an unpaid order, typically one held by a customer notice. */
+export async function cancelUnpaid(id: string, form: FormData) {
+  const back = orderDetail(id);
+  const { supabase } = await requireAdmin(back);
+  if (form.get('checked') !== 'on') redirect(`${back}?error=CN_CHECK_REQUIRED`);
+  const { error } = await supabase.rpc('studio_cancel_unpaid', { p_order: id, p_evidence_ref: String(form.get('evidence') ?? '') });
+  if (error) redirect(`${back}?error=${errorCode(error)}`);
+  revalidatePath(studioBase, 'layout');
+  redirect(`${back}?saved=no_deposit`);
+}
+
+/** A deposit found for a cancelled order: reopen the order as paid, or record it as owed back. Never automatic. */
+export async function recordLateDeposit(id: string, form: FormData) {
+  const back = orderDetail(id);
+  const { supabase } = await requireAdmin(back);
+  if (form.get('matched') !== 'on') redirect(`${back}?error=CN_CHECK_REQUIRED`);
+  const resolution = form.get('resolution');
+  if (resolution !== 'reinstate' && resolution !== 'refund') redirect(`${back}?error=CN_INVALID_STATUS`);
+  const amount = wonAmount(form.get('amount'));
+  if (amount === null || amount < 1) redirect(`${back}?error=CN_AMOUNT_MISMATCH`);
+  const { data, error } = await supabase.rpc('studio_late_deposit', {
+    p_order: id, p_amount_krw: amount, p_evidence_ref: String(form.get('evidence') ?? ''), p_resolution: resolution,
+  });
+  if (error) redirect(`${back}?error=${errorCode(error)}`);
+  revalidatePath(studioBase, 'layout');
+  redirect(`${back}?saved=${data === 'late_deposit_reinstated' ? 'reinstated' : 'refund_due'}`);
+}
+
+/** The refund transfer for a deposit recorded as owed was made. */
+export async function markLateRefunded(id: string, form: FormData) {
+  const back = orderDetail(id);
+  const { supabase } = await requireAdmin(back);
+  if (form.get('sent') !== 'on') redirect(`${back}?error=CN_CHECK_REQUIRED`);
+  const { error } = await supabase.rpc('studio_late_deposit_refunded', { p_order: id, p_evidence_ref: String(form.get('evidence') ?? '') });
+  if (error) redirect(`${back}?error=${errorCode(error)}`);
+  revalidatePath(studioBase, 'layout');
+  redirect(`${back}?saved=refunded`);
 }
 
 /**
@@ -253,5 +306,72 @@ export async function saveSellerSettings(_previous: SellerSaveState, form: FormD
   const changed = result.changed.filter((key): key is SellerKey => (sellerKeys as readonly string[]).includes(key));
   if (changed.length === 0) return { status: 'unchanged', values: parsed.values, revision: result.revision };
   revalidatePath('/', 'layout');
-  return { status: 'saved', values: parsed.values, revision: result.revision, changed };
+  // The save returns no time (migration 9 is applied and unchanged): read the stored instant back, and use it only
+  // when it belongs to this revision (another save may have followed).
+  const { data: stored } = await supabase.rpc('studio_seller_settings');
+  const row = stored as { revision?: unknown; updated_at?: unknown } | null;
+  const updated_at = row && Number(row.revision) === result.revision && typeof row.updated_at === 'string' ? row.updated_at : null;
+  return { status: 'saved', values: parsed.values, revision: result.revision, changed, updated_at };
 }
+
+const sha256Pattern = /^[0-9a-f]{64}$/;
+
+/**
+ * Studio → 설정 → 구매·다운로드 안내: save a draft (create, or replace a draft whose text hash the form was loaded
+ * with). Full Studio authorization here and in SQL (public.studio_consent_draft_save). Drafts are never shown to
+ * customers or accepted; nothing is activated, published or priced here.
+ */
+export async function saveNoticeDraft(_previous: NoticeDraftState, form: FormData): Promise<NoticeDraftState> {
+  const { supabase } = await requireAdmin(studioNoticesPath);
+  const kind = form.get('kind');
+  const expected = String(form.get('expected') ?? '');
+  if (!isNoticeKind(kind) || (expected && !sha256Pattern.test(expected))) return { status: 'error', code: 'CN_CONSENT_FIELDS' };
+  const draft = { id: String(form.get('id') ?? '').trim(), kind, title: cleanNoticeTitle(form.get('title')), body: cleanNoticeBody(form.get('body')) };
+  const errors = noticeDraftErrors(draft);
+  if (Object.keys(errors).length > 0) return { status: 'invalid', errors };
+  const { data, error } = await supabase.rpc('studio_consent_draft_save', {
+    p_id: draft.id, p_kind: draft.kind, p_title: draft.title, p_body: draft.body, p_expected_sha256: expected || null,
+  });
+  if (error) return { status: 'error', code: errorCode(error) };
+  const result = data as { id: string; body_sha256: string; changed: boolean };
+  revalidatePath(studioNoticesPath);
+  return { status: 'saved', id: result.id, sha: result.body_sha256, changed: result.changed };
+}
+
+/** Delete a draft (never an active or retired version), guarded by the text hash the page showed. */
+export async function deleteNoticeDraft(_previous: NoticeDraftState, form: FormData): Promise<NoticeDraftState> {
+  const { supabase } = await requireAdmin(studioNoticesPath);
+  const id = String(form.get('id') ?? '');
+  const expected = String(form.get('expected') ?? '');
+  if (!sha256Pattern.test(expected)) return { status: 'error', code: 'CN_CONSENT_FIELDS' };
+  const { error } = await supabase.rpc('studio_consent_draft_delete', { p_id: id, p_expected_sha256: expected });
+  if (error) return { status: 'error', code: errorCode(error) };
+  revalidatePath(studioNoticesPath);
+  return { status: 'saved', id, sha: expected, changed: true };
+}
+
+/**
+ * Activate a draft: a separate, explicit action. Needs the exact text hash the operator reviewed, the version they
+ * saw active (retired in the same transaction), an approval note and the review confirmation. From then on new
+ * orders (purchase) or downloads (download) record this version; earlier records keep theirs. Does not publish
+ * products or change prices or accounts.
+ */
+export async function activateNotice(_previous: NoticeActivateState, form: FormData): Promise<NoticeActivateState> {
+  const { supabase } = await requireAdmin(studioNoticesPath);
+  const id = String(form.get('id') ?? '');
+  const sha = String(form.get('sha') ?? '');
+  const active = String(form.get('active') ?? '');
+  if (!sha256Pattern.test(sha)) return { status: 'error', code: 'CN_CONSENT_FIELDS' };
+  if (form.get('reviewed') !== 'on') return { status: 'invalid', error: '미리보기의 문구를 검토하고 승인했다는 확인란을 선택해 주세요. 아무것도 활성화되지 않았습니다.' };
+  const note = cleanNoticeNote(form.get('note'));
+  const noteError = noticeNoteError(note);
+  if (noteError) return { status: 'invalid', error: `${noteError} 아무것도 활성화되지 않았습니다.` };
+  const { data, error } = await supabase.rpc('studio_consent_activate', {
+    p_id: id, p_expected_sha256: sha, p_expected_active: active || null, p_approval_note: note,
+  });
+  if (error) return { status: 'error', code: errorCode(error) };
+  const result = data as { id: string; retired: string | null };
+  revalidatePath('/', 'layout');
+  return { status: 'activated', id: result.id, retired: result.retired };
+}
+

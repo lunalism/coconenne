@@ -9,6 +9,7 @@ import {
   type AttemptListRow, type AuditListRow, type List, type Metrics, type OrderListRow,
 } from '@/components/studio-views';
 import { auditKinds } from '@/lib/admin/audit';
+import { expiryStatus } from '@/lib/admin/expiry';
 import type { StudioMetrics } from '@/lib/admin/metrics';
 import { productListQuery, studioOrderPath, studioPath, studioSections } from '@/lib/admin/paths';
 import { lastPage, pageRows, parsePage, parseSort } from '@/lib/admin/list';
@@ -28,7 +29,7 @@ export const maxDuration = 300;
 
 const descriptions: Record<string, string> = {
   '': '지금 처리할 일과 선택 기간의 입금 확인·주문·다운로드.',
-  orders: '입금 확인은 실제 입금 내역과 대조한 뒤에만 진행하세요. 고객의 “입금했습니다”는 운영자에게 텔레그램으로 알리며, 고객에게 보내는 알림은 아직 연결되지 않았습니다.',
+  orders: '입금 확인은 실제 입금 내역과 대조한 뒤에만 진행하세요. 입금 알림이 없는 미입금 주문은 주문 후 24시간이 지나면 자동으로 취소됩니다. 고객의 “입금했습니다”는 운영자에게 텔레그램으로 알리며, 고객에게 보내는 알림은 아직 연결되지 않았습니다.',
   products: '분류별 상품, 공개에 필요한 가격·파일·검증·안내와 상품별 성과.',
   downloads: '유료 교재 다운로드 시도와 전체 파일 수신 확인을 구분합니다.',
   analytics: 'Umami 방문 분석의 설정 상태와 대시보드 링크입니다. 방문 수치는 추정치이며 거래 기록과 섞지 마세요.',
@@ -121,8 +122,9 @@ async function StudioData({ section: key, supabase, query }: { section: string; 
     // open=1: every order currently in a queue state, regardless of the date range.
     const open = query.open === '1' && (status === 'awaiting_payment' || status === 'refund_requested');
     const sort = parseSort('orders', query.sort, open ? 'created_asc' : undefined);
+    const expiry = expiryStatus(supabase);
     const { data, error, count, page: shown } = await paged(page, (from, to) => {
-      let request = supabase.from('orders').select('id, order_number, title_snapshot, status, price_krw, created_at, paid_at, refund_requested_at, refund_reason, transfer_reported_at, consent_records(kind, document_id), order_payments(bank_name, depositor_name), notification_outbox(kind, state)', { count: 'exact' });
+      let request = supabase.from('orders').select('id, order_number, title_snapshot, status, price_krw, created_at, paid_at, refund_requested_at, refund_reason, transfer_reported_at, payment_due_at, cancelled_at, cancel_reason, consent_records(kind, document_id), order_payments(bank_name, depositor_name), notification_outbox(kind, state)', { count: 'exact' });
       if (!open) request = request.gte('created_at', range.start).lt('created_at', range.end);
       if (productRow) request = request.eq('product_id', productRow.id);
       if (status) request = request.eq('status', status);
@@ -139,7 +141,7 @@ async function StudioData({ section: key, supabase, query }: { section: string; 
         notice: outbox?.find((item) => item.kind === 'transfer_reported') ?? null })),
     };
     body = <OrdersView base={base} range={range} result={metrics} products={products} product={product} status={status} open={open} sort={sort.key}
-      list={list} confirm={(id) => confirmPayment.bind(null, id)} orderHref={studioOrderPath} />;
+      list={list} confirm={(id) => confirmPayment.bind(null, id)} orderHref={studioOrderPath} expiry={await expiry} />;
   }
 
   if (active.key === 'products') {

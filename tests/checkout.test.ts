@@ -145,7 +145,7 @@ test('Studio readiness adds description, cover and an active payment account whe
 });
 
 test('Studio paths: settings tabs, product registration pages and safe returns', () => {
-  assert.deepEqual(settingsNavFor('/studio').map((item) => item.href), ['/studio/settings/security', '/studio/settings/payment-accounts', '/studio/settings/categories', '/studio/settings/seller']);
+  assert.deepEqual(settingsNavFor('/studio').map((item) => item.href), ['/studio/settings/security', '/studio/settings/payment-accounts', '/studio/settings/categories', '/studio/settings/seller', '/studio/settings/notices']);
   const products = studioNavFor('/studio').find((item) => item.href === '/studio/products')!;
   assert.ok(products.current('/studio/products/bulk'));
   assert.ok(!studioNavFor('/studio')[0].current('/studio/products'));

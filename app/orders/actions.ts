@@ -49,8 +49,13 @@ export async function reportTransfer(id: string) {
   if (!isUuid(id)) redirect('/library');
   const target = `/orders/${id}`;
   const { supabase } = await requireCustomer(target);
-  const { error } = await supabase.rpc('report_transfer', { p_order: id });
+  const { data, error } = await supabase.rpc('report_transfer', { p_order: id });
   if (error) redirect(`${target}?error=${errorCode(error)}`);
+  // null: the deadline had passed, so the database cancelled the order instead of recording the notice (migration 11).
+  if (data === null) {
+    revalidatePath(target);
+    redirect(`${target}?error=CN_PAYMENT_EXPIRED`);
+  }
   await deliverTransferNotice(id.toLowerCase());
   revalidatePath(target);
   redirect(`${target}?reported=1`);

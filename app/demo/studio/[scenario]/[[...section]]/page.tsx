@@ -5,6 +5,7 @@ import { PaymentAccountsView } from '@/components/studio-accounts';
 import { ProductRegistration } from '@/components/studio-bulk-products';
 import { CategoriesView } from '@/components/studio-categories';
 import { SellerSettingsView } from '@/components/studio-seller';
+import { NoticesView } from '@/components/studio-notices';
 import { AuditView, DownloadsView, href, OrdersView, parseProductFilter, ProductsView, SecurityView, SummaryView } from '@/components/studio-views';
 import { auditKinds } from '@/lib/admin/audit';
 import { productListQuery, studioSections } from '@/lib/admin/paths';
@@ -37,7 +38,7 @@ export default async function DemoStudio({ params, searchParams }: {
   const base = `/demo/studio/${scenario}`;
   // Two-level pages: settings (security, payment accounts) and product registration (single, bulk).
   const pair = section.length === 2 ? `${section[0]}/${section[1]}` : '';
-  const nested: Record<string, string> = { 'settings/security': '보안 설정', 'settings/payment-accounts': '입금 계좌', 'settings/categories': '상품 분류', 'settings/seller': '판매자·고객지원', 'products/new': '상품 등록', 'products/bulk': '여러 상품 등록' };
+  const nested: Record<string, string> = { 'settings/security': '보안 설정', 'settings/payment-accounts': '입금 계좌', 'settings/categories': '상품 분류', 'settings/seller': '판매자·고객지원', 'settings/notices': '구매·다운로드 안내', 'products/new': '상품 등록', 'products/bulk': '여러 상품 등록' };
   const settings = pair === 'settings/security';
   const active = pair in nested ? { key: pair, name: nested[pair] } : section.length <= 1 ? studioSections.find((tab) => tab.key === (section[0] ?? '')) : undefined;
   if (!active) notFound();
@@ -75,6 +76,7 @@ export default async function DemoStudio({ params, searchParams }: {
   if (active.key === 'settings/categories') body = <CategoriesView result={fixture.categories} />;
   if (active.key === 'settings/payment-accounts') body = <PaymentAccountsView result={fixture.accounts} />;
   if (active.key === 'settings/seller') body = <SellerSettingsView result={fixture.seller} />;
+  if (active.key === 'settings/notices') body = <NoticesView result={fixture.notices} />;
   if (active.key === 'products/bulk' || active.key === 'products/new') {
     const categories = fixture.categories.ok ? fixture.categories.rows : [];
     body = <ProductRegistration mode={active.key === 'products/new' ? 'single' : 'bulk'} categories={categories} disabled />;

@@ -3,7 +3,7 @@
 // grants, logged-out (revoked session) tokens, versioned consent and the
 // receipt/refund invariants without live credentials.
 // All users, products, prices and consent texts below are synthetic fixtures.
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
@@ -407,6 +407,11 @@ test('supabase/verify.sql returns the documented expected values', async () => {
     anon_requeues_notifications: false, authenticated_writes_outbox: false,
     anon_reads_seller_info: true, anon_reads_seller_settings: false, authenticated_saves_seller: true, anon_saves_seller: false,
     api_privileges_on_seller_settings: 0,
+    authenticated_saves_notice_drafts: true, anon_saves_notice_drafts: false, authenticated_activates_notices: true,
+    anon_activates_notices: false, service_role_activates_notices: false,
+    orders_have_deadline: true, authenticated_cancels_unpaid: true, anon_cancels_unpaid: false,
+    authenticated_records_late_deposits: true, anon_reads_payment_reviews: false,
+    authenticated_runs_expiry: false, service_role_runs_expiry: false,
   });
   await db.close();
 });
@@ -774,8 +779,10 @@ test('STUDIO-08: dashboard metrics aggregate every row on Asia/Seoul days, for a
   let n = 0;
   const addOrder = async (status: string, createdKst: string, extra: { paidKst?: string; amount?: number; refundKst?: string } = {}) => {
     const user = buyers[n++];
-    const id = (await db.query<{ id: string }>(`insert into public.orders (user_id, product_id, asset_version_id, title_snapshot, price_krw, status, created_at, paid_at, refund_requested_at)
-      values ($1, $2, $3, 'Synthetic test workbook', $4, $5, $6::timestamp at time zone 'Asia/Seoul', $7::timestamp at time zone 'Asia/Seoul', $8::timestamp at time zone 'Asia/Seoul') returning id`,
+    // Cancelled rows carry how they were cancelled (migration 11: orders_cancel_recorded).
+    const id = (await db.query<{ id: string }>(`insert into public.orders (user_id, product_id, asset_version_id, title_snapshot, price_krw, status, created_at, paid_at, refund_requested_at, cancel_reason, cancelled_at)
+      values ($1, $2, $3, 'Synthetic test workbook', $4, $5, $6::timestamp at time zone 'Asia/Seoul', $7::timestamp at time zone 'Asia/Seoul', $8::timestamp at time zone 'Asia/Seoul',
+        case when $5 = 'cancelled' then 'customer' end, case when $5 = 'cancelled' then $6::timestamp at time zone 'Asia/Seoul' end) returning id`,
     [user, productId, asset, extra.amount ?? 1234, status, createdKst, extra.paidKst ?? null, extra.refundKst ?? null])).rows[0].id;
     if (extra.paidKst) {
       await db.query(`insert into public.payment_confirmations (order_id, amount_krw, confirmed_by, confirmed_at, evidence_ref)
@@ -1662,4 +1669,452 @@ test('SELLER-01: seller details are private settings; the public read has displa
   assert.equal(await untouched(), baseline);
   assert.equal((await db.query<{ status: string }>(`select status from public.orders where id = $1`, [placed])).rows[0].status, 'awaiting_payment');
   await db.close();
+});
+
+test('supabase/checks/consent_studio_state.sql tells "not applied" from "applied" for migration 10; it writes no notice or consent rows', async () => {
+  const state = readFileSync(join(root, 'supabase/checks/consent_studio_state.sql'), 'utf8');
+  const rows = readFileSync(join(root, 'supabase/checks/consent_notices_rows.sql'), 'utf8');
+  const read = async (db: PGlite, sql: string) => {
+    const [row] = (await db.query<Record<string, unknown>>(sql)).rows;
+    return Object.values(row).map((value) => (typeof value === 'boolean' ? value : Number(value)));
+  };
+  const before = new PGlite();
+  await before.exec(stub);
+  for (const [index, sql] of migrations.entries()) if (migrationFiles[index] < '20261220000000') await before.exec(sql);
+  assert.deepEqual(await read(before, state), [0, false, false, false, false]);
+  assert.deepEqual(await read(before, rows), [0, 0, 0, 0, 0, 0, 0]);
+  await assert.rejects(before.query(readFileSync(join(root, 'supabase/verify.sql'), 'utf8')), /studio_consent/); // verify.sql needs migration 10
+  // Existing versions (a draft, an active and a retired one) are untouched by the migration.
+  await before.exec(`insert into public.consent_documents (id, kind, title, body) values
+    ('syn-p1', 'purchase', 'T', 'TEST ONLY a'), ('syn-p2', 'purchase', 'T', 'TEST ONLY b'), ('syn-d1', 'download', 'T', 'TEST ONLY c');
+    update public.consent_documents set status = 'active', approval_note = 'TEST ONLY' where id = 'syn-p1';
+    update public.consent_documents set status = 'retired' where id = 'syn-p1';
+    update public.consent_documents set status = 'active', approval_note = 'TEST ONLY' where id = 'syn-p2';`);
+  const docs = async () => JSON.stringify((await before.query('select * from public.consent_documents order by id')).rows);
+  const [countsBefore, docsBefore] = [await read(before, rows), await docs()];
+  assert.deepEqual(countsBefore, [0, 1, 1, 1, 0, 0, 0]);
+  for (const [index, sql] of migrations.entries()) if (migrationFiles[index].startsWith('20261220000000')) await before.exec(sql);
+  assert.deepEqual(await read(before, state), [4, true, false, false, false]);
+  assert.deepEqual(await read(before, rows), countsBefore);
+  assert.equal(await docs(), docsBefore);
+  await before.close();
+});
+
+test('NOTICE-01: notices are drafted and activated in Studio by operators only; activation is separate, needs the reviewed text hash, an approval note and the current active version; accepted versions and records never change', async () => {
+  const { db, as, one, operator, order } = await fixture();
+  const staff = await operator();
+  const buyer = google(reader);
+  const save = (who: Claims | null, id: string, kind: string, title: string, body: string, expected: string | null = null) =>
+    one<{ id: string; body_sha256: string; changed: boolean }>(who, 'select public.studio_consent_draft_save($1, $2, $3, $4, $5)', [id, kind, title, body, expected]);
+  const activate = (who: Claims | null, id: string, sha: string | null, active: string | null, note: string | null) =>
+    one<{ id: string; retired: string | null }>(who, 'select public.studio_consent_activate($1, $2, $3, $4)', [id, sha, active, note]);
+  const list = async () => one<Record<string, unknown>[]>(staff, 'select public.studio_consent_documents()');
+  const audits = async () => (await db.query<{ kind: string; detail: Record<string, unknown> }>(
+    `select kind, detail from public.audit_events where kind like 'consent_%' order by id`)).rows;
+  const sha = (text: string) => createHash('sha256').update(text, 'utf8').digest('hex');
+
+  // An existing accepted version and its record (the fixture's active purchase notice, accepted by an order).
+  const placed = await order(buyer);
+  const records = async () => JSON.stringify((await db.query('select * from public.consent_records order by id')).rows);
+  const accepted = async () => JSON.stringify((await db.query(`select * from public.consent_documents where status <> 'draft' order by id`)).rows);
+  const [recordsBefore, acceptedBefore] = [await records(), await accepted()];
+  const products = async () => JSON.stringify((await db.query('select id, status, price_krw from public.products order by id')).rows);
+  const productsBefore = await products();
+
+  // Authorization: anon has no privilege; customers, an aal1 operator session are refused in SQL.
+  for (const sql of ['select public.studio_consent_documents()', `select public.studio_consent_draft_save('syn-x', 'purchase', 'T', 'B', null)`,
+    `select public.studio_consent_draft_delete('syn-x', null)`, `select public.studio_consent_activate('syn-x', null, null, 'n')`]) {
+    await fails(as(null, sql), 'permission denied');
+    for (const who of [buyer, google(admin)]) await fails(as(who, sql), 'CN_ADMIN_REQUIRED');
+  }
+  // The table itself stays read-only for API roles.
+  await fails(as(staff, `insert into public.consent_documents (id, kind, title, body) values ('syn-y', 'purchase', 'T', 'B')`), 'permission denied');
+
+  // Create a draft: hash computed by the database; audit has id, kind and hash, never the text.
+  const body1 = 'TEST ONLY 합성 구매 안내 1\n- 둘째 줄';
+  const created = await save(staff, 'syn-purchase-2', 'purchase', '합성 제목', body1);
+  assert.deepEqual(created, { id: 'syn-purchase-2', body_sha256: sha(body1), changed: true });
+  await fails(save(staff, 'syn-purchase-2', 'purchase', '합성 제목', body1), 'CN_CONSENT_ID_TAKEN'); // create never overwrites
+  await fails(save(staff, BUY, 'purchase', 'x', 'y'), 'CN_CONSENT_ID_TAKEN');
+  // Drafts are invisible to customers and cannot be accepted.
+  assert.equal((await as(buyer, `select id from public.consent_documents where id = 'syn-purchase-2'`)).length, 0);
+  await fails(one(buyer, `select public.place_order('test-workbook', 'syn-purchase-2', '${ACCOUNT}', '${PAYER}', 1234)`), 'CN_CONSENT_INVALID');
+  // Replace the draft text: needs the hash it was loaded with.
+  const body2 = 'TEST ONLY 합성 구매 안내 2';
+  await fails(save(staff, 'syn-purchase-2', 'purchase', '합성 제목', body2, 'f'.repeat(64)), 'CN_CONSENT_STALE');
+  await fails(save(staff, 'syn-purchase-2', 'download', '합성 제목', body2, sha(body1)), 'CN_CONSENT_FIELDS'); // kind never changes
+  assert.deepEqual(await save(staff, 'syn-purchase-2', 'purchase', '합성 제목', body1, sha(body1)), { id: 'syn-purchase-2', body_sha256: sha(body1), changed: false });
+  assert.equal((await save(staff, 'syn-purchase-2', 'purchase', '합성 제목', body2, sha(body1))).body_sha256, sha(body2));
+  // Active or retired versions can never be replaced or deleted through Studio.
+  const fixtureSha = (await db.query<{ body_sha256: string }>('select body_sha256 from public.consent_documents where id = $1', [BUY])).rows[0].body_sha256;
+  await fails(save(staff, BUY, 'purchase', 'x', 'y', fixtureSha), 'CN_CONSENT_NOT_DRAFT');
+  await fails(one(staff, 'select public.studio_consent_draft_delete($1, $2)', [BUY, fixtureSha]), 'CN_CONSENT_NOT_DRAFT');
+  // Text validation: ids, lengths, control/invisible characters, untrimmed text; nothing saved.
+  for (const [id, kind, title, body] of [['A-bad', 'purchase', 'T', 'B'], ['ok-id', 'refund', 'T', 'B'], ['ok-id', 'purchase', '', 'B'],
+    ['ok-id', 'purchase', 'T', ''], ['ok-id', 'purchase', 'T', 'x'.repeat(20001)], ['ok-id', 'purchase', 'x'.repeat(201), 'B'],
+    ['ok-id', 'purchase', ' T', 'B'], ['ok-id', 'purchase', 'T\nT', 'B'], ['ok-id', 'purchase', 'T', 'B\r\nC'], ['ok-id', 'purchase', 'T', 'B\u0007'],
+    ['ok-id', 'purchase', 'T', 'B‮C'], ['ok-id', 'purchase', 'T', 'B​C'], ['ok-id', 'purchase', 'T', ' B'], ['ok-id', 'purchase', 'T', 'B\n']]) {
+    await fails(save(staff, id, kind, title, body), id === 'A-bad' || kind === 'refund' ? 'CN_CONSENT_FIELDS' : 'CN_CONSENT_TEXT');
+  }
+  assert.equal((await db.query(`select 1 from public.consent_documents where id = 'ok-id'`)).rows.length, 0);
+
+  // Saving drafts changed nothing that customers accepted, and nothing about products.
+  assert.equal(await accepted(), acceptedBefore);
+  assert.equal(await records(), recordsBefore);
+
+  // Activation: separate call; refused without a note, with a stale hash, or with the wrong current active version.
+  await fails(activate(staff, 'syn-purchase-2', sha(body2), BUY, '  '), 'CN_CONSENT_NOTE');
+  await fails(activate(staff, 'syn-purchase-2', sha(body2), BUY, 'x'.repeat(501)), 'CN_CONSENT_NOTE');
+  await fails(activate(staff, 'syn-purchase-2', sha(body1), BUY, 'TEST ONLY approval'), 'CN_CONSENT_STALE'); // not the reviewed text
+  await fails(activate(staff, 'syn-purchase-2', sha(body2), null, 'TEST ONLY approval'), 'CN_CONSENT_STALE'); // saw no active version
+  await fails(activate(staff, 'nope-id', sha(body2), BUY, 'TEST ONLY approval'), 'CN_CONSENT_NOT_DRAFT');
+  assert.equal((await db.query<{ status: string }>(`select status from public.consent_documents where id = 'syn-purchase-2'`)).rows[0].status, 'draft');
+  assert.deepEqual(await activate(staff, 'syn-purchase-2', sha(body2), BUY, '  TEST ONLY   approval  '),
+    { id: 'syn-purchase-2', kind: 'purchase', retired: BUY });
+  const after = await db.query<{ id: string; status: string; approval_note: string | null; body: string; activated_at: string | null }>(
+    `select id, status, approval_note, body, activated_at from public.consent_documents where kind = 'purchase' order by id`);
+  assert.deepEqual(after.rows.map((row) => [row.id, row.status]), [['syn-purchase-2', 'active'], ['test-purchase-draft', 'draft'], [BUY, 'retired']]);
+  assert.equal(after.rows[0].approval_note, 'TEST ONLY approval');
+  assert.ok(after.rows[0].activated_at);
+  // Activating twice, or activating the retired one, is refused; an active version cannot be edited.
+  await fails(activate(staff, 'syn-purchase-2', sha(body2), 'syn-purchase-2', 'TEST ONLY'), 'CN_CONSENT_NOT_DRAFT');
+  await fails(activate(staff, BUY, fixtureSha, 'syn-purchase-2', 'TEST ONLY'), 'CN_CONSENT_NOT_DRAFT');
+  await fails(save(staff, 'syn-purchase-2', 'purchase', 'x', 'y', sha(body2)), 'CN_CONSENT_NOT_DRAFT');
+  // The order placed under the old version keeps its record (same document id and hash); its text is unchanged.
+  assert.equal(await records(), recordsBefore);
+  const kept = (await db.query<{ document_id: string; body_sha256: string }>('select document_id, body_sha256 from public.consent_records where order_id = $1', [placed])).rows;
+  assert.deepEqual(kept, [{ document_id: BUY, body_sha256: fixtureSha }]);
+  assert.equal((await db.query<{ body: string }>('select body from public.consent_documents where id = $1', [BUY])).rows[0].body, 'TEST ONLY purchase text');
+  // A new order now records the new version; the old one can no longer be accepted.
+  await fails(one(google(other), `select public.place_order('test-workbook', $1, '${ACCOUNT}', '${PAYER}', 1234)`, [BUY]), 'CN_CONSENT_INVALID');
+  const second = await one<string>(google(other), `select public.place_order('test-workbook', 'syn-purchase-2', '${ACCOUNT}', '${PAYER}', 1234)`);
+  assert.equal((await db.query<{ document_id: string }>('select document_id from public.consent_records where order_id = $1', [second])).rows[0].document_id, 'syn-purchase-2');
+
+  // Delete a draft: needs its current hash.
+  const draftSha = (await db.query<{ body_sha256: string }>(`select body_sha256 from public.consent_documents where id = 'test-purchase-draft'`)).rows[0].body_sha256;
+  await fails(one(staff, 'select public.studio_consent_draft_delete($1, $2)', ['test-purchase-draft', 'f'.repeat(64)]), 'CN_CONSENT_STALE');
+  await one(staff, 'select public.studio_consent_draft_delete($1, $2)', ['test-purchase-draft', draftSha]);
+  assert.equal((await db.query(`select 1 from public.consent_documents where id = 'test-purchase-draft'`)).rows.length, 0);
+
+  // Studio list: every version with acceptance counts; no draft changed products.
+  const listed = await list();
+  assert.deepEqual(listed.map((row) => [row.id, row.status, Number(row.accepted)]),
+    [[GET, 'active', 0], ['syn-purchase-2', 'active', 1], [BUY, 'retired', 1]]);
+  assert.equal(await products(), productsBefore);
+  // Audit: ids, kinds and hashes only — no title, body or approval note.
+  const rows = await audits();
+  assert.deepEqual(rows.map((row) => row.kind), ['consent_draft_saved', 'consent_draft_saved', 'consent_activated', 'consent_draft_deleted']);
+  assert.deepEqual(rows[2].detail, { id: 'syn-purchase-2', kind: 'purchase', sha256: sha(body2), retired: BUY });
+  assert.ok(!JSON.stringify(rows).includes('TEST ONLY'), 'audit holds no notice text or note');
+  await db.close();
+});
+
+test('NOTICE-02: the review drafts in docs/PURCHASE_NOTICE_DRAFT.md pass the SQL text check unchanged (not activated anywhere)', async () => {
+  const { db } = await fixture();
+  const doc = readFileSync(join(root, 'docs/PURCHASE_NOTICE_DRAFT.md'), 'utf8');
+  const bodies = [...doc.matchAll(/```text\n([\s\S]*?)\n```/g)].map((match) => match[1]);
+  const titles = [...doc.matchAll(/\*\*제목:\*\* (.+)/g)].map((match) => match[1].trim());
+  assert.equal(bodies.length, 2);
+  for (const [index, body] of bodies.entries()) {
+    const ok = (await db.query<{ ok: boolean }>('select private.consent_text_valid($1, $2) as ok', [titles[index], body])).rows[0].ok;
+    assert.equal(ok, true, titles[index]);
+  }
+  await db.close();
+});
+
+
+// ---------------------------------------------------------------------------------------------
+// Migration 11 (DEC-061): 24-hour payment deadline, scheduled cancellation, late deposits, refunds.
+
+/** Runs `sql` in one transaction in which the order's deadline is now() + offset ms (the same instant), as `who` or as the database owner. */
+async function atDeadline<T = Record<string, unknown>>(db: PGlite, id: string, who: Claims | null, sql: string, params: unknown[] = [], offset = 0) {
+  return db.transaction(async (tx) => {
+    await tx.query(`update public.orders set payment_due_at = now() + make_interval(secs => $2::float8 / 1000) where id = $1`, [id, offset]);
+    if (who) {
+      await tx.query(`insert into auth.sessions (id, user_id) values ($1, $2) on conflict do nothing`, [who.session_id, who.sub]);
+      await tx.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify(who)]);
+      await tx.exec('set local role authenticated');
+    }
+    return (await tx.query<T>(sql, params)).rows;
+  });
+}
+/** The scheduled job, as pg_cron runs it: the database owner, no request, no session, no page visit. */
+const sweep = async (db: PGlite) => Number((await db.query<{ n: number }>(`select private.expire_unpaid_orders() as n`)).rows[0].n);
+const orderRow = async (db: PGlite, id: string) => (await db.query<{ status: string; cancel_reason: string | null; cancelled_at: Date | null;
+  created_at: Date; payment_due_at: Date; transfer_reported_at: Date | null }>(`select * from public.orders where id = $1`, [id])).rows[0];
+const auditKinds = async (db: PGlite, id: string) =>
+  (await db.query<{ kind: string }>(`select kind from public.audit_events where order_id = $1 order by id`, [id])).rows.map((row) => row.kind);
+const pastDue = (db: PGlite, id: string, interval = '1 second') =>
+  db.query(`update public.orders set payment_due_at = now() - $2::interval where id = $1`, [id, interval]);
+
+test('EXPIRY-01: the deadline is created_at + 24 h; unpaid orders without a notice are cancelled at (not before) it by the scheduler, without any visit, once', async () => {
+  const { db, as, one, order, operator } = await fixture();
+  const me = google(reader);
+  const id = await order(me);
+  const row = await orderRow(db, id);
+  assert.equal(row.payment_due_at.getTime() - row.created_at.getTime(), 24 * 3600 * 1000);
+  assert.equal(row.status, 'awaiting_payment');
+  // Nobody but the database owner can move the deadline or run the job.
+  await fails(as(me, `update public.orders set payment_due_at = now() + interval '1 year' where id = $1`, [id]), 'permission denied');
+  for (const who of [me, null]) await fails(as(who, `select private.expire_unpaid_orders()`), 'permission denied');
+  await fails(db.transaction(async (tx) => { await tx.exec('set local role service_role'); await tx.query(`select private.expire_unpaid_orders()`); }), 'permission denied');
+
+  // Just before the deadline (5 s left): nothing happens.
+  await db.query(`update public.orders set payment_due_at = now() + interval '5 seconds' where id = $1`, [id]);
+  assert.equal(await sweep(db), 0);
+  assert.equal((await orderRow(db, id)).status, 'awaiting_payment');
+  // 1 ms before, within one instant: still nothing.
+  assert.equal(Number((await atDeadline<{ n: number }>(db, id, null, `select private.expire_unpaid_orders() as n`, [], 1))[0].n), 0);
+  // Exactly at the deadline (the same instant): cancelled.
+  assert.equal(Number((await atDeadline<{ n: number }>(db, id, null, `select private.expire_unpaid_orders() as n`))[0].n), 1);
+  const done = await orderRow(db, id);
+  assert.deepEqual([done.status, done.cancel_reason, !!done.cancelled_at], ['cancelled', 'payment_expired', true]);
+  // Repeated runs change nothing and audit once; the last run is recorded for Studio.
+  assert.equal(await sweep(db), 0);
+  assert.equal(await sweep(db), 0);
+  assert.deepEqual(await auditKinds(db, id), ['order_created', 'order_expired']);
+  const [run] = (await db.query<{ last_cancelled: number; total_cancelled: string }>(`select last_cancelled, total_cancelled from private.order_expiry_runs`)).rows;
+  assert.deepEqual([run.last_cancelled, Number(run.total_cancelled)], [0, 1]);
+  assert.equal(await one(me, `select status from public.orders where id = $1`, [id]), 'cancelled');
+  // After the deadline: a new order for the same product gets its own 24 hours.
+  const next = await order(me);
+  assert.notEqual(next, id);
+  await pastDue(db, next);
+  assert.equal(await sweep(db), 1);
+  assert.equal((await orderRow(db, next)).cancel_reason, 'payment_expired');
+  // Paid orders are never touched, whatever their deadline.
+  const theirs = google(other);
+  const paid = await order(theirs);
+  await as(await operator(), `select public.confirm_payment($1, 'bank-ref-exp-1', 1234)`, [paid]);
+  await pastDue(db, paid, '1 day');
+  assert.equal(await sweep(db), 0);
+  assert.equal((await orderRow(db, paid)).status, 'paid');
+  await db.close();
+});
+
+test('EXPIRY-02: a customer notice before the deadline holds the order for the operator; at the deadline the notice is refused and the order cancelled', async () => {
+  const { db, as, one, order, operator } = await fixture();
+  const me = google(reader);
+  const held = await order(me);
+  // 50 ms before the deadline, within one instant: accepted.
+  const [{ report_transfer: at }] = await atDeadline<{ report_transfer: Date | null }>(db, held, me, `select public.report_transfer($1)`, [held], 50);
+  assert.ok(at);
+  await pastDue(db, held, '1 hour');
+  assert.equal(await sweep(db), 0);
+  assert.equal((await orderRow(db, held)).status, 'awaiting_payment');
+  assert.equal(Number((await db.query<{ n: number }>(`select count(*) as n from public.notification_outbox where order_id = $1`, [held])).rows[0].n), 1);
+  const staff = await operator();
+  const status = await one<Record<string, unknown>>(staff, `select public.studio_order_expiry_status()`);
+  assert.deepEqual([Number(status.held), Number(status.overdue)], [1, 0]);
+  await fails(as(me, `select public.studio_order_expiry_status()`), 'CN_');
+
+  // Exactly at the deadline: refused (null), cancelled in the same call, nothing queued.
+  const theirs = google(other);
+  const late = await order(theirs);
+  const [{ report_transfer: none }] = await atDeadline<{ report_transfer: Date | null }>(db, late, theirs, `select public.report_transfer($1)`, [late]);
+  assert.equal(none, null);
+  const row = await orderRow(db, late);
+  assert.deepEqual([row.status, row.cancel_reason, row.transfer_reported_at], ['cancelled', 'payment_expired', null]);
+  assert.equal(Number((await db.query<{ n: number }>(`select count(*) as n from public.notification_outbox where order_id = $1`, [late])).rows[0].n), 0);
+  await fails(as(theirs, `select public.report_transfer($1)`, [late]), 'CN_NOT_AWAITING_PAYMENT');
+
+  // The operator found no deposit for the held order: cancelled with evidence, once. Customers cannot.
+  await fails(as(me, `select public.studio_cancel_unpaid($1, 'x')`, [held]), 'CN_');
+  await fails(as(staff, `select public.studio_cancel_unpaid($1, ' ')`, [held]), 'CN_EVIDENCE_REQUIRED');
+  assert.equal(await one(staff, `select public.studio_cancel_unpaid($1, 'statement checked TEST')`, [held]), 'cancelled');
+  assert.equal(await one(staff, `select public.studio_cancel_unpaid($1, 'statement checked TEST')`, [held]), 'already_cancelled');
+  assert.equal((await orderRow(db, held)).cancel_reason, 'no_deposit');
+  assert.deepEqual((await db.query(`select kind, amount_krw from public.payment_reviews where order_id = $1`, [held])).rows, [{ kind: 'no_deposit', amount_krw: null }]);
+  const paid = await order(google(admin));
+  await as(staff, `select public.confirm_payment($1, 'bank-ref-exp-2', 1234)`, [paid]);
+  await fails(as(staff, `select public.studio_cancel_unpaid($1, 'TEST')`, [paid]), 'CN_NOT_AWAITING_PAYMENT');
+  await db.close();
+});
+
+test('EXPIRY-03: confirmation, a new order and a cancellation apply the deadline inline, so the outcome never depends on the scheduler', async () => {
+  const { db, as, one, order, operator } = await fixture();
+  const staff = await operator();
+  const me = google(reader);
+  const early = await order(me);
+  await db.query(`update public.orders set payment_due_at = now() + interval '5 seconds' where id = $1`, [early]);
+  assert.equal(await one(staff, `select public.confirm_payment($1, 'bank-ref-exp-3', 1234)`, [early]), 'confirmed');
+  // Past the deadline without a notice: 'expired', cancelled, no confirmation row, no download.
+  const theirs = google(other);
+  const late = await order(theirs);
+  await pastDue(db, late, '1 millisecond');
+  assert.equal(await one(staff, `select public.confirm_payment($1, 'bank-ref-exp-4', 1234)`, [late]), 'expired');
+  assert.equal((await orderRow(db, late)).cancel_reason, 'payment_expired');
+  assert.equal((await db.query(`select 1 from public.payment_confirmations where order_id = $1`, [late])).rows.length, 0);
+  await fails(as(staff, `select public.confirm_payment($1, 'bank-ref-exp-4', 1234)`, [late]), 'CN_NOT_AWAITING_PAYMENT');
+  await fails(as(theirs, `select public.issue_download($1, $2)`, [late, GET]), 'CN_NOT_PAID');
+  // A held order (notice before the deadline) is still confirmed long after it.
+  const held = await order(staff);
+  await as(staff, `select public.report_transfer($1)`, [held]);
+  await pastDue(db, held, '3 hours');
+  assert.equal(await one(staff, `select public.confirm_payment($1, 'bank-ref-exp-5', 1234)`, [held]), 'confirmed');
+  // An expired open order (not yet swept) does not block a new order: place_order cancels it and returns a new one.
+  const again = await order(theirs);
+  assert.notEqual(again, late);
+  await pastDue(db, again);
+  const replaced = await order(theirs);
+  assert.notEqual(replaced, again);
+  assert.equal((await orderRow(db, again)).cancel_reason, 'payment_expired');
+  // The customer's cancellation after the deadline records the expiry; before it, the customer's cancellation.
+  await pastDue(db, replaced);
+  assert.equal(await one(theirs, `select public.request_refund($1, 'change')`, [replaced]), 'cancelled');
+  assert.equal((await orderRow(db, replaced)).cancel_reason, 'payment_expired');
+  const own = await order(theirs);
+  assert.equal(await one(theirs, `select public.request_refund($1, 'change')`, [own]), 'cancelled');
+  assert.equal((await orderRow(db, own)).cancel_reason, 'customer');
+  await db.close();
+});
+
+test('LATE-01: a deposit found after cancellation is recorded, never discarded and never opens downloads by itself', async () => {
+  const { db, as, one, order, issue, operator } = await fixture();
+  const staff = await operator();
+  const me = google(reader);
+  const expired = await order(me);
+  await pastDue(db, expired);
+  assert.equal(await sweep(db), 1);
+  await fails(as(me, `select public.issue_download($1, $2)`, [expired, GET]), 'CN_NOT_PAID');
+  await fails(as(me, `select public.studio_late_deposit($1, 1234, 'x', 'reinstate')`, [expired]), 'CN_');
+  assert.equal((await as(me, `select * from public.payment_reviews`)).length, 0);
+  await fails(as(null, `select * from public.payment_reviews`), 'permission denied');
+  await fails(as(staff, `select public.studio_late_deposit($1, 1000, 'bank-ref-late-1', 'reinstate')`, [expired]), 'CN_AMOUNT_MISMATCH');
+  await fails(as(staff, `select public.studio_late_deposit($1, 1234, 'bank-ref-late-1', 'accept')`, [expired]), 'CN_INVALID_STATUS');
+  // Reinstating is an explicit operator decision: the order becomes paid and downloads open.
+  assert.equal(await one(staff, `select public.studio_late_deposit($1, 1234, 'bank-ref-late-1', 'reinstate')`, [expired]), 'late_deposit_reinstated');
+  assert.equal(await one(staff, `select public.studio_late_deposit($1, 1234, 'bank-ref-late-1', 'refund')`, [expired]), 'late_deposit_reinstated');
+  assert.equal((await orderRow(db, expired)).status, 'paid');
+  assert.equal((await db.query(`select 1 from public.payment_confirmations where order_id = $1`, [expired])).rows.length, 1);
+  assert.ok(await issue(me, expired));
+  assert.deepEqual((await auditKinds(db, expired)).slice(-2), ['order_expired', 'late_deposit_reinstated']);
+
+  // A customer-cancelled order is refunded, not reopened; the refund transfer is recorded once.
+  const theirs = google(other);
+  const cancelled = await order(theirs);
+  assert.equal(await one(theirs, `select public.request_refund($1, 'change')`, [cancelled]), 'cancelled');
+  await fails(as(staff, `select public.studio_late_deposit($1, 1234, 'bank-ref-late-2', 'reinstate')`, [cancelled]), 'CN_REINSTATE_NOT_ALLOWED');
+  await fails(as(staff, `select public.studio_late_deposit_refunded($1, 'bank-ref-out-2')`, [cancelled]), 'CN_NO_REFUND_DUE');
+  assert.equal(await one(staff, `select public.studio_late_deposit($1, 2000, 'bank-ref-late-2', 'refund')`, [cancelled]), 'late_deposit_refund_due');
+  assert.equal(Number((await one<Record<string, unknown>>(staff, `select public.studio_order_expiry_status()`)).refund_due), 1);
+  assert.equal(await one(staff, `select public.studio_late_deposit_refunded($1, 'bank-ref-out-2')`, [cancelled]), 'refunded');
+  assert.equal(await one(staff, `select public.studio_late_deposit_refunded($1, 'bank-ref-out-2')`, [cancelled]), 'already_refunded');
+  assert.equal((await orderRow(db, cancelled)).status, 'cancelled');
+  assert.equal(Number((await one<Record<string, unknown>>(staff, `select public.studio_order_expiry_status()`)).refund_due), 0);
+  assert.deepEqual((await db.query(`select kind, amount_krw from public.payment_reviews where order_id = $1 order by id`, [cancelled])).rows,
+    [{ kind: 'late_deposit_refund_due', amount_krw: 2000 }, { kind: 'late_deposit_refunded', amount_krw: 2000 }]);
+  await fails(db.query(`update public.payment_reviews set amount_krw = 1 where order_id = $1`, [cancelled]), 'CN_');
+
+  // An expired order whose customer already ordered again cannot be reopened (one open order per product).
+  const buyer = google(admin);
+  const old = await order(buyer);
+  await pastDue(db, old);
+  const replacement = await order(buyer);
+  assert.notEqual(replacement, old);
+  await fails(as(staff, `select public.studio_late_deposit($1, 1234, 'bank-ref-late-3', 'reinstate')`, [old]), 'CN_OPEN_ORDER_EXISTS');
+  assert.equal(await one(staff, `select public.studio_late_deposit($1, 1234, 'bank-ref-late-3', 'refund')`, [old]), 'late_deposit_refund_due');
+  await fails(as(staff, `select public.studio_late_deposit($1, 1234, 'bank-ref-late-4', 'refund')`, [replacement]), 'CN_NOT_CANCELLED');
+  await db.close();
+});
+
+test('REFUND-01: issued, interrupted, failed, wrong-size and in-flight attempts keep change-of-mind refunds; only a verified receipt ends them', async () => {
+  const { db, as, one, order, issue, operator } = await fixture();
+  const staff = await operator();
+  const me = google(reader);
+  const id = await order(me);
+  await as(staff, `select public.confirm_payment($1, 'bank-ref-ref-1', 1234)`, [id]);
+  const expire = (attempt: string) => db.query(`update public.download_attempts set expires_at = now() - interval '1 second' where id = $1`, [attempt]);
+  const unused = await issue(me, id); // a URL was issued and never used
+  await expire(unused);
+  const interrupted = await issue(me, id); // transfer started, browser never reported (lease passed)
+  await as(me, `select * from public.begin_download($1)`, [interrupted]);
+  await expire(interrupted);
+  const wrong = await issue(me, id);
+  await as(me, `select * from public.begin_download($1)`, [wrong]);
+  assert.equal(await one(me, `select public.finish_download($1, 9, $2, false)`, [wrong, digest]), false);
+  const failed = await issue(me, id);
+  await as(me, `select * from public.begin_download($1)`, [failed]);
+  assert.equal(await one(me, `select public.finish_download($1, null, null, true)`, [failed]), false);
+  const current = await issue(me, id); // in flight now: the storage response may already be on its way
+  await as(me, `select * from public.begin_download($1)`, [current]);
+  assert.equal((await db.query<{ first_receipt_at: Date | null }>(`select first_receipt_at from public.orders where id = $1`, [id])).rows[0].first_receipt_at, null);
+  assert.equal(await one(me, `select public.request_refund($1, 'change')`, [id]), 'refund_requested');
+  assert.equal(await one(me, `select public.finish_download($1, 10, $2, false)`, [current, digest]), false);
+  assert.equal(Number((await db.query<{ n: number }>(`select count(*) as n from public.download_attempts where order_id = $1 and state = 'receipt_verified'`, [id])).rows[0].n), 0);
+
+  const theirs = google(other);
+  const second = await order(theirs);
+  await as(staff, `select public.confirm_payment($1, 'bank-ref-ref-2', 1234)`, [second]);
+  const ok = await issue(theirs, second);
+  await as(theirs, `select * from public.begin_download($1)`, [ok]);
+  assert.equal(await one(theirs, `select public.finish_download($1, 10, $2, false)`, [ok, digest]), true);
+  await fails(as(theirs, `select public.request_refund($1, 'change')`, [second]), 'CN_CHANGE_OF_MIND_RESTRICTED');
+  assert.equal((await orderRow(db, second)).status, 'paid');
+  assert.equal(await one(theirs, `select public.request_refund($1, 'remedy')`, [second]), 'refund_requested');
+  await db.close();
+});
+
+test('supabase/checks/order_expiry_*.sql tell "not applied" from "applied" for migration 11; statuses are unchanged and existing unpaid orders get a fresh 24 hours', async () => {
+  const state = readFileSync(join(root, 'supabase/checks/order_expiry_state.sql'), 'utf8');
+  const rows = readFileSync(join(root, 'supabase/checks/order_expiry_rows.sql'), 'utf8');
+  const scheduler = readFileSync(join(root, 'supabase/checks/order_expiry_scheduler.sql'), 'utf8');
+  const backfill = readFileSync(join(root, 'supabase/checks/order_expiry_backfill.sql'), 'utf8');
+  const read = async (db: PGlite, sql: string) => {
+    const [row] = (await db.query<Record<string, unknown>>(sql)).rows;
+    return Object.values(row).map((value) => (typeof value === 'boolean' || value === null ? value : Number(value)));
+  };
+  const before = new PGlite();
+  await before.exec(stub);
+  for (const [index, sql] of migrations.entries()) if (migrationFiles[index] < '20261221000000') await before.exec(sql);
+  assert.deepEqual(await read(before, state), [false, 0, false, false, false]);
+  assert.deepEqual(await read(before, rows), [0, 0, 0, 0, 0, 0]);
+  await assert.rejects(before.query(readFileSync(join(root, 'supabase/verify.sql'), 'utf8')));
+  await assert.rejects(before.query(backfill), /payment_due_at/);
+  // Synthetic orders created two and three days ago, one per existing state: unpaid, unpaid with a customer
+  // notice, paid, refund requested, and two cancelled by the customer.
+  const user = randomUUID();
+  const others = [randomUUID(), randomUUID(), randomUUID()];
+  const [p, a] = ['00000000-0000-4000-8000-0000000000b1', '00000000-0000-4000-8000-0000000000b2'];
+  await before.exec(`insert into auth.users (id, email) values ('${user}', 'x@example.test');
+    insert into public.product_categories (id, code, name, kind) select gen_random_uuid(), 'zz', 'TEST', kind from public.product_categories limit 1;
+    insert into public.products (id, slug, title, price_krw, category_id) select '${p}', 'syn', 'TEST ONLY', 1, id from public.product_categories limit 1;
+    insert into public.asset_versions (id, product_id, object_path, byte_length, sha256, label) values ('${a}', '${p}', 'x/y.pdf', 1, '${digest}', 'v');
+    insert into public.orders (user_id, product_id, asset_version_id, title_snapshot, price_krw, status, created_at, refund_requested_at, refund_reason) values
+      ('${user}', '${p}', '${a}', 'T', 1, 'awaiting_payment', now() - interval '2 days', null, null),
+      ('${user}', '${p}', '${a}', 'T', 1, 'cancelled', now() - interval '2 days', now() - interval '40 hours', 'change'),
+      ('${user}', '${p}', '${a}', 'T', 1, 'cancelled', now() - interval '3 days', null, null);
+    insert into auth.users (id, email) values ('${others[0]}', 'y1@example.test'), ('${others[1]}', 'y2@example.test'), ('${others[2]}', 'y3@example.test');
+    insert into public.orders (user_id, product_id, asset_version_id, title_snapshot, price_krw, status, created_at, transfer_reported_at, paid_at, refund_requested_at, refund_reason) values
+      ('${others[0]}', '${p}', '${a}', 'T', 1, 'awaiting_payment', now() - interval '3 days', now() - interval '60 hours', null, null, null),
+      ('${others[1]}', '${p}', '${a}', 'T', 1, 'paid', now() - interval '4 days', null, now() - interval '90 hours', null, null),
+      ('${others[2]}', '${p}', '${a}', 'T', 1, 'refund_requested', now() - interval '5 days', null, now() - interval '110 hours', now() - interval '100 hours', 'change');`);
+  const counts = await read(before, rows);
+  assert.deepEqual(counts, [6, 2, 1, 1, 2, 1]);
+  const statusesBefore = (await before.query(`select id, status from public.orders order by id`)).rows;
+  for (const [index, sql] of migrations.entries()) if (migrationFiles[index].startsWith('20261221000000')) await before.exec(sql);
+  assert.deepEqual(await read(before, state), [true, 5, true, false, false]);
+  assert.deepEqual(await read(before, rows), counts);
+  assert.deepEqual((await before.query(`select id, status from public.orders order by id`)).rows, statusesBefore, 'no order changes status');
+  assert.deepEqual(await read(before, backfill), [0, 0, 0, 0, 0, 0]);
+  const migrated = (await before.query<{ status: string; reported: boolean; due_in_hours: number; due_after_creation: number; cancel_reason: string | null; cancelled: boolean }>(
+    `select status, transfer_reported_at is not null as reported, extract(epoch from payment_due_at - now()) / 3600 as due_in_hours,
+       extract(epoch from payment_due_at - created_at) / 3600 as due_after_creation, cancel_reason, cancelled_at is not null as cancelled
+     from public.orders order by status, reported`)).rows;
+  assert.deepEqual(migrated.map((row) => [row.status, row.reported]), [['awaiting_payment', false], ['awaiting_payment', true],
+    ['cancelled', false], ['cancelled', false], ['paid', false], ['refund_requested', false]]);
+  for (const row of migrated.slice(0, 2)) {
+    assert.ok(Number(row.due_in_hours) > 23.9 && Number(row.due_in_hours) <= 24, 'an existing unpaid order (with or without a notice) gets 24 h from the migration');
+    assert.equal(row.cancel_reason, null);
+  }
+  for (const row of migrated.slice(2)) assert.equal(Number(row.due_after_creation), 24, `${row.status}: deadline is created_at + 24 h`);
+  assert.deepEqual(migrated.slice(2).map((row) => [row.status, row.cancel_reason, row.cancelled]),
+    [['cancelled', 'customer', true], ['cancelled', 'customer', true], ['paid', null, false], ['refund_requested', null, false]]);
+  // Without pg_cron (as here) the scheduler check still runs and says so; after one run it shows the run.
+  assert.deepEqual(await read(before, scheduler), [false, 0, false, false, null, 0]);
+  await before.query(`select private.expire_unpaid_orders()`);
+  assert.deepEqual(await read(before, scheduler), [false, 0, false, false, 0, 0]);
+  assert.equal((await before.query(`select 1 from public.orders where status = 'awaiting_payment'`)).rows.length, 2, 'the first scheduler run cancels no existing order');
+  assert.deepEqual(await read(before, backfill), [0, 0, 0, 0, 0, 0]);
+  await before.close();
 });

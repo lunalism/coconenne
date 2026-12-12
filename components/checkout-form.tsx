@@ -1,6 +1,9 @@
 'use client';
 
 import { Radio, TextInput } from '@mantine/core';
+import { PurchaseNotice } from '@/components/notice-text';
+import { noticeKindInfo } from '@/lib/commerce/notices';
+import { deadlineRule } from '@/lib/commerce/deadline';
 import { PendingButton } from '@/components/pending-button';
 import s from '@/app/site.module.css';
 
@@ -26,6 +29,7 @@ export function CheckoutForm({ action, title, price, priceLabel, accounts, conse
       <div><dt>상품</dt><dd>{title}</dd></div>
       <div><dt>결제 금액</dt><dd className={s.amount}>{priceLabel}</dd></div>
       <div><dt>결제 방법</dt><dd>계좌이체 (운영자가 입금을 확인한 뒤 다운로드가 열립니다)</dd></div>
+      <div><dt>입금 기한</dt><dd data-deadline-rule>{deadlineRule}</dd></div>
     </dl>
     <input type="hidden" name="expectedPrice" value={price} />
     <input type="hidden" name="consentDocument" value={consent.id} />
@@ -37,9 +41,8 @@ export function CheckoutForm({ action, title, price, priceLabel, accounts, conse
     </Radio.Group>
     <TextInput name="depositor" label="입금자명" required maxLength={40} autoComplete="name"
       description="통장에 찍힐 이름입니다. 주문자 이름과 다르면 실제로 보낼 이름을 적어 주세요." />
-    <section className={s.note} aria-labelledby="purchase-consent"><h4 id="purchase-consent">{consent.title}</h4>
-      <p style={{ whiteSpace: 'pre-wrap' }}>{consent.body}</p><p className={s.meta}>안내 버전 {consent.id}</p></section>
-    <label className={s.agree}><input type="checkbox" name="agree" required /> 위 안내(버전 {consent.id})를 확인하고 주문합니다.</label>
+    <PurchaseNotice notice={consent} />
+    <label className={s.agree}><input type="checkbox" name="agree" required /> {noticeKindInfo.purchase.agree(consent.id)}</label>
     <div><PendingButton pendingLabel="주문 처리 중…">{priceLabel} 주문하기</PendingButton></div>
   </form>;
 }

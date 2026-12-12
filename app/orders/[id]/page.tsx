@@ -9,6 +9,7 @@ import { Intro } from '@/components/storefront';
 import { requireCustomer } from '@/lib/auth/session';
 import { refundCopy, seoul, won } from '@/lib/catalog';
 import { activeConsent } from '@/lib/commerce/consent';
+import { cancelReasonText, deadlineKst, deadlineRule, paymentPhase, reportedRule, timeLeft } from '@/lib/commerce/deadline';
 import { errorMessage } from '@/lib/commerce/errors';
 import { isUuid } from '@/lib/commerce/labels';
 import { emptySeller } from '@/lib/commerce/seller';
@@ -41,6 +42,11 @@ export default async function Order({ params, searchParams }: {
   const problem = errorMessage(query.error);
   const downloadConsent = order.status === 'paid' ? await activeConsent(supabase, 'download') : null;
   const purchaseConsent = order.consent_records.find((record) => record.kind === 'purchase');
+  // The exact purchase notice this order accepted (immutable once active; readable by the customer while active or
+  // retired), so the terms agreed at ordering stay available on the order page even after a newer version.
+  const { data: acceptedNotice } = purchaseConsent
+    ? await supabase.from('consent_documents').select('id, title, body').eq('id', purchaseConsent.document_id).maybeSingle<{ id: string; title: string; body: string }>()
+    : { data: null };
   const downloadConsents = order.consent_records.filter((record) => record.kind === 'download')
     .sort((a, b) => a.recorded_at.localeCompare(b.recorded_at));
   // Current support contacts (Studio → 판매자·고객지원). The order's own snapshots above are never rewritten.
@@ -48,6 +54,11 @@ export default async function Order({ params, searchParams }: {
   const support = seller.known ? seller.values : emptySeller();
   const hasContact = !!(support.support_email || support.support_phone || support.support_hours);
   const contact = hasContact ? <SupportContact values={support} /> : null;
+  // Migration 11: the stored deadline decides; `phase` only describes it (Asia/Seoul).
+  const now = new Date();
+  const phase = paymentPhase(order, now);
+  const expiring = phase?.kind === 'expiring';
+  const cancelledForPayment = order.status === 'cancelled' && (order.cancel_reason === 'payment_expired' || order.cancel_reason === 'no_deposit');
   return <><Intro label="주문 상세" title={order.title_snapshot} />
     <div className={s.stack}>
       {problem && <p className={s.note} role="alert">{problem}</p>}
@@ -55,28 +66,38 @@ export default async function Order({ params, searchParams }: {
         <h2>{orderStatus[order.status]}</h2>
         <p style={{ overflowWrap: 'anywhere' }}>{order.order_number} · {seoul(order.created_at)} KST · {won(order.price_krw)}</p>
         {order.status === 'awaiting_payment' && !payment && <><p>이 주문에는 입금 안내가 없습니다. 송금하기 전에 운영자에게 문의해 주세요.</p>{contact}</>}
-        {order.status === 'cancelled' && <p>취소된 주문입니다. 이 주문으로는 입금하지 마세요.</p>}
+        {phase?.kind === 'open' && <p data-deadline="open"><strong>입금 기한 {deadlineKst(phase.due)}</strong> ({timeLeft(phase.due, now)}). {deadlineRule}</p>}
+        {phase?.kind === 'reported' && <p data-deadline="reported">입금 기한 {deadlineKst(phase.due)}. {reportedRule}</p>}
+        {phase?.kind === 'expiring' && <><p role="alert" data-deadline="expiring">입금 기한({deadlineKst(phase.due)})이 지나 이 주문은 곧 자동으로 취소됩니다. 이 주문으로는 입금하지 마세요. 이미 입금하셨다면 주문번호와 함께 문의해 주세요.</p>{contact}</>}
+        {order.status === 'cancelled' && <p data-cancelled={order.cancel_reason ?? 'unknown'}>{(order.cancel_reason && cancelReasonText[order.cancel_reason]) || '취소된 주문입니다.'}
+          {order.cancelled_at ? ` (${seoul(order.cancelled_at)} KST)` : ''} 이 주문으로는 입금하지 마세요.</p>}
+        {cancelledForPayment && <><p>이미 입금하셨다면 주문번호와 함께 문의해 주세요. 운영자가 입금 내역을 확인한 뒤 주문을 다시 열거나 입금하신 금액을 돌려드립니다. 확인 전에는 다운로드가 열리지 않습니다.</p>{contact}</>}
         {order.status === 'refund_requested' && <p>새 다운로드는 중지됩니다. 환불 검토 결과는 운영자가 확인 후 안내합니다.</p>}
         {purchaseConsent && <p className={s.meta}>구매 안내 동의: 버전 {purchaseConsent.document_id} · {seoul(purchaseConsent.recorded_at)} KST</p>}
+        {acceptedNotice && <details data-accepted-notice><summary className={s.meta}>주문할 때 확인한 구매 안내 보기 (버전 {acceptedNotice.id})</summary>
+          <h3>{acceptedNotice.title}</h3><p style={{ whiteSpace: 'pre-wrap' }}>{acceptedNotice.body}</p></details>}
         {downloadConsents.length > 0 && <p className={s.meta}>다운로드 안내 동의 {downloadConsents.length}회 · 최근 버전 {downloadConsents.at(-1)!.document_id}</p>}
       </div>
-      {order.status === 'awaiting_payment' && payment && <>
-        <PaymentInstructions orderNumber={order.order_number} payment={payment} />
+      {order.status === 'awaiting_payment' && payment && !expiring && <>
+        <PaymentInstructions orderNumber={order.order_number} payment={payment} due={order.payment_due_at} />
         <section className={s.card} aria-labelledby="reported-title"><h2 id="reported-title">입금하셨나요?</h2>
           {order.transfer_reported_at
             ? <p role={query.reported === '1' ? 'status' : undefined}>{seoul(order.transfer_reported_at)} KST에 입금 알림을 받았습니다. 운영자가 실제 입금 내역을 확인하면 교재를 받을 수 있습니다. 알림만으로 입금이 확인되지는 않습니다.</p>
-            : <><p>입금 후 알려 주시면 운영자가 확인할 때 참고합니다. 알림만으로 입금이 확인되거나 다운로드가 열리지는 않습니다.</p>
+            : <><p>입금 후 알려 주시면 운영자가 확인할 때 참고합니다. 기한 안에 알려 주시면 확인이 끝날 때까지 자동 취소가 멈춥니다. 알림만으로 입금이 확인되거나 다운로드가 열리지는 않습니다.</p>
               <form action={reportTransfer.bind(null, order.id)}><PendingButton variant="default" pendingLabel="알리는 중…">입금했습니다</PendingButton></form></>}
           {support.confirmation_timing && <p className={s.meta}>입금 확인 안내: {support.confirmation_timing}</p>}
         </section>
       </>}
       {order.status === 'paid' && <section className={s.card}><h2>교재 받기</h2>
+        <p className={s.meta} data-refund-state={verified ? 'restricted' : 'open'}>{verified
+          ? '전체 파일 수신이 확인되어 단순 변심에 따른 환불은 제한됩니다. 파일이 열리지 않거나 안내와 다르면 아래에서 구제를 요청할 수 있습니다.'
+          : '아직 전체 파일 수신이 확인되지 않았습니다. 그 전까지는 단순 변심으로도 환불을 요청할 수 있습니다. 받기에 실패하거나 중단된 시도는 수신 확인으로 세지 않습니다.'}</p>
         {downloadConsent
           ? <Download order={order.id} endpoint="/api/downloads" fileName={`coconenne-${order.order_number}.pdf`}
             consent={{ id: downloadConsent.id, title: downloadConsent.title, body: downloadConsent.body }} />
           : <><p>다운로드 안내가 확정되지 않아 지금은 파일을 받을 수 없습니다. 운영자에게 문의해 주세요.</p>{contact}</>}
         <p className={s.meta}>{refundCopy}</p></section>}
-      {(order.status === 'awaiting_payment' || order.status === 'paid') && <section className={s.card}>
+      {((order.status === 'awaiting_payment' && !expiring) || order.status === 'paid') && <section className={s.card}>
         <h2>{order.status === 'awaiting_payment' ? '주문 취소' : '환불 및 구제 요청'}</h2>
         <form action={requestRefund.bind(null, order.id)} className={s.inline}>
           <label htmlFor="reason">사유</label>

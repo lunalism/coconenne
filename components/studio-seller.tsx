@@ -7,7 +7,7 @@ import { SellerDetails, SellerFooterLines, SupportContact } from '@/components/s
 import { exactKst } from '@/lib/admin/list';
 import { errorMessage } from '@/lib/commerce/errors';
 import {
-  changedSeller, missingSeller, parseSeller, sellerFieldError, sellerFields, sellerKeys,
+  changedSeller, hasAnySeller, missingSeller, parseSeller, sellerFieldError, sellerFields, sellerKeys,
   type SellerKey, type SellerSaveState, type SellerValues,
 } from '@/lib/commerce/seller';
 import s from '@/app/site.module.css';
@@ -51,7 +51,7 @@ export function SellerSettingsView({ result, action }: { result: SellerSettingsR
       setRevision(state.revision);
       setDraft(asDraft(state.values));
       setTouched({});
-      if (state.status === 'saved') setSavedAt(new Date().toISOString());
+      if (state.status === 'saved') setSavedAt(state.updated_at);
     }
     if (state.status === 'invalid') setTouched(Object.fromEntries(sellerKeys.map((key) => [key, true])));
   }, [state]);
@@ -69,6 +69,12 @@ export function SellerSettingsView({ result, action }: { result: SellerSettingsR
   const pendingChanges = changedSeller(preview, saved);
   const missing = missingSeller(saved);
   const serverErrors = state.status === 'invalid' ? state.errors : {};
+  // The preview is the draft. Say whether that equals what customers see now (saved) or not yet (unsaved edits).
+  const previewState = pendingChanges.length > 0 ? 'draft' : hasAnySeller(saved) ? 'public' : 'empty';
+  const previewScope = previewState === 'draft'
+    ? `저장 전 미리보기 · 바뀐 ${pendingChanges.length}개 항목은 아직 공개되지 않음`
+    : previewState === 'public' ? '현재 공개 중인 내용 · 저장된 정보와 같습니다'
+      : '공개된 판매자 정보 없음 · 고객에게는 “판매자 정보 준비 중”으로 보입니다';
   const fieldError = (key: SellerKey) => serverErrors[key] ?? (touched[key] ? sellerFieldError(key, preview[key]) : null) ?? undefined;
 
   return <div className={s.studioBody}>
@@ -109,7 +115,7 @@ export function SellerSettingsView({ result, action }: { result: SellerSettingsR
         {disabled && <p className={s.meta}>검토용 합성 화면에서는 저장되지 않습니다.</p>}
       </form>
       <section aria-labelledby="seller-preview" className={s.sellerPreview}>
-        <h2 id="seller-preview" className={s.sectionTitle}>고객에게 보이는 모습 <span className={s.scope}>저장 전 미리보기 · 아직 공개되지 않음</span></h2>
+        <h2 id="seller-preview" className={s.sectionTitle}>고객에게 보이는 모습 <span className={s.scope} data-preview-state={previewState}>{previewScope}</span></h2>
         {invalid.length > 0 && <p className={s.cellNote} data-tone="danger">형식을 확인할 항목은 미리보기에서 뺐습니다: {names(invalid)}</p>}
         <div className={s.previewFrame}>
           <h3 className={s.drawerSub}>주문 화면 · 판매자 정보 · 문의</h3>
@@ -123,7 +129,7 @@ export function SellerSettingsView({ result, action }: { result: SellerSettingsR
       </section>
     </div>
     <p className={s.footnote}>
-      {revision > 0 && savedAt ? `마지막 저장 ${exactKst(savedAt)} KST · ` : '아직 저장한 적이 없습니다 · '}
+        {revision === 0 ? '아직 저장한 적이 없습니다 · ' : savedAt ? `마지막 저장 ${exactKst(savedAt)} · ` : '저장됨 (시각은 새로 고침하면 표시됩니다) · '}
       저장 기록은 감사 기록에 남지만, 감사 기록에는 바뀐 항목 이름만 저장하고 입력한 값은 저장하지 않습니다.
       다른 화면에서 먼저 저장했다면 덮어쓰지 않고 새로 고침을 안내합니다.
     </p>

@@ -3,6 +3,8 @@
 import { Button, Checkbox } from '@mantine/core';
 import { useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
+import { DownloadNotice } from '@/components/notice-text';
+import { noticeKindInfo } from '@/lib/commerce/notices';
 
 async function post(endpoint: string, body: object, signal?: AbortSignal) {
   const response = await fetch(endpoint, {
@@ -111,12 +113,9 @@ export function Download({ order, endpoint, fileName, consent }: {
   }
 
   return <div>
-    {consent && <details open style={{ marginBottom: 12 }}>
-      <summary>{consent.title} <small>(버전 {consent.id})</small></summary>
-      <p style={{ whiteSpace: 'pre-wrap' }}>{consent.body}</p>
-    </details>}
+    {consent && <DownloadNotice notice={consent} />}
     <Checkbox checked={agreed} onChange={(event) => setAgreed(event.currentTarget.checked)}
-      label={consent ? `위 안내(버전 ${consent.id})를 확인했습니다.` : '즉시 제공 및 전체 파일 수신 후 단순 변심 환불 제한 안내를 확인했습니다.'} />
+      label={consent ? noticeKindInfo.download.agree(consent.id) : '즉시 제공 및 전체 파일 수신 후 단순 변심 환불 제한 안내를 확인했습니다.'} />
     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
       <Button onClick={receive} disabled={!agreed || busy}>교재 파일 받기</Button>
       {busy && <Button variant="default" onClick={() => controller.current?.abort()}>수신 중단</Button>}

@@ -12,7 +12,8 @@ Implemented subset (2026-12-11, Supabase functions in ARCHITECTURE): order `awai
 ## Manual bank-transfer workflow
 1. Signed-in customer submits product and quantity (MVP one copy per product/order), server snapshots KRW price, product/version, policy version and order number.
 2. Before ordering, the customer chooses one of the **active** payment accounts (bank name only is shown) and enters the depositor name. The order stores an immutable copy of the chosen bank, account number, holder, amount and depositor name (`order_payments`, DEC-052); account edits, deactivation or archival never change it. Accounts are managed in Studio → 설정 → 입금 계좌 (private table, operator MFA). With no active account ordering is closed. This replaces the earlier environment-variable proposal.
-   - Automatic expiry of unpaid orders is **off** pending an owner decision; no deadline or confirmation time is promised.
+   - **Payment deadline (DEC-061, migration 11):** 24 hours from ordering, stored as `payment_due_at` (UTC) and shown in Asia/Seoul at checkout (rule), on the order, in the payment instructions and the library. At the deadline an order that is neither confirmed nor reported is cancelled (`payment_expired`) by the database scheduler (Supabase Cron, every minute) and, inline, by any function that touches it. An order reported before the deadline is held for the operator (confirm, or “입금 없음” → `no_deposit`): the report pauses automatic cancellation only; it is not proof of payment and opens no download. A report at/after the deadline is refused. Customer copy says all three (`lib/commerce/deadline.ts`, order page, purchase-notice draft). No confirmation time is promised.
+   - **Deposits after cancellation:** recorded by the operator in Studio → 주문 상세 → 취소 후 입금: reopen as paid (orders cancelled for non-payment only, exact amount, no other open order for the product) or record as owed back, then record the refund transfer. Never automatic; downloads open only after reopening.
 3. Buyer notification of payment (“입금했습니다”) merely requests review: it records a time, is shown to operators as “고객 입금 알림 (확인 아님)” and never confirms payment or opens downloads.
 4. Admin checks the actual bank statement, amount and order, and enters the amount received; it must equal the order amount (`CN_AMOUNT_MISMATCH`). Same names/amounts need explicit matching; mismatch/partial/overpayments enter review, not auto-acceptance.
 5. Server transaction inserts unique payment confirmation, activates one entitlement and writes an outbox event with idempotency key order.ready:order_id.
@@ -21,7 +22,8 @@ Implemented subset (2026-12-11, Supabase functions in ARCHITECTURE): order `awai
 
 ## Refund policy intent
 Owner: before first successful download, allow cancellation/refund; after successful receipt, restrict simple change-of-mind refunds. No blanket ban on statutory remedies.
-- Before payment: cancel order; if money arrives later, reconcile and handle refund explicitly.
+- Before payment: cancel order; if money arrives later, reconcile and handle refund explicitly (implemented for cancelled orders: `studio_late_deposit`, DEC-061).
+- Owner-confirmed 2026-12-12 (DEC-061): eligibility ends only with a verified full receipt (size + SHA-256 reported by the browser and matched under the order lock). A refund request that wins the order lock stops an in-flight attempt from being verified; a receipt that wins it makes a later change-of-mind request fail with `CN_CHANGE_OF_MIND_RESTRICTED` (remedy still accepted).
 - Paid, no successful receipt: request refund; atomically suspend new attempts.
 - Any active transfer: coordinate under order/entitlement lock; do not finalize refund while an unexpired attempt could still receive bytes.
 - Failed/uncertain attempt: no automatic forfeiture; investigate if needed, keep evidence honest.
@@ -32,7 +34,7 @@ Owner: before first successful download, allow cancellation/refund; after succes
 ## Disclosure
 Show real preview/sample and restriction clearly before purchase, retain policy version. Before first download show an unchecked acknowledgement of immediate provision/restriction and record it. This is a UX/evidence choice; a checkbox alone does not establish legal compliance.
 Working copy: “첫 다운로드 전에는 취소·환불이 가능합니다. 다운로드 후에는 단순 변심에 따른 취소·환불이 제한됩니다. 안내와 다른 상품 또는 정상 제공되지 않은 상품은 관련 법령에 따라 처리합니다.”
-Legal references/revalidation: SECURITY_PRIVACY and RESEARCH. Exact time windows and operational text require verification before launch; do not imply indefinite pre-download eligibility without a published policy.
+Session 31 (DEC-060): notices are managed in Studio (drafts, preview, separate activation with approval note); review drafts, official-source notes, owner decisions and unsupported mechanisms are in PURCHASE_NOTICE_DRAFT. The order page shows the full text of the accepted purchase notice. Legal references/revalidation: SECURITY_PRIVACY and RESEARCH. Exact time windows and operational text require verification before launch; do not imply indefinite pre-download eligibility without a published policy.
 
 Seller and support details (DEC-059): saved in Studio → 설정 → 판매자·고객지원 and shown as *current* information in the footer, beside the order form and on the customer's order page (support route; optional payment-confirmation note). They are not part of the versioned purchase/download notice the customer accepts and never rewrite it or any order snapshot. Missing details are shown as missing (“판매자 정보 준비 중”), never invented. Readiness is unchanged: seller details do not open or close sales by themselves.
 

@@ -13,7 +13,7 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "node --disable-warning=ExperimentalWarning --test tests/*.test.ts",
     "test:browser": "playwright test",
-    "test:postgres": "node tests/postgres/studio-throttle.mjs"
+    "test:postgres": "node tests/postgres/run-logged.mjs"
   },
   "dependencies": {
     "@mantine/core": "9.9.0",

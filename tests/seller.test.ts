@@ -93,7 +93,7 @@ test('SELLER-UNIT-04: the public filter keeps known, valid display fields only; 
 
 test('SELLER-UNIT-05: the settings page is in the settings menu and survives the second-factor step', () => {
   assert.equal(studioSellerPath, '/studio/settings/seller');
-  assert.deepEqual(settingsNavFor('/studio').at(-1), { href: '/studio/settings/seller', name: '판매자·고객지원' });
+  assert.deepEqual(settingsNavFor('/studio').find((item) => item.href === studioSellerPath), { href: '/studio/settings/seller', name: '판매자·고객지원' });
   assert.equal(safeStudioPath('/studio/settings/seller'), '/studio/settings/seller');
   assert.equal(safeStudioPath('/studio/settings/seller/x'), '/studio');
 });

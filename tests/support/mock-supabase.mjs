@@ -8,7 +8,7 @@ import { createHash, generateKeyPairSync, randomUUID, sign } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { base32Secret, verifyTotp } from './totp.mjs';
-import { freshShop, handlePublic, handleSession, purchaseDoc, seedShop, storedObject } from './mock-shop.mjs';
+import { freshShop, handlePublic, handleSession, activePurchaseDoc, noticeDocs, runExpiry, seedShop, storedObject } from './mock-shop.mjs';
 
 const port = Number(process.env.MOCK_SUPABASE_PORT ?? 54329);
 const base = `http://127.0.0.1:${port}`;
@@ -181,13 +181,19 @@ createServer(async (request, response) => {
     if (shop === 'reset') state.shop = freshShop();
     else if (shop && typeof shop === 'object') {
       if (shop.seed) seedShop(state.shop, { pdfSha, pdfBytes: pdf.length, accounts: shop.seed, product: shop.product !== false });
-      for (const key of ['purchaseConsent', 'failCreate', 'loseCreate', 'sellerFail']) if (key in shop) state.shop[key] = shop[key];
+      for (const key of ['purchaseConsent', 'failCreate', 'loseCreate', 'sellerFail', 'noticeFail']) if (key in shop) state.shop[key] = shop[key];
       // TEST ONLY: preset seller values (synthetic), as if saved in Studio.
+      // TEST ONLY: simulate a draft changed elsewhere (its hash no longer matches what the page loaded).
+      if (shop.noticeStale) { const d = state.shop.notices.find((x) => x.id === shop.noticeStale); if (d) d.body_sha256 = 'f'.repeat(64); }
       if (shop.seller) state.shop.seller = { values: { ...state.shop.seller.values, ...shop.seller }, revision: state.shop.seller.revision + 1, updated_at: new Date().toISOString() };
       // TEST ONLY: set fields of a shop product directly (synthetic cover/file state for catalog tests).
       if (shop.patchProduct) Object.assign(state.shop.shopProducts.find((p) => p.slug === shop.patchProduct.slug) ?? {}, shop.patchProduct);
       // TEST ONLY: change an operator notification row (e.g. an expired lease, as after a crashed send).
       if (shop.patchNotification) Object.assign(state.shop.notifications[shop.patchNotification.order] ?? {}, shop.patchNotification.set);
+      // TEST ONLY: move an order's stored payment deadline (offset ms from now), as time passing would.
+      if (shop.orderDue) { const o = state.shop.shopOrders.find((x) => x.id === shop.orderDue.order); if (o) o.payment_due_at = new Date(Date.now() + shop.orderDue.offsetMs).toISOString(); }
+      // TEST ONLY: one run of the scheduled cancellation, as pg_cron runs it (no session, no page).
+      if (shop.runExpiry) runExpiry(state.shop, (order, kind, detail) => audit(null, kind, { ...detail, order }));
     }
     if (ageReplacement && state.replacement) state.replacement.expires = Date.now() - 1000;
     if (resetMfa) Object.assign(state, freshMfa());
@@ -348,9 +354,13 @@ createServer(async (request, response) => {
   }
   // Active consent texts are readable by anon and authenticated (grant + policy); filtered by kind.
   if (path === '/rest/v1/consent_documents' && request.method === 'GET') {
-    const kind = url.searchParams.get('kind');
-    const docs = [...(state.consent ? [consentDoc] : []), ...(state.shop.purchaseConsent ? [purchaseDoc] : [])];
-    return send(response, 200, docs.filter((doc) => !kind || kind === `eq.${doc.kind}`));
+    // RLS: drafts are readable by operators only; customers read active and retired versions (filters: kind, status, id).
+    const docs = [...(state.consent ? [{ ...consentDoc, status: 'active' }] : []), ...noticeDocs(state.shop)]
+      .filter((doc) => doc.status !== 'draft' || bearerIsOperator(request))
+      .filter((doc) => ['kind', 'status', 'id'].every((key) => !url.searchParams.get(key) || url.searchParams.get(key) === `eq.${doc[key]}`))
+      .map(({ id, kind, title, body, body_sha256 }) => ({ id, kind, title, body, body_sha256 }));
+    const single = (request.headers.accept ?? '').includes('vnd.pgrst.object');
+    return send(response, 200, single ? docs[0] ?? null : docs);
   }
 
   // Secret-key-only attempt counter (service_role in SQL), called with the verified user and session.
@@ -538,7 +548,7 @@ createServer(async (request, response) => {
         orders: { created: 0, awaiting_payment: 0, paid: 0, cancelled: 0, refund_requested: 0, paid_rate: null },
         downloads: { total: 0, verified: 0, verified_orders: 0, failed: 0, ambiguous: 0, expired_unstarted: 0, expired_transfer: 0, pending: 0, success_rate: null,
           daily: days.map((day) => ({ day, verified: 0, unverified: 0, pending: 0 })) },
-        notices: { purchase: state.shop.purchaseConsent ? { id: purchaseDoc.id, activated_at: new Date().toISOString() } : null,
+        notices: { purchase: (({ id, activated_at } = activePurchaseDoc(state.shop) ?? {}) => id ? { id, activated_at } : null)(),
           download: state.consent ? { id: consentDoc.id, activated_at: new Date().toISOString() } : null },
         products: state.shop.shopProducts.map((p) => ({ slug: p.slug, title: p.title, status: p.status, price_krw: p.price_krw, has_asset: !!p.asset,
           asset_version_id: p.asset?.id ?? null, asset_check: p.asset && (p.verified || state.shop.verifications.some((v) => v.asset_version_id === p.asset.id)) ? { ok: p.verified, checked_at: new Date().toISOString() } : null,

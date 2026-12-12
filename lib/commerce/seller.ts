@@ -136,7 +136,8 @@ export const telHref = (phone: string | null): string | null => (phone && PHONE.
 /** Result of one Studio save (useActionState). values: what the form should show next (saved or as submitted). */
 export type SellerSaveState =
   | { status: 'idle' }
-  | { status: 'saved'; values: SellerValues; revision: number; changed: SellerKey[] }
+  // updated_at: the stored instant read back after the save (null if it could not be read); never the browser clock.
+  | { status: 'saved'; values: SellerValues; revision: number; changed: SellerKey[]; updated_at: string | null }
   | { status: 'unchanged'; values: SellerValues; revision: number }
   | { status: 'invalid'; values: SellerValues; errors: Partial<Record<SellerKey, string>> }
   | { status: 'error'; values: SellerValues; code: string };

@@ -4,6 +4,7 @@
 // the authority for the SQL itself. Every account, product and person here is synthetic.
 import { createHash, randomUUID } from 'node:crypto';
 import { cleanSellerText, sellerFieldError, sellerKeys } from '../../lib/commerce/seller.ts';
+import { cleanNoticeBody, cleanNoticeTitle, noticeDraftErrors } from '../../lib/commerce/notices.ts';
 
 export const purchaseDoc = { id: 'mock-purchase-v1', kind: 'purchase', title: 'TEST ONLY purchase notice', body: 'Synthetic purchase notice for tests; not legal text.', body_sha256: 'y' };
 
@@ -33,7 +34,40 @@ export const freshShop = () => ({
   // (null | 'public' (seller_info fails) | 'read' (studio read fails) | 'save' (save fails with a server error)).
   seller: { values: Object.fromEntries(sellerKeys.map((key) => [key, null])), revision: 0, updated_at: null },
   sellerFail: null,
+  // Notices (migration 10): versions created in Studio (TEST ONLY text), whether the built-in mock purchase notice
+  // was retired by a Studio activation, and a failure switch (null | 'read' | 'save' | 'activate').
+  notices: [],
+  builtinPurchaseRetired: false,
+  noticeFail: null,
+  // Payment deadline (migration 11): operator payment decisions (public.payment_reviews) and the last scheduler run.
+  reviews: [],
+  expiryRun: null,
 });
+
+// Migration 11 (DEC-061), mirrored: one rule, applied by the scheduler stand-in (/__control runExpiry) and inline.
+const DAY_MS = 24 * 3600 * 1000;
+const isExpired = (o, at = Date.now()) => o.status === 'awaiting_payment' && !o.transfer_reported_at && Date.parse(o.payment_due_at) <= at;
+function expireOrder(o, audit) {
+  if (!isExpired(o)) return false;
+  Object.assign(o, { status: 'cancelled', cancel_reason: 'payment_expired', cancelled_at: new Date().toISOString() });
+  audit(o.id, 'order_expired', { due: o.payment_due_at });
+  return true;
+}
+/** What pg_cron runs every minute (private.expire_unpaid_orders): no session, no page visit. */
+export function runExpiry(shop, audit) {
+  let n = 0;
+  for (const o of shop.shopOrders) if (expireOrder(o, audit)) n += 1;
+  shop.expiryRun = { last_run_at: new Date().toISOString(), last_cancelled: n };
+  return n;
+}
+
+const sha = (text) => createHash('sha256').update(text, 'utf8').digest('hex');
+const builtinPurchase = (shop) => ({ ...purchaseDoc, body_sha256: sha(purchaseDoc.body), status: shop.builtinPurchaseRetired ? 'retired' : 'active',
+  approval_note: 'TEST ONLY fixture', created_at: '2026-01-01T00:00:00.000Z', activated_at: '2026-01-01T00:00:00.000Z',
+  retired_at: shop.builtinPurchaseRetired ? shop.builtinPurchaseRetired : null });
+/** Every notice version this mock knows (built-in purchase notice while purchase consent is on, plus Studio versions). */
+export const noticeDocs = (shop) => [...(shop.purchaseConsent ? [builtinPurchase(shop)] : []), ...shop.notices];
+export const activePurchaseDoc = (shop) => noticeDocs(shop).find((d) => d.kind === 'purchase' && d.status === 'active') ?? null;
 
 /** Synthetic seed for the review scenario: two accounts and one orderable product using the synthetic PDF. */
 export function seedShop(shop, { pdfSha, pdfBytes, accounts = 'two', product = true } = {}) {
@@ -191,6 +225,8 @@ function route(ctx) {
   const accountsOut = () => shop.accounts.map((a) => ({ ...a, order_count: shop.shopOrders.filter((o) => o.payment.account_id === a.id).length }))
     .sort((a, b) => (a.status === 'archived') - (b.status === 'archived') || a.sort_order - b.sort_order);
   const audit = (kind, detail) => ctx.audit(user, kind, detail);
+  const expire = (o) => expireOrder(o, (_id, kind, detail) => ctx.audit(null, kind, detail));
+  const review = (order, kind, amount, ref) => { const row = { id: shop.reviews.length + 1, order_id: order.id, kind, amount_krw: amount, evidence_ref: ref, recorded_at: now() }; shop.reviews.push(row); return row; };
 
   if (path === '/rest/v1/order_payments' && request.method === 'GET') {
     const rows = shop.shopOrders.filter((o) => operator || o.user_id === user).map((o) => o.payment);
@@ -199,14 +235,20 @@ function route(ctx) {
     send(response, 200, single ? list[0] ?? null : list);
     return true;
   }
-  if (path === '/rest/v1/orders' && request.method === 'GET' && shop.shopOrders.length) {
+  if (path === '/rest/v1/orders' && (request.method === 'GET' || request.method === 'HEAD') && shop.shopOrders.length) {
     const rows = filterRows(shop.shopOrders.filter((o) => operator || o.user_id === user), url)
-      .map(({ payment, ...o }) => ({ ...o, download_attempts: [], consent_records: [{ kind: 'purchase', document_id: purchaseDoc.id, recorded_at: o.created_at }],
+      .map(({ payment, consent_doc, ...o }) => ({ ...o, download_attempts: [], consent_records: [{ kind: 'purchase', document_id: consent_doc ?? purchaseDoc.id, recorded_at: o.created_at }],
         order_payments: { bank_name: payment.bank_name, depositor_name: payment.depositor_name },
         notification_outbox: shop.notifications[o.id] ? [{ kind: 'transfer_reported', state: shop.notifications[o.id].state }] : [] }))
       .sort((a, b) => b.created_at.localeCompare(a.created_at));
     const single = (request.headers.accept ?? '').includes('vnd.pgrst.object');
     send(response, 200, single ? rows[0] ?? null : rows, { 'Content-Range': rows.length ? `0-${rows.length - 1}/${rows.length}` : '*/0' });
+    return true;
+  }
+  if (path === '/rest/v1/payment_reviews' && request.method === 'GET') {
+    // RLS: operators only.
+    const rows = operator ? shop.reviews.map((r) => ({ ...r, orders: { order_number: shop.shopOrders.find((o) => o.id === r.order_id)?.order_number ?? null } })) : [];
+    send(response, 200, filterRows(rows, url));
     return true;
   }
   if (path === '/rest/v1/notification_outbox' && request.method === 'GET') {
@@ -216,9 +258,10 @@ function route(ctx) {
     send(response, 200, (request.headers.accept ?? '').includes('vnd.pgrst.object') ? list[0] ?? null : list);
     return true;
   }
-  if (path === '/rest/v1/products' && request.method === 'GET' && operator) {
+  if (path === '/rest/v1/products' && (request.method === 'GET' || request.method === 'HEAD') && operator) {
     const embed = (p) => ({ ...noDiary, ...p, product_categories: { code: p.category ?? 'handwriting' } });
-    send(response, 200, filterRows([...ctx.legacyProducts, ...shop.shopProducts.map(({ asset, verified, ...p }) => p)].map(embed), url));
+    const rows = filterRows([...ctx.legacyProducts, ...shop.shopProducts.map(({ asset, verified, ...p }) => p)].map(embed), url);
+    send(response, 200, rows, { 'Content-Range': rows.length ? `0-${rows.length - 1}/${rows.length}` : '*/0' });
     return true;
   }
   if (path === '/rest/v1/asset_versions' && request.method === 'GET' && operator) {
@@ -235,9 +278,10 @@ function route(ctx) {
     const product = products().find((p) => p.slug === a.p_slug && p.status === 'published');
     if (!product || blockers(shop, product, downloadConsent).filter((b) => b !== 'no_purchase_notice').length) return err(send, response, 'CN_PRODUCT_UNAVAILABLE'), true;
     if (a.p_expected_price !== product.price_krw) return err(send, response, 'CN_PRICE_CHANGED'), true;
-    if (a.p_consent_document !== purchaseDoc.id || !shop.purchaseConsent) return err(send, response, 'CN_CONSENT_INVALID'), true;
+    const notice = activePurchaseDoc(shop);
+    if (!notice || a.p_consent_document !== notice.id) return err(send, response, 'CN_CONSENT_INVALID'), true;
     const open = shop.shopOrders.find((o) => o.user_id === user && o.product_id === product.id && o.status !== 'cancelled');
-    if (open) return send(response, 200, open.id), true;
+    if (open && !expire(open)) return send(response, 200, open.id), true;
     const depositor = String(a.p_depositor ?? '').trim();
     if (!depositor || depositor.length > 40) return err(send, response, 'CN_DEPOSITOR_REQUIRED'), true;
     const account = shop.accounts.find((x) => x.id === a.p_account);
@@ -245,17 +289,19 @@ function route(ctx) {
     const id = randomUUID();
     const created = now();
     shop.shopOrders.push({
-      id, order_number: `CN-261211-${id.slice(0, 8).toUpperCase()}`, user_id: user, product_id: product.id, title_snapshot: product.title, price_krw: product.price_krw,
+      id, consent_doc: notice.id, order_number: `CN-261211-${id.slice(0, 8).toUpperCase()}`, user_id: user, product_id: product.id, title_snapshot: product.title, price_krw: product.price_krw,
       status: 'awaiting_payment', refund_reason: null, created_at: created, paid_at: null, first_receipt_at: null, refund_requested_at: null, transfer_reported_at: null,
+      payment_due_at: new Date(Date.parse(created) + DAY_MS).toISOString(), cancelled_at: null, cancel_reason: null,
       payment: { order_id: id, account_id: account.id, bank_name: account.bank_name, account_number: account.account_number, account_holder: account.account_holder,
         amount_krw: product.price_krw, depositor_name: depositor, created_at: created },
     });
-    audit('order_created', { purchase_consent: purchaseDoc.id, account: account.id });
+    audit('order_created', { purchase_consent: notice.id, account: account.id });
     return send(response, 200, id), true;
   }
   if (name === 'report_transfer') {
     const order = shop.shopOrders.find((o) => o.id === a.p_order && o.user_id === user);
     if (!order) return err(send, response, 'CN_ORDER_NOT_FOUND'), true;
+    if (expire(order)) return send(response, 200, null), true;
     if (order.status !== 'awaiting_payment') return err(send, response, 'CN_NOT_AWAITING_PAYMENT'), true;
     if (!order.transfer_reported_at) {
       order.transfer_reported_at = now();
@@ -281,7 +327,9 @@ function route(ctx) {
   if (name === 'request_refund') {
     const order = shop.shopOrders.find((o) => o.id === a.p_order && o.user_id === user);
     if (!order) return false;
-    if (order.status === 'awaiting_payment') { order.status = 'cancelled'; return send(response, 200, 'cancelled'), true; }
+    if (expire(order)) return send(response, 200, 'cancelled'), true;
+    if (order.status === 'cancelled' || order.status === 'refund_requested') return send(response, 200, order.status), true;
+    if (order.status === 'awaiting_payment') { Object.assign(order, { status: 'cancelled', refund_reason: a.p_reason, cancel_reason: 'customer', cancelled_at: now() }); return send(response, 200, 'cancelled'), true; }
     order.status = 'refund_requested'; order.refund_reason = a.p_reason;
     return send(response, 200, 'refund_requested'), true;
   }
@@ -290,11 +338,60 @@ function route(ctx) {
     const order = shop.shopOrders.find((o) => o.id === a.p_order);
     if (!String(a.p_evidence_ref ?? '').trim()) return err(send, response, 'CN_EVIDENCE_REQUIRED'), true;
     if (order.status === 'paid') return send(response, 200, 'already_confirmed'), true;
+    if (expire(order)) return send(response, 200, 'expired'), true;
     if (order.status !== 'awaiting_payment') return err(send, response, 'CN_NOT_AWAITING_PAYMENT'), true;
     if (a.p_amount_krw !== order.price_krw) return err(send, response, 'CN_AMOUNT_MISMATCH'), true;
     order.status = 'paid'; order.paid_at = now();
     audit('payment_confirmed', { amount_krw: a.p_amount_krw });
     return send(response, 200, 'confirmed'), true;
+  }
+  if (name === 'studio_order_expiry_status') {
+    if (!operator) return err(send, response, 'CN_ADMIN_REQUIRED'), true;
+    const at = Date.now();
+    return send(response, 200, { last_run_at: shop.expiryRun?.last_run_at ?? null, last_cancelled: shop.expiryRun?.last_cancelled ?? null,
+      overdue: shop.shopOrders.filter((o) => isExpired(o, at - 120_000)).length,
+      held: shop.shopOrders.filter((o) => o.status === 'awaiting_payment' && o.transfer_reported_at && Date.parse(o.payment_due_at) <= at).length }), true;
+  }
+  if (['studio_cancel_unpaid', 'studio_late_deposit', 'studio_late_deposit_refunded'].includes(name)) {
+    if (!operator) return err(send, response, 'CN_ADMIN_REQUIRED'), true;
+    const ref = String(a.p_evidence_ref ?? '').trim();
+    if (!ref || ref.length > 200) return err(send, response, 'CN_EVIDENCE_REQUIRED'), true;
+    const order = shop.shopOrders.find((o) => o.id === a.p_order);
+    if (!order) return err(send, response, 'CN_ORDER_NOT_FOUND'), true;
+    const has = (kind) => shop.reviews.find((r) => r.order_id === order.id && kind.includes(r.kind));
+    if (name === 'studio_cancel_unpaid') {
+      if (order.status === 'cancelled') return send(response, 200, 'already_cancelled'), true;
+      if (order.status !== 'awaiting_payment') return err(send, response, 'CN_NOT_AWAITING_PAYMENT'), true;
+      Object.assign(order, { status: 'cancelled', cancel_reason: 'no_deposit', cancelled_at: now() });
+      review(order, 'no_deposit', null, ref);
+      audit('order_cancelled_no_deposit', { reported: !!order.transfer_reported_at });
+      return send(response, 200, 'cancelled'), true;
+    }
+    if (name === 'studio_late_deposit') {
+      if (!['reinstate', 'refund'].includes(a.p_resolution)) return err(send, response, 'CN_INVALID_STATUS'), true;
+      if (!Number.isInteger(a.p_amount_krw) || a.p_amount_krw < 1) return err(send, response, 'CN_AMOUNT_MISMATCH'), true;
+      const recorded = has(['late_deposit_reinstated', 'late_deposit_refund_due']);
+      if (recorded) return send(response, 200, recorded.kind), true;
+      if (order.status !== 'cancelled') return err(send, response, 'CN_NOT_CANCELLED'), true;
+      if (a.p_resolution === 'reinstate') {
+        if (!['payment_expired', 'no_deposit'].includes(order.cancel_reason)) return err(send, response, 'CN_REINSTATE_NOT_ALLOWED'), true;
+        if (a.p_amount_krw !== order.price_krw) return err(send, response, 'CN_AMOUNT_MISMATCH'), true;
+        if (shop.shopOrders.some((o) => o.user_id === order.user_id && o.product_id === order.product_id && o.status !== 'cancelled')) return err(send, response, 'CN_OPEN_ORDER_EXISTS'), true;
+        Object.assign(order, { status: 'paid', paid_at: now() });
+        review(order, 'late_deposit_reinstated', a.p_amount_krw, ref);
+        audit('late_deposit_reinstated', { amount_krw: a.p_amount_krw });
+        return send(response, 200, 'late_deposit_reinstated'), true;
+      }
+      review(order, 'late_deposit_refund_due', a.p_amount_krw, ref);
+      audit('late_deposit_refund_due', { amount_krw: a.p_amount_krw });
+      return send(response, 200, 'late_deposit_refund_due'), true;
+    }
+    if (has(['late_deposit_refunded'])) return send(response, 200, 'already_refunded'), true;
+    const owed = has(['late_deposit_refund_due']);
+    if (!owed) return err(send, response, 'CN_NO_REFUND_DUE'), true;
+    review(order, 'late_deposit_refunded', owed.amount_krw, ref);
+    audit('late_deposit_refunded', { amount_krw: owed.amount_krw });
+    return send(response, 200, 'refunded'), true;
   }
 
   if (name === 'set_product_status' && shop.shopProducts.some((p) => p.slug === a.p_slug)) {
@@ -312,7 +409,8 @@ function route(ctx) {
   }
   const studio = ['studio_set_product_price', 'studio_payment_accounts', 'studio_payment_account_save', 'studio_payment_account_set_status',
     'studio_payment_account_move', 'studio_payment_account_delete', 'studio_create_product', 'studio_update_product', 'studio_set_product_cover', 'studio_register_asset',
-    'studio_categories', 'studio_category_save', 'studio_category_set_status', 'studio_category_delete', 'studio_seller_settings', 'studio_seller_settings_save'];
+    'studio_categories', 'studio_category_save', 'studio_category_set_status', 'studio_category_delete', 'studio_seller_settings', 'studio_seller_settings_save',
+    'studio_consent_documents', 'studio_consent_draft_save', 'studio_consent_draft_delete', 'studio_consent_activate'];
   if (!studio.includes(name)) return false;
   if (!operator) return err(send, response, 'CN_ADMIN_REQUIRED'), true;
   const productBySlug = shop.shopProducts.find((p) => p.slug === a.p_slug);
@@ -335,6 +433,63 @@ function route(ctx) {
       shop.seller = { values: { ...values }, revision: shop.seller.revision + 1, updated_at: now() };
       audit('seller_settings_updated', { fields: changed, revision: shop.seller.revision });
       return send(response, 200, { revision: shop.seller.revision, changed }), true;
+    }
+    // Notices: mirrors migration 10 (create/replace drafts by hash, delete drafts, separate activation needing the
+    // reviewed hash, the active version the operator saw and a note). The PGlite tests own the SQL.
+    case 'studio_consent_documents': {
+      if (shop.noticeFail === 'read') return send(response, 500, { code: 'XX000', message: 'TEST ONLY read failure' }), true;
+      const accepted = (d) => d.kind === 'purchase' ? shop.shopOrders.filter((o) => (o.consent_doc ?? purchaseDoc.id) === d.id).length : 0;
+      const rank = { active: 0, draft: 1, retired: 2 };
+      const download = downloadConsent ? [{ id: 'mock-download-v1', kind: 'download', title: 'TEST ONLY download notice', body: 'Synthetic notice for tests; not legal text.',
+        body_sha256: sha('Synthetic notice for tests; not legal text.'), status: 'active', approval_note: 'TEST ONLY fixture', created_at: '2026-01-01T00:00:00.000Z',
+        activated_at: '2026-01-01T00:00:00.000Z', retired_at: null }] : [];
+      return send(response, 200, [...noticeDocs(shop), ...download].map((d) => ({ ...d, accepted: accepted(d) }))
+        .sort((x, y) => x.kind.localeCompare(y.kind) || rank[x.status] - rank[y.status] || (y.activated_at ?? y.created_at).localeCompare(x.activated_at ?? x.created_at))), true;
+    }
+    case 'studio_consent_draft_save': {
+      if (shop.noticeFail === 'save') return send(response, 500, { code: 'XX000', message: 'TEST ONLY save failure' }), true;
+      const draft = { id: String(a.p_id ?? ''), kind: a.p_kind, title: String(a.p_title ?? ''), body: String(a.p_body ?? '') };
+      const errors = noticeDraftErrors(draft);
+      if (errors.id || !['purchase', 'download'].includes(draft.kind)) return err(send, response, 'CN_CONSENT_FIELDS'), true;
+      if (errors.title || errors.body || draft.title !== cleanNoticeTitle(draft.title) || draft.body !== cleanNoticeBody(draft.body)) return err(send, response, 'CN_CONSENT_TEXT'), true;
+      const current = noticeDocs(shop).find((d) => d.id === draft.id);
+      if (a.p_expected_sha256 === null) { if (current) return err(send, response, 'CN_CONSENT_ID_TAKEN'), true; }
+      else {
+        if (!current || current.status !== 'draft') return err(send, response, 'CN_CONSENT_NOT_DRAFT'), true;
+        if (current.kind !== draft.kind) return err(send, response, 'CN_CONSENT_FIELDS'), true;
+        if (current.body_sha256 !== a.p_expected_sha256) return err(send, response, 'CN_CONSENT_STALE'), true;
+        if (current.title === draft.title && current.body === draft.body) return send(response, 200, { id: current.id, body_sha256: current.body_sha256, changed: false }), true;
+        shop.notices = shop.notices.filter((d) => d.id !== current.id);
+      }
+      const doc = { ...draft, body_sha256: sha(draft.body), status: 'draft', approval_note: null, created_at: now(), activated_at: null, retired_at: null };
+      shop.notices.push(doc);
+      audit('consent_draft_saved', { id: doc.id, kind: doc.kind, sha256: doc.body_sha256, replaced: a.p_expected_sha256 !== null });
+      return send(response, 200, { id: doc.id, body_sha256: doc.body_sha256, changed: true }), true;
+    }
+    case 'studio_consent_draft_delete': {
+      const current = shop.notices.find((d) => d.id === a.p_id);
+      if (!current || current.status !== 'draft') return err(send, response, 'CN_CONSENT_NOT_DRAFT'), true;
+      if (current.body_sha256 !== a.p_expected_sha256) return err(send, response, 'CN_CONSENT_STALE'), true;
+      shop.notices = shop.notices.filter((d) => d !== current);
+      audit('consent_draft_deleted', { id: current.id, kind: current.kind, sha256: current.body_sha256 });
+      return send(response, 200, null), true;
+    }
+    case 'studio_consent_activate': {
+      if (shop.noticeFail === 'activate') return send(response, 500, { code: 'XX000', message: 'TEST ONLY activate failure' }), true;
+      const note = String(a.p_approval_note ?? '').replace(/\s+/g, ' ').trim();
+      if (!note || note.length > 500) return err(send, response, 'CN_CONSENT_NOTE'), true;
+      const current = shop.notices.find((d) => d.id === a.p_id);
+      if (!current || current.status !== 'draft') return err(send, response, 'CN_CONSENT_NOT_DRAFT'), true;
+      if (current.body_sha256 !== a.p_expected_sha256) return err(send, response, 'CN_CONSENT_STALE'), true;
+      const previous = noticeDocs(shop).find((d) => d.kind === current.kind && d.status === 'active') ?? null;
+      if ((previous?.id ?? null) !== (a.p_expected_active ?? null)) return err(send, response, 'CN_CONSENT_STALE'), true;
+      if (previous) {
+        if (previous.id === purchaseDoc.id) shop.builtinPurchaseRetired = now();
+        else Object.assign(previous, { status: 'retired', retired_at: now() });
+      }
+      Object.assign(current, { status: 'active', approval_note: note, activated_at: now() });
+      audit('consent_activated', { id: current.id, kind: current.kind, sha256: current.body_sha256, retired: previous?.id ?? null });
+      return send(response, 200, { id: current.id, kind: current.kind, retired: previous?.id ?? null }), true;
     }
     case 'studio_payment_accounts': return send(response, 200, accountsOut()), true;
     case 'studio_payment_account_save': {
