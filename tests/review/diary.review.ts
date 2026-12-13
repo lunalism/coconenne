@@ -367,7 +367,12 @@ async function wrapAudit(page: Page) {
     }
     const overflow = document.documentElement.scrollWidth - document.documentElement.clientWidth;
     const wide = [...document.querySelectorAll('main *')].filter((el) => { const r = el.getBoundingClientRect(); return r.right > document.documentElement.clientWidth + 1 && getComputedStyle(el).position !== 'fixed' && !el.closest('[role="dialog"], .visuallyHidden'); }).length;
-    return { inside, colour, spaced: atSpaces, overflow, wide };
+    // A kept-phrase span must look exactly like the text around it: inline, same size, weight and colour.
+    const restyled = [...document.querySelectorAll('main span')].filter((el) => getComputedStyle(el).whiteSpace === 'nowrap' && getComputedStyle(el.parentElement!).whiteSpace !== 'nowrap' && !el.matches('[data-exact-colour]') && !el.closest('[data-diary-colours] li, [role="dialog"], a, button'))
+      .filter((el) => { const a = getComputedStyle(el); const b = getComputedStyle(el.parentElement!);
+        return a.display !== 'inline' || a.fontSize !== b.fontSize || a.fontWeight !== b.fontWeight || a.color !== b.color || a.lineHeight !== b.lineHeight; })
+      .map((el) => el.textContent ?? '');
+    return { inside, colour, spaced: atSpaces, overflow, wide, restyled };
   });
 }
 
@@ -413,11 +418,12 @@ test('diary wrapping audit and captures', async ({ browser }) => {
     await control({ shop: 'reset', consent: false, grant: null, resetMfa: true });
   }
   writeFileSync(join(shotsRoot, `${phase}-audit.json`), JSON.stringify(report, null, 1));
-  const total = (key: 'inside' | 'colour' | 'split') => report.reduce((n, r) => n + (r[key] as string[]).length, 0);
-  console.log(`${phase}: inside-word breaks ${total('inside')}, colour-name breaks ${total('colour')}, breaks inside kept units ${total('split')}, page overflow ${report.filter((r) => (r.overflow as number) > 0).length}, wide elements ${report.reduce((n, r) => n + (r.wide as number), 0)}`);
+  const total = (key: 'inside' | 'colour' | 'split' | 'restyled') => report.reduce((n, r) => n + (r[key] as string[]).length, 0);
+  console.log(`${phase}: inside-word breaks ${total('inside')}, colour-name breaks ${total('colour')}, breaks inside kept units ${total('split')}, restyled kept spans ${total('restyled')}, page overflow ${report.filter((r) => (r.overflow as number) > 0).length}, wide elements ${report.reduce((n, r) => n + (r.wide as number), 0)}`);
   if (phase === 'after') {
     expect(total('inside'), JSON.stringify(report.flatMap((r) => (r.inside as string[]).map((x) => `${r.width} ${r.edition}: ${x}`)).slice(0, 20))).toBe(0);
     expect(total('colour')).toBe(0);
+    expect(total('restyled'), JSON.stringify([...new Set(report.flatMap((r) => r.restyled as string[]))].slice(0, 20))).toBe(0);
     expect(total('split'), JSON.stringify(report.flatMap((r) => (r.split as string[]).map((x) => `${r.width} ${r.edition}: ${x}`)).slice(0, 20))).toBe(0);
     expect(report.every((r) => r.overflow === 0 && r.wide === 0)).toBe(true);
   }

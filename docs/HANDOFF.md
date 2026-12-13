@@ -2,11 +2,12 @@
 
 Updated 2026-12-13 (Asia/Seoul), session 51.
 
-## Session 51 follow-up: Korean wrapping on diary pages (DEC-078; local, not released)
+## Session 51 follow-up: Korean wrapping on diary pages (DEC-078; released as `d95e062` plus a CSS scoping fix)
 - **Change:** diary product pages break Korean lines only at spaces (`.koProse`, diary pages only) and keep short units on one line — colour names, dates, page labels, numeral + counter, verb + auxiliary (`lib/korean-wrap.ts`, `components/ko-text.tsx`, `PreviewGallery koText`). Text, copy, column widths, grid rows and controls unchanged; workbooks, checkout and Studio untouched.
 - **Test browsers:** Playwright now uses its bundled headless shell (no Dock icon) instead of the installed Chrome app; `PW_CHANNEL=chrome PW_HEADED=1` for a visible run. AUTH-01 and AUTH-01/T18 no longer launch their own Chrome. PRODUCT-03 centres the 관리 link before measuring the scroll position (headless-shell font metrics).
 - **Checks:** unit 182/182, typecheck and build clean, browser 40/40 headless, wrapping audit 120 → 0 kept-unit breaks with no overflow at 360–1440 px (details in VALIDATION). Owner screenshots: `review-shots/diary-wrapping-owner-review/`.
-- **Not done:** no commit, push or deploy; WebKit/Safari and real phones not checked.
+- **Regression and fix:** `d95e062` made kept phrases inside headline lines and feature titles inherit two descendant `span` rules, which added an extra headline break (6-month) and changed weights in feature titles. The follow-up commit scopes those rules to direct children, and the audit now checks that kept spans look like their surroundings (see VALIDATION).
+- **Not checked:** WebKit/Safari and real phones.
 
 ## Diary hero and introductions release (2026-12-13)
 - **Released:** commit `317d6ed` (author `Byungjin Choi <201077343+lunalism@users.noreply.github.com>`, no co-author trailer), pushed to `origin/main` as a fast-forward from `d184249`; Vercel commit status `success`. This entry is written after the release and is not in that commit. Validation reused as recorded (unit 179/179, typecheck/build clean, browser 40/40 before the same-year summary wording change, DIARY-07/unit/build after it); no code changed after those runs.
