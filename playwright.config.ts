@@ -7,11 +7,17 @@ const demoDir = process.env.COCONENNE_TEST_DEMO_DIR ?? mkdtempSync(join(tmpdir()
 
 process.env.COCONENNE_TEST_DEMO_DIR = demoDir;
 
+// Browser (session 51): headless by default with Playwright's bundled chromium-headless-shell, which is not a macOS app
+// bundle and so never puts Chrome icons in the Dock. PW_CHANNEL=chrome opts into the installed Google Chrome (e.g.
+// with PW_HEADED=1 for a visible run). Tests never attach to or close the owner's own Chrome.
+const channel = process.env.PW_CHANNEL || undefined;
+const headless = process.env.PW_HEADED !== '1';
+
 export default defineConfig({
   testDir: './tests',
   testMatch: '**/*.spec.ts',
   workers: 1,
-  use: { baseURL: 'http://127.0.0.1:3275', channel: 'chrome' },
+  use: { baseURL: 'http://127.0.0.1:3275', channel, headless },
   webServer: [
     // Opt-in local demo (synthetic identities + SQLite).
     {

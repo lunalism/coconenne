@@ -2,6 +2,21 @@
 
 Updated 2026-12-13 (Asia/Seoul), session 51.
 
+## Session 51 follow-up: Korean wrapping on diary pages (DEC-078; local, not released)
+- **Change:** diary product pages break Korean lines only at spaces (`.koProse`, diary pages only) and keep short units on one line — colour names, dates, page labels, numeral + counter, verb + auxiliary (`lib/korean-wrap.ts`, `components/ko-text.tsx`, `PreviewGallery koText`). Text, copy, column widths, grid rows and controls unchanged; workbooks, checkout and Studio untouched.
+- **Test browsers:** Playwright now uses its bundled headless shell (no Dock icon) instead of the installed Chrome app; `PW_CHANNEL=chrome PW_HEADED=1` for a visible run. AUTH-01 and AUTH-01/T18 no longer launch their own Chrome. PRODUCT-03 centres the 관리 link before measuring the scroll position (headless-shell font metrics).
+- **Checks:** unit 182/182, typecheck and build clean, browser 40/40 headless, wrapping audit 120 → 0 kept-unit breaks with no overflow at 360–1440 px (details in VALIDATION). Owner screenshots: `review-shots/diary-wrapping-owner-review/`.
+- **Not done:** no commit, push or deploy; WebKit/Safari and real phones not checked.
+
+## Diary hero and introductions release (2026-12-13)
+- **Released:** commit `317d6ed` (author `Byungjin Choi <201077343+lunalism@users.noreply.github.com>`, no co-author trailer), pushed to `origin/main` as a fast-forward from `d184249`; Vercel commit status `success`. This entry is written after the release and is not in that commit. Validation reused as recorded (unit 179/179, typecheck/build clean, browser 40/40 before the same-year summary wording change, DIARY-07/unit/build after it); no code changed after those runs.
+- **Production checks by Claude (signed out, read-only, Chrome; `test-logs/session51/production-check-51-hero.log`, screenshots `review-shots/production-session51-hero/`):** 470 passed, 0 failed; no page errors, 4xx (other than the browser's favicon request) or non-GET requests.
+  - All 55 SKUs: the introduction (headline, body, closing, three features, summary) equals `lib/diary-intros.ts` for the edition named in the H1; all 11 editions seen; previews and colour labels as the manifest; price equals the approved duration rate (₩5,000…₩30,000); 구매하기 → own checkout; no seller card or inline order form; 5 swatches, each linking to one of the edition's other four colours.
+  - Colour change on 1년 만년형 (diary-000007 dusty blue → diary-000010 sage): introduction kept; colour name, “선택한 색상”, cover, exact-colour preview label and checkout href follow. 360 px swatch tap opens the oatmeal SKU of the same edition.
+  - 1440 px: rows aligned on all 11 default SKUs (row 1 538 px, row 2 146 px), nothing clipped. 360 px (touch emulation) on five editions: cover → colour → intro → purchase, no horizontal overflow.
+  - Footer shows seller and support details. Viewer opens, moves with arrow keys and closes; 103/103 preview files served. Signed-out checkout → 307 login with the exact `next`; 구매하기 lands there; missing → 404. Workbook pages (01, 02, 12) load with previews and viewer; a workbook checkout slug goes to its page.
+  - **Not checked:** signed-in production checkout (no authorized session; owner to resume at https://coconenne.net/products/diary-000007), real phones, browsers other than Chrome.
+
 ## Session 51 follow-up: editorial diary introductions (DEC-077; owner-approved release 2026-12-13)
 - **Change:** the introduction cell of each diary edition (opposite the cover) shows reviewed Korean copy — headline, short body, closing line — plus up to three feature blocks and a quiet summary line, all inside the DEC-076 two-row grid (column widths and row alignment unchanged; natural heights; mobile order unchanged). Copy: `lib/diary-intros.ts`; final text for all 11 editions: `docs/DIARY_INTROS.md`. Feature blocks/summary derive from the inspected manifest. Database descriptions untouched; unmatched products keep them.
 - **Checks:** unit 179/179 (new `tests/diary-intros.test.ts` INTRO-01…05), typecheck and build clean, full browser suite 40/40 (`browser-full-4.log`), then DIARY-07 again after a one-line summary wording change (`browser-diary07-3.log`). Owner review: `review-shots/diary-layout-owner-review/` (01–04 desktop hero close-ups, 05–07 360 px heroes, 08 colour selected, 09 desktop viewport).

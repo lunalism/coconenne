@@ -7,11 +7,12 @@
 // SHA-256, then uploaded to the local mock only. Nothing is copied into the repository; a missing or mismatched
 // cover fails the run instead of being replaced by another product's cover.
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { noticeTemplates } from '../../lib/commerce/notice-templates';
+import { keepTogether } from '../../lib/korean-wrap';
 import { approved, editions, titleOf, type Edition } from './fixtures';
 import { control, mock, noOverflow, operatorPage, shot, shotsRoot } from './support';
 
@@ -322,5 +323,102 @@ test('diary hero layout review captures', async ({ browser }) => {
   } finally {
     await context.close();
     await control({ shop: 'reset', consent: false, grant: null, resetMfa: true });
+  }
+});
+
+/**
+ * Line-break audit (DEC-078): for every text node inside the diary detail content, find where the browser wrapped a
+ * line and classify it — inside a word (no space at the break), inside a colour name (“더스티 / 블루”), or at a normal
+ * space. Also reports horizontal overflow of the page and of any element.
+ */
+async function wrapAudit(page: Page) {
+  return page.evaluate(() => {
+    const names = ['더스티 블루', '로즈 베이지', '아쿠아 2027'];
+    const roots = [...document.querySelectorAll('[data-diary-hero], main section, [data-preview-colours]')];
+    const seen = new Set<Node>();
+    const inside: string[] = []; const colour: string[] = []; const atSpaces: [string, string][] = [];
+    for (const root of roots) {
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (seen.has(node)) continue; seen.add(node);
+        const el = node.parentElement!;
+        if (el.closest('[aria-hidden="true"], .visuallyHidden, [role="dialog"]')) continue;
+        const text = node.textContent ?? '';
+        const range = document.createRange();
+        let prevTop: number | null = null;
+        for (let i = 0; i < text.length; i++) {
+          if (/\s/.test(text[i])) continue;
+          range.setStart(node, i); range.setEnd(node, i + 1);
+          const rect = range.getClientRects()[0];
+          if (!rect) continue;
+          if (prevTop !== null && rect.top > prevTop + 4) {
+            const before = text.slice(Math.max(0, i - 12), i); const after = text.slice(i, i + 12);
+            const spaced = /\s$/.test(text.slice(0, i));
+            const ctx = `${before.trim()}⏎${after.trim()}`;
+            const joined = `${text.slice(Math.max(0, i - 8), i)}|${text.slice(i, i + 8)}`;
+            if (spaced) { const prevWord = text.slice(0, i).trimEnd().split(/\s/).pop() ?? ''; const nextWord = text.slice(i).split(/\s/)[0]; atSpaces.push([prevWord, nextWord]); }
+            if (!spaced && /[가-힣A-Za-z0-9]$/.test(text.slice(0, i)) && /^[가-힣A-Za-z0-9]/.test(text.slice(i))) inside.push(ctx);
+            else if (names.some((n) => { const at = text.indexOf(n); return at >= 0 && at < i && i < at + n.length; })) colour.push(ctx);
+            void joined;
+          }
+          prevTop = rect.top;
+        }
+      }
+    }
+    const overflow = document.documentElement.scrollWidth - document.documentElement.clientWidth;
+    const wide = [...document.querySelectorAll('main *')].filter((el) => { const r = el.getBoundingClientRect(); return r.right > document.documentElement.clientWidth + 1 && getComputedStyle(el).position !== 'fixed' && !el.closest('[role="dialog"], .visuallyHidden'); }).length;
+    return { inside, colour, spaced: atSpaces, overflow, wide };
+  });
+}
+
+// TEST ONLY: Korean line-wrapping audit and captures for all 11 editions at 360, 390, 768, 1000 and 1440 px. Run:
+// REVIEW_SET=diary-wrapping pnpm exec playwright test -c playwright.review.config.ts diary
+test('diary wrapping audit and captures', async ({ browser }) => {
+  test.skip(process.env.REVIEW_SET !== 'diary-wrapping', 'diary wrapping audit only');
+  test.setTimeout(600_000);
+  await control({ provider: 'google', resetMfa: true, grant: null, withOrder: false, consent: true, products: [], rpc: [], shop: 'reset' });
+  await control({ shop: { seed: 'two' } });
+  await control({ shop: { addProducts: all.map(product) } });
+  await uploadCovers();
+  const phase = process.env.WRAP_PHASE ?? 'after';
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await context.newPage();
+  const report: Record<string, unknown>[] = [];
+  // Every edition in a colour with a two-word name where possible (rose beige / dusty blue / aqua 2027 in turn).
+  const picks: [number, boolean, string][] = [[6, false, 'dusty_blue'], [12, true, 'rose_beige'], [12, false, 'dusty_blue'], [24, true, 'aqua_2027'],
+    [24, false, 'rose_beige'], [36, true, 'dusty_blue'], [36, false, 'aqua_2027'], [48, true, 'rose_beige'], [48, false, 'dusty_blue'], [60, true, 'rose_beige'], [60, false, 'aqua_2027']];
+  try {
+    for (const width of [360, 390, 768, 1000, 1440]) {
+      await page.setViewportSize({ width, height: width < 700 ? 800 : 900 });
+      for (const [months, dated, colour] of picks) {
+        const target = slug(months, dated, colour);
+        await page.goto(`/products/${target}`);
+        await expect(page.locator('[data-diary-buy]')).toBeVisible();
+        const { spaced, ...result } = await wrapAudit(page);
+        const split = spaced.filter(([a, b]) => keepTogether(a, b)).map(([a, b]) => `${a}⏎${b}`);
+        report.push({ width, edition: `${months}m-${dated ? 'dated' : 'undated'}-${colour}`, ...result, split });
+        if ([360, 1440].includes(width) && ['12m-undated', '60m-dated', '6m-undated'].includes(`${months}m-${dated ? 'dated' : 'undated'}`)) {
+          const tag = `${months}m-${dated ? 'dated' : 'undated'}-${colour}-${width}`;
+          await page.locator('[data-diary-hero]').scrollIntoViewIfNeeded();
+          await page.locator('[data-diary-hero]').screenshot({ path: join(shotsRoot, `${phase}-hero-${tag}.png`) });
+          await page.locator('[data-diary-contents]').scrollIntoViewIfNeeded();
+          await shot(page, `${phase}-contents-${tag}`, { viewportOnly: true });
+          await page.getByRole('list', { name: /내지 미리보기$/ }).locator('figure').nth(3).scrollIntoViewIfNeeded();
+          await shot(page, `${phase}-preview-caption-${tag}`, { viewportOnly: true });
+        }
+      }
+    }
+  } finally {
+    await context.close();
+    await control({ shop: 'reset', consent: false, grant: null, resetMfa: true });
+  }
+  writeFileSync(join(shotsRoot, `${phase}-audit.json`), JSON.stringify(report, null, 1));
+  const total = (key: 'inside' | 'colour' | 'split') => report.reduce((n, r) => n + (r[key] as string[]).length, 0);
+  console.log(`${phase}: inside-word breaks ${total('inside')}, colour-name breaks ${total('colour')}, breaks inside kept units ${total('split')}, page overflow ${report.filter((r) => (r.overflow as number) > 0).length}, wide elements ${report.reduce((n, r) => n + (r.wide as number), 0)}`);
+  if (phase === 'after') {
+    expect(total('inside'), JSON.stringify(report.flatMap((r) => (r.inside as string[]).map((x) => `${r.width} ${r.edition}: ${x}`)).slice(0, 20))).toBe(0);
+    expect(total('colour')).toBe(0);
+    expect(total('split'), JSON.stringify(report.flatMap((r) => (r.split as string[]).map((x) => `${r.width} ${r.edition}: ${x}`)).slice(0, 20))).toBe(0);
+    expect(report.every((r) => r.overflow === 0 && r.wide === 0)).toBe(true);
   }
 });

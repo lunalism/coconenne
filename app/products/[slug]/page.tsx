@@ -4,6 +4,7 @@ import { Suspense } from 'react';
 import { notFound, permanentRedirect } from 'next/navigation';
 import { ColourSwatches, DiaryChoice, PurchaseGuard } from '@/components/diary-options';
 import { DiaryPurchase } from '@/components/diary-purchase';
+import { Ko } from '@/components/ko-text';
 import { PreviewGallery } from '@/components/preview-gallery';
 import { NavSection } from '@/components/nav-section';
 import { ProductCover } from '@/components/product-cover';
@@ -62,12 +63,12 @@ export default async function ProductPage({ params, searchParams }: Params & { s
   const editorial = group ? diaryIntro(group) : null;
   const intro = editorial
     ? <section className={`${s.card} ${s.diaryIntro}`} aria-labelledby="diary-intro-title" data-diary-intro={editorial.key}>
-        <h2 id="diary-intro-title" className={s.introHeadline}>{editorial.headline.map((line, n) => <span key={n}>{line}</span>)}</h2>
-        <div className={s.introBody}>{editorial.body.map((line) => <p key={line}>{line}</p>)}</div>
-        <p className={s.introClosing}>{editorial.closing}</p>
+        <h2 id="diary-intro-title" className={s.introHeadline}>{editorial.headline.map((line, n) => <span key={n}><Ko text={line} /></span>)}</h2>
+        <div className={s.introBody}>{editorial.body.map((line) => <p key={line}><Ko text={line} /></p>)}</div>
+        <p className={s.introClosing}><Ko text={editorial.closing} /></p>
         <ul className={s.introFeatures} aria-label="이 다이어리의 구성">{editorial.features.map((feature) => <li key={feature.title}>
-          <strong>{feature.title}</strong><span>{feature.text}</span></li>)}</ul>
-        <p className={s.introSummary} data-diary-summary>{editorial.summary.join(' · ')}</p>
+          <strong><Ko text={feature.title} /></strong><span><Ko text={feature.text} /></span></li>)}</ul>
+        <p className={s.introSummary} data-diary-summary>{editorial.summary.map((part, n) => <span key={part}>{n > 0 && ' · '}<span className={s.keep}>{part}</span></span>)}</p>
       </section>
     : product.description
     ? <div className={s.card}><h2>소개</h2><p className={s.prewrap}>{product.description}</p>
@@ -93,34 +94,34 @@ export default async function ProductPage({ params, searchParams }: Params & { s
           {purchase}
         </div>
       </div>;
-  return <><NavSection href={catalogPathFor(product.category)} />
+  const page = <><NavSection href={catalogPathFor(product.category)} />
     {/* Grouped diaries (DEC-073): the heading is the shared product name, as on its card and in the colour card;
         the selected colour is shown on its own line. The database title, SKU, checkout target and order snapshot
         are unchanged (the checkout page still names the exact SKU). Standalone or ambiguous products keep their title. */}
     <Intro label={seriesName ?? product.categoryName} title={view ? view.name : product.title}>
-      {view && <span data-selected-colour>선택한 색상 <strong>{view.colour}</strong></span>}
+      {view && <span data-selected-colour>선택한 색상 <strong className={s.keep}>{view.colour}</strong></span>}
     </Intro>
     {hero}
     {previews && <section className={s.section} aria-labelledby="diary-contents">
       <div className={s.sectionHead}><h2 id="diary-contents">안에 담긴 구성</h2></div>
-      <ul className={s.usage} data-diary-contents={previews.group.key}>{previews.group.contents.map((line) => <li key={line}>{line}</li>)}</ul>
+      <ul className={s.usage} data-diary-contents={previews.group.key}>{previews.group.contents.map((line) => <li key={line}><Ko text={line} /></li>)}</ul>
     </section>}
     {previews && <section className={s.section} aria-labelledby="diary-preview">
       <div className={s.sectionHead}><h2 id="diary-preview">내지 미리보기</h2></div>
       <p className={s.lede} data-preview-colours>
-        실제 PDF({previews.group.total}쪽)에서 고른 {previews.items.length}쪽입니다. {previews.allExact
+        <Ko text={`실제 PDF(${previews.group.total}쪽)에서 고른 ${previews.items.length}쪽입니다. ${previews.allExact
           ? `모든 쪽이 고른 색상(${previews.selectedLabel})의 내지입니다.`
           : previews.selectedLabel
             ? `‘${previews.items.find((item) => item.exactColour)?.title}’ 쪽은 고른 색상(${previews.selectedLabel})의 내지이고, 나머지 쪽은 ${previews.sampleLabel} 색상 견본입니다. 색상마다 바탕과 강조색만 다르고 구성과 문구는 같습니다.`
-            : `모든 쪽이 ${previews.sampleLabel} 색상 견본입니다. 색상마다 바탕과 강조색만 다르고 구성과 문구는 같습니다.`} 페이지를 누르면 크게 볼 수 있습니다.
+            : `모든 쪽이 ${previews.sampleLabel} 색상 견본입니다. 색상마다 바탕과 강조색만 다르고 구성과 문구는 같습니다.`} 페이지를 누르면 크게 볼 수 있습니다.`} />
       </p>
-      <PreviewGallery items={previews.items} label={`${view?.name ?? product.title} 내지 미리보기`} />
+      <PreviewGallery items={previews.items} label={`${view?.name ?? product.title} 내지 미리보기`} koText />
     </section>}
     {diary && <section className={s.section} aria-labelledby="diary-file">
       <div className={s.sectionHead}><h2 id="diary-file">파일과 이용 안내</h2></div>
       <ul className={s.usage}>
-        <li>{diaryFormat}{product.diary.colour ? ` · ${colourLabel(product.diary.colour)}` : ''}. 계좌이체 입금이 확인되면 내 서재에서 PDF 파일을 받습니다. 배송 정보는 필요하지 않습니다.</li>
-        <li>구매한 분의 기기에서 쓰고 개인 용도로 인쇄할 수 있습니다. 파일이나 인쇄물을 다른 사람과 공유하거나 재판매·재배포할 수 없습니다.</li>
+        <li><Ko text={`${diaryFormat}${product.diary.colour ? ` · ${colourLabel(product.diary.colour)}` : ''}. 계좌이체 입금이 확인되면 내 서재에서 PDF 파일을 받습니다. 배송 정보는 필요하지 않습니다.`} /></li>
+        <li><Ko text="구매한 분의 기기에서 쓰고 개인 용도로 인쇄할 수 있습니다. 파일이나 인쇄물을 다른 사람과 공유하거나 재판매·재배포할 수 없습니다." /></li>
       </ul>
     </section>}
     {view && view.related.length > 0 && <section className={s.section} aria-labelledby="diary-related">
@@ -133,4 +134,6 @@ export default async function ProductPage({ params, searchParams }: Params & { s
       <p><Link href="/free-workbook">{freeWorkbook.title}</Link> · {freeWorkbook.label} · {freeWorkbook.pages}쪽</p>
     </section>
   </>;
+  // Diary pages only (DEC-078): Korean lines break at spaces; other products are rendered exactly as before.
+  return diary ? <div className={s.koProse}>{page}</div> : page;
 }

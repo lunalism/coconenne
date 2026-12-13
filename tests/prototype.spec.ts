@@ -315,9 +315,10 @@ test('T07/D05: receipt endpoint rejects other sessions and cross-origin requests
   await other.close();
 });
 
-test('AUTH-01: production mode without Supabase fails closed and never exposes the demo', async ({ playwright }) => {
+test('AUTH-01: production mode without Supabase fails closed and never exposes the demo', async ({ browser }) => {
   const production = 'http://127.0.0.1:3276';
-  const page = await (await (await playwright.chromium.launch({ channel: 'chrome' })).newContext({ baseURL: production })).newPage();
+  // Own context on the runner-managed browser (closed by Playwright on success, failure or interruption).
+  const page = await (await browser.newContext({ baseURL: production })).newPage();
   // The old /admin location is gone: plain 404, no redirect, nothing pointing at the new location.
   for (const path of ['/admin', '/admin/orders', '/admin/mfa']) {
     const response = await page.request.get(path, { maxRedirects: 0 });
@@ -360,16 +361,15 @@ test('AUTH-01: production mode without Supabase fails closed and never exposes t
     await expect(footer).not.toContainText('합성');
   }
   await expect(page.locator('body')).not.toContainText('데모');
-  await page.context().browser()?.close();
+  await page.context().close();
 });
 
-test('AUTH-01/T18: Google OAuth PKCE flow, HttpOnly session, admin grant and revocation (local mock)', async ({ playwright }, info) => {
+test('AUTH-01/T18: Google OAuth PKCE flow, HttpOnly session, admin grant and revocation (local mock)', async ({ browser }, info) => {
   const app = 'http://127.0.0.1:3277';
   const mock = 'http://127.0.0.1:54329';
   const control = (body: object) => fetch(`${mock}/__control`, { method: 'POST', body: JSON.stringify(body) });
   await control({ provider: 'google', resetMfa: true, withOrder: false, consent: false, authorize: [], exchanges: [], logouts: [], rpc: [], storage: [] });
-  const browser = await playwright.chromium.launch({ channel: 'chrome' });
-  const context = await browser.newContext({ baseURL: app });
+  const context = await browser.newContext({ baseURL: app }); // runner-managed browser; this context is isolated
   const page = await context.newPage();
   // PRIV-01: the mock user carries Google-shaped photo metadata. The app must never fetch or emit it.
   const photoRequests: string[] = [];
@@ -506,7 +506,7 @@ test('AUTH-01/T18: Google OAuth PKCE flow, HttpOnly session, admin grant and rev
   await expect(page.locator('footer').getByRole('link', { name: '로그인', exact: true })).toBeVisible();
   await page.goto('/library');
   await expect(page).toHaveURL(`${app}/login?next=%2Flibrary`);
-  await browser.close();
+  await context.close();
 });
 
 test('STUDIO-UI: /studio needs grant + app-verified TOTP (aal2); enrolment window, direct calls, lockout and audit (local mock)', async ({ browser }, info) => {
@@ -3870,7 +3870,9 @@ test('PRODUCT-03: 관리 opens a right-side edit drawer over the list; list stat
     await expect(page.getByRole('region', { name: '모든 상품 공통 조건' })).toHaveCount(1);
     await expect(row.getByRole('cell').nth(3)).toContainText(/\d\/5/); // after the selection checkbox, status and price
     await expect(page.locator('table details')).toHaveCount(0); // no editor inside a table cell
-    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    // Scrolled down, with the row's 관리 link in the middle of the viewport, so the click below never needs Playwright's
+    // own scroll-into-view (at the very bottom the sticky header can cover it, depending on the engine's font metrics).
+    await row.getByRole('link', { name: /관리$/ }).evaluate((link) => link.scrollIntoView({ block: 'center' }));
     const scrolled = await page.evaluate(() => window.scrollY);
     expect(scrolled).toBeGreaterThan(50);
 

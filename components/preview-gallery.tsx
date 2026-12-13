@@ -4,6 +4,7 @@ import { Button, Modal } from '@mantine/core';
 import Image from 'next/image';
 import { useEffect, useRef, useState } from 'react';
 import type { Preview } from '@/lib/previews';
+import { Ko } from '@/components/ko-text';
 import s from '@/app/site.module.css';
 
 /** Workbook pages are A4 (1241×1754); other previews (diaries, 1200×1600) give their own size. */
@@ -21,7 +22,9 @@ function isEditable(target: EventTarget | null) {
  * opens a viewer that fits the entire page to the screen, with a thumbnail
  * rail (a strip on narrow screens), arrow-key paging and an optional zoom.
  */
-export function PreviewGallery({ items, label }: { items: readonly Preview[]; label: string }) {
+/** koText: Korean diary captions (DEC-078) — keep colour names, dates and page labels on one line. Workbooks leave it off. */
+export function PreviewGallery({ items, label, koText = false }: { items: readonly Preview[]; label: string; koText?: boolean }) {
+  const text = (value: string) => (koText ? <Ko text={value} /> : value);
   const [open, setOpen] = useState<number | null>(null);
   const [zoomed, setZoomed] = useState(false);
   const viewer = useRef<HTMLDivElement>(null);
@@ -64,9 +67,9 @@ export function PreviewGallery({ items, label }: { items: readonly Preview[]; la
           <span className={s.previewZoom} aria-hidden>크게 보기</span>
         </a>
         <figcaption>
-          <p className={s.previewPage}>{pageLabel(item)}{item.colourNote && <span className={s.previewColour} data-exact-colour={item.exactColour ? 'true' : 'false'}>{item.colourNote}</span>}</p>
-          <h3>{item.title}</h3>
-          <p>{item.caption}</p>
+          <p className={s.previewPage}>{text(pageLabel(item))}{item.colourNote && <span className={s.previewColour} data-exact-colour={item.exactColour ? 'true' : 'false'}>{item.colourNote}</span>}</p>
+          <h3>{text(item.title)}</h3>
+          <p>{text(item.caption)}</p>
         </figcaption>
       </figure>
     </li>)}</ol>

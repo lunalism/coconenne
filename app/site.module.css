@@ -1134,7 +1134,7 @@ a.option:focus-visible { outline: 2px solid var(--color-accent); outline-offset:
 .colourCard, .buyCard { padding-block: 14px 16px; }
 .colourHead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
 .colourHead h2 { margin: 0; }
-.colourName { margin: 0; font-weight: var(--weight-strong); color: var(--color-accent); overflow-wrap: anywhere; }
+.colourName { margin: 0; font-weight: var(--weight-strong); color: var(--color-accent); }
 .swatchOptions { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 0 -6px; padding: 0; list-style: none; }
 .swatchOption { position: relative; display: inline-grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; color: inherit; }
 .swatchDot { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; border: 1px solid rgb(0 0 0 / 22%); }
@@ -1158,7 +1158,7 @@ a.swatchOption:hover .swatchDot { box-shadow: 0 0 0 2px #fffefb, 0 0 0 3px #9aa4
 
 /* Diary editorial introduction (DEC-077): headline, short body, closing, up to three feature blocks, quiet summary.
    Natural heights only; Korean lines wrap by word. */
-.diaryIntro { display: grid; align-content: start; gap: 14px; word-break: keep-all; overflow-wrap: anywhere; }
+.diaryIntro { display: grid; align-content: start; gap: 14px; }
 .diaryHero .diaryIntro h2.introHeadline { margin: 0; font-size: clamp(1.3rem, 1.1rem + 0.9vw, 1.75rem); line-height: 1.4; letter-spacing: -0.02em; font-weight: var(--weight-strong); text-wrap: balance; }
 .introHeadline span { display: block; }
 .introBody { display: grid; gap: 8px; }
@@ -1169,3 +1169,10 @@ a.swatchOption:hover .swatchDot { box-shadow: 0 0 0 2px #fffefb, 0 0 0 3px #9aa4
 .introFeatures strong { font-size: 0.89rem; font-weight: var(--weight-strong); }
 .introFeatures span { font-size: 0.84rem; line-height: 1.55; color: #4f5a49; }
 .introSummary { margin: 0; padding-top: 10px; border-top: 1px solid #e3e5dc; font-size: 0.84rem; color: var(--color-muted); }
+
+/* Korean wrapping on diary product pages (DEC-078). The wrapper adds no box (display: contents); its inherited text
+   properties make lines break only at spaces (keep-all), with a narrow fallback that splits a single unbroken string
+   only when it would otherwise overflow (break-word; unlike `anywhere`, it does not shrink min-content widths).
+   .keep spans (components/ko-text.tsx) hold colour names, dates, page labels and verb + auxiliary pairs together. */
+.koProse { display: contents; word-break: keep-all; overflow-wrap: break-word; }
+.keep { white-space: nowrap; }

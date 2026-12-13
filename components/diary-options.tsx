@@ -45,7 +45,7 @@ export function ColourSwatches({ colours }: { colours: Option[] }) {
   return <section className={`${s.card} ${s.colourCard}`} aria-labelledby="diary-options-title" data-diary-colours>
     <div className={s.colourHead}>
       <h2 id="diary-options-title">색상</h2>
-      {current && <p className={s.colourName} data-colour-name>{current.label}</p>}
+      {current && <p className={`${s.colourName} ${s.keep}`} data-colour-name>{current.label}</p>}
     </div>
     <fieldset className={s.optionGroup}>
       <legend className={s.visuallyHidden}>색상</legend>

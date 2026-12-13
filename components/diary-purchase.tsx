@@ -1,4 +1,5 @@
 import { BuyButton } from '@/components/buy-button';
+import { Ko } from '@/components/ko-text';
 import { SaleClosed } from '@/components/purchase';
 import { won } from '@/lib/catalog';
 import { purchaseState } from '@/lib/commerce/purchase-state';
@@ -16,11 +17,11 @@ export async function DiaryPurchase({ slug }: { slug: string }) {
   return <section className={`${s.card} ${s.buyCard}`} aria-labelledby="buy-title" data-diary-buy>
     <h2 id="buy-title">구매</h2>
     <div className={s.buyLine}>
-      <p className={s.buyPrice}><span className={s.meta}>결제 금액 · 계좌이체</span><strong className={s.amount}>{won(state.price)}</strong></p>
+      <p className={s.buyPrice}><span className={s.meta}><span className={s.keep}>결제 금액</span> · <span className={s.keep}>계좌이체</span></span><strong className={s.amount}>{won(state.price)}</strong></p>
       <BuyButton href={checkoutPath(slug)} label="구매하기" />
     </div>
-    <p className={s.meta}>{state.session
+    <p className={s.meta}><Ko text={state.session
       ? '다음 화면에서 입금 은행과 구매 안내를 확인한 뒤 주문합니다.'
-      : '로그인한 뒤 이 색상의 주문서로 이어집니다.'}</p>
+      : '로그인한 뒤 이 색상의 주문서로 이어집니다.'} /></p>
   </section>;
 }
