@@ -104,17 +104,28 @@ export default async function ProductPage({ params, searchParams }: Params & { s
     {hero}
     {previews && <section className={s.section} aria-labelledby="diary-contents">
       <div className={s.sectionHead}><h2 id="diary-contents">안에 담긴 구성</h2></div>
-      <ul className={s.usage} data-diary-contents={previews.group.key}>{previews.group.contents.map((line) => <li key={line}><Ko text={line} /></li>)}</ul>
+      {/* “label: sentences” → the label in bold on its own line, then each sentence on its own line (DEC-079):
+          short statements stay whole instead of running into one long paragraph. */}
+      <ul className={`${s.usage} ${s.contentsList}`} data-diary-contents={previews.group.key}>{previews.group.contents.map((line) => {
+        const at = line.indexOf(': ');
+        const label = at > 0 ? line.slice(0, at) : null;
+        const sentences = (label ? line.slice(at + 2) : line).split(/(?<=[.])\s+/);
+        return <li key={line}>{label && <strong>{label}<span className={s.visuallyHidden}>: </span></strong>}
+          {sentences.map((sentence) => <span key={sentence}><Ko text={sentence} />{' '}</span>)}</li>;
+      })}</ul>
     </section>}
     {previews && <section className={s.section} aria-labelledby="diary-preview">
       <div className={s.sectionHead}><h2 id="diary-preview">내지 미리보기</h2></div>
-      <p className={s.lede} data-preview-colours>
-        <Ko text={`실제 PDF(${previews.group.total}쪽)에서 고른 ${previews.items.length}쪽입니다. ${previews.allExact
+      {/* Facts first; the action sentence is its own line (DEC-079), so it is never split across the end of
+          a long paragraph. It wraps naturally only where the column is too narrow for it. */}
+      <div className={s.previewLede} data-preview-colours>
+        <p><Ko text={`실제 PDF(${previews.group.total}쪽)에서 고른 ${previews.items.length}쪽입니다. ${previews.allExact
           ? `모든 쪽이 고른 색상(${previews.selectedLabel})의 내지입니다.`
           : previews.selectedLabel
             ? `‘${previews.items.find((item) => item.exactColour)?.title}’ 쪽은 고른 색상(${previews.selectedLabel})의 내지이고, 나머지 쪽은 ${previews.sampleLabel} 색상 견본입니다. 색상마다 바탕과 강조색만 다르고 구성과 문구는 같습니다.`
-            : `모든 쪽이 ${previews.sampleLabel} 색상 견본입니다. 색상마다 바탕과 강조색만 다르고 구성과 문구는 같습니다.`} 페이지를 누르면 크게 볼 수 있습니다.`} />
-      </p>
+            : `모든 쪽이 ${previews.sampleLabel} 색상 견본입니다. 색상마다 바탕과 강조색만 다르고 구성과 문구는 같습니다.`}`} /></p>
+        <p data-preview-action><Ko text="페이지를 누르면 크게 볼 수 있습니다." /></p>
+      </div>
       <PreviewGallery items={previews.items} label={`${view?.name ?? product.title} 내지 미리보기`} koText />
     </section>}
     {diary && <section className={s.section} aria-labelledby="diary-file">

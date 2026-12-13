@@ -1175,5 +1175,11 @@ a.swatchOption:hover .swatchDot { box-shadow: 0 0 0 2px #fffefb, 0 0 0 3px #9aa4
    properties make lines break only at spaces (keep-all), with a narrow fallback that splits a single unbroken string
    only when it would otherwise overflow (break-word; unlike `anywhere`, it does not shrink min-content widths).
    .keep spans (components/ko-text.tsx) hold colour names, dates, page labels and verb + auxiliary pairs together. */
-.koProse { display: contents; word-break: keep-all; overflow-wrap: break-word; }
+.koProse { display: contents; word-break: keep-all; overflow-wrap: break-word; text-wrap: pretty; } /* pretty: no one-word last lines (“… / 줄.”) */
 .keep { white-space: nowrap; }
+/* Diary preview introduction: facts, then the action sentence on its own line (same muted lede style). */
+.previewLede { display: grid; gap: 4px; max-width: 46rem; color: var(--color-muted); }
+.previewLede p { margin: 0; }
+/* Diary “안에 담긴 구성”: label line, then one line per sentence (each wraps naturally when the column is narrow). */
+.contentsList li > strong, .contentsList li > span { display: block; }
+.contentsList li > strong { font-weight: var(--weight-strong); margin-bottom: 2px; }

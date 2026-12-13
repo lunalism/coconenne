@@ -86,7 +86,8 @@ export type DiaryPreviewGroup = {
   key: string; name: string; months: number; dated: boolean; yearFrom: number | null; yearTo: number | null;
   /** Owner's folder (relative to the diary source directory) and file stem without the colour. */
   folder: string; stem: string; total: number; sample: DiaryPreviewColour;
-  /** Factual contents for “안에 담긴 구성”, from the inspected pages. */
+  /** Factual contents for “안에 담긴 구성”, from the inspected pages. Each item is “label: sentences” (the page shows
+   *  the label on its own line and each sentence on its own line). */
   contents: readonly string[];
   pages: readonly DiaryPreviewPage[];
 };
@@ -100,7 +101,7 @@ const headerOf = (years: number, dated: boolean) => {
 /** Daily-page parts per duration, as printed: 1–3 years “이날을 기억할 한마디”, 4 years “사진 한마디”, 5 years photo + record only. */
 const slotParts = (years: number) => (years <= 3 ? '사진 한 장 칸, ‘오늘의 기록’ 줄, ‘이날을 기억할 한마디’ 줄'
   : years === 4 ? '사진 한 장 칸, ‘오늘의 기록’ 줄, 사진 아래 ‘사진 한마디’ 줄' : '작은 사진 한 장 칸과 ‘오늘의 기록’ 줄');
-const navigation = '목차, 달별 날짜 목차, 오른쪽 월 탭과 아래쪽 목차·이달·이전·다음 링크로 페이지를 오갈 수 있습니다. 링크가 열리는 방식은 PDF를 여는 앱에 따라 다를 수 있습니다.';
+const navigation = '페이지 이동: 목차, 달별 날짜 목차, 오른쪽 월 탭과 아래쪽 목차·이달·이전·다음 링크로 페이지를 오갈 수 있습니다. 링크가 열리는 방식은 PDF를 여는 앱에 따라 다를 수 있습니다.';
 const photoNote = '사진은 필기 앱의 이미지 삽입 기능으로 직접 넣습니다.';
 
 function sixMonths(): DiaryPreviewGroup {
@@ -208,7 +209,7 @@ function multiDated(years: 2 | 3 | 4 | 5, sample: DiaryPreviewColour): DiaryPrev
     folder: `${years}년/coconenne_${years}year_2027_${to}_dated_5colors`, stem: `coconenne_${years}year_dated_2027_${to}_photo_`, total: 383, sample,
     contents: [
       `기록 페이지 366장: 1월 1일부터 12월 31일까지 날짜마다 한 장이고, 한 장에 ${span}의 같은 날짜가 위에서부터 차례로 ${count} 칸 있습니다. 칸마다 실제 날짜와 요일이 적혀 있습니다.`,
-      `2월 29일 페이지는 2028년 칸에만 기록 공간이 있고, ${noLeap.join('·')}년 칸에는 그해에 2월 29일이 없다는 안내만 있습니다.`,
+      `2월 29일: 이 페이지는 2028년 칸에만 기록 공간이 있고, ${noLeap.join('·')}년 칸에는 그해에 2월 29일이 없다는 안내만 있습니다.`,
       `해마다 한 칸: ${slotParts(years)}. ${photoNote}`,
       `시작할 때: 사용 안내, ${span} 1월~12월 목차와 ‘시작할 때의 마음’ 칸. 달마다 첫 장에 날짜 목차와 ‘이달에 남기고 싶은 것’ 칸.`,
       `마지막에: ‘${yearsWord[years]} 해를 지나온 나에게’ 회고 페이지와 이용 안내.`,

@@ -335,44 +335,64 @@ async function wrapAudit(page: Page) {
   return page.evaluate(() => {
     const names = ['더스티 블루', '로즈 베이지', '아쿠아 2027'];
     const roots = [...document.querySelectorAll('[data-diary-hero], main section, [data-preview-colours]')];
+    // Text is read per block (p, li, h2, a block span …) across all of its text nodes, so a break at a node boundary —
+    // e.g. just before a kept-phrase span: “볼 ⏎<span>수 있습니다.</span>” — is measured like any other break.
+    const blockOf = (el: Element): Element => { let e: Element = el; while (e.parentElement && getComputedStyle(e).display === 'inline') e = e.parentElement; return e; };
+    const blocks = new Map<Element, { node: Text; i: number }[]>();
     const seen = new Set<Node>();
-    const inside: string[] = []; const colour: string[] = []; const atSpaces: [string, string][] = [];
     for (const root of roots) {
       const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
         if (seen.has(node)) continue; seen.add(node);
         const el = node.parentElement!;
         if (el.closest('[aria-hidden="true"], .visuallyHidden, [role="dialog"]')) continue;
-        const text = node.textContent ?? '';
-        const range = document.createRange();
-        let prevTop: number | null = null;
-        for (let i = 0; i < text.length; i++) {
-          if (/\s/.test(text[i])) continue;
-          range.setStart(node, i); range.setEnd(node, i + 1);
-          const rect = range.getClientRects()[0];
-          if (!rect) continue;
-          if (prevTop !== null && rect.top > prevTop + 4) {
-            const before = text.slice(Math.max(0, i - 12), i); const after = text.slice(i, i + 12);
-            const spaced = /\s$/.test(text.slice(0, i));
-            const ctx = `${before.trim()}⏎${after.trim()}`;
-            const joined = `${text.slice(Math.max(0, i - 8), i)}|${text.slice(i, i + 8)}`;
-            if (spaced) { const prevWord = text.slice(0, i).trimEnd().split(/\s/).pop() ?? ''; const nextWord = text.slice(i).split(/\s/)[0]; atSpaces.push([prevWord, nextWord]); }
-            if (!spaced && /[가-힣A-Za-z0-9]$/.test(text.slice(0, i)) && /^[가-힣A-Za-z0-9]/.test(text.slice(i))) inside.push(ctx);
-            else if (names.some((n) => { const at = text.indexOf(n); return at >= 0 && at < i && i < at + n.length; })) colour.push(ctx);
-            void joined;
-          }
-          prevTop = rect.top;
+        const block = blockOf(el);
+        const list = blocks.get(block) ?? []; blocks.set(block, list);
+        for (let i = 0; i < node.length; i++) list.push({ node, i });
+      }
+    }
+    const inside: string[] = []; const colour: string[] = []; const atSpaces: [string, string][] = []; const quoteSplit: string[] = [];
+    // Same width estimate as lib/korean-wrap.ts ems(): Hangul 1 em, space 0.3, other characters 0.6.
+    const emsOf = (t: string) => [...t].reduce((w, ch) => w + (/[\u1100-\u11ff\u3130-\u318f\uac00-\ud7a3\u3000-\u30ff\u4e00-\u9fff]/.test(ch) ? 1 : ch === ' ' ? 0.3 : 0.6), 0);
+    const range = document.createRange();
+    for (const chars of blocks.values()) {
+      const text = chars.map(({ node, i }) => node.data[i]).join('');
+      let prevTop: number | null = null;
+      for (let i = 0; i < chars.length; i++) {
+        if (/\s/.test(text[i])) continue;
+        range.setStart(chars[i].node, chars[i].i); range.setEnd(chars[i].node, chars[i].i + 1);
+        const rect = range.getClientRects()[0];
+        if (!rect) continue;
+        if (prevTop !== null && rect.top > prevTop + 4) {
+          const ctx = `${text.slice(Math.max(0, i - 12), i).trim()}⏎${text.slice(i, i + 12).trim()}`;
+          const spaced = /\s$/.test(text.slice(0, i));
+          if (spaced) { const open = text.lastIndexOf('‘', i); const close = text.indexOf('’', open); if (open >= 0 && open < i && close >= i && emsOf(text.slice(open, close + 1)) <= 15) quoteSplit.push(ctx); }
+          if (spaced) atSpaces.push([text.slice(0, i).trimEnd().split(/\s/).pop() ?? '', text.slice(i).split(/\s/)[0]]);
+          // Inside a word: between letters/digits, or after a middle dot inside a short dot-joined word (“목차·이달·이전·⏎다음”).
+          const word = `${text.slice(0, i).split(/\s/).pop()}${text.slice(i).split(/\s/)[0]}`;
+          if (!spaced && ((/[가-힣A-Za-z0-9]$/.test(text.slice(0, i)) && /^[가-힣A-Za-z0-9]/.test(text.slice(i))) || (/·$/.test(text.slice(0, i)) && emsOf(word) <= 15))) inside.push(ctx);
+          else if (names.some((n) => { const at = text.indexOf(n); return at >= 0 && at < i && i < at + n.length; })) colour.push(ctx);
         }
+        prevTop = rect.top;
       }
     }
     const overflow = document.documentElement.scrollWidth - document.documentElement.clientWidth;
     const wide = [...document.querySelectorAll('main *')].filter((el) => { const r = el.getBoundingClientRect(); return r.right > document.documentElement.clientWidth + 1 && getComputedStyle(el).position !== 'fixed' && !el.closest('[role="dialog"], .visuallyHidden'); }).length;
     // A kept-phrase span must look exactly like the text around it: inline, same size, weight and colour.
-    const restyled = [...document.querySelectorAll('main span')].filter((el) => getComputedStyle(el).whiteSpace === 'nowrap' && getComputedStyle(el.parentElement!).whiteSpace !== 'nowrap' && !el.matches('[data-exact-colour]') && !el.closest('[data-diary-colours] li, [role="dialog"], a, button'))
+    const restyled = [...document.querySelectorAll('main span')].filter((el) => getComputedStyle(el).whiteSpace === 'nowrap' && getComputedStyle(el.parentElement!).whiteSpace !== 'nowrap' && !el.matches('[data-exact-colour]') && !el.closest('[data-diary-colours] li, [role="dialog"], a, button') && el.getBoundingClientRect().width > 1)
       .filter((el) => { const a = getComputedStyle(el); const b = getComputedStyle(el.parentElement!);
         return a.display !== 'inline' || a.fontSize !== b.fontSize || a.fontWeight !== b.fontWeight || a.color !== b.color || a.lineHeight !== b.lineHeight; })
       .map((el) => el.textContent ?? '');
-    return { inside, colour, spaced: atSpaces, overflow, wide, restyled };
+    // The action sentence: one line wherever its whole width fits the column (it may wrap only where it cannot).
+    const action = document.querySelector<HTMLElement>('[data-preview-action]');
+    let actionLines = 0; let actionFits = false;
+    if (action) {
+      const probe = action.cloneNode(true) as HTMLElement; probe.style.cssText = 'position:absolute;visibility:hidden;white-space:nowrap;width:auto';
+      action.parentElement!.append(probe); actionFits = probe.getBoundingClientRect().width <= action.getBoundingClientRect().width + 0.5; probe.remove();
+      const r = document.createRange(); r.selectNodeContents(action);
+      actionLines = new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size;
+    }
+    return { inside, colour, spaced: atSpaces, quoteSplit, overflow, wide, restyled, actionLines, actionFits };
   });
 }
 
@@ -393,7 +413,7 @@ test('diary wrapping audit and captures', async ({ browser }) => {
   const picks: [number, boolean, string][] = [[6, false, 'dusty_blue'], [12, true, 'rose_beige'], [12, false, 'dusty_blue'], [24, true, 'aqua_2027'],
     [24, false, 'rose_beige'], [36, true, 'dusty_blue'], [36, false, 'aqua_2027'], [48, true, 'rose_beige'], [48, false, 'dusty_blue'], [60, true, 'rose_beige'], [60, false, 'aqua_2027']];
   try {
-    for (const width of [360, 390, 768, 1000, 1440]) {
+    for (const width of [360, 390, 430, 768, 1000, 1440]) {
       await page.setViewportSize({ width, height: width < 700 ? 800 : 900 });
       for (const [months, dated, colour] of picks) {
         const target = slug(months, dated, colour);
@@ -401,7 +421,11 @@ test('diary wrapping audit and captures', async ({ browser }) => {
         await expect(page.locator('[data-diary-buy]')).toBeVisible();
         const { spaced, ...result } = await wrapAudit(page);
         const split = spaced.filter(([a, b]) => keepTogether(a, b)).map(([a, b]) => `${a}⏎${b}`);
-        report.push({ width, edition: `${months}m-${dated ? 'dated' : 'undated'}-${colour}`, ...result, split });
+        // A line must not start with a dependent noun (“수 있습니다”, “것”, “때”) cut off from the word it depends on.
+        // A predicate after its subject (“줄이 / 있습니다.”) is an ordinary place to break and is not flagged.
+        const dangling = spaced.filter(([, b]) => /^(수|것|때)(?![요])/.test(b)).map(([a, b]) => `${a}⏎${b}`);
+        const actionBroken = result.actionFits && result.actionLines !== 1 ? [`${result.actionLines} lines`] : [];
+        report.push({ width, edition: `${months}m-${dated ? 'dated' : 'undated'}-${colour}`, ...result, split, dangling, actionBroken });
         if ([360, 1440].includes(width) && ['12m-undated', '60m-dated', '6m-undated'].includes(`${months}m-${dated ? 'dated' : 'undated'}`)) {
           const tag = `${months}m-${dated ? 'dated' : 'undated'}-${colour}-${width}`;
           await page.locator('[data-diary-hero]').scrollIntoViewIfNeeded();
@@ -418,13 +442,82 @@ test('diary wrapping audit and captures', async ({ browser }) => {
     await control({ shop: 'reset', consent: false, grant: null, resetMfa: true });
   }
   writeFileSync(join(shotsRoot, `${phase}-audit.json`), JSON.stringify(report, null, 1));
-  const total = (key: 'inside' | 'colour' | 'split' | 'restyled') => report.reduce((n, r) => n + (r[key] as string[]).length, 0);
-  console.log(`${phase}: inside-word breaks ${total('inside')}, colour-name breaks ${total('colour')}, breaks inside kept units ${total('split')}, restyled kept spans ${total('restyled')}, page overflow ${report.filter((r) => (r.overflow as number) > 0).length}, wide elements ${report.reduce((n, r) => n + (r.wide as number), 0)}`);
+  const total = (key: 'inside' | 'colour' | 'split' | 'restyled' | 'dangling' | 'quoteSplit' | 'actionBroken') => report.reduce((n, r) => n + (r[key] as string[]).length, 0);
+  console.log(`${phase}: inside-word breaks ${total('inside')}, colour-name breaks ${total('colour')}, breaks inside kept units ${total('split')}, restyled kept spans ${total('restyled')}, dangling line starts ${total('dangling')}, split quoted names ${total('quoteSplit')}, broken action sentence ${total('actionBroken')}, page overflow ${report.filter((r) => (r.overflow as number) > 0).length}, wide elements ${report.reduce((n, r) => n + (r.wide as number), 0)}`);
   if (phase === 'after') {
     expect(total('inside'), JSON.stringify(report.flatMap((r) => (r.inside as string[]).map((x) => `${r.width} ${r.edition}: ${x}`)).slice(0, 20))).toBe(0);
     expect(total('colour')).toBe(0);
     expect(total('restyled'), JSON.stringify([...new Set(report.flatMap((r) => r.restyled as string[]))].slice(0, 20))).toBe(0);
     expect(total('split'), JSON.stringify(report.flatMap((r) => (r.split as string[]).map((x) => `${r.width} ${r.edition}: ${x}`)).slice(0, 20))).toBe(0);
+    const list = (key: string) => JSON.stringify(report.flatMap((r) => (r[key] as string[]).map((x) => `${r.width} ${r.edition}: ${x}`)).slice(0, 20));
+    expect(total('dangling'), list('dangling')).toBe(0);
+    expect(total('quoteSplit'), list('quoteSplit')).toBe(0);
+    expect(total('actionBroken'), list('actionBroken')).toBe(0);
     expect(report.every((r) => r.overflow === 0 && r.wide === 0)).toBe(true);
   }
+});
+
+// TEST ONLY: the reported page (1년 만년형, 더스티 블루) scanned every 10 px from 320 to 1920: the full action
+// sentence “페이지를 누르면 크게 볼 수 있습니다.” is one line wherever it fits, never “볼 / 수 있습니다.”, and nothing
+// overflows. Readable element captures of the two introductions at widths around the old break.
+// REVIEW_SET=diary-wrapping pnpm exec playwright test -c playwright.review.config.ts diary -g "action sentence"
+test('diary preview action sentence scan', async ({ browser }) => {
+  test.skip(process.env.REVIEW_SET !== 'diary-wrapping', 'diary wrapping audit only');
+  test.setTimeout(600_000);
+  await control({ provider: 'google', resetMfa: true, grant: null, withOrder: false, consent: true, products: [], rpc: [], shop: 'reset' });
+  await control({ shop: { seed: 'two' } });
+  await control({ shop: { addProducts: all.map(product) } });
+  await uploadCovers();
+  const phase = process.env.WRAP_PHASE ?? 'after';
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await context.newPage();
+  const problems: string[] = []; const changes: string[] = [];
+  try {
+    await page.goto(`/products/${slug(12, false, 'dusty_blue')}`);
+    await expect(page.locator('[data-preview-action]')).toHaveText('페이지를 누르면 크게 볼 수 있습니다.');
+    let previous = '';
+    for (let width = 320; width <= 1920; width += 10) {
+      await page.setViewportSize({ width, height: 900 });
+      const state = await page.evaluate(() => {
+        const lines = (el: Element) => { const out: string[] = []; const r = document.createRange(); let cur = ''; let top: number | null = null;
+          const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+          for (let n = w.nextNode(); n; n = w.nextNode()) for (let i = 0; i < n.textContent!.length; i++) {
+            r.setStart(n, i); r.setEnd(n, i + 1); const rect = r.getClientRects()[0]; const ch = n.textContent![i];
+            if (rect && !/\s/.test(ch) && top !== null && rect.top > top + 4) { out.push(cur.trim()); cur = ''; }
+            if (rect && !/\s/.test(ch)) top = rect.top; cur += ch; }
+          out.push(cur.trim()); return out; };
+        const action = document.querySelector('[data-preview-action]')!;
+        const probe = action.cloneNode(true) as HTMLElement; probe.style.cssText = 'position:absolute;visibility:hidden;white-space:nowrap';
+        action.parentElement!.append(probe); const fits = probe.getBoundingClientRect().width <= action.getBoundingClientRect().width + 0.5; probe.remove();
+        return { action: lines(action), lede: lines(document.querySelector('[data-preview-colours] p')!), fits,
+          // Page content only: at 320 px the site header's menu button overflows by 2 px on every page (pre-existing,
+          // also on workbook pages; outside this change).
+          overflow: Math.max(0, ...[...document.querySelectorAll('main *')].map((el) => el.getBoundingClientRect().right - document.documentElement.clientWidth)) };
+      });
+      if (state.fits && state.action.length !== 1) problems.push(`${width}: action on ${state.action.length} lines though it fits`);
+      if (state.action.some((line, i) => i > 0 && /^(수|있)/.test(line))) problems.push(`${width}: action breaks before “${state.action.find((l, i) => i > 0 && /^(수|있)/.test(l))}”`);
+      if (state.lede.concat(state.action).some((line) => /^(수 |것|때)/.test(line))) problems.push(`${width}: a line starts with a dependent word: ${JSON.stringify(state.lede.concat(state.action))}`);
+      if (state.overflow > 0.5) problems.push(`${width}: content wider than the viewport by ${state.overflow}`);
+      const key = JSON.stringify([state.lede.length, state.action]);
+      if (key !== previous) { changes.push(`${width}: lede ${state.lede.length} lines, action ${JSON.stringify(state.action)}`); previous = key; }
+    }
+    console.log(`action sentence scan (320–1920 px, every 10 px): ${problems.length} problems; layout changes:\n  ${changes.join('\n  ')}`);
+    // Readable captures of “안에 담긴 구성” and “내지 미리보기” at the reported desktop width and around the changes.
+    for (const width of [1440, 1280, 1000, 760, 430, 390, 360]) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const [name, heading] of [['contents', 'diary-contents'], ['preview-intro', 'diary-preview']] as const) {
+        const section = page.locator(`section[aria-labelledby="${heading}"]`);
+        await section.scrollIntoViewIfNeeded();
+        const pageBox = (el: Element) => { const r = el.getBoundingClientRect(); return { y: r.top + window.scrollY, height: r.height }; };
+        const box = await section.evaluate(pageBox);
+        const listTop = name === 'preview-intro' ? (await section.getByRole('list', { name: /내지 미리보기$/ }).evaluate(pageBox)).y : box.y + box.height;
+        await page.screenshot({ path: join(shotsRoot, `${phase}-${name}-1year-undated-dusty_blue-${width}.png`), fullPage: true,
+          clip: { x: 0, y: box.y - 16, width, height: Math.min(listTop - box.y + 40, box.height + 32) } });
+      }
+    }
+  } finally {
+    await context.close();
+    await control({ shop: 'reset', consent: false, grant: null, resetMfa: true });
+  }
+  expect(problems, problems.slice(0, 20).join('\n')).toEqual([]);
 });

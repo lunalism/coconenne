@@ -2,6 +2,20 @@
 
 Updated 2026-12-13 (Asia/Seoul), session 51.
 
+## Session 51 follow-up: diary lower sections (DEC-079; local, not released)
+- **Reported:** live 1년 만년형 preview introduction ended “크게 볼 / 수 있습니다.” at every desktop width ≥ 745 px. Cause: one long paragraph, and the DEC-078 rule kept “수 있습니다.” but not its verb; the DEC-078 audit missed breaks at span boundaries (now fixed).
+- **Change:** the action sentence is its own line; 구성 items show a bold label and one line per sentence (labels added: 2월 29일, 페이지 이동); the -ㄹ 수 있다 construction, short quoted names and dot-joined words are kept whole within a 15 em cap; `text-wrap: pretty` on diary prose. Intros unchanged.
+- **Checks:** unit 185/185, typecheck/build clean, browser 40/40, audit 11 editions × 6 widths all 0 (released: 93 / 120 / 55), 320–1920 px scan clean. Screenshots `review-shots/diary-section-wrapping-owner-review/`.
+- **Not done:** no commit, push or deploy; Safari and real phones not checked.
+
+## Korean wrapping release (2026-12-13)
+- **Released:** `d95e062` (wrapping and headless test browsers) and `bb652f1` (CSS scoping fix for a regression found in the live check of `d95e062`), author `Byungjin Choi <201077343+lunalism@users.noreply.github.com>`, no co-author trailer, pushed to `origin/main`; Vercel commit status `success` for both. This entry is written after the release and left uncommitted.
+- **Production checks by Claude (signed out, read-only; Playwright headless Chromium 148 shell at 1440×900 and 360×780 with touch emulation; `test-logs/session51/production-check-51-wrap.log`, screenshots `review-shots/production-session51-wrap/`):** 76 passed, 0 failed, on 6개월 만년형 (diary-000052), 1년 만년형 (diary-000007) and 5년 2027–2031 날짜형 (diary-000044):
+  - No breaks inside words, colour names or kept phrases. Kept phrases render like the surrounding text, and the headlines have exactly the approved lines. No horizontal overflow; copy (textContent) identical to `lib/diary-intros.ts`.
+  - Colour labels, previews and captions match the manifest; all preview images load. Prices ₩5,000 / ₩10,000 / ₩30,000. 구매하기 → each SKU's own checkout; signed-out checkout → 307 login with the exact `next`. Footer seller/support present.
+  - At 360 px, a swatch tap opens the same edition's other SKU with the intro kept and label, exact-colour previews and checkout following; the viewer opens, pages and closes. The workbook page has no diary wrapper. No page errors, 4xx/5xx or non-GET requests; no orders or other writes.
+  - **Not checked:** Safari/WebKit, real iPhones or other phones, Chrome app (only the headless Chromium shell), signed-in checkout.
+
 ## Session 51 follow-up: Korean wrapping on diary pages (DEC-078; released as `d95e062` plus a CSS scoping fix)
 - **Change:** diary product pages break Korean lines only at spaces (`.koProse`, diary pages only) and keep short units on one line — colour names, dates, page labels, numeral + counter, verb + auxiliary (`lib/korean-wrap.ts`, `components/ko-text.tsx`, `PreviewGallery koText`). Text, copy, column widths, grid rows and controls unchanged; workbooks, checkout and Studio untouched.
 - **Test browsers:** Playwright now uses its bundled headless shell (no Dock icon) instead of the installed Chrome app; `PW_CHANNEL=chrome PW_HEADED=1` for a visible run. AUTH-01 and AUTH-01/T18 no longer launch their own Chrome. PRODUCT-03 centres the 관리 link before measuring the scroll position (headless-shell font metrics).
