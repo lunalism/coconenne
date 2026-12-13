@@ -475,3 +475,14 @@ Local only: nothing committed or deployed. Migration 15 is prepared but not appl
   - 07–08: desktop timeline, chronological and newest first
   - 09: mobile timeline
 - **Not run:** `pnpm test:postgres` (no PostgreSQL here; it covers only the Studio throttle); Safari and real phones; production (pending the owner's migration).
+- **Production (2026-12-13):**
+  - Commit `88bdaf5`; Vercel deployment successful.
+  - Migration 15 applied by the owner. After-check: `true, true, true, false, false, false, 0`.
+  - Agent, signed out, read-only: 15/15 passed (`test-logs/session51/prod-downloads-1.log`).
+  - Owner, signed in, test order CN-261213-2F06ACE7:
+    - name and email display correctly;
+    - 1 order, 2 attempts, 2 verified receipts;
+    - timeline of 2 requests + 2 receipts = 4 activities, with 0 historical save clicks;
+    - the downloaded PDF opens and matches the selected diary.
+  - That order is an owner test with no actual bank transfer; its records stay as they are.
+  - **Still to verify:** post-release save-click tracking, Safari and real phones.

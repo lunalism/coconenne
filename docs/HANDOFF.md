@@ -3,6 +3,26 @@
 Updated 2026-12-13 (Asia/Seoul), session 51.
 
 ## Studio → 다운로드: who downloaded, how often, and the activity timeline (DEC-082)
+- **Release (2026-12-13):**
+  - Commit `88bdaf5` was pushed to main (owner noreply identity, no AI co-author) and Vercel reported success for that exact commit.
+  - Production checks (headless Chromium, signed out, read-only): 15/15 passed (`test-logs/session51/prod-downloads-1.log`, screenshots in `review-shots/production-session51-downloads/`).
+    - `/studio/downloads`, including `?view=activity&q=CN-261213-2F06ACE7` and a customer filter, redirects to login (307) with no identity in the response.
+    - A signed-out `saved` report gets 401 before any database call.
+    - The login page and `/diaries` at 1440 and 360 px have no overflow and no page errors.
+  - **Not checked by the agent:** the signed-in Studio view (identity, search, totals and timeline for CN-261213-2F06ACE7). No authorized operator session was available, so this is left to the owner. Expected for that order: 1 order, 2 attempts, 2 receipts; the timeline shows 2 파일 받기 요청 and 2 파일 수신 완료 events and 0 PDF 저장 클릭, with the note that save clicks were not recorded before release. No orders, downloads, save events, notifications or data changes were made.
+- **Owner production verification (2026-12-13, owner-reported, signed in; the agent did not view these screens):**
+  - Studio → 다운로드 shows the customer's name and email correctly.
+  - Test order CN-261213-2F06ACE7 shows 1 order, 2 attempts and 2 verified receipts.
+  - Its timeline shows 2 requests + 2 receipts = 4 activities.
+  - Historical PDF 저장 clicks show 0, as intended: no save history exists before release.
+  - The owner confirmed the downloaded PDF opens and matches the selected diary.
+  - **Record note:** CN-261213-2F06ACE7 is the owner's own test order with no actual bank transfer. Do not alter or delete its order, attempt, consent or audit records.
+- **Remaining checks:**
+  - PDF 저장 click tracking after release: the first real click should appear as one PDF 저장 클릭 event, with the 첫 기록 time shown.
+  - Safari and real phones.
+- **UI follow-ups (not started; no application change in this docs commit):**
+  - The order title splits the colour name “아쿠아 2027” across lines.
+  - Customer pages show internal notice version identifiers (e.g. in consent labels). Review what customers should see; recorded consent must still store the exact version.
 - **New:**
   - A 사용자 column (name over email).
   - Search by name, email or order number, and a 결과 filter.
