@@ -58,7 +58,8 @@ test('Previews: 4–6 free pages and 3–4 pages per issue, each a whole page th
     assert.ok(!/저장소|supabase|storage/i.test(preview.caption + preview.alt));
   }
   assert.ok(freePreviews.every((preview) => preview.total === 83 && preview.page > 1), 'previews never repeat the cover');
-  const files = readdirSync(join(root, 'public/previews')).sort();
+  // Workbook pages only; diary pages live in public/previews/diary (tests/diary-previews.test.ts).
+  const files = readdirSync(join(root, 'public/previews'), { withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => entry.name).sort();
   assert.deepEqual(files, allPreviewSources.map((src) => src.slice('/previews/'.length)).sort());
   assert.equal(new Set(files).size, files.length);
   for (const file of files) {

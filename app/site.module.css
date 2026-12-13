@@ -215,7 +215,7 @@ body:has([data-concept="f"]) .placeholderFooter {
 .viewerThumbLabel { font-size: 0.74rem; line-height: 1.35; color: var(--color-muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .viewerStage { container-type: size; min-width: 0; min-height: 0; padding: 16px; display: flex; align-items: center; justify-content: center; overflow: hidden; background: #ecece6; }
 /* Size from the stage, not from the loaded file (srcset density would change it): the whole A4 page (1241×1754) fits. */
-.viewerStage img { display: block; flex: none; width: min(100cqw, 100cqh * 1241 / 1754); height: auto; background: #fff; box-shadow: 0 1px 4px rgb(0 0 0 / 18%); }
+.viewerStage img { display: block; flex: none; width: min(100cqw, 100cqh * var(--page-w, 1241) / var(--page-h, 1754)); height: auto; background: #fff; box-shadow: 0 1px 4px rgb(0 0 0 / 18%); }
 .viewerStage[data-zoomed] { display: block; overflow: auto; }
 /* Zoom: fill the stage width (at least 900 px), scroll to read. */
 .viewerStage[data-zoomed] img { width: max(100cqw, 900px); margin-inline: auto; }
@@ -1099,3 +1099,24 @@ a.option:focus-visible { outline: 2px solid var(--color-accent); outline-offset:
   .bulkActions { gap: 12px; }
   .bulkLabel { flex-basis: 100%; }
 }
+
+/* Diary purchase card, checkout page and preview colour labels (DEC-075). */
+.buyRow { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 4px; }
+.buyRow > a, .buyRow > button { min-width: 12rem; }
+.backLink { margin: clamp(16px, 3vw, 28px) 0 0; font-size: 0.94rem; }
+.backLink + .intro { padding-top: clamp(16px, 3vw, 36px); }
+.checkoutPage { display: grid; grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr); gap: clamp(20px, 4vw, 48px); align-items: start; }
+.checkoutProduct { display: grid; grid-template-columns: minmax(84px, 140px) minmax(0, 1fr); gap: 16px; align-items: start; }
+.checkoutCover { padding: 8px; background: #efeee8; }
+.checkoutCover img, .checkoutCover > div { display: block; width: 100%; height: auto; }
+@media (max-width: 860px) { .checkoutPage { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 420px) { .checkoutProduct { grid-template-columns: 76px minmax(0, 1fr); gap: 12px; } }
+.previewColour { margin-left: 8px; padding: 1px 8px; border: 1px solid #d4d8cb; border-radius: 999px; font-size: 0.78rem; color: #3f4439; background: #f6f6f2; white-space: nowrap; }
+.previewColour[data-exact-colour='true'] { border-color: #668955; color: #2f4a26; background: #e8ede1; }
+.noticeOutline { display: grid; gap: 4px; font-size: 0.9rem; }
+.noticeOutline p { margin: 0; color: var(--color-muted); font-size: 0.84rem; }
+.noticeOutline ol { margin: 0; padding-left: 1.3em; display: grid; gap: 2px; }
+.noticeScroll { max-height: 18rem; overflow-y: auto; padding: 12px 14px; border: 1px solid #e3e5dc; background: #fff; overscroll-behavior: contain; }
+.noticeScroll[data-expanded] { max-height: none; }
+.noticeScroll:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.transferSteps { margin: 8px 0 0; padding-left: 1.25rem; display: grid; gap: 4px; }

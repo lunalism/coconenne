@@ -325,3 +325,47 @@ Local only; uncommitted. No migration, production SQL or data change.
   - 14: 360 px
 - **Not tested:** real touch devices (emulated), other browsers, production (not deployed).
 
+
+## Diary interior previews and checkout (session 51, DEC-075, 2026-12-13)
+Local only; uncommitted. No migration, environment variable, production SQL, upload, order, notice or notification.
+
+**Source inspection (read-only, owner-authorized).** `~/Documents/다이어리`: 55 PDFs, SHA-256 of each equal to `상품표지/manifest.csv` (55/55, re-hashed by the render script before and after rendering). Page counts: 6개월 197; 1년 날짜형 382; every other dated edition 383; every undated 1–5년 389. Outlines and text layers (Apple PDFKit) show one structure: cover, 사용 안내, 목차, per month an index page and the daily pages, a closing reflection page (“…를 지나온 나에게”) and a licence page (이용 안내). Daily pages: 6개월 186 (6 × 31, numbered, undated); 1년 날짜형 365 (2027-01-01…12-31, date and weekday printed); undated 1–5년 372 (12 × 31); dated 2–5년 366 (one page per calendar date with one slot per year 2027…yearTo; 29 February has a slot only for 2028 and the note “YYYY년에는 2월 29일이 없어요.” for the other years). Slot parts: 1–3년 photo + 기록 + “이날을 기억할 한마디”; 4년 photo + 기록 + “사진 한마디”; 5년 small photo + 기록. Every page header names its edition (e.g. “SIX MONTHS / UNDATED”, “2027-2029 / THREE YEARS”), so no page is shared between editions. Text of pages 2…end is identical across the five colours of an edition (one text hash per edition, 11/11); the covers differ (“2027 AQUA EDITION”); rendered pages differ in tint and accent colour (checked visually on the 3년 날짜형 daily page in all five colours, and in the committed per-colour daily pages).
+
+**Selected pages** (`lib/diary-previews.ts`; p5 = first daily page, rendered from every colour's own file; the rest from the sample colour = the edition's default card colour):
+
+| Edition | Sample colour | Pages (of total) |
+|---|---|---|
+| 6개월 · 만년형 | sage | 2 사용 안내, 3 여섯 달의 기록, 4 첫 번째 달 목차, 5 오늘의 기록, 196 여섯 달을 지나온 나에게 (197) |
+| 1년 · 2027 날짜형 | oatmeal | 2, 3 2027년의 기록, 4 1월 날짜 목차, 5 2027년 1월 1일 금요일, 381 일 년을 지나온 나에게 (382) |
+| 1년 · 만년형 | dusty_blue | 2, 3 열두 달의 기록, 4, 5, 388 (389) |
+| 2년 · 2027–2028 날짜형 | rose_beige | 2, 3, 4, 5 1월 1일 (2027·2028), 65 2월 29일, 382 두 해를 지나온 나에게 (383) |
+| 2년 · 만년형 | sage | 2, 3, 4, 5 같은 날 두 번의 이야기, 388 (389) |
+| 3년 · 2027–2029 날짜형 | oatmeal | 2, 3, 4, 5, 65, 382 (383) |
+| 3년 · 만년형 | dusty_blue | 2, 3, 4, 5, 388 (389) |
+| 4년 · 2027–2030 날짜형 | rose_beige | 2, 3, 4, 5, 65, 382 (383) |
+| 4년 · 만년형 | sage | 2, 3, 4, 5, 388 (389) |
+| 5년 · 2027–2031 날짜형 | oatmeal | 2, 3, 4, 5, 65, 382 (383) |
+| 5년 · 만년형 | dusty_blue | 2, 3, 4, 5, 388 (389) |
+
+Not exposed: covers (already public), licence pages, and all other daily pages. Output: 103 JPEG files (48 sample-colour pages + 55 daily pages), 1200×1600, 94–162 KB each, 12.9 MB in total; per-file source, page and SHA-256 in `test-logs/session51/diary-previews-render.log`. Every selected page's expected text (e.g. “총 365장”, “2027-2029 / 29 DATES”, “2027년에는 2월 29일이 없어요”) was found in its text layer before rendering.
+
+**Checks (macOS arm64, Node 26.5.0, Chrome via Playwright, local mock; logs `test-logs/session51/`):**
+- Unit `pnpm test` 174/174 (`unit-2.log`). New `tests/diary-previews.test.ts` DPREV-01…06: each of the 11 editions maps to exactly its own group; a 2028 period, missing or non-January–December months, a wrong end year, 30 months, an unknown format and a dated 6-month edition get no previews. 4–6 pages, never cover or licence page; a leap-day page only for dated 2–5년; daily-page counts in the contents match the structure. Undated text names no year, and dated text names only its own years. The sample colour equals the default card colour; per selected colour exactly one exact-colour page, the rest labelled “<sample> 색상 견본”, and an unknown colour claims none. All 103 files exist once as 1200×1600 JPEG, under 250 KB, with no PDF bytes. 55 source hashes recorded. `auth-policy`: `/checkout/<slug>` is a login return target. `catalog`: workbook preview list unaffected by the diary folder.
+- `pnpm typecheck` clean (`typecheck-1.log`); `pnpm build` clean (`build-3.log`, route `/checkout/[slug]`).
+- Browser full suite 39/39 (`browser-full-1.log`), then DIARY-06, UI-02 and CHECKOUT-01 again after renaming the new test, 3/3 (`browser-diary06.log`). Updated to the new flow: SERIES-00, DIARY-03, DIARY-04 (구매하기 href follows colour; disabled while another colour loads; the order is placed from the SKU's checkout page), CATALOG-03 (diary errors return to `/checkout/<slug>`). CHECKOUT-01 (workbook inline order, tampering, duplicates, account edits, confirmation, verified download) unchanged and passing.
+- New DIARY-06 checks:
+  - All 55 SKU pages (signed out): preview links exactly as planned in the test (written independently of the manifest); `href="/checkout/<own slug>"`; no depositor or agreement field.
+  - All 103 preview files are served as `image/jpeg`.
+  - Signed-out `/checkout/<slug>` gives 307 to `/login?next=%2Fcheckout%2F<slug>`; `/checkout/diary-999999` gives 404; `/checkout/bimoji-monthly-01` gives 307 to its workbook page.
+  - 5년 rose_beige: 6 figures, page labels “383쪽 중 N쪽”, one “고른 색상 · 로즈 베이지” and five “오트밀 색상 견본”, and the explanatory sentence. The viewer indicator includes the colour note; arrow keys stop at both ends; the whole 3:4 page fits. The default oatmeal SKU is all exact. 2년 만년형 aqua shows no year (apart from the colour name).
+  - 구매하기 signed out → Google (mock) → back on the same checkout. It shows the name, colour, SKU title, 5년, “날짜형 · 2027년 1월 – 2031년 12월”, ₩30,000, cover, the manual-transfer note, 상품으로 돌아가기, 2 banks, no account number and no address field. No order on load or on 구매하기, including the direct URL of another SKU (₩10,000).
+  - The agreement is not carried to another SKU.
+  - A notice activated mid-checkout gives CN_CONSENT_INVALID, then the new version with its own outline, unchecked; the full text expands.
+  - A price change gives CN_PRICE_CHANGED and then the new price; no order.
+  - Lost answer (request reached the server, connection reset): 1 order. Resubmitting with another bank and name, double-clicked, opens the same order with the original snapshot; the order page shows the account number, holder, depositor and deadline.
+  - Unpriced SKU: 판매 준비 중 on the product and checkout pages, no 구매하기 and no form; unpublished gives 404.
+  - 360 px touch: no overflow, thumbnails tap to the selected page, the page fits. No page errors outside the deliberately aborted request.
+- Review captures with each SKU's real cover (matched by manifest and SHA-256, uploaded only to the mock): `REVIEW_SET=diary-previews-checkout pnpm exec playwright test -c playwright.review.config.ts diary` → 1 passed (`review-1.log`). Screenshots `review-shots/diary-previews-checkout/`: 01–11 default SKU of every edition (desktop, full page), 20 5년 rose_beige 1440/360, 21–22 viewer (daily page in rose beige, leap day) 1440/360, 23 6개월 aqua 360, 30 checkout 1440/360 for two SKUs; no order created. Reviewed by the agent at reduced scale: covers match the edition, labels are visible, no overflow.
+- **Not run:** real PostgreSQL (`pnpm test:postgres`; no SQL changed), real phones or browsers other than Chrome, production. The visual review was done by the agent, not the owner.
+
+**Release refinement checks (new runs, same session):** checkout form starts with bank and depositor; one product summary; the 24-hour rule once (DIARY-06 assertions). Full-length TEST ONLY purchase notice (the Studio purchase template text under version `test-only-purchase-full-v1`) supplied as the mock's active notice — no runtime fallback: outline lists its five headings, every stored line present, collapsed region scrolls, expanded region shows all text, no overflow, at 1440 and 360 px (`review-3.log`; captures 31–33 in `review-shots/diary-previews-checkout/`; the 360 px full-page capture of the expanded state shows a blank band that is a capture artefact — the viewport captures 33-*-part1…4 show the text). `pnpm test` 174/174 (`unit-3.log`), typecheck (`typecheck-2.log`), build (`build-5.log`), browser full suite 39/39 (`browser-full-2.log`). Re-render into a scratch folder: 103/103 byte-identical to the committed images, sources re-hashed (`diary-previews-verify.log`). `pnpm test:postgres` refused to start without a disposable local cluster (`postgres-1.log`); not run. No SQL changed.

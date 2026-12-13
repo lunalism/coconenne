@@ -17,6 +17,12 @@ export type Preview = {
   title: string;
   caption: string;
   alt: string;
+  /** Pixel size when not A4 (workbooks are 1241×1754; diaries 1200×1600). */
+  width?: number;
+  height?: number;
+  /** Which colour this page shows when an edition comes in several (diaries, DEC-075). */
+  colourNote?: string;
+  exactColour?: boolean;
 };
 
 export const previewSize = { width: 1241, height: 1754 } as const;

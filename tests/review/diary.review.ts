@@ -11,6 +11,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import { noticeTemplates } from '../../lib/commerce/notice-templates';
 import { approved, editions, titleOf, type Edition } from './fixtures';
 import { control, mock, noOverflow, operatorPage, shot } from './support';
 
@@ -68,12 +69,8 @@ async function both(page: Page, path: string, name: string) {
   await page.setViewportSize({ width: 1440, height: 900 });
 }
 
-test('diary edition review captures', async ({ browser }) => {
-  test.skip(process.env.REVIEW_SET !== 'diary-editions', 'diary captures only');
-  await control({ provider: 'google', resetMfa: true, grant: null, withOrder: false, consent: true, products: [], rpc: [], shop: 'reset' });
-  await control({ shop: { seed: 'two' } });
-  await control({ shop: { addProducts: all.map(product) } });
-  // Each SKU's own cover, uploaded to the local mock's public cover bucket (signed upload, as Studio does).
+/** Each SKU's own cover, uploaded to the local mock's public cover bucket (signed upload, as Studio does). */
+async function uploadCovers() {
   const register = csv(join(coverDir, '상품등록_manifest.csv'));
   const hashes = new Map(csv(join(coverDir, 'manifest.csv')).map((r) => [r.cover_file, r.cover_sha256]));
   const matched: string[] = [];
@@ -87,6 +84,14 @@ test('diary edition review captures', async ({ browser }) => {
   }
   expect(matched).toHaveLength(55);
   console.log(`covers matched (slug, months, format, colour, file, sha256 prefix):\n${matched.join('\n')}`);
+}
+
+test('diary edition review captures', async ({ browser }) => {
+  test.skip(process.env.REVIEW_SET !== 'diary-editions', 'diary captures only');
+  await control({ provider: 'google', resetMfa: true, grant: null, withOrder: false, consent: true, products: [], rpc: [], shop: 'reset' });
+  await control({ shop: { seed: 'two' } });
+  await control({ shop: { addProducts: all.map(product) } });
+  await uploadCovers();
   const { context, page } = await operatorPage(browser, '/diaries');
   try {
     await both(page, '/diaries', '01-diaries-11-products');
@@ -157,6 +162,118 @@ test('diary edition review captures', async ({ browser }) => {
     await page.getByRole('button', { name: '준비 중으로 변경…' }).click();
     await page.getByRole('region', { name: '적용 전 확인' }).scrollIntoViewIfNeeded();
     await shot(page, '08-studio-draft-preview', { viewportOnly: true });
+  } finally {
+    await context.close();
+    await control({ shop: 'reset', consent: false, grant: null, resetMfa: true });
+  }
+});
+
+/** Waits for the purchase card to stream in and every lazy image on the page to load, so full-page captures are complete. */
+async function settle(page: Page) {
+  await expect(page.locator('[data-diary-buy], #sale-status').first()).toBeVisible();
+  const height = await page.evaluate(() => document.documentElement.scrollHeight);
+  for (let y = 0; y < height; y += 600) { await page.evaluate((top) => window.scrollTo(0, top), y); await page.waitForTimeout(60); }
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect.poll(() => page.evaluate(() => [...document.images].every((img) => img.complete && img.naturalWidth > 0))).toBe(true);
+}
+
+// TEST ONLY: review captures of the diary interior previews and the separate checkout (DEC-075), with each SKU's own
+// cover (as above) and the committed preview pages. Run: REVIEW_SET=diary-previews-checkout pnpm exec playwright test
+// -c playwright.review.config.ts diary
+test('diary previews and checkout review captures', async ({ browser }) => {
+  test.skip(process.env.REVIEW_SET !== 'diary-previews-checkout', 'diary preview captures only');
+  await control({ provider: 'google', resetMfa: true, grant: null, withOrder: false, consent: true, products: [], rpc: [], shop: 'reset' });
+  await control({ shop: { seed: 'two' } });
+  await control({ shop: { addProducts: all.map(product) } });
+  await uploadCovers();
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await context.newPage();
+  const defaults: [number, boolean, string][] = [[6, false, 'sage'], [12, true, 'oatmeal'], [12, false, 'dusty_blue'], [24, true, 'rose_beige'], [24, false, 'sage'],
+    [36, true, 'oatmeal'], [36, false, 'dusty_blue'], [48, true, 'rose_beige'], [48, false, 'sage'], [60, true, 'oatmeal'], [60, false, 'dusty_blue']];
+  try {
+    // Each edition's default SKU (all preview pages in its own colour), desktop.
+    for (const [i, [months, dated, colour]] of defaults.entries()) {
+      await page.goto(`/products/${slug(months, dated, colour)}`);
+      await settle(page);
+      await shot(page, `${String(i + 1).padStart(2, '0')}-product-${months}m-${dated ? 'dated' : 'undated'}-${colour}`, { full: true });
+    }
+    // A non-default colour: the daily page in that colour, the rest labelled as the sample colour; desktop and 360 px.
+    for (const width of [1440, 360]) {
+      await page.setViewportSize({ width, height: width === 360 ? 780 : 900 });
+      await page.goto(`/products/${slug(60, true, 'rose_beige')}`);
+      await settle(page);
+      await noOverflow(page);
+      await shot(page, `20-product-5y-dated-rose-beige-${width}`, { full: true });
+      await page.getByRole('list', { name: /내지 미리보기$/ }).locator('figure').nth(3).getByRole('link').click();
+      await expect(page.getByRole('dialog').locator('[data-viewer-stage] img')).toBeVisible();
+      await expect.poll(() => page.getByRole('dialog').locator('[data-viewer-stage] img').evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
+      await page.waitForTimeout(400);
+      await shot(page, `21-viewer-daily-rose-beige-${width}`, { viewportOnly: true });
+      await page.keyboard.press('ArrowRight');
+      await expect.poll(() => page.getByRole('dialog').locator('[data-viewer-stage] img').evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
+      await page.waitForTimeout(300);
+      await shot(page, `22-viewer-leap-day-${width}`, { viewportOnly: true });
+      await page.keyboard.press('Escape');
+    }
+    await page.setViewportSize({ width: 360, height: 780 });
+    await page.goto(`/products/${slug(6, false, 'aqua_2027')}`);
+    await settle(page);
+    await noOverflow(page);
+    await shot(page, '23-product-6m-aqua-360', { full: true });
+    // Checkout through Google login (mock), desktop and 360 px; nothing is ordered.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`/products/${slug(60, true, 'rose_beige')}`);
+    await page.locator('[data-diary-buy]').getByRole('link', { name: '구매하기' }).click();
+    await page.getByRole('button', { name: 'Google로 계속하기' }).click();
+    await expect(page).toHaveURL(new RegExp(`/checkout/${slug(60, true, 'rose_beige')}$`));
+    for (const [months, dated, colour] of [[60, true, 'rose_beige'], [12, false, 'dusty_blue']] as const) {
+      for (const width of [1440, 360]) {
+        await page.setViewportSize({ width, height: width === 360 ? 780 : 900 });
+        await page.goto(`/checkout/${slug(months, dated, colour)}`);
+        await expect(page.locator('[data-checkout-product]')).toBeVisible();
+        await expect.poll(() => page.evaluate(() => [...document.images].every((img) => img.complete && img.naturalWidth > 0))).toBe(true);
+        await noOverflow(page);
+        await shot(page, `30-checkout-${months}m-${dated ? 'dated' : 'undated'}-${colour}-${width}`, { full: true });
+      }
+    }
+    // TEST ONLY: a realistic full-length Korean purchase notice, supplied as the mock database's active notice (the
+    // owner's Studio template text, under a TEST ONLY version id). The app has no fallback text; production notices are
+    // untouched. Collapsed and expanded, desktop and 360 px.
+    const notice = { id: 'test-only-purchase-full-v1', ...noticeTemplates.purchase };
+    await control({ shop: { activatePurchaseNotice: notice } });
+    const target = slug(60, true, 'rose_beige');
+    for (const width of [1440, 360]) {
+      await page.setViewportSize({ width, height: width === 360 ? 780 : 900 });
+      await page.goto(`/checkout/${target}`);
+      const form = page.locator('form[data-consent-version]');
+      await expect(form).toHaveAttribute('data-consent-version', notice.id);
+      await expect(form.getByText(`안내 버전 ${notice.id}`)).toBeVisible();
+      const full = form.locator('[data-notice-full]');
+      const outline = form.getByRole('list', { name: '안내에 담긴 항목' });
+      await expect(outline.getByRole('listitem')).toHaveText(['상품', '이용 범위', '결제와 입금 기한', '취소와 환불', '문의']);
+      // Every line of the stored text is on the page, unchanged.
+      const text = await full.innerText();
+      for (const line of notice.body.split('\n').filter(Boolean)) expect(text.replace(/\s+/g, ' ')).toContain(line.replace(/^\[|\]$/g, '').replace(/^- /, '').replace(/\s+/g, ' '));
+      const collapsed = await full.evaluate((el) => ({ client: el.clientHeight, scroll: el.scrollHeight }));
+      expect(collapsed.scroll).toBeGreaterThan(collapsed.client); // collapsed: scrollable region
+      await noOverflow(page);
+      await full.scrollIntoViewIfNeeded();
+      await shot(page, `31-checkout-notice-collapsed-${width}`, { full: true });
+      await form.getByRole('button', { name: '전문 모두 펼치기' }).click();
+      await expect(form.getByRole('button', { name: '전문 줄여 보기' })).toHaveAttribute('aria-expanded', 'true');
+      const expanded = await full.evaluate((el) => ({ client: el.clientHeight, scroll: el.scrollHeight }));
+      expect(expanded.scroll).toBeLessThanOrEqual(expanded.client + 1); // expanded: the whole text, no inner scroll
+      await noOverflow(page);
+      await shot(page, `32-checkout-notice-expanded-${width}`, { full: true });
+      // Viewport captures down the expanded text, as a reader scrolls it.
+      const { top, height } = await full.evaluate((el) => ({ top: el.getBoundingClientRect().top + window.scrollY, height: el.scrollHeight }));
+      for (let y = 0, n = 1; y < height; y += 600, n += 1) {
+        await page.evaluate((at) => window.scrollTo(0, at), top + y - 60);
+        await page.waitForTimeout(150);
+        await shot(page, `33-checkout-notice-expanded-${width}-part${n}`, { viewportOnly: true });
+      }
+    }
+    expect((await (await fetch(`${mock}/__state`)).json()).shop.shopOrders).toHaveLength(0);
   } finally {
     await context.close();
     await control({ shop: 'reset', consent: false, grant: null, resetMfa: true });

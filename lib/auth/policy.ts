@@ -3,7 +3,8 @@
 
 /** Paths a successful sign-in may return to. Everything else falls back. */
 // /studio is the operator console (DEC-043); the old /admin location is not a return target.
-const returnPrefixes = ['/library', '/orders/', '/studio', '/books/'];
+// /checkout/ is the diary checkout (DEC-075): signing in from it returns to the exact SKU's checkout.
+const returnPrefixes = ['/library', '/orders/', '/studio', '/books/', '/checkout/'];
 
 /**
  * Accept only same-origin relative paths from an allowlist. Rejects absolute

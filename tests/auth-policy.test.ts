@@ -6,6 +6,9 @@ import { safeStudioPath, studioMfaPath, studioNav, studioPath, studioSecurityPat
 
 test('T18: post-login redirect accepts only allowlisted same-origin paths', () => {
   assert.equal(safeNextPath('/library'), '/library');
+  assert.equal(safeNextPath('/checkout/diary-000012'), '/checkout/diary-000012'); // diary checkout returns to the exact SKU (DEC-075)
+  assert.equal(safeNextPath('/checkout'), '/library');
+  assert.equal(safeNextPath('//checkout/diary-000012'), '/library');
   assert.equal(safeNextPath('/orders/5d6c9a43-8c7b-4a7f-9d3c-0d1e2f3a4b5c'), '/orders/5d6c9a43-8c7b-4a7f-9d3c-0d1e2f3a4b5c');
   assert.equal(safeNextPath('/studio/orders'), '/studio/orders');
   assert.equal(safeNextPath('/studio/mfa'), '/studio/mfa');

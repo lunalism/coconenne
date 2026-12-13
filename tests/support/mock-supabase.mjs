@@ -194,6 +194,15 @@ createServer(async (request, response) => {
       if (Array.isArray(shop.addProducts)) state.shop.shopProducts.push(...shop.addProducts);
       // TEST ONLY: set fields of a shop product directly (synthetic cover/file state for catalog tests).
       if (shop.patchProduct) Object.assign(state.shop.shopProducts.find((p) => p.slug === shop.patchProduct.slug) ?? {}, shop.patchProduct);
+      // TEST ONLY: activate another purchase-notice version (as Studio would), retiring the current one: { id, title, body }.
+      if (shop.activatePurchaseNotice) {
+        const doc = shop.activatePurchaseNotice; const at = new Date().toISOString();
+        const previous = activePurchaseDoc(state.shop);
+        if (previous?.id === 'mock-purchase-v1') state.shop.builtinPurchaseRetired = at;
+        else if (previous) Object.assign(previous, { status: 'retired', retired_at: at });
+        state.shop.notices.push({ id: doc.id, kind: 'purchase', title: doc.title, body: doc.body, body_sha256: createHash('sha256').update(doc.body, 'utf8').digest('hex'),
+          status: 'active', approval_note: 'TEST ONLY', created_at: at, activated_at: at, retired_at: null, accepted: 0 });
+      }
       // TEST ONLY: change an operator notification row (e.g. an expired lease, as after a crashed send).
       if (shop.patchNotification) Object.assign(state.shop.notifications[shop.patchNotification.order] ?? {}, shop.patchNotification.set);
       // TEST ONLY: move an order's stored payment deadline (offset ms from now), as time passing would.

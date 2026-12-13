@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState, useTransition } from 'react';
+import { createContext, useContext, useState, useTransition } from 'react';
 import { productPath } from '@/lib/commerce/readiness';
 import type { Option } from '@/lib/commerce/diary-series';
 import s from '@/app/site.module.css';
@@ -10,11 +10,15 @@ import s from '@/app/site.module.css';
 /**
  * Colour of one diary edition (DEC-073): only the colours of exactly this product (same series, duration, date
  * format and record period). Each colour is a link to exactly one published SKU (its own page and URL, so the
- * choice is shareable and works without script). While that page loads, the order form below is disabled, so an
- * order can only be placed for the SKU whose title, cover, price and notice are on screen; the server binds the
- * order to that SKU again, and the form (with its agreement) is keyed by SKU. A colour with no published SKU in
+ * choice is shareable and works without script). While that page loads, the purchase button below is disabled, so
+ * checkout can only be opened for the SKU whose title, cover and price are on screen (DEC-075); the checkout page
+ * and the server bind the order to that SKU again. A colour with no published SKU in
  * this edition has no link and says so; nothing is substituted.
  */
+/** True while another colour's page is loading: the purchase button below must not lead to the previous SKU. */
+const OptionsLoading = createContext(false);
+export const useOptionsLoading = () => useContext(OptionsLoading);
+
 export function DiaryOptions({ edition, colours, selected, children }: { edition: string; colours: Option[]; selected: string; children: React.ReactNode }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -41,8 +45,10 @@ export function DiaryOptions({ edition, colours, selected, children }: { edition
               : <span className={`${s.option} ${s.optionOff}`} aria-disabled="true">{option.label}<small>{option.note}</small></span>}
         </li>)}</ul>
       </fieldset>
-      {loading && <p className={s.meta} role="status">고른 색상을 불러오는 중입니다. 불러온 뒤에 주문할 수 있습니다.</p>}
+      {loading && <p className={s.meta} role="status">고른 색상을 불러오는 중입니다. 불러온 뒤에 구매할 수 있습니다.</p>}
     </section>
-    <fieldset className={s.bareFieldset} disabled={loading} aria-busy={loading || undefined}>{children}</fieldset>
+    <OptionsLoading.Provider value={loading}>
+      <fieldset className={s.bareFieldset} disabled={loading} aria-busy={loading || undefined}>{children}</fieldset>
+    </OptionsLoading.Provider>
   </>;
 }

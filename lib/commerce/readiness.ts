@@ -125,6 +125,8 @@ export function coverUrl(path: string | null, supabaseUrl: string | undefined) {
  * every other product is rendered from its database row at /products/<slug>. Slugs never change.
  */
 export const productPath = (slug: string) => (isIssueSlug(slug) ? `/books/${slug}` : `/products/${slug}`);
+/** Separate checkout page of a diary SKU (DEC-075). Workbooks keep their inline order form. */
+export const checkoutPath = (slug: string) => `/checkout/${slug}`;
 
 /** Published products of one category without a built-in page, in display order (catalog lists). */
 export function extraProducts(items: ReadonlyMap<string, SaleItem>, category: string) {

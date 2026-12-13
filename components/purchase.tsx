@@ -3,13 +3,10 @@ import { CheckoutForm } from '@/components/checkout-form';
 import { ActionLink } from '@/components/action-link';
 import { SellerDetails, SupportContact } from '@/components/seller-info';
 import { won } from '@/lib/catalog';
-import { getSession } from '@/lib/auth/session';
-import { activeConsent } from '@/lib/commerce/consent';
-import { productPath, saleReasonText, saleReasons } from '@/lib/commerce/readiness';
-import { checkoutAccounts, saleState } from '@/lib/commerce/sale';
+import { purchaseState } from '@/lib/commerce/purchase-state';
+import { productPath } from '@/lib/commerce/readiness';
 import { sellerInfo } from '@/lib/commerce/seller-server';
 import { hasAnySeller, type SellerValues } from '@/lib/commerce/seller';
-import { createSupabaseServerClient } from '@/lib/supabase/server';
 import s from '@/app/site.module.css';
 
 /** Same-shape placeholder while the sale state streams in. */
@@ -22,21 +19,10 @@ export const purchaseFallback = <section className={s.note} aria-hidden="true" d
  * monthly issue pages (/books/<slug>) and the database product pages (/products/<slug>).
  */
 export async function Purchase({ slug, title }: { slug: string; title: string }) {
-  const sale = await saleState();
-  const item = sale.items.get(slug);
-  const price = sale.prices.get(slug);
-  const supabase = price === undefined ? null : await createSupabaseServerClient();
-  const [consent, accounts, session] = supabase
-    ? await Promise.all([activeConsent(supabase, 'purchase'), checkoutAccounts(), getSession()]) : [null, null, null];
-  const reason = !sale.known || price === undefined ? saleReasonText(item, sale.known)
-    : !consent ? saleReasons.no_purchase_notice
-    : accounts === null ? saleReasonText(undefined, false)
-    : accounts.length === 0 ? saleReasons.no_payment_account : null;
-  if (reason || price === undefined || !consent || !accounts) {
-    return <section className={s.note} aria-labelledby="sale-status"><h3 id="sale-status">판매 준비 중</h3><p>{reason}</p></section>;
-  }
-  const seller = await sellerInfo();
-  const sellerCard = seller.known && hasAnySeller(seller.values) ? <SellerCard values={seller.values} /> : null;
+  const state = await purchaseState(slug);
+  if (!state.open) return <SaleClosed reason={state.reason} />;
+  const { price, consent, accounts, session } = state;
+  const sellerCard = await currentSellerCard();
   if (!session) {
     return <><section className={s.card} aria-labelledby="checkout-title"><h3 id="checkout-title">계좌이체로 주문</h3>
       <dl className={s.summary}>
@@ -50,6 +36,16 @@ export async function Purchase({ slug, title }: { slug: string; title: string })
   // Keyed by product: a different product never inherits the previous form's answers or agreement.
   return <><CheckoutForm key={slug} action={placeOrder.bind(null, slug)} title={title} price={price} priceLabel={won(price)} accounts={accounts}
     consent={{ id: consent.id, title: consent.title, body: consent.body }} />{sellerCard}</>;
+}
+
+export function SaleClosed({ reason }: { reason: string }) {
+  return <section className={s.note} aria-labelledby="sale-status"><h3 id="sale-status">판매 준비 중</h3><p>{reason}</p></section>;
+}
+
+/** The seller card when any seller detail is saved, else nothing. */
+export async function currentSellerCard() {
+  const seller = await sellerInfo();
+  return seller.known && hasAnySeller(seller.values) ? <SellerCard values={seller.values} /> : null;
 }
 
 /**

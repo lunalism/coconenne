@@ -6,7 +6,7 @@ import { requireCustomer } from '@/lib/auth/session';
 import { saleState } from '@/lib/commerce/sale';
 import { errorCode } from '@/lib/commerce/errors';
 import { isUuid } from '@/lib/commerce/labels';
-import { depositorName, productPath, validSlug, wonAmount } from '@/lib/commerce/readiness';
+import { checkoutPath, depositorName, isIssueSlug, productPath, validSlug, wonAmount } from '@/lib/commerce/readiness';
 import { deliverTransferNotice } from '@/lib/notify/operator';
 
 /**
@@ -19,7 +19,22 @@ import { deliverTransferNotice } from '@/lib/notify/operator';
 export async function placeOrder(slug: string, form: FormData) {
   // Built-in issues and products registered in Studio; the free workbook is never a product.
   if (!validSlug(slug)) redirect('/books');
-  const target = productPath(slug); // canonical page: /books/<issue> or /products/<slug>
+  await submitOrder(slug, productPath(slug), form); // canonical page: /books/<issue> or /products/<slug>
+}
+
+/**
+ * The diary checkout page (/checkout/<slug>, DEC-075): the same order, the same checks and the same database call as
+ * placeOrder; only the page that shows an error differs (the checkout page itself, so the customer keeps the exact
+ * SKU in view). Only published diaries have a checkout page; anything else is sent to its own product page.
+ */
+export async function placeCheckoutOrder(slug: string, form: FormData) {
+  if (!validSlug(slug) || isIssueSlug(slug)) redirect('/diaries');
+  const item = (await saleState()).items.get(slug);
+  if (item && item.category !== 'diary') redirect(productPath(slug));
+  await submitOrder(slug, checkoutPath(slug), form);
+}
+
+async function submitOrder(slug: string, target: string, form: FormData) {
   const sale = await saleState();
   if (!sale.known || !sale.prices.has(slug)) redirect(`${target}?error=CN_PRODUCT_UNAVAILABLE`);
   const { supabase } = await requireCustomer(target);

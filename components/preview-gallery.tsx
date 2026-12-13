@@ -6,7 +6,8 @@ import { useEffect, useRef, useState } from 'react';
 import type { Preview } from '@/lib/previews';
 import s from '@/app/site.module.css';
 
-const size = { width: 1241, height: 1754 };
+/** Workbook pages are A4 (1241×1754); other previews (diaries, 1200×1600) give their own size. */
+const sizeOf = (item: Preview) => ({ width: item.width ?? 1241, height: item.height ?? 1754 });
 
 /** Keys typed into a form control belong to that control, never to the viewer. */
 function isEditable(target: EventTarget | null) {
@@ -59,11 +60,11 @@ export function PreviewGallery({ items, label }: { items: readonly Preview[]; la
       <figure className={s.preview}>
         <a className={s.previewLink} href={item.src} onClick={(event) => { event.preventDefault(); show(index); }}
           aria-label={`${item.title} 크게 보기 (${pageLabel(item)})`}>
-          <Image src={item.src} alt={item.alt} {...size} sizes="(max-width: 700px) 92vw, 560px" />
+          <Image src={item.src} alt={item.alt} {...sizeOf(item)} sizes="(max-width: 700px) 92vw, 560px" />
           <span className={s.previewZoom} aria-hidden>크게 보기</span>
         </a>
         <figcaption>
-          <p className={s.previewPage}>{pageLabel(item)}</p>
+          <p className={s.previewPage}>{pageLabel(item)}{item.colourNote && <span className={s.previewColour} data-exact-colour={item.exactColour ? 'true' : 'false'}>{item.colourNote}</span>}</p>
           <h3>{item.title}</h3>
           <p>{item.caption}</p>
         </figcaption>
@@ -78,7 +79,7 @@ export function PreviewGallery({ items, label }: { items: readonly Preview[]; la
             <div className={s.viewerHeading}>
               <Modal.Title className={s.viewerTitle}>{current.title}</Modal.Title>
               <p className={s.viewerIndicator} aria-live="polite">
-                {pageLabel(current)} · 미리 보기 {open + 1}/{items.length}
+                {pageLabel(current)} · 미리 보기 {open + 1}/{items.length}{current.colourNote ? ` · ${current.colourNote}` : ''}
               </p>
             </div>
             <div className={s.viewerActions}>
@@ -96,16 +97,17 @@ export function PreviewGallery({ items, label }: { items: readonly Preview[]; la
                 <button type="button" className={s.viewerThumb} onClick={() => show(index)}
                   aria-current={index === open ? 'page' : undefined} data-autofocus={index === open ? true : undefined}
                   aria-label={`${item.page}쪽 · ${item.title}`}>
-                  <Image src={item.src} alt="" {...size} sizes="96px" />
+                  <Image src={item.src} alt="" {...sizeOf(item)} sizes="96px" />
                   <span className={s.viewerThumbPage}>{item.page}쪽</span>
                   <span className={s.viewerThumbLabel}>{item.title}</span>
                 </button>
               </li>)}</ol>
             </nav>
             <div className={s.viewerStage} data-viewer-stage data-zoomed={zoomed || undefined} tabIndex={zoomed ? 0 : -1}
+              style={{ '--page-w': sizeOf(current).width, '--page-h': sizeOf(current).height } as React.CSSProperties}
               aria-label={zoomed ? '확대한 쪽 (스크롤해서 읽기)' : undefined} role={zoomed ? 'region' : undefined}>
-              <Image key={current.src} src={current.src} alt={current.alt} {...size}
-                sizes={zoomed ? '1241px' : '(max-width: 700px) 100vw, 760px'} priority />
+              <Image key={current.src} src={current.src} alt={current.alt} {...sizeOf(current)}
+                sizes={zoomed ? `${sizeOf(current).width}px` : '(max-width: 700px) 100vw, 760px'} priority />
             </div>
           </Modal.Body>
         </>}
