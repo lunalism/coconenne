@@ -13,7 +13,7 @@ import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { noticeTemplates } from '../../lib/commerce/notice-templates';
 import { approved, editions, titleOf, type Edition } from './fixtures';
-import { control, mock, noOverflow, operatorPage, shot } from './support';
+import { control, mock, noOverflow, operatorPage, shot, shotsRoot } from './support';
 
 const coverDir = process.env.DIARY_COVER_DIR ?? join(homedir(), 'Documents', '다이어리', '상품표지');
 /** Minimal CSV reader (quoted fields with commas and line breaks). */
@@ -274,6 +274,51 @@ test('diary previews and checkout review captures', async ({ browser }) => {
       }
     }
     expect((await (await fetch(`${mock}/__state`)).json()).shop.shopOrders).toHaveLength(0);
+  } finally {
+    await context.close();
+    await control({ shop: 'reset', consent: false, grant: null, resetMfa: true });
+  }
+});
+
+// TEST ONLY: review captures of the diary hero layout (DEC-076) with each SKU's own cover. Run:
+// REVIEW_SET=diary-layout pnpm exec playwright test -c playwright.review.config.ts diary
+test('diary hero layout review captures', async ({ browser }) => {
+  test.skip(process.env.REVIEW_SET !== 'diary-layout', 'diary layout captures only');
+  await control({ provider: 'google', resetMfa: true, grant: null, withOrder: false, consent: true, products: [], rpc: [], shop: 'reset' });
+  await control({ shop: { seed: 'two' } });
+  await control({ shop: { addProducts: all.map(product) } });
+  await uploadCovers();
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await context.newPage();
+  const editions: [number, boolean, string, string][] = [[6, false, 'sage', '6month-undated'], [12, true, 'oatmeal', '1year-dated'],
+    [60, true, 'oatmeal', '5year-dated'], [60, false, 'dusty_blue', '5year-undated']];
+  const heroShot = async (name: string) => {
+    const hero = page.locator('[data-diary-hero]');
+    await hero.scrollIntoViewIfNeeded();
+    await hero.screenshot({ path: join(shotsRoot, `${name}.png`) });
+  };
+  try {
+    for (const [months, dated, colour, label] of editions) {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.goto(`/products/${slug(months, dated, colour)}`);
+      await settle(page);
+      await expect(page.locator('[data-diary-intro]')).toBeVisible();
+      await heroShot(`10-desktop-hero-${label}-${colour}`);
+      await shot(page, `11-desktop-${label}-${colour}`, { full: true });
+      await page.setViewportSize({ width: 360, height: 780 });
+      await page.reload();
+      await settle(page);
+      await noOverflow(page);
+      await heroShot(`12-mobile-hero-${label}-${colour}`);
+    }
+    // A colour chosen from the swatches (click): the introduction stays the edition's; the colour name follows.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`/products/${slug(60, true, 'oatmeal')}`);
+    await settle(page);
+    await page.locator('[data-diary-colours]').getByRole('link', { name: '색상 로즈 베이지' }).click();
+    await expect(page).toHaveURL(new RegExp(`/products/${slug(60, true, 'rose_beige')}$`));
+    await settle(page);
+    await heroShot('13-desktop-hero-5year-dated-colour-selected-rose_beige');
   } finally {
     await context.close();
     await control({ shop: 'reset', consent: false, grant: null, resetMfa: true });

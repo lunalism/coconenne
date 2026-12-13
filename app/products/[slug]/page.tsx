@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Suspense } from 'react';
 import { notFound, permanentRedirect } from 'next/navigation';
-import { DiaryOptions } from '@/components/diary-options';
+import { ColourSwatches, DiaryChoice, PurchaseGuard } from '@/components/diary-options';
 import { DiaryPurchase } from '@/components/diary-purchase';
 import { PreviewGallery } from '@/components/preview-gallery';
 import { NavSection } from '@/components/nav-section';
@@ -16,6 +16,7 @@ import { errorMessage } from '@/lib/commerce/errors';
 import { catalogPathFor, coverUrl, diaryFacts, isIssueSlug, productPath } from '@/lib/commerce/readiness';
 import { saleState } from '@/lib/commerce/sale';
 import { supabaseConfig } from '@/lib/supabase/config';
+import { diaryIntro } from '@/lib/diary-intros';
 import { diaryPreviewGroup, diaryPreviewSet } from '@/lib/diary-previews';
 import s from '@/app/site.module.css';
 
@@ -56,12 +57,41 @@ export default async function ProductPage({ params, searchParams }: Params & { s
   const previews = group ? diaryPreviewSet(group, product.diary.colour) : null;
   const purchase = <Suspense fallback={purchaseFallback}>
     {diary ? <DiaryPurchase slug={product.slug} /> : <Purchase slug={product.slug} title={product.title} />}</Suspense>;
-  const details = <div className={s.stack}>
-        {product.description && <div className={s.card}><h2>소개</h2><p className={s.prewrap}>{product.description}</p>
-          <div className={s.facts}><p>{diary ? diaryFormat : 'PDF'} · 입금 확인 후 내 서재에서 받기</p>{facts.map((fact) => <p key={fact}>{fact}</p>)}</div></div>}
-        {!diary && purchase}
-        {diary && !product.description && <div className={s.card}><p>{diaryFormat}{facts.length ? ` · ${facts.join(' · ')}` : ''}</p></div>}
-        {diary && purchase}
+  // Reviewed editorial introduction (DEC-077) only for an edition matched exactly to an inspected PDF group; the
+  // database description stays as stored and is shown for every other product.
+  const editorial = group ? diaryIntro(group) : null;
+  const intro = editorial
+    ? <section className={`${s.card} ${s.diaryIntro}`} aria-labelledby="diary-intro-title" data-diary-intro={editorial.key}>
+        <h2 id="diary-intro-title" className={s.introHeadline}>{editorial.headline.map((line, n) => <span key={n}>{line}</span>)}</h2>
+        <div className={s.introBody}>{editorial.body.map((line) => <p key={line}>{line}</p>)}</div>
+        <p className={s.introClosing}>{editorial.closing}</p>
+        <ul className={s.introFeatures} aria-label="이 다이어리의 구성">{editorial.features.map((feature) => <li key={feature.title}>
+          <strong>{feature.title}</strong><span>{feature.text}</span></li>)}</ul>
+        <p className={s.introSummary} data-diary-summary>{editorial.summary.join(' · ')}</p>
+      </section>
+    : product.description
+    ? <div className={s.card}><h2>소개</h2><p className={s.prewrap}>{product.description}</p>
+        <div className={s.facts}><p>{diary ? diaryFormat : 'PDF'} · 입금 확인 후 내 서재에서 받기</p>{facts.map((fact) => <p key={fact}>{fact}</p>)}</div></div>
+    : diary ? <div className={s.card}><p>{diaryFormat}{facts.length ? ` · ${facts.join(' · ')}` : ''}</p></div> : null;
+  const coverAlt = `${view ? `${view.name} ${view.colour}` : product.title} 표지`;
+  // A diary edition with colours (DEC-076): one grid with two aligned rows — cover | introduction, then colour |
+  // purchase — in the same column widths as other products; on phones cover, colour, introduction, purchase.
+  const hero = view
+    ? <DiaryChoice selected={product.slug}>
+        <ErrorNote error={errorMessage(error)} />
+        <div className={s.diaryHero} data-diary-hero>
+          <div className={`${s.visual} ${s.heroCover}`}><ProductCover src={cover} alt={coverAlt} eager /></div>
+          <div className={s.heroIntro}>{intro}</div>
+          <div className={s.heroColour}><ColourSwatches colours={view.colours} /></div>
+          <div className={s.heroBuy}><PurchaseGuard>{purchase}</PurchaseGuard></div>
+        </div>
+      </DiaryChoice>
+    : <div className={s.split}><div className={s.visual}><ProductCover src={cover} alt={coverAlt} eager /></div>
+        <div className={s.stack}>
+          <ErrorNote error={errorMessage(error)} />
+          {intro}
+          {purchase}
+        </div>
       </div>;
   return <><NavSection href={catalogPathFor(product.category)} />
     {/* Grouped diaries (DEC-073): the heading is the shared product name, as on its card and in the colour card;
@@ -70,12 +100,7 @@ export default async function ProductPage({ params, searchParams }: Params & { s
     <Intro label={seriesName ?? product.categoryName} title={view ? view.name : product.title}>
       {view && <span data-selected-colour>선택한 색상 <strong>{view.colour}</strong></span>}
     </Intro>
-    <div className={s.split}><div className={s.visual}><ProductCover src={cover} alt={`${view ? `${view.name} ${view.colour}` : product.title} 표지`} eager /></div>
-      <div className={s.stack}>
-        <ErrorNote error={errorMessage(error)} />
-        {view ? <DiaryOptions edition={view.name} colours={view.colours} selected={product.slug}>{details}</DiaryOptions> : details}
-      </div>
-    </div>
+    {hero}
     {previews && <section className={s.section} aria-labelledby="diary-contents">
       <div className={s.sectionHead}><h2 id="diary-contents">안에 담긴 구성</h2></div>
       <ul className={s.usage} data-diary-contents={previews.group.key}>{previews.group.contents.map((line) => <li key={line}>{line}</li>)}</ul>

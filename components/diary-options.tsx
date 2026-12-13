@@ -3,23 +3,27 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { createContext, useContext, useState, useTransition } from 'react';
+import { diarySwatches } from '@/lib/commerce/diary';
 import { productPath } from '@/lib/commerce/readiness';
 import type { Option } from '@/lib/commerce/diary-series';
 import s from '@/app/site.module.css';
 
 /**
- * Colour of one diary edition (DEC-073): only the colours of exactly this product (same series, duration, date
- * format and record period). Each colour is a link to exactly one published SKU (its own page and URL, so the
- * choice is shareable and works without script). While that page loads, the purchase button below is disabled, so
- * checkout can only be opened for the SKU whose title, cover and price are on screen (DEC-075); the checkout page
- * and the server bind the order to that SKU again. A colour with no published SKU in
- * this edition has no link and says so; nothing is substituted.
+ * Colour of one diary edition (DEC-073, compact swatches DEC-076): only the colours of exactly this product (same
+ * series, duration, date format and record period) that have a published SKU. Each swatch is a link to exactly one
+ * published SKU (its own page and URL, so the choice is shareable and works without script). While that page loads,
+ * the purchase button is disabled, so checkout can only be opened for the SKU whose title, cover and price are on
+ * screen (DEC-075); the checkout page and the server bind the order to that SKU again.
+ *
+ * DiaryChoice holds the loading state for the whole hero; ColourSwatches and PurchaseGuard read it, so the swatches
+ * and the purchase card can sit in different cells of one grid.
  */
-/** True while another colour's page is loading: the purchase button below must not lead to the previous SKU. */
-const OptionsLoading = createContext(false);
-export const useOptionsLoading = () => useContext(OptionsLoading);
+type Choice = { loading: boolean; target: string | null; go: (event: React.MouseEvent<HTMLAnchorElement>, slug: string) => void };
+const ChoiceContext = createContext<Choice>({ loading: false, target: null, go: () => undefined });
+/** True while another colour's page is loading: the purchase button must not lead to the previous SKU. */
+export const useOptionsLoading = () => useContext(ChoiceContext).loading;
 
-export function DiaryOptions({ edition, colours, selected, children }: { edition: string; colours: Option[]; selected: string; children: React.ReactNode }) {
+export function DiaryChoice({ selected, children }: { selected: string; children: React.ReactNode }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [target, setTarget] = useState<string | null>(null);
@@ -30,25 +34,38 @@ export function DiaryOptions({ edition, colours, selected, children }: { edition
     start(() => router.push(productPath(slug), { scroll: false }));
   };
   const loading = pending && target !== null && target !== selected;
-  return <>
-    <section className={s.card} aria-labelledby="diary-options-title">
-      <h2 id="diary-options-title">색상 고르기</h2>
-      <p className={s.meta}>{edition}의 색상입니다. 색상을 바꾸면 그 색상의 표지·가격·주문으로 함께 바뀌고, 고른 색상의 주소를 그대로 공유할 수 있습니다.</p>
-      <fieldset className={s.optionGroup}>
-        <legend>색상</legend>
-        <ul className={s.optionList}>{colours.map((option) => <li key={option.key}>
-          {option.slug && !option.current
-            ? <Link href={productPath(option.slug)} scroll={false} className={s.option} aria-label={`색상 ${option.label}`}
-                aria-busy={loading && target === option.slug ? true : undefined} onClick={(event) => go(event, option.slug!)}>{option.label}</Link>
-            : option.current
-              ? <span className={`${s.option} ${s.optionCurrent}`} aria-current="true" aria-label={`색상 ${option.label} (선택됨)`}>{option.label}</span>
-              : <span className={`${s.option} ${s.optionOff}`} aria-disabled="true">{option.label}<small>{option.note}</small></span>}
-        </li>)}</ul>
-      </fieldset>
-      {loading && <p className={s.meta} role="status">고른 색상을 불러오는 중입니다. 불러온 뒤에 구매할 수 있습니다.</p>}
-    </section>
-    <OptionsLoading.Provider value={loading}>
-      <fieldset className={s.bareFieldset} disabled={loading} aria-busy={loading || undefined}>{children}</fieldset>
-    </OptionsLoading.Provider>
-  </>;
+  return <ChoiceContext.Provider value={{ loading, target, go }}>{children}</ChoiceContext.Provider>;
+}
+
+/** Five (or fewer) small swatches; the selected one has a ring and a check mark, and its name is written beside the heading. */
+export function ColourSwatches({ colours }: { colours: Option[] }) {
+  const { loading, target, go } = useContext(ChoiceContext);
+  const shown = colours.filter((option) => option.slug); // published SKUs of this edition only
+  const current = shown.find((option) => option.current);
+  return <section className={`${s.card} ${s.colourCard}`} aria-labelledby="diary-options-title" data-diary-colours>
+    <div className={s.colourHead}>
+      <h2 id="diary-options-title">색상</h2>
+      {current && <p className={s.colourName} data-colour-name>{current.label}</p>}
+    </div>
+    <fieldset className={s.optionGroup}>
+      <legend className={s.visuallyHidden}>색상</legend>
+      <ul className={s.swatchOptions}>{shown.map((option) => {
+        const dot = <span className={s.swatchDot} style={{ background: diarySwatches[option.key] ?? '#ddd' }} aria-hidden>
+          {option.current && <svg viewBox="0 0 16 16" className={s.swatchCheck}><path d="M3.5 8.5l3 3 6-7" /></svg>}</span>;
+        return <li key={option.key}>{option.current
+          ? <span className={`${s.swatchOption} ${s.swatchCurrent}`} aria-current="true" title={option.label}>
+              {dot}<span className={s.visuallyHidden}>{option.label} (선택됨)</span></span>
+          : <Link href={productPath(option.slug!)} scroll={false} className={s.swatchOption} aria-label={`색상 ${option.label}`} title={option.label}
+              aria-busy={loading && target === option.slug ? true : undefined} onClick={(event) => go(event, option.slug!)}>
+              {dot}<span className={s.visuallyHidden}>{option.label}</span></Link>}</li>;
+      })}</ul>
+    </fieldset>
+    {loading && <p className={s.meta} role="status">고른 색상을 불러오는 중입니다. 불러온 뒤에 구매할 수 있습니다.</p>}
+  </section>;
+}
+
+/** Disables everything inside (the purchase card) while another colour loads. */
+export function PurchaseGuard({ children }: { children: React.ReactNode }) {
+  const loading = useOptionsLoading();
+  return <fieldset className={`${s.bareFieldset} ${s.heroFill}`} disabled={loading} aria-busy={loading || undefined}>{children}</fieldset>;
 }

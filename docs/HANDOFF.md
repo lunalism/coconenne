@@ -2,6 +2,29 @@
 
 Updated 2026-12-13 (Asia/Seoul), session 51.
 
+## Session 51 follow-up: editorial diary introductions (DEC-077; owner-approved release 2026-12-13)
+- **Change:** the introduction cell of each diary edition (opposite the cover) shows reviewed Korean copy — headline, short body, closing line — plus up to three feature blocks and a quiet summary line, all inside the DEC-076 two-row grid (column widths and row alignment unchanged; natural heights; mobile order unchanged). Copy: `lib/diary-intros.ts`; final text for all 11 editions: `docs/DIARY_INTROS.md`. Feature blocks/summary derive from the inspected manifest. Database descriptions untouched; unmatched products keep them.
+- **Checks:** unit 179/179 (new `tests/diary-intros.test.ts` INTRO-01…05), typecheck and build clean, full browser suite 40/40 (`browser-full-4.log`), then DIARY-07 again after a one-line summary wording change (`browser-diary07-3.log`). Owner review: `review-shots/diary-layout-owner-review/` (01–04 desktop hero close-ups, 05–07 360 px heroes, 08 colour selected, 09 desktop viewport).
+- **Owner approval:** the owner reviewed the desktop/360 px screenshots and approved the design and copy for release.
+- **Not done:** no production SQL, data change, upload, order or notice change.
+
+## Session 51 follow-up: diary hero layout (DEC-076; owner-approved release 2026-12-13, with DEC-077)
+- **Change:** diary edition pages use one grid with two aligned rows in the usual column widths — cover | 소개, 색상 | 구매. Compact swatches (published colours of the edition only; selected = ring + check + name; links to exact SKUs; keyboard focus ring; 44 px targets). Compact purchase card (price, 구매하기, one short line). No seller card on diary product pages (footer keeps seller/support details). Colour-navigation explanation removed. Phones: cover → 색상 → 소개 → 구매.
+- **Files:** `components/diary-options.tsx` (`DiaryChoice`, `ColourSwatches`, `PurchaseGuard`), `components/diary-purchase.tsx`, `app/products/[slug]/page.tsx`, `app/site.module.css`; tests `tests/prototype.spec.ts` (new DIARY-07; SERIES-00/DIARY-04 updated), `tests/review/diary.review.ts` (REVIEW_SET=diary-layout).
+- **Checks:** unit 174/174, typecheck and build clean, browser 40/40 (`test-logs/session51/browser-full-3.log`). Review captures with real covers: `review-shots/diary-layout/`; owner set `review-shots/diary-layout-owner-review/` (01-desktop, 02-mobile, 03-color-selected).
+- **Not done:** no production SQL, upload, data change or order.
+
+## Session 51 release (2026-12-13)
+- **Released:** commit `d184249` (author `Byungjin Choi <201077343+lunalism@users.noreply.github.com>`, no co-author trailer), pushed to `origin/main` as a fast-forward from `b184a92`; Vercel commit status `success`. This entry is written after the release and is not in that commit.
+- **Production checks by Claude (signed out, read-only, Chrome; `test-logs/session51/production-check-51.log`, screenshots `review-shots/production-session51/`):** 218 checks passed.
+  - All 55 diary SKU pages: 200; previews equal the manifest's set for the edition named in the H1 and the selected colour (all 11 editions seen); labels “고른 색상 · X” / “X 색상 견본” as planned; page labels “N쪽 중 M쪽”; no bank, depositor, agreement or order form; 구매하기 → `/checkout/<own slug>`; undated contents name no year.
+  - All 103 preview files served as `image/jpeg`.
+  - `/checkout/diary-000001` and `diary-000055` signed out → 307 `/login?next=%2Fcheckout%2F<slug>`; clicking 구매하기 lands on that login URL (stopped there); `/checkout/diary-999999` → 404; `/checkout/bimoji-monthly-12` → 307 to its workbook page.
+  - 1440 and 360 px: all images load, no horizontal overflow; the viewer moves 4 → 5 with the arrow key and closes on Escape (incl. the 29 February page); 360 px touch emulation: tap opens the viewer, thumbnail tap selects.
+  - Workbooks `/books/bimoji-monthly-12`, `-01`, `-02`: 200, 4 previews each, viewer opens, no checkout link; they show 판매 준비 중 (existing production state), so the inline workbook order form could not be exercised signed out.
+  - Page errors: none. One console 404 is the browser's automatic `/favicon.ico` request (the site has none; not new).
+  - **Not checked:** signed-in production checkout (no authorized signed-in session available to Claude; left to the owner), real phones, browsers other than Chrome.
+
 ## Session 51: diary interior previews and a separate checkout (DEC-075; owner-authorized release 2026-12-13)
 - **Previews:** 103 whole pages from the owner's diary PDFs (owner-authorized; sources only read, SHA-256 55/55 equal to `상품표지/manifest.csv`) in `public/previews/diary/`. Each of the 11 editions has 5 pages: 사용 안내, 목차, first month index, first daily page and closing page. Dated 2–5년 also have 29 February, making 6. Pages come from one sample colour (the edition's default card colour), and the daily page comes from every colour's own file. Every page is labelled “고른 색상 · X” or “X 색상 견본”. Manifest with source hashes, page numbers, expected text and captions: `lib/diary-previews.ts`. Re-render: `node scripts/diary-previews.mjs` (macOS, PDFKit; stops on any mismatch). Page table and inspection: VALIDATION “Diary interior previews and checkout (session 51)”.
 - **Product page (diaries):** cover, introduction, colour, price, **구매하기** (a link to `/checkout/<slug>`) and the seller card. Then 안에 담긴 구성, 내지 미리보기 (the workbook viewer, now with per-item page size and a colour note), 파일과 이용 안내, related editions. The bank, depositor, notice and order form are gone from the product page.
