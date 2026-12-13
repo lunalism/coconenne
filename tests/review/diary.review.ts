@@ -7,7 +7,7 @@
 // SHA-256, then uploaded to the local mock only. Nothing is copied into the repository; a missing or mismatched
 // cover fails the run instead of being replaced by another product's cover.
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
@@ -520,4 +520,364 @@ test('diary preview action sentence scan', async ({ browser }) => {
     await control({ shop: 'reset', consent: false, grant: null, resetMfa: true });
   }
   expect(problems, problems.slice(0, 20).join('\n')).toEqual([]);
+});
+
+// TEST ONLY: “안에 담긴 구성” grid (DEC-080) for all 11 editions at 360, 768, 1000, 1280 and 1440 px: columns, the
+// id order, reading order (visual = DOM, row by row), every item one cell (none spans), the last row 페이지 이동 |
+// 2월 29일 (or 페이지 이동 alone on the left), no overflow, and the height saved against one column.
+// REVIEW_SET=diary-contents-grid pnpm exec playwright test -c playwright.review.config.ts diary -g "contents grid"
+test('diary contents grid', async ({ browser }) => {
+  test.skip(process.env.REVIEW_SET !== 'diary-contents-grid', 'diary contents grid only');
+  test.setTimeout(600_000);
+  await control({ provider: 'google', resetMfa: true, grant: null, withOrder: false, consent: true, products: [], rpc: [], shop: 'reset' });
+  await control({ shop: { seed: 'two' } });
+  await control({ shop: { addProducts: all.map(product) } });
+  await uploadCovers();
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
+  const page = await context.newPage();
+  const picks: [number, boolean, string][] = [[6, false, 'dusty_blue'], [12, true, 'rose_beige'], [12, false, 'dusty_blue'], [24, true, 'aqua_2027'],
+    [24, false, 'rose_beige'], [36, true, 'dusty_blue'], [36, false, 'aqua_2027'], [48, true, 'rose_beige'], [48, false, 'dusty_blue'], [60, true, 'rose_beige'], [60, false, 'aqua_2027']];
+  const rows: string[] = []; const problems: string[] = [];
+  try {
+    for (const width of [360, 768, 1000, 1280, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const [months, dated, colour] of picks) {
+        const edition = `${months}m-${dated ? 'dated' : 'undated'}`;
+        await page.goto(`/products/${slug(months, dated, colour)}`);
+        const list = page.locator('[data-diary-contents]');
+        await expect(list).toBeVisible();
+        const r = await list.evaluate((ul) => {
+          const items = [...ul.children].map((li) => { const b = li.getBoundingClientRect(); return { id: li.getAttribute('data-content')!, x: Math.round(b.left), y: Math.round(b.top), w: Math.round(b.width), clip: li.scrollWidth - li.clientWidth }; });
+          const listBox = ul.getBoundingClientRect();
+          const columns = new Set(items.map((i) => i.x)).size;
+          const columnWidth = getComputedStyle(ul).gridTemplateColumns.split(' ').map(parseFloat);
+          const visual = [...items].sort((a, b) => a.y - b.y || a.x - b.x).map((i) => i.id);
+          const height = listBox.height;
+          (ul as HTMLElement).style.gridTemplateColumns = '1fr'; const single = ul.getBoundingClientRect().height; (ul as HTMLElement).style.gridTemplateColumns = '';
+          const cw = document.documentElement.clientWidth;
+          const wide = [...document.querySelectorAll('main *')].filter((el) => el.getBoundingClientRect().right > cw + 0.5 && !el.closest('[role="dialog"]')).length;
+          const role = ul.getAttribute('role'); const style = getComputedStyle(ul).listStyleType;
+          const fonts = [...ul.querySelectorAll('li > span')].map((s) => getComputedStyle(s).fontSize);
+          const sectionHeight = Math.round(ul.closest('section')!.getBoundingClientRect().height);
+          return { items, ids: items.map((i) => i.id), visual, columns, columnWidth, sectionHeight, height: Math.round(height), single: Math.round(single), listWidth: Math.round(listBox.width), wide, role, style, fonts: [...new Set(fonts)] };
+        });
+        rows.push(`${width} ${edition}: ${r.columns} col, list ${r.listWidth}px, height ${r.height}px (one column ${r.single}px), section ${r.sectionHeight}px`);
+        if (JSON.stringify(r.visual) !== JSON.stringify(r.ids)) problems.push(`${width} ${edition}: visual order ${r.visual} ≠ DOM ${r.ids}`);
+        const leapEdition = dated && months > 12;
+        const order = leapEdition ? ['pages', 'daily', 'start', 'end', 'navigation', 'leap'] : ['pages', 'daily', 'start', 'end', 'navigation'];
+        if (JSON.stringify(r.ids) !== JSON.stringify(order)) problems.push(`${width} ${edition}: order ${r.ids}`);
+        // Every item is exactly one column wide: none spans both.
+        for (const i of r.items) if (Math.abs(i.w - r.columnWidth[0]) > 1) problems.push(`${width} ${edition}: ${i.id} is ${i.w}px, column ${r.columnWidth[0]}px`);
+        const at = (id: string) => r.items.find((i) => i.id === id)!;
+        if (r.columns === 2) {
+          const left = r.items[0].x;
+          if (at('navigation').x !== left) problems.push(`${width} ${edition}: 페이지 이동 not in the left cell`);
+          if (leapEdition && (at('leap').y !== at('navigation').y || at('leap').x <= left)) problems.push(`${width} ${edition}: 2월 29일 not beside 페이지 이동`);
+          if (at('navigation').y <= at('end').y) problems.push(`${width} ${edition}: 페이지 이동 not on the last row`);
+        } else if (r.items.some((i, k) => k > 0 && i.y <= r.items[k - 1].y)) problems.push(`${width} ${edition}: single column not top to bottom`);
+        if (r.items.some((i) => i.clip > 0) || r.wide > 0) problems.push(`${width} ${edition}: overflow`);
+        if (r.role !== 'list' || r.style !== 'none') problems.push(`${width} ${edition}: list semantics/bullets`);
+        if (r.fonts.length !== 1 || r.fonts[0] !== '16px') problems.push(`${width} ${edition}: text size ${r.fonts}`);
+        const expectColumns = r.listWidth >= 2 * 384 + 24 ? 2 : 1;
+        if (r.columns !== expectColumns) problems.push(`${width} ${edition}: ${r.columns} columns for a ${r.listWidth}px list`);
+        if (r.columns === 2 && !(r.height < r.single)) problems.push(`${width} ${edition}: two columns not shorter`);
+        if (['12m-undated', '60m-dated', '6m-undated'].includes(edition) && [360, 768, 1000, 1440].includes(width)) {
+          const section = page.locator('section[aria-labelledby="diary-contents"]');
+          await section.scrollIntoViewIfNeeded();
+          await section.screenshot({ path: join(shotsRoot, `contents-${edition}-${colour}-${width}.png`) });
+          if (edition === '12m-undated' && width === 1440) {
+            // The contents section with the preview introduction below it: clearly separated.
+            const preview = page.locator('section[aria-labelledby="diary-preview"]');
+            const box = await section.evaluate((el) => { const b = el.getBoundingClientRect(); return { y: b.top + scrollY }; });
+            const end = await preview.locator('ol').evaluate((el) => el.getBoundingClientRect().top + scrollY);
+            await page.screenshot({ path: join(shotsRoot, `contents-and-preview-intro-${edition}-${colour}-${width}.png`), fullPage: true, clip: { x: 0, y: box.y - 16, width, height: end - box.y + 40 } });
+          }
+        }
+      }
+    }
+  } finally {
+    await context.close();
+    await control({ shop: 'reset', consent: false, grant: null, resetMfa: true });
+  }
+  writeFileSync(join(shotsRoot, 'contents-grid.txt'), rows.join('\n'));
+  console.log(rows.filter((x) => /12m-undated|60m-dated/.test(x)).join('\n'));
+  expect(problems, problems.slice(0, 20).join('\n')).toEqual([]);
+});
+
+// TEST ONLY: /diaries catalog layout and filters (DEC-081) with all 55 SKUs published (11 products) and real covers.
+// Layout per width, the sticky sidebar on a short window, combined/cleared/empty filters, URL restore, back/forward,
+// the phone panel (keyboard, focus return, results button), switching layouts, exact SKU links and no overflow.
+// REVIEW_SET=diary-catalog pnpm exec playwright test -c playwright.review.config.ts diary -g "catalog"
+test('diary catalog layout and filters', async ({ browser }) => {
+  test.skip(process.env.REVIEW_SET !== 'diary-catalog', 'diary catalog only');
+  test.setTimeout(600_000);
+  await control({ provider: 'google', resetMfa: true, grant: null, withOrder: false, consent: true, products: [], rpc: [], shop: 'reset' });
+  await control({ shop: { seed: 'two' } });
+  await control({ shop: { addProducts: all.map(product) } });
+  await uploadCovers();
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
+  const page = await context.newPage();
+  const problems: string[] = []; const notes: string[] = [];
+  const cards = page.locator('[data-diary-catalog] a[href^="/products/"]');
+  const layout = () => page.evaluate(() => {
+    const side = document.querySelector('[data-diary-catalog] aside'); const panel = document.querySelector('[data-filter-panel]');
+    const tiles = [...document.querySelectorAll('[data-diary-catalog] a[href^="/products/"]')];
+    const xs = new Set(tiles.map((t) => Math.round(t.getBoundingClientRect().left)));
+    const titleLines = tiles.map((t) => { const h = t.querySelector('h3')!; return Math.round(h.getBoundingClientRect().height / parseFloat(getComputedStyle(h).lineHeight)); });
+    const cw = document.documentElement.clientWidth;
+    const wide = [...document.querySelectorAll('main *')].filter((el) => el.getBoundingClientRect().right > cw + 0.5).map((el) => el.tagName + '.' + el.className).slice(0, 3);
+    const visible = (el: Element | null) => !!el && getComputedStyle(el).display !== 'none' && el.getBoundingClientRect().height > 0;
+    const sideBox = side?.getBoundingClientRect(); const firstCard = tiles[0]?.getBoundingClientRect();
+    return { sidebar: visible(side), panel: visible(panel), columns: xs.size, cardWidth: Math.round(tiles[0]?.getBoundingClientRect().width ?? 0),
+      maxTitleLines: Math.max(...titleLines), wide, firstCardTop: Math.round((firstCard?.top ?? 0) + scrollY), sideTop: Math.round((sideBox?.top ?? 0) + scrollY),
+      titleSize: getComputedStyle(tiles[0].querySelector('h3')!).fontSize };
+  });
+  try {
+    // 1. Layout per width (and a short desktop window).
+    for (const [width, height] of [[360, 780], [390, 844], [768, 1024], [1000, 800], [1280, 800], [1440, 900], [1280, 600]] as const) {
+      await page.setViewportSize({ width, height });
+      await page.goto('/diaries');
+      await expect(cards).toHaveCount(11);
+      const l = await layout();
+      notes.push(`${width}×${height}: sidebar ${l.sidebar}, panel ${l.panel}, ${l.columns} columns of ${l.cardWidth}px, title ≤ ${l.maxTitleLines} lines (${l.titleSize}), first card at ${l.firstCardTop}px`);
+      if (l.sidebar !== width >= 900 || l.panel !== width < 900) problems.push(`${width}: sidebar ${l.sidebar} panel ${l.panel}`);
+      if (l.wide.length) problems.push(`${width}: overflow ${l.wide}`);
+      if (width >= 900 && l.cardWidth < 216) problems.push(`${width}: cards ${l.cardWidth}px`);
+      if (width >= 900 && l.sideTop > l.firstCardTop + 2) problems.push(`${width}: sidebar starts below the results`);
+      for (const img of await page.locator('[data-diary-catalog] img').all()) await img.scrollIntoViewIfNeeded();
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await shot(page, `catalog-${width}x${height}`, { viewportOnly: true });
+      if (height === 600) {
+        // Short window: the sticky sidebar scrolls on its own; its last filter is reachable by keyboard and visible.
+        await page.evaluate(() => window.scrollTo(0, document.querySelector('[data-diary-catalog]')!.getBoundingClientRect().top + scrollY + 400));
+        const side = page.locator('[data-diary-catalog] aside');
+        const scrollable = await side.evaluate((el) => ({ sh: el.scrollHeight, ch: el.clientHeight, top: el.getBoundingClientRect().top }));
+        const last = side.getByRole('link').last();
+        await last.focus();
+        const inView = await last.evaluate((el) => { const r = el.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; });
+        notes.push(`short window: sidebar ${scrollable.ch}px tall showing ${scrollable.sh}px, stuck at ${Math.round(scrollable.top)}px; last filter in view when focused: ${inView}`);
+        if (!inView) problems.push('short window: last filter not reachable');
+        await shot(page, 'catalog-1280x600-scrolled', { viewportOnly: true });
+      }
+    }
+
+    // 2. Desktop filters: combined, URL, exact SKU links, clear one, clear all, empty, back/forward, reload.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/diaries');
+    const side = page.getByRole('navigation', { name: '다이어리 고르기', exact: true });
+    await side.getByRole('list', { name: '기간' }).getByRole('link', { name: '3년', exact: true }).click();
+    await expect(page).toHaveURL(/\/diaries\?duration=36$/);
+    await expect(cards).toHaveCount(2);
+    await side.getByRole('list', { name: '날짜 형식' }).getByRole('link', { name: '날짜형' }).click();
+    await expect(page).toHaveURL(/duration=36&format=dated$/);
+    await expect(cards).toHaveCount(1);
+    await side.getByRole('list', { name: '색상' }).getByRole('link', { name: '로즈 베이지' }).click();
+    await expect(page).toHaveURL(/duration=36&format=dated&colour=rose_beige$/);
+    await expect(cards).toHaveCount(1);
+    if ((await cards.first().getAttribute('href')) !== `/products/${slug(36, true, 'rose_beige')}`) problems.push('colour filter: card is not the exact rose-beige SKU');
+    await expect(page.locator('#diary-results')).toHaveText('다이어리 1종');
+    await expect(page.getByRole('list', { name: '적용한 조건' }).getByRole('listitem')).toHaveText(['3년✕', '날짜형✕', '로즈 베이지✕']);
+    await expect(page.locator('[data-diary-catalog] [data-filter-reset]:visible')).toHaveText('필터 초기화');
+    await shot(page, 'catalog-1440-filtered', { viewportOnly: true });
+    await page.reload();
+    await expect(cards).toHaveCount(1);
+    await expect(side.getByRole('link', { name: '로즈 베이지' })).toHaveAttribute('aria-current', 'true');
+    await page.goBack(); await expect(page).toHaveURL(/duration=36&format=dated$/); await expect(cards).toHaveCount(1);
+    await page.goBack(); await expect(page).toHaveURL(/duration=36$/); await expect(cards).toHaveCount(2);
+    await page.goForward(); await expect(page).toHaveURL(/duration=36&format=dated$/);
+    await page.goForward(); await expect(page).toHaveURL(/colour=rose_beige$/);
+    await page.getByRole('link', { name: '날짜형 조건 빼기' }).click();
+    await expect(page).toHaveURL(/duration=36&colour=rose_beige$/);
+    await expect(cards).toHaveCount(2);
+    for (const href of await cards.evaluateAll((as) => as.map((a) => a.getAttribute('href')))) {
+      if (![slug(36, true, 'rose_beige'), slug(36, false, 'rose_beige')].map((x) => `/products/${x}`).includes(href!)) problems.push(`colour card ${href}`);
+    }
+    // 필터 초기화 (DEC-081): quiet text button, apart from the chips, keyboard-reachable, 44 px target; clears every filter.
+    const reset = page.getByRole('link', { name: '필터 초기화' }).filter({ visible: true });
+    await expect(reset).toHaveCount(1);
+    const look = await reset.evaluate((el) => { const c = getComputedStyle(el); const r = el.getBoundingClientRect(); const chips = document.querySelector('[data-diary-catalog] ul[aria-label="적용한 조건"]')!.getBoundingClientRect();
+      return { bg: c.backgroundColor, border: c.borderTopStyle, height: r.height, gap: Math.round(r.left - chips.right), href: el.getAttribute('href') }; });
+    notes.push(`desktop reset: ${JSON.stringify(look)}`);
+    if (look.bg !== 'rgba(0, 0, 0, 0)' || look.border !== 'none' || look.height < 44 || look.gap < 8 || look.href !== '/diaries') problems.push(`reset look ${JSON.stringify(look)}`);
+    await page.getByRole('link', { name: '로즈 베이지 조건 빼기' }).focus();
+    await page.keyboard.press('Tab'); // keyboard focus, so :focus-visible applies
+    await expect(reset).toBeFocused();
+    await shot(page, 'catalog-1440-filtered-reset-focus', { viewportOnly: true });
+    const ring = await reset.evaluate((el) => getComputedStyle(el).outlineStyle);
+    if (ring === 'none') problems.push('reset: no focus ring');
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(/\/diaries$/);
+    await expect(cards).toHaveCount(11);
+    await expect(page.locator('#diary-results')).toHaveText('다이어리 11종');
+    await expect(page.getByRole('link', { name: '필터 초기화' }).filter({ visible: true })).toHaveCount(0); // only while a filter is active
+    // One filter is enough to show it; combined filters cleared by mouse too.
+    await page.goto('/diaries?colour=sage'); await expect(page.getByRole('link', { name: '필터 초기화' }).filter({ visible: true })).toHaveCount(1);
+    await page.goto('/diaries?duration=24&format=undated&year=2027&colour=sage');
+    await expect(cards).toHaveCount(0);
+    await page.getByRole('link', { name: '필터 초기화' }).filter({ visible: true }).click();
+    await expect(page).toHaveURL(/\/diaries$/); await expect(cards).toHaveCount(11);
+    await page.goto('/diaries?format=undated&year=2028');
+    await expect(page.getByText('고른 조건에 맞는 다이어리가 없습니다')).toBeVisible();
+    await expect(page.locator('#diary-results')).toHaveText('다이어리 0종');
+    await shot(page, 'catalog-1440-empty', { viewportOnly: true });
+    // Colour previews: unfiltered cards still show the aqua preview on hover (unchanged component).
+    await page.goto('/diaries');
+    const first = cards.first();
+    await first.hover();
+    notes.push(`hover preview images in first card: ${await first.locator('img').count()}`);
+
+    // 3. Phone panel: closed, open, choose, Escape, results button, clear all; then switch to desktop.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/diaries');
+    const summary = page.locator('[data-filter-panel] > summary');
+    await expect(summary).toContainText('결과 11개');
+    await shot(page, 'catalog-390-filters-closed', { viewportOnly: true });
+    await summary.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('[data-filter-panel]')).toHaveAttribute('open', '');
+    await shot(page, 'catalog-390-filters-open', { viewportOnly: true });
+    const phone = page.getByRole('navigation', { name: '다이어리 고르기 (모바일)' });
+    await phone.getByRole('link', { name: '1년', exact: true }).click();
+    await expect(page).toHaveURL(/duration=12$/);
+    await expect(page.locator('[data-filter-panel]')).toHaveAttribute('open', ''); // stays open while choosing
+    await expect(summary).toContainText('1개 적용');
+    const focused = await page.evaluate(() => document.activeElement?.textContent);
+    notes.push(`phone: focus after choosing 1년 → “${focused}”`);
+    await phone.getByRole('link', { name: '만년형' }).click();
+    await expect(page).toHaveURL(/duration=12&format=undated$/);
+    await shot(page, 'catalog-390-filters-open-applied', { viewportOnly: true });
+    await page.keyboard.press('Escape');
+    await expect(page.locator('[data-filter-panel]')).not.toHaveAttribute('open', '');
+    await expect.poll(() => page.evaluate(() => document.activeElement?.tagName)).toBe('SUMMARY');
+    await summary.click();
+    await page.getByRole('button', { name: /결과 1개 보기/ }).click();
+    await expect(page.locator('[data-filter-panel]')).not.toHaveAttribute('open', '');
+    await expect.poll(() => page.evaluate(() => document.activeElement?.id)).toBe('diary-results');
+    await shot(page, 'catalog-390-filtered-results', { viewportOnly: true });
+    await summary.click();
+    const panelReset = page.locator('[data-filter-panel]').getByRole('link', { name: '필터 초기화' });
+    const panelLook = await panelReset.evaluate((el) => ({ bg: getComputedStyle(el).backgroundColor, height: el.getBoundingClientRect().height }));
+    notes.push(`phone reset: ${JSON.stringify(panelLook)}`);
+    if (panelLook.bg !== 'rgba(0, 0, 0, 0)' || panelLook.height < 44) problems.push(`phone reset ${JSON.stringify(panelLook)}`);
+    await shot(page, 'catalog-390-filters-open-reset', { viewportOnly: true });
+    await panelReset.click();
+    await expect(page).toHaveURL(/\/diaries$/);
+    await expect(cards).toHaveCount(11);
+    await expect(summary).toContainText('결과 11개');
+    await expect(page.locator('[data-filter-panel]')).toHaveAttribute('open', ''); // panel stays open after reset
+    await expect(page.locator('[data-filter-panel]').getByRole('link', { name: '필터 초기화' })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    // Hidden copies are never focus targets: on a phone no sidebar link is focusable, on desktop no panel link.
+    const focusable = (sel: string) => page.locator(sel).evaluateAll((els) => els.filter((el) => (el as HTMLElement).offsetParent !== null).length);
+    if (await focusable('[data-diary-catalog] aside a') !== 0) problems.push('phone: sidebar links focusable');
+    await page.setViewportSize({ width: 1280, height: 800 });
+    if (await focusable('[data-filter-panel] a') !== 0) problems.push('desktop: panel links focusable');
+    if (!(await page.locator('[data-diary-catalog] aside').isVisible())) problems.push('resize: sidebar not shown');
+    await page.setViewportSize({ width: 768, height: 1024 });
+    if (await page.locator('[data-diary-catalog] aside').isVisible()) problems.push('resize: sidebar still shown at 768');
+    await shot(page, 'catalog-768', { viewportOnly: true });
+  } finally {
+    await context.close();
+    await control({ shop: 'reset', consent: false, grant: null, resetMfa: true });
+  }
+  writeFileSync(join(shotsRoot, 'catalog.txt'), notes.join('\n'));
+  console.log(notes.join('\n'));
+  expect(problems, problems.join('\n')).toEqual([]);
+});
+
+// TEST ONLY: Korean line breaks on the public storefront (DEC-081): home, /diaries, /books, a workbook, the free
+// workbook and the font page at seven widths (360–1440, with 430). Counts awkward breaks (inside a word, a line starting with “·” or a
+// dangling 수/것/때, a split short quoted name or colour name, a one-word last line of ≤ 2 syllables) and overflow.
+// REVIEW_SET=storefront-wrap pnpm exec playwright test -c playwright.review.config.ts diary -g "storefront wrapping"
+test('storefront wrapping audit', async ({ browser }) => {
+  test.skip(process.env.REVIEW_SET !== 'storefront-wrap', 'storefront wrapping only');
+  test.setTimeout(900_000);
+  const tag = process.env.WRAP_TAG ?? 'after';
+  await control({ provider: 'google', resetMfa: true, grant: null, withOrder: false, consent: true, products: [], rpc: [], shop: 'reset' });
+  await control({ shop: { seed: 'two' } });
+  await control({ shop: { addProducts: all.map(product) } });
+  await uploadCovers();
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
+  const page = await context.newPage();
+  const lines: string[] = []; const totals: Record<string, number> = {};
+  try {
+    await page.goto('/books');
+    const book = await page.locator('main a[href^="/books/"]').first().getAttribute('href');
+    const routes = ['/', '/diaries', '/books', book!, '/free-workbook', '/fonts/fumiune'];
+    if (book !== '/books/bimoji-monthly-01') throw new Error(`first workbook is ${book}`);
+    for (const width of [360, 390, 430, 768, 1000, 1280, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const route of routes) {
+        await page.goto(route);
+        await page.waitForLoadState('networkidle');
+        const found = await page.evaluate(() => {
+          const names = ['더스티 블루', '로즈 베이지', '아쿠아 2027'];
+          const emsOf = (t: string) => [...t].reduce((w, ch) => w + (/[가-힣]/.test(ch) ? 1 : ch === ' ' ? 0.3 : 0.6), 0);
+          const blockOf = (el: Element): Element => { let e: Element = el; while (e.parentElement && getComputedStyle(e).display === 'inline') e = e.parentElement; return e; };
+          const blocks = new Map<Element, { node: Text; i: number }[]>();
+          const walker = document.createTreeWalker(document.querySelector('main')!, NodeFilter.SHOW_TEXT);
+          for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
+            const el = node.parentElement!;
+            if (el.closest('[aria-hidden="true"], .visuallyHidden, [role="dialog"], script, style, svg') || !el.getClientRects().length) continue;
+            const block = blockOf(el); const list = blocks.get(block) ?? []; blocks.set(block, list);
+            for (let i = 0; i < node.length; i++) list.push({ node, i });
+          }
+          const out: Record<string, string[]> = { inside: [], dot: [], dangling: [], quote: [], colour: [], orphan: [] };
+          const range = document.createRange();
+          for (const chars of blocks.values()) {
+            const text = chars.map(({ node, i }) => node.data[i]).join('');
+            let prevTop: number | null = null; let lastBreak = -1;
+            for (let i = 0; i < chars.length; i++) {
+              if (/\s/.test(text[i])) continue;
+              range.setStart(chars[i].node, chars[i].i); range.setEnd(chars[i].node, chars[i].i + 1);
+              const rect = range.getClientRects()[0]; if (!rect) continue;
+              if (prevTop !== null && rect.top > prevTop + 4) {
+                lastBreak = i;
+                const before = text.slice(0, i); const after = text.slice(i); const spaced = /\s$/.test(before);
+                const ctx = `${before.slice(-14).trim()}⏎${after.slice(0, 14).trim()}`;
+                if (!spaced && /[가-힣A-Za-z0-9]$/.test(before) && /^[가-힣A-Za-z0-9]/.test(after)) out.inside.push(ctx);
+                else if (/^[·,.)]/.test(after)) out.dot.push(ctx);
+                else if (/^(수|것|때)(\s|$)/.test(after)) out.dangling.push(ctx);
+                else if (names.some((n) => { const at = text.indexOf(n); return at >= 0 && at < i && i < at + n.length; })) out.colour.push(ctx);
+                else if (spaced) { const open = text.lastIndexOf('‘', i - 1); const close = text.indexOf('’', open); if (open >= 0 && close >= i && emsOf(text.slice(open, close + 1)) <= 15) out.quote.push(ctx); }
+              }
+              prevTop = rect.top;
+            }
+            const tail = lastBreak >= 0 ? text.slice(lastBreak).trim() : '';
+            if (lastBreak >= 0 && /^[가-힣]{1,2}[.!?]?$/.test(tail) && text.trim().length > 20) out.orphan.push(`…${text.slice(Math.max(0, lastBreak - 14), lastBreak).trim()}⏎${tail}`);
+          }
+          const overflow = document.documentElement.scrollWidth - document.documentElement.clientWidth;
+          return { ...out, overflow: overflow > 0 ? [`${overflow}px`] : [] };
+        });
+        for (const [kind, list] of Object.entries(found)) {
+          totals[kind] = (totals[kind] ?? 0) + list.length;
+          for (const item of list) lines.push(`${width} ${route} ${kind}: ${item}`);
+        }
+      }
+    }
+    // Element captures of representative fixes (same spots as the live “before” captures).
+    const spots: [string, string, number, (p: Page) => ReturnType<Page['locator']>][] = [
+      ['diary-guide-1440', '/diaries', 1440, (p) => p.locator('section[aria-labelledby="diary-choose"]')],
+      ['free-caption-390', '/free-workbook', 390, (p) => p.locator('figure').filter({ hasText: '쉼표 · 마침표' }).first()],
+      ['free-facts-390', '/free-workbook', 390, (p) => p.locator('section').filter({ hasText: '워크북 구성' }).first()],
+      ['workbook-caption-360', book!, 360, (p) => p.locator('figure').filter({ hasText: '후리가나' }).first()],
+      ['workbook-usage-360', book!, 360, (p) => p.locator('section[aria-labelledby="issue-usage"]')],
+      ['diary-cards-360', '/diaries', 360, (p) => p.locator('main a[href^="/products/"]').first()],
+    ];
+    mkdirSync(shotsRoot, { recursive: true });
+    for (const [name, route, width, find] of spots) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(route); await page.waitForLoadState('networkidle');
+      const el = find(page); await el.scrollIntoViewIfNeeded(); await page.waitForTimeout(300);
+      await el.screenshot({ path: join(shotsRoot, `${tag.toUpperCase()}-${name}.png`) });
+    }
+  } finally {
+    await context.close();
+    await control({ shop: 'reset', consent: false, grant: null, resetMfa: true });
+  }
+  const summary = `TOTALS ${JSON.stringify(totals)}`;
+  mkdirSync(shotsRoot, { recursive: true });
+  writeFileSync(join(shotsRoot, `storefront-wrap-${tag}.txt`), [summary, ...lines].join('\n'));
+  console.log(summary);
+  if (tag === 'after') expect(Object.values(totals).every((n) => n === 0), lines.slice(0, 20).join('\n')).toBe(true);
 });

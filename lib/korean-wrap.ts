@@ -46,6 +46,8 @@ function rieulForm(word: string) {
 /** Whether the space between two neighbouring words must not become a line break. */
 export function keepTogether(a: string, b: string) {
   if (colourPairs.some(([x, y]) => a.endsWith(x) && b.startsWith(y))) return true;
+  if (b === '·' && a !== '·') return true; // a spaced separator ends the line, never starts one (DEC-081)
+  if (/^[가-힣]{1,3}$/.test(a) && /^\d+(가지|개|쪽|장|권)/.test(b)) return true; // “색상 5가지”, “단어 5개”, “하루 3쪽” (DEC-081)
   if (/\d{4}년$/.test(a) && /^\d{1,2}월/.test(b)) return true;
   if (/\d{1,2}월$/.test(a) && /^\d{1,2}일/.test(b)) return true;
   if (/\d{1,2}일$/.test(a) && /^[월화수목금토일]요일/.test(b)) return true;

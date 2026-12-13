@@ -22,7 +22,7 @@ function isEditable(target: EventTarget | null) {
  * opens a viewer that fits the entire page to the screen, with a thumbnail
  * rail (a strip on narrow screens), arrow-key paging and an optional zoom.
  */
-/** koText: Korean diary captions (DEC-078) — keep colour names, dates and page labels on one line. Workbooks leave it off. */
+/** koText: Korean captions (DEC-078, DEC-081) — keep colour names, dates, page labels and short phrases on one line. */
 export function PreviewGallery({ items, label, koText = false }: { items: readonly Preview[]; label: string; koText?: boolean }) {
   const text = (value: string) => (koText ? <Ko text={value} /> : value);
   const [open, setOpen] = useState<number | null>(null);

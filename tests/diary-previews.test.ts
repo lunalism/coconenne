@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import { preferredColour } from '../lib/commerce/diary-series.ts';
 import {
   diaryPreviewAssets, diaryPreviewColours, diaryPreviewGroup, diaryPreviewGroups, diaryPreviewSet, diarySourceSha256, previewSrc, sourceStem,
+  contentLine,
 } from '../lib/diary-previews.ts';
 
 const root = new URL('..', import.meta.url).pathname;
@@ -48,13 +49,13 @@ test('DPREV-02: page selection — 4–6 real interior pages per edition, never 
     // licence pages plus one index page per month.
     const months = g.months === 6 ? 6 : 12;
     const daily = g.total - 4 - months - 1;
-    assert.ok(g.contents[0].includes(`${daily}장`), `${g.key}: ${daily} daily pages`);
+    assert.ok(contentLine(g.contents[0]).includes(`${daily}장`), `${g.key}: ${daily} daily pages`);
   }
 });
 
 test('DPREV-03: dates and durations in captions match the edition — undated never names a year, dated only its own years', () => {
   for (const g of diaryPreviewGroups) {
-    const text = [...g.contents, ...g.pages.flatMap((p) => [p.title, p.caption, p.alt])].join('\n');
+    const text = [...g.contents.map(contentLine), ...g.pages.flatMap((p) => [p.title, p.caption, p.alt])].join('\n');
     const years = [...text.matchAll(/20\d\d/g)].map((m) => Number(m[0]));
     if (!g.dated) assert.deepEqual(years, [], `${g.key} names no year`);
     else assert.ok(years.every((y) => y >= g.yearFrom! && y <= g.yearTo!), `${g.key}: ${years.filter((y) => y < g.yearFrom! || y > g.yearTo!)}`);
@@ -110,5 +111,19 @@ test('DPREV-06: every source the manifest renders has a recorded SHA-256 (55 fil
   assert.equal(Object.keys(diarySourceSha256).length, 55);
   for (const g of diaryPreviewGroups) for (const c of diaryPreviewColours) {
     assert.match(diarySourceSha256[sourceStem(g, c)] ?? '', /^[0-9a-f]{64}$/, sourceStem(g, c));
+  }
+});
+
+test('DPREV-CONTENTS: “안에 담긴 구성” items have stable ids in reading order; none is full-width (DEC-080)', () => {
+  for (const g of diaryPreviewGroups) {
+    const ids = g.contents.map((c) => c.id);
+    assert.equal(new Set(ids).size, ids.length, `${g.key}: unique ids`);
+    // Desktop rows: 기록 페이지 | 하루·해마다, 시작할 때 | 마지막에, 페이지 이동 | 2월 29일 (dated multi-year only).
+    const leap = g.dated && g.months > 12;
+    assert.deepEqual(ids, leap ? ['pages', 'daily', 'start', 'end', 'navigation', 'leap'] : ['pages', 'daily', 'start', 'end', 'navigation'], g.key);
+    for (const c of g.contents) {
+      assert.ok(c.label && c.text && !c.text.startsWith(' '), `${g.key} ${c.id}: label and text`);
+      assert.ok(!('wide' in c), `${g.key} ${c.id}: no full-width flag`);
+    }
   }
 });

@@ -4,6 +4,7 @@ import { coverUrl, extraProducts } from '@/lib/commerce/readiness';
 import { saleState } from '@/lib/commerce/sale';
 import { supabaseConfig } from '@/lib/supabase/config';
 import { freeWorkbook, issues, seriesTitle } from '@/lib/catalog';
+import { Ko } from '@/components/ko-text';
 import s from '@/app/site.module.css';
 
 export const metadata = {
@@ -17,15 +18,15 @@ export default async function Books() {
   const sale = await saleState();
   const extras = extraProducts(sale.items, 'handwriting');
   const base = supabaseConfig()?.url;
-  return <><Intro label="월간 교재 12권" title={seriesTitle}>
-      1월호부터 12월호까지, 하루 3쪽씩 따라 쓰는 일본어 손글씨 월간 교재입니다. 판매 준비가 끝난 교재부터 계좌이체로 주문할 수 있습니다.
+  return <div className={s.koProse}><Intro label="월간 교재 12권" title={seriesTitle}>
+      <Ko text="1월호부터 12월호까지, 하루 3쪽씩 따라 쓰는 일본어 손글씨 월간 교재입니다. 판매 준비가 끝난 교재부터 계좌이체로 주문할 수 있습니다." />
     </Intro>
     <IssueGrid items={issues} />
     {extras.length > 0 && <section className={s.section} aria-labelledby="more-products"><div className={s.sectionHead}><h2 id="more-products">다른 교재</h2></div>
       <ProductGrid items={extras} covers={new Map(extras.map((item) => [item.slug, coverUrl(item.coverPath, base)]))} />
     </section>}
     <section className={s.section}><div className={s.sectionHead}><h2>먼저 써 보고 싶다면</h2></div>
-      <p><Link href="/free-workbook">{freeWorkbook.title}</Link> · {freeWorkbook.label} ({freeWorkbook.pages}쪽)</p>
+      <p><span className={s.keep}><Link href="/free-workbook">{freeWorkbook.title}</Link> ·</span> <Ko text={`${freeWorkbook.label} (${freeWorkbook.pages}쪽)`} /></p>
     </section>
-  </>;
+  </div>;
 }

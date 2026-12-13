@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { diaryIntro, diaryIntroCopy } from '../lib/diary-intros.ts';
-import { diaryPreviewGroup, diaryPreviewGroups } from '../lib/diary-previews.ts';
+import { contentLine, diaryPreviewGroup, diaryPreviewGroups } from '../lib/diary-previews.ts';
 
 const all = (key: string) => {
   const intro = diaryIntro(diaryPreviewGroups.find((g) => g.key === key)!)!;
@@ -52,7 +52,7 @@ test('INTRO-03: slot parts and numbers match the inspected pages', () => {
   for (const group of diaryPreviewGroups) {
     const text = all(group.key);
     const daily = group.pages.find((p) => p.everyColour)!;
-    const evidence = [...group.contents, ...group.pages.flatMap((p) => [p.caption, ...p.expect])].join('\n');
+    const evidence = [...group.contents.map(contentLine), ...group.pages.flatMap((p) => [p.caption, ...p.expect])].join('\n');
     if (text.includes('이날을 기억할 한마디')) assert.ok(daily.expect.includes('이날을 기억할 한마디') || evidence.includes('이날을 기억할 한마디'), group.key);
     if (text.includes('사진 한마디')) assert.ok(evidence.includes('사진 한마디'), group.key);
     if (group.months === 60) assert.ok(!/한마디/.test(text), `${group.key}: 5-year pages have no 한마디 line`);

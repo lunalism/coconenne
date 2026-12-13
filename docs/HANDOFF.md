@@ -2,11 +2,31 @@
 
 Updated 2026-12-13 (Asia/Seoul), session 51.
 
-## Session 51 follow-up: diary lower sections (DEC-079; local, not released)
+## Session 51 follow-up: diary catalog sidebar and storefront wrapping (DEC-081; local, not released)
+- **Catalog:** /diaries has a left filter sidebar from 900 px and a “필터” panel below it (`components/filter-panel.tsx`), sharing one filter model; URL-only state, same links and grouping. Grid: 3 columns only when cards stay ≥ 13.5rem, else 2.
+- **필터 초기화:** the reset action (formerly “모두 지우기”) is a quiet text link with a small inline-SVG reset icon (`components/reset-icon.tsx`; the site has no icon library), set apart after the applied-filter chips and in the phone panel; shown whenever at least one filter is active (previously two or more), 44 px tall, keyboard focus ring; still links to `/diaries`. Catalog test checks its style, spacing, focus, keyboard and mouse reset of combined filters, full results restored, and that the panel stays open after reset.
+- **Wrapping:** `.koProse` now on the public storefront pages (not Studio, checkout, account, orders, or the workbook order form); `Ko` on cards, workbook captions/usage and “-ㄹ 수 있습니다” ledes; `keepTogether` gained the “word ·” and “noun + number-counter” rules.
+- **Checks:** unit 187/187, typecheck/build clean, browser 40/40, catalog and storefront-wrap review tests, diary wrap audit and composition grid re-run clean; after 필터 초기화: unit 187/187, typecheck, build, browser 40/40 (`browser-full-13.log`), catalog (`catalog-9.log`), grid and storefront-wrap re-run clean. Owner screenshots `review-shots/catalog-filters-owner-review/` (05–07 refreshed, 09–10 added).
+- **Not done:** no commit, push or deploy; Safari and real phones not checked. The 320 px header overflow (2 px) remains, out of scope.
+
+## Session 51 follow-up: “안에 담긴 구성” two-column grid (DEC-080; local, not released)
+- **Change:** the section is a grid of at most two columns, decided by the list's width (two from about 1000 px; 768 px and phones stay single-column). Order fixed by item id in `lib/diary-previews.ts`: 기록 페이지, 하루·해마다, 시작할 때, 마지막에, 페이지 이동, then 2월 29일 (dated 2–5-year). No item spans both columns: desktop's last row is 페이지 이동 | 2월 29일, or 페이지 이동 alone on the left. Bullets replaced by subtle top rules. Wording, labels, phrase protection and every other section unchanged.
+- **Checks:** unit 186/186, typecheck/build clean, browser 40/40, grid review test (11 editions × 5 widths) and wrapping audit clean. Desktop section 435 / 459 px vs 479 / 590 px live (1년 만년형 / 5년 날짜형, 1440 px). Screenshots `review-shots/diary-contents-grid-owner-review/`.
+- **Not done:** no commit, push or deploy; Safari and real phones not checked.
+
+## Diary lower-sections release (2026-12-13)
+- **Released:** `c314902` (DEC-079), author `Byungjin Choi <201077343+lunalism@users.noreply.github.com>`, no co-author trailer, pushed to `origin/main` from `bb652f1`; Vercel commit status `success`. Written after the release and left uncommitted.
+- **Production check by Claude** (https://coconenne.net/products/diary-000007, signed out, read-only; Playwright headless Chromium shell 148, deviceScaleFactor 2, touch emulation below 768 px; `test-logs/session51/production-check-51-sections.log`, screenshots `review-shots/production-session51-sections/`): 100 passed, 0 failed.
+  - 22 widths: 360, 430, 768, 1440, plus 400–480, 580–600, 740–760 (around the old 745 px break), 1000, 1280 and 1920. At every width “페이지를 누르면 크게 볼 수 있습니다.” is one line. 구성 and 미리보기 text, measured per block across text nodes, has no dependent noun starting a line, no break inside a word, short dot-joined word or short quoted name, and nothing wider than the viewport.
+  - Screenshots at 360, 430, 768 and 1440 px reviewed visually.
+  - At 360 and 1440 px: ₩10,000 and 구매하기 → `/checkout/diary-000007`; the viewer opens, pages and closes; 5 preview images load; the 세이지 swatch opens diary-000010 with its colour label, exact-colour preview label, ₩10,000 and `/checkout/diary-000010`, intro kept, sections still clean. Signed-out checkout → 307 login with the exact `next`. No page errors, 4xx/5xx or non-GET requests.
+  - **Not checked:** Safari/WebKit, real phones, the Chrome app, signed-in checkout. The 320 px header overflow (pre-existing) was left as instructed.
+
+## Session 51 follow-up: diary lower sections (DEC-079; released as `c314902`)
 - **Reported:** live 1년 만년형 preview introduction ended “크게 볼 / 수 있습니다.” at every desktop width ≥ 745 px. Cause: one long paragraph, and the DEC-078 rule kept “수 있습니다.” but not its verb; the DEC-078 audit missed breaks at span boundaries (now fixed).
 - **Change:** the action sentence is its own line; 구성 items show a bold label and one line per sentence (labels added: 2월 29일, 페이지 이동); the -ㄹ 수 있다 construction, short quoted names and dot-joined words are kept whole within a 15 em cap; `text-wrap: pretty` on diary prose. Intros unchanged.
 - **Checks:** unit 185/185, typecheck/build clean, browser 40/40, audit 11 editions × 6 widths all 0 (released: 93 / 120 / 55), 320–1920 px scan clean. Screenshots `review-shots/diary-section-wrapping-owner-review/`.
-- **Not done:** no commit, push or deploy; Safari and real phones not checked.
+- **Not checked:** Safari and real phones.
 
 ## Korean wrapping release (2026-12-13)
 - **Released:** `d95e062` (wrapping and headless test browsers) and `bb652f1` (CSS scoping fix for a regression found in the live check of `d95e062`), author `Byungjin Choi <201077343+lunalism@users.noreply.github.com>`, no co-author trailer, pushed to `origin/main`; Vercel commit status `success` for both. This entry is written after the release and left uncommitted.

@@ -82,13 +82,31 @@ export type DiaryPreviewPage = { page: number; title: string; caption: string; a
  * (January–December of yearFrom..yearTo). `sample` is the colour the shared pages come from (the edition's default
  * card colour, DEC-074); pages marked `everyColour` exist in all five colours.
  */
+/** One “안에 담긴 구성” item. `id` is a stable identifier (order and tests use it, never the wording). Every item is
+ *  one ordinary grid cell (DEC-080); the reading order is pages, daily, start, end, navigation, then leap (2월 29일,
+ *  dated multi-year editions only), so on desktop 페이지 이동 | 2월 29일 share the last row. */
+export type DiaryContentItem = {
+  id: 'pages' | 'daily' | 'start' | 'end' | 'navigation' | 'leap';
+  label: string;
+  text: string;
+};
+
+/** The item as one line of text (“label: text”), e.g. for claim checks. */
+export const contentLine = (item: DiaryContentItem) => `${item.label}: ${item.text}`;
+
+/** Builds an item from its reviewed “label: text” wording (unchanged since DEC-079). */
+function item(id: DiaryContentItem['id'], line: string): DiaryContentItem {
+  const at = line.indexOf(': ');
+  if (at < 1) throw new Error(`diary contents item ${id} has no label: ${line}`);
+  return { id, label: line.slice(0, at), text: line.slice(at + 2) };
+}
+
 export type DiaryPreviewGroup = {
   key: string; name: string; months: number; dated: boolean; yearFrom: number | null; yearTo: number | null;
   /** Owner's folder (relative to the diary source directory) and file stem without the colour. */
   folder: string; stem: string; total: number; sample: DiaryPreviewColour;
-  /** Factual contents for “안에 담긴 구성”, from the inspected pages. Each item is “label: sentences” (the page shows
-   *  the label on its own line and each sentence on its own line). */
-  contents: readonly string[];
+  /** Factual contents for “안에 담긴 구성”, from the inspected pages, in reading order. */
+  contents: readonly DiaryContentItem[];
   pages: readonly DiaryPreviewPage[];
 };
 
@@ -109,11 +127,11 @@ function sixMonths(): DiaryPreviewGroup {
     key: '6month-undated', name: '6개월 만년형', months: 6, dated: false, yearFrom: null, yearTo: null,
     folder: '6개월', stem: 'coconenne_6month_undated_photo_', total: 197, sample: 'sage',
     contents: [
-      '기록 페이지 186장: 여섯 달 동안 달마다 31장씩 준비되어 있고, 날짜는 직접 적습니다. 짧은 달이나 쉬어 간 날의 페이지는 비워 둡니다.',
-      `하루 한 장: 날짜(년·월·일) 칸, ‘오늘의 기록’ 줄, ‘오늘의 한 장’ 사진 칸, ‘이날을 기억할 한마디’ 줄. ${photoNote}`,
-      '시작할 때: 사용 안내, 여섯 달의 시작 연도·월을 적는 목차와 ‘시작할 때의 마음’ 칸. 달마다 첫 장에 ‘이달에 남기고 싶은 것’ 칸.',
-      '마지막에: ‘여섯 달을 지나온 나에게’ 회고 페이지와 이용 안내.',
-      navigation,
+      item('pages', '기록 페이지 186장: 여섯 달 동안 달마다 31장씩 준비되어 있고, 날짜는 직접 적습니다. 짧은 달이나 쉬어 간 날의 페이지는 비워 둡니다.'),
+      item('daily', `하루 한 장: 날짜(년·월·일) 칸, ‘오늘의 기록’ 줄, ‘오늘의 한 장’ 사진 칸, ‘이날을 기억할 한마디’ 줄. ${photoNote}`),
+      item('start', '시작할 때: 사용 안내, 여섯 달의 시작 연도·월을 적는 목차와 ‘시작할 때의 마음’ 칸. 달마다 첫 장에 ‘이달에 남기고 싶은 것’ 칸.'),
+      item('end', '마지막에: ‘여섯 달을 지나온 나에게’ 회고 페이지와 이용 안내.'),
+      item('navigation', navigation),
     ],
     pages: [
       { page: 2, title: '사용 안내', expect: ['SIX MONTHS / UNDATED', '총 186장'],
@@ -140,11 +158,11 @@ function oneYearDated(): DiaryPreviewGroup {
     key: '1year-dated-2027', name: '1년 · 2027 날짜형', months: 12, dated: true, yearFrom: 2027, yearTo: 2027,
     folder: '1년/coconenne_1year_2027_dated_5colors', stem: 'coconenne_1year_dated_2027_photo_', total: 382, sample: 'oatmeal',
     contents: [
-      '기록 페이지 365장: 2027년 1월 1일부터 12월 31일까지 하루 한 장, 날짜와 요일이 미리 적혀 있습니다.',
-      `하루 한 장: ‘오늘의 기록’ 줄, ‘오늘의 한 장’ 사진 칸, ‘이날을 기억할 한마디’ 줄. ${photoNote}`,
-      '시작할 때: 사용 안내, 1월~12월 목차(달마다 일수 표시)와 ‘시작할 때의 마음’ 칸. 달마다 첫 장에 날짜 목차와 ‘이달에 남기고 싶은 것’ 칸.',
-      '마지막에: ‘일 년을 지나온 나에게’ 회고 페이지와 이용 안내.',
-      navigation,
+      item('pages', '기록 페이지 365장: 2027년 1월 1일부터 12월 31일까지 하루 한 장, 날짜와 요일이 미리 적혀 있습니다.'),
+      item('daily', `하루 한 장: ‘오늘의 기록’ 줄, ‘오늘의 한 장’ 사진 칸, ‘이날을 기억할 한마디’ 줄. ${photoNote}`),
+      item('start', '시작할 때: 사용 안내, 1월~12월 목차(달마다 일수 표시)와 ‘시작할 때의 마음’ 칸. 달마다 첫 장에 날짜 목차와 ‘이달에 남기고 싶은 것’ 칸.'),
+      item('end', '마지막에: ‘일 년을 지나온 나에게’ 회고 페이지와 이용 안내.'),
+      item('navigation', navigation),
     ],
     pages: [
       { page: 2, title: '사용 안내', expect: ['2027 / DATED JOURNAL', '총 365장'],
@@ -171,11 +189,11 @@ function oneYearUndated(): DiaryPreviewGroup {
     key: '1year-undated', name: '1년 · 만년형', months: 12, dated: false, yearFrom: null, yearTo: null,
     folder: '1년/coconenne_1year_undated_5colors', stem: 'coconenne_1year_undated_photo_', total: 389, sample: 'dusty_blue',
     contents: [
-      '기록 페이지 372장: 열두 달 동안 달마다 31장씩 준비되어 있고, 날짜는 직접 적습니다. 원하는 달에 시작하고, 남는 페이지는 비워 둡니다.',
-      `하루 한 장: 날짜(년·월·일) 칸, ‘오늘의 기록’ 줄, ‘오늘의 한 장’ 사진 칸, ‘이날을 기억할 한마디’ 줄. ${photoNote}`,
-      '시작할 때: 사용 안내, 열두 달의 시작 연도·월을 적는 목차와 ‘시작할 때의 마음’ 칸. 달마다 첫 장에 ‘이달에 남기고 싶은 것’ 칸.',
-      '마지막에: ‘일 년을 지나온 나에게’ 회고 페이지와 이용 안내.',
-      navigation,
+      item('pages', '기록 페이지 372장: 열두 달 동안 달마다 31장씩 준비되어 있고, 날짜는 직접 적습니다. 원하는 달에 시작하고, 남는 페이지는 비워 둡니다.'),
+      item('daily', `하루 한 장: 날짜(년·월·일) 칸, ‘오늘의 기록’ 줄, ‘오늘의 한 장’ 사진 칸, ‘이날을 기억할 한마디’ 줄. ${photoNote}`),
+      item('start', '시작할 때: 사용 안내, 열두 달의 시작 연도·월을 적는 목차와 ‘시작할 때의 마음’ 칸. 달마다 첫 장에 ‘이달에 남기고 싶은 것’ 칸.'),
+      item('end', '마지막에: ‘일 년을 지나온 나에게’ 회고 페이지와 이용 안내.'),
+      item('navigation', navigation),
     ],
     pages: [
       { page: 2, title: '사용 안내', expect: ['ONE YEAR / UNDATED', '총 372장'],
@@ -208,12 +226,12 @@ function multiDated(years: 2 | 3 | 4 | 5, sample: DiaryPreviewColour): DiaryPrev
     key: `${years}year-dated-2027-${to}`, name: `${years}년 · 2027–${to} 날짜형`, months: years * 12, dated: true, yearFrom: 2027, yearTo: to,
     folder: `${years}년/coconenne_${years}year_2027_${to}_dated_5colors`, stem: `coconenne_${years}year_dated_2027_${to}_photo_`, total: 383, sample,
     contents: [
-      `기록 페이지 366장: 1월 1일부터 12월 31일까지 날짜마다 한 장이고, 한 장에 ${span}의 같은 날짜가 위에서부터 차례로 ${count} 칸 있습니다. 칸마다 실제 날짜와 요일이 적혀 있습니다.`,
-      `2월 29일: 이 페이지는 2028년 칸에만 기록 공간이 있고, ${noLeap.join('·')}년 칸에는 그해에 2월 29일이 없다는 안내만 있습니다.`,
-      `해마다 한 칸: ${slotParts(years)}. ${photoNote}`,
-      `시작할 때: 사용 안내, ${span} 1월~12월 목차와 ‘시작할 때의 마음’ 칸. 달마다 첫 장에 날짜 목차와 ‘이달에 남기고 싶은 것’ 칸.`,
-      `마지막에: ‘${yearsWord[years]} 해를 지나온 나에게’ 회고 페이지와 이용 안내.`,
-      navigation,
+      item('pages', `기록 페이지 366장: 1월 1일부터 12월 31일까지 날짜마다 한 장이고, 한 장에 ${span}의 같은 날짜가 위에서부터 차례로 ${count} 칸 있습니다. 칸마다 실제 날짜와 요일이 적혀 있습니다.`),
+      item('daily', `해마다 한 칸: ${slotParts(years)}. ${photoNote}`),
+      item('start', `시작할 때: 사용 안내, ${span} 1월~12월 목차와 ‘시작할 때의 마음’ 칸. 달마다 첫 장에 날짜 목차와 ‘이달에 남기고 싶은 것’ 칸.`),
+      item('end', `마지막에: ‘${yearsWord[years]} 해를 지나온 나에게’ 회고 페이지와 이용 안내.`),
+      item('navigation', navigation),
+      item('leap', `2월 29일: 이 페이지는 2028년 칸에만 기록 공간이 있고, ${noLeap.join('·')}년 칸에는 그해에 2월 29일이 없다는 안내만 있습니다.`),
     ],
     pages: [
       { page: 2, title: '사용 안내', expect: [headerOf(years, true), '같은 날짜를 한 페이지에', '윤년도 빠짐없이'],
@@ -247,11 +265,11 @@ function multiUndated(years: 2 | 3 | 4 | 5, sample: DiaryPreviewColour): DiaryPr
     key: `${years}year-undated`, name: `${years}년 · 만년형`, months: years * 12, dated: false, yearFrom: null, yearTo: null,
     folder: `${years}년/coconenne_${years}year_undated_5colors`, stem: `coconenne_${years}year_undated_photo_`, total: 389, sample,
     contents: [
-      `기록 페이지 372장: 열두 달 동안 달마다 31장씩이고, 한 장에 같은 날짜를 1년 차부터 ${years}년 차까지 ${count} 해 이어 씁니다. 날짜와 연도는 직접 적고, 원하는 달에 시작합니다.`,
-      `해마다 한 칸: 연도 기입란, ${slotParts(years)}. ${photoNote}`,
-      '시작할 때: 사용 안내, 열두 달의 시작 연도·월을 적는 목차와 ‘시작할 때의 마음’ 칸. 달마다 첫 장에 ‘이달에 남기고 싶은 것’ 칸.',
-      `마지막에: ‘${yearsWord[years]} 해를 지나온 나에게’ 회고 페이지와 이용 안내.`,
-      navigation,
+      item('pages', `기록 페이지 372장: 열두 달 동안 달마다 31장씩이고, 한 장에 같은 날짜를 1년 차부터 ${years}년 차까지 ${count} 해 이어 씁니다. 날짜와 연도는 직접 적고, 원하는 달에 시작합니다.`),
+      item('daily', `해마다 한 칸: 연도 기입란, ${slotParts(years)}. ${photoNote}`),
+      item('start', '시작할 때: 사용 안내, 열두 달의 시작 연도·월을 적는 목차와 ‘시작할 때의 마음’ 칸. 달마다 첫 장에 ‘이달에 남기고 싶은 것’ 칸.'),
+      item('end', `마지막에: ‘${yearsWord[years]} 해를 지나온 나에게’ 회고 페이지와 이용 안내.`),
+      item('navigation', navigation),
     ],
     pages: [
       { page: 2, title: '사용 안내', expect: [en, '같은 날짜를 한 페이지에', '어느 달에 시작해도 괜찮아요'],

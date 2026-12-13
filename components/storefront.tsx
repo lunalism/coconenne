@@ -7,6 +7,7 @@ import { productPath, type SaleItem } from '@/lib/commerce/readiness';
 import { DiaryCardCover } from './diary-card-cover';
 import { ProductCover } from './product-cover';
 import { won } from '@/lib/catalog';
+import { Ko } from '@/components/ko-text';
 import s from '@/app/site.module.css';
 
 import { IssuePrice } from './issue-price';
@@ -51,9 +52,9 @@ export function ProductGrid({ items, covers, previews = true }: { items: readonl
     <div className={s.tileArt}>{card.series
       ? <DiaryCardCover src={covers.get(card.slug) ?? null} preview={card.preview ? covers.get(card.preview.slug) ?? null : null} />
       : <ProductCover src={covers.get(card.slug) ?? null} alt="" />}</div>
-    <h3>{card.title}</h3>
-    {card.summary && <p className={s.meta}>{card.summary}</p>}
-    <p className={s.meta}>{diary.has(card.slug) ? diaryFormat : 'PDF'} · {card.price}</p>
+    <h3><Ko text={card.title} /></h3>
+    {card.summary && <p className={s.meta}><Ko text={card.summary} /></p>}
+    <p className={s.meta}><Ko text={`${diary.has(card.slug) ? diaryFormat : 'PDF'} · ${card.price}`} /></p>
   </Link>)}</div>;
 }
 

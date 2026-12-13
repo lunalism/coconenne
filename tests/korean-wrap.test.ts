@@ -10,7 +10,7 @@ const glued = (text: string) => koSegments(text).filter((s) => s.glue).map((s) =
 test('KOWRAP-01: every diary text round-trips unchanged; glued spans are short', () => {
   const texts = diaryPreviewGroups.flatMap((g) => {
     const intro = diaryIntro(g)!;
-    return [...intro.headline, ...intro.body, intro.closing, ...intro.features.flatMap((f) => [f.title, f.text]), ...g.contents, ...g.pages.flatMap((p) => [p.title, p.caption])];
+    return [...intro.headline, ...intro.body, intro.closing, ...intro.features.flatMap((f) => [f.title, f.text]), ...g.contents.flatMap((c) => [c.label, c.text]), ...g.pages.flatMap((p) => [p.title, p.caption])];
   });
   for (const text of texts) {
     const segments = koSegments(text);
@@ -70,4 +70,17 @@ test('KOWRAP-06: a short dot-joined word is one unit; a long one may still break
   assert.deepEqual(glued('날짜(년·월·일) 칸'), ['날짜(년·월·일)']);
   assert.deepEqual(glued('2027·2029·2030·2031년 칸에는'), ['2027·2029·2030·2031년']); // 12.2 em: fits
   assert.deepEqual(glued('‘2027년 1월 1일 금요일’ 쪽은'), ['‘2027년 1월 1일 금요일’']); // the 430 px caption break
+});
+
+test('KOWRAP-07: storefront separators — a line never starts with “·”; text unchanged (DEC-081)', () => {
+  for (const text of ['문장 전체의 기준선을 유지하고 쉼표 · 마침표 뒤의 여백도 확인합니다.', '1월의 단어 5개를 후리가나 · 로마자 · 한국어 뜻과 함께 익히고',
+    '날짜형 · 2027년 1월–12월 · 색상 5가지', 'A4 PDF라 종이에 인쇄하거나 태블릿에 펼쳐 쓸 수 있습니다.']) {
+    assert.equal(koSegments(text).map((s) => s.text).join(''), text);
+    // Every “ ·” is inside a kept span together with the word before it, so the break can only come after the dot.
+    const spans = glued(text).join('\n');
+    for (const at of [...text.matchAll(/(\S+) ·/g)]) assert.ok(spans.includes(`${at[1]} ·`), `${at[1]} · in ${text}`);
+  }
+  assert.deepEqual(glued('쉼표 · 마침표'), ['쉼표 ·']);
+  assert.deepEqual(glued('날짜형 · 2027년 1월–12월 · 색상 5가지'), ['날짜형 ·', '2027년 1월–12월 ·', '색상 5가지']);
+  assert.deepEqual(glued('태블릿에 펼쳐 쓸 수 있습니다.'), ['쓸 수 있습니다.']);
 });

@@ -104,15 +104,14 @@ export default async function ProductPage({ params, searchParams }: Params & { s
     {hero}
     {previews && <section className={s.section} aria-labelledby="diary-contents">
       <div className={s.sectionHead}><h2 id="diary-contents">안에 담긴 구성</h2></div>
-      {/* “label: sentences” → the label in bold on its own line, then each sentence on its own line (DEC-079):
-          short statements stay whole instead of running into one long paragraph. */}
-      <ul className={`${s.usage} ${s.contentsList}`} data-diary-contents={previews.group.key}>{previews.group.contents.map((line) => {
-        const at = line.indexOf(': ');
-        const label = at > 0 ? line.slice(0, at) : null;
-        const sentences = (label ? line.slice(at + 2) : line).split(/(?<=[.])\s+/);
-        return <li key={line}>{label && <strong>{label}<span className={s.visuallyHidden}>: </span></strong>}
-          {sentences.map((sentence) => <span key={sentence}><Ko text={sentence} />{' '}</span>)}</li>;
-      })}</ul>
+      {/* Two columns where the section is wide enough, one otherwise (DEC-080). Every item is one cell and the DOM order
+          (fixed by item id in the manifest) is the reading order, row by row. Label in bold, then each sentence on its
+          own line (DEC-079). */}
+      <ul role="list" className={s.contentsGrid} data-diary-contents={previews.group.key}>{previews.group.contents.map((item) =>
+        <li key={item.id} data-content={item.id}>
+          <strong>{item.label}<span className={s.visuallyHidden}>: </span></strong>
+          {item.text.split(/(?<=[.])\s+/).map((sentence) => <span key={sentence}><Ko text={sentence} />{' '}</span>)}
+        </li>)}</ul>
     </section>}
     {previews && <section className={s.section} aria-labelledby="diary-preview">
       <div className={s.sectionHead}><h2 id="diary-preview">내지 미리보기</h2></div>
@@ -142,7 +141,7 @@ export default async function ProductPage({ params, searchParams }: Params & { s
         <Link href={productPath(entry.slug)}>{entry.name}</Link><span className={s.meta}>{entry.price}</span></li>)}</ul>
     </section>}
     <section className={s.section}><div className={s.sectionHead}><h2>먼저 무료 워크북으로</h2><ActionLink href="/free-workbook" light>무료 워크북 보기</ActionLink></div>
-      <p><Link href="/free-workbook">{freeWorkbook.title}</Link> · {freeWorkbook.label} · {freeWorkbook.pages}쪽</p>
+      <p><span className={s.keep}><Link href="/free-workbook">{freeWorkbook.title}</Link> ·</span> <Ko text={`${freeWorkbook.label} · ${freeWorkbook.pages}쪽`} /></p>
     </section>
   </>;
   // Diary pages only (DEC-078): Korean lines break at spaces; other products are rendered exactly as before.

@@ -1,6 +1,7 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { DiaryGuide } from '@/components/diary-guide';
+import { Ko } from '@/components/ko-text';
 import { IssuePrice } from '@/components/issue-price';
 import { ProductCover } from '@/components/product-cover';
 import { DiaryCardCover } from '@/components/diary-card-cover';
@@ -12,6 +13,7 @@ import { coverUrl, extraProducts, productPath } from '@/lib/commerce/readiness';
 import { freeWorkbookUrl, saleState } from '@/lib/commerce/sale';
 import { supabaseConfig } from '@/lib/supabase/config';
 import f from './concept-f.module.css';
+import s from './site.module.css';
 
 export const dynamic = 'force-dynamic';
 
@@ -32,7 +34,8 @@ export default async function Home() {
   const diaries = sale.known ? catalogCards(extraProducts(sale.items, 'diary'), won, (item) => diarySummary(item.diary)).slice(0, 3) : [];
   const base = supabaseConfig()?.url;
 
-  return <div className={f.home} data-concept="f">
+  // Korean wrapping (DEC-081): word-boundary breaks via .koProse (display: contents, so the layout is unchanged).
+  return <div className={s.koProse}><div className={f.home} data-concept="f">
     <section className={f.balance} id="about">
       <h1>쓰는 즐거움.<br />한 장에서, 한 권으로.</h1>
       <p>일본어 손글씨 교재와 기록하는 디지털 다이어리.<br />무료 워크북으로 먼저 써보거나, 마음에 드는 한 권부터 펼쳐보세요.</p>
@@ -79,7 +82,7 @@ export default async function Home() {
         <div>
           <p className={f.diaryLead}>6개월부터 5년까지 기간을 고르고, 날짜가 들어 있는 판과 직접 적는 판 가운데 고릅니다.</p>
           <DiaryGuide className={f.diaryGuide} durationHref={(months) => `/diaries?duration=${months}`} />
-          <p className={f.small}>{seriesNote}</p>
+          <p className={f.small}><Ko text={seriesNote} /></p>
         </div>
       </div>
       {diaries.length > 0 ? <div className={f.products}>{diaries.map((card) => <article className={f.product} key={card.key}>
@@ -87,11 +90,11 @@ export default async function Home() {
             <div className={f.productArt}>{card.series
               ? <DiaryCardCover src={coverUrl(card.coverPath, base)} preview={card.preview ? coverUrl(card.preview.coverPath, base) : null} />
               : <ProductCover src={coverUrl(card.coverPath, base)} alt="" />}</div>
-            <h3>{card.title}</h3>
+            <h3><Ko text={card.title} /></h3>
           </Link>
-          {card.summary && <p>{card.summary}</p>}
+          {card.summary && <p><Ko text={card.summary} /></p>}
           <div className={f.buyRow}>
-            <span className={f.small}>{diaryFormat} · {card.price}</span>
+            <span className={f.small}><Ko text={`${diaryFormat} · ${card.price}`} /></span>
             <Link className={f.button} href={productPath(card.slug)} aria-label={card.series ? cardLabel(card) : `${card.title} 자세히 보기`}>{card.series ? '색상 고르기' : '자세히 보기'}</Link>
           </div>
         </article>)}</div>
@@ -120,5 +123,5 @@ export default async function Home() {
         <small>시스템 글꼴로 표시한 배치 예시입니다.</small>
       </div>
     </section>
-  </div>;
+  </div></div>;
 }
