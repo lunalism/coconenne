@@ -49,6 +49,8 @@ const messages: Record<string, string> = {
   CN_ATTEMPT_NOT_FOUND: '다운로드 요청을 찾을 수 없습니다.',
   CN_ATTEMPT_OTHER_SESSION: '현재 로그인 세션의 다운로드 요청이 필요합니다.',
   CN_ATTEMPT_UNUSABLE: '이 요청으로 파일을 받을 수 없습니다.',
+  CN_RECEIPT_REQUIRED: '전체 파일 수신이 확인된 다운로드만 저장 기록을 남길 수 있습니다.',
+  CN_APPEND_ONLY: '기록은 바꾸거나 지울 수 없습니다.',
   CN_DELIVERY_UNAVAILABLE: '파일 전송을 준비하지 못했습니다. 잠시 후 다시 시도해 주세요.',
   CN_NOTICE_REQUIRED: '적용 중인 구매 안내와 다운로드 안내가 모두 있어야 공개할 수 있습니다.',
   CN_SERIES_INVALID: '시리즈 요청이 올바르지 않습니다. 화면을 새로 고친 뒤 다시 확인해 주세요.',

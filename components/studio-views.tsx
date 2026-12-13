@@ -16,6 +16,8 @@ import {
   type OrderStatus, type ProductMetrics, type StudioMetrics,
 } from '@/lib/admin/metrics';
 import { rangeLabel, rangeQuery, type StudioRange } from '@/lib/admin/range';
+import { activityKinds, downloadFilterQuery, downloadResults, identityText, kstStamp, scopeText, type Activity, type ActivityRow, type CustomerTotals, type DownloadCustomer, type DownloadFilter } from '@/lib/admin/downloads';
+import { attemptStateLabel } from '@/lib/commerce/labels';
 import { seoul, won } from '@/lib/catalog';
 import { orderStatus } from '@/lib/labels';
 import type { CategoryRow } from '@/lib/admin/products';
@@ -60,7 +62,9 @@ export type PaymentReviewRow = { kind: 'no_deposit' | 'late_deposit_reinstated' 
 export type ExpiryStatus = { ok: true; last_run_at: string | null; overdue: number; held: number;
   /** Deposits for cancelled orders recorded as owed back and not yet marked refunded. */
   refunds: { order_id: string; order_number: string; amount_krw: number }[] } | { ok: false; code: string };
-export type AttemptListRow = { id: string; order_number: string; title: string; outcome: string; tone: Tone; created_at: string; received_at: string | null };
+export type AttemptListRow = { id: string; order_number: string; title: string; outcome: string; tone: Tone; created_at: string; received_at: string | null;
+  /** The order's customer (DEC-082); null before migration 15, when identities cannot be read. */
+  customer: DownloadCustomer | null };
 export type AuditListRow = { id: number; occurred_at: string; kind: string; actor: string | null; order: string | null; detail: Record<string, unknown> };
 
 const productStatus = { draft: '준비 중', published: '공개', archived: '보관' } as const;
@@ -182,13 +186,13 @@ function SortHeader({ label, list, asc, desc, current, path, params, numeric }: 
 }
 
 /** Server-side pages: previous/next and a short window of page numbers. */
-function Pager({ path, params, page, total }: { path: string; params: Record<string, string | undefined>; page: number; total: number }) {
+function Pager({ path, params, page, total, param = 'page', label = '목록 페이지' }: { path: string; params: Record<string, string | undefined>; page: number; total: number; param?: string; label?: string }) {
   const last = lastPage(total);
   const first = total === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
   const end = Math.min(total, page * PAGE_SIZE);
   const numbers = Array.from(new Set([1, page - 1, page, page + 1, last])).filter((n) => n >= 1 && n <= last).sort((a, b) => a - b);
-  const link = (n: number) => href(path, { ...params, page: n > 1 ? String(n) : undefined });
-  return <nav className={s.pager} aria-label="목록 페이지">
+  const link = (n: number) => href(path, { ...params, [param]: n > 1 ? String(n) : undefined });
+  return <nav className={s.pager} aria-label={label}>
     <span className={s.meta}><span className={s.num}>{first.toLocaleString('ko-KR')}–{end.toLocaleString('ko-KR')}</span> / 총 <span className={s.num}>{count(total)}</span></span>
     {last > 1 && <span className={s.pagerLinks}>
       {page > 1 ? <Link href={link(page - 1)} rel="prev">이전</Link> : <span aria-disabled="true">이전</span>}
@@ -818,13 +822,89 @@ export function ProductsView({ base, range, result, verify, setStatus, setPrice,
 
 // ---------------------------------------------------------------------------------------------
 // 다운로드
-export function DownloadsView({ base, range, result, products, product, sort, list, now = new Date() }: {
-  base: string; range: StudioRange; result: Metrics; products: { slug: string; title: string }[]; product: string; sort: string; list: List<AttemptListRow>; now?: Date;
+/** Customer name over email; a missing value is said plainly (DEC-082), long emails wrap inside the cell. */
+function Customer({ customer }: { customer: DownloadCustomer | null }) {
+  if (!customer) return <span className={s.meta}>마이그레이션 15 적용 후 표시</span>;
+  const who = identityText(customer);
+  return <span className={s.customerCell}>
+    <span data-missing={who.missingName || undefined}>{who.name}</span>
+    <span className={s.customerEmail} data-missing={who.missingEmail || undefined}>{who.email}</span>
+  </span>;
+}
+
+export type CustomerList = { ok: true; data: CustomerTotals; page: number } | { ok: false; code: string };
+export type ActivityList = { ok: true; data: Activity; page: number } | { ok: false; code: string };
+
+/** What each event's result column says; a save click never claims that a file was stored. */
+function activityOutcome(row: ActivityRow, now: Date): { text: string; tone: Tone } {
+  if (row.kind === 'receipt') return { text: '크기·해시 일치', tone: 'ok' };
+  if (row.kind === 'save') return { text: '클릭 보고 · 저장 여부 모름', tone: 'muted' };
+  const text = attemptStateLabel(row, now);
+  return { text: `이 시도: ${text}`, tone: row.state === 'receipt_verified' ? 'ok' : row.state === 'failed' || row.state === 'ambiguous' || Date.parse(row.expires_at) <= now.getTime() ? 'danger' : 'info' };
+}
+
+function ActivityTimeline({ activity, path, params, now }: { activity: ActivityList; path: string; params: Record<string, string | undefined>; now: Date }) {
+  if (!activity.ok) {
+    return activity.code === 'CN_MIGRATION_15_PENDING'
+      ? <p className={s.note} role="status">활동 기록은 데이터베이스 마이그레이션 15를 적용한 뒤 표시됩니다.</p>
+      : <LoadError what="다운로드 활동 기록" code={activity.code} />;
+  }
+  const { counts, rows, total, saves_since } = activity.data;
+  return <>
+    <p className={s.totalsLine} data-activity-counts>
+      활동 <strong className={s.num}>{count(counts.events)}</strong>
+      {' = '}파일 받기 요청 <strong className={s.num}>{count(counts.requests)}</strong>
+      {' + '}파일 수신 완료 <strong className={s.num}>{count(counts.receipts)}</strong>
+      {' + '}PDF 저장 클릭 <strong className={s.num}>{count(counts.saves)}</strong>
+      <Help label="활동 기록">활동 수는 이벤트 수이며 다운로드 시도 수와 다릅니다. 파일 받기 요청 1건이 다운로드 시도 1건입니다. 파일 받기 요청과 파일 수신 완료는 서버 기록이고, PDF 저장 클릭은 고객 브라우저가 보낸 보고입니다.</Help>
+    </p>
+    <p className={s.footnote} data-save-note>PDF 저장 클릭은 고객이 버튼을 눌렀다는 브라우저 보고일 뿐, 파일이 기기에 저장되었다는 뜻이 아닙니다. 저장 클릭은 추적 기능 배포 이후부터 기록되며 그 이전의 클릭은 남아 있지 않습니다{saves_since ? ` (첫 기록 ${kstStamp(saves_since)})` : ' (아직 기록 없음)'}.</p>
+    {total === 0 ? <Empty>조건에 맞는 다운로드 활동이 없습니다.</Empty> : <>
+      <div className={s.scroll}><table className={`${s.table} ${s.stackTable}`} data-activity>
+        <thead><tr><th scope="col">시각 (한국 시간)</th><th scope="col">활동</th><th scope="col">사용자</th><th scope="col">주문</th><th scope="col">결과</th></tr></thead>
+        <tbody>{rows.map((row) => {
+          const kind = activityKinds[row.kind];
+          const outcome = activityOutcome(row, now);
+          return <tr key={`${row.kind}:${row.id}`} data-activity-kind={row.kind}>
+            <th scope="row" data-label="시각" className={s.mono}><time dateTime={row.at}>{kstStamp(row.at)}</time></th>
+            <td data-label="활동"><span className={s.activityLabel}>{kind.label}</span>{' '}
+              <span className={s.activitySource} data-server={kind.server || undefined}>{kind.source}</span></td>
+            <td data-label="사용자"><Customer customer={row.customer} /></td>
+            <td data-label="주문"><span className={s.mono}>{row.order_number}</span><br /><Issue title={row.title} /></td>
+            <td data-label="결과"><Pill tone={outcome.tone}>{outcome.text}</Pill></td>
+          </tr>;
+        })}</tbody>
+      </table></div>
+      <Pager path={path} params={params} page={activity.page} total={total} label="활동 기록 페이지" />
+    </>}
+  </>;
+}
+
+export function DownloadsView({ base, range, result, products, product, sort, list, filter, customers, activity = null, selected = null, productTitle = null, now = new Date() }: {
+  base: string; range: StudioRange; result: Metrics; products: { slug: string; title: string }[]; product: string; sort: string; list: List<AttemptListRow>;
+  filter: DownloadFilter; customers: CustomerList; activity?: ActivityList | null; selected?: DownloadCustomer | null; productTitle?: string | null; now?: Date;
 }) {
   const path = `${base}/downloads`;
-  const filters = { ...rangeQuery(range), product };
+  const kept = { product, ...downloadFilterQuery(filter), view: filter.view === 'activity' ? 'activity' : undefined, order: filter.newestFirst ? 'newest' : undefined };
+  const filters = { ...rangeQuery(range), ...kept };
+  const scope = scopeText(rangeLabel(range), filter, productTitle ? issueTitle(productTitle).issue : null);
+  const searching = !!(filter.search || filter.result || filter.customer);
+  // Opening one customer keeps every filter; the attempt list starts at its first page.
+  const sortKept = sort === 'created_desc' ? undefined : sort;
+  const viewKept = { view: kept.view, order: kept.order };
+  const customerHref = (id: string) => href(path, { ...rangeQuery(range), product, ...downloadFilterQuery({ ...filter, customer: id }), sort: sortKept, ...viewKept });
+  const allCustomersHref = href(path, { ...rangeQuery(range), product, ...downloadFilterQuery({ ...filter, customer: '' }), sort: sortKept, ...viewKept });
+  // Switching between the attempt list and the timeline keeps every filter and starts at page 1.
+  const viewHref = (view: 'attempts' | 'activity', newestFirst = filter.newestFirst) => href(path, { ...rangeQuery(range), product, ...downloadFilterQuery(filter), sort: sortKept,
+    cpage: customers.ok && customers.page > 1 ? String(customers.page) : undefined, view: view === 'activity' ? 'activity' : undefined, order: view === 'activity' && newestFirst ? 'newest' : undefined });
+  const timeline = filter.view === 'activity' && activity;
   return <div className={s.studioBody}>
-    <Toolbar path={path} range={range} keep={{ product }} filters={<Select label="교재" name="product" value={product} options={productOptions(products)} />} />
+    <Toolbar path={path} range={range} keep={kept} filters={<>
+      <Select label="교재" name="product" value={product} options={productOptions(products)} />
+      <Select label="결과" name="result" value={filter.result} options={downloadResults.map(([key, text]): [string, string] => [key, text])} all="결과 전체" />
+      <label className={s.toolbarSearch}><span>사용자·주문 검색</span>
+        <input type="search" name="q" defaultValue={filter.search} maxLength={100} placeholder="이름, 이메일 또는 주문번호" autoComplete="off" /></label>
+    </>} />
     {!result.ok ? <LoadError what="다운로드 집계" code={result.code} /> : (() => {
       const d = result.metrics.downloads;
       const q = result.metrics.queue;
@@ -841,6 +921,7 @@ export function DownloadsView({ base, range, result, products, product, sort, li
           <Stat key="unverified" label="확인 없이 종료" value={count(unverifiedTotal(d))} detail={d.pending ? `확인 대기 ${count(d.pending)} 제외` : '원인 범주는 아래 표'} />,
           <Stat key="rate" label="수신 확인 비율" value={percent(d.success_rate)} help={help.rate} />,
         ]}</StatGroup>
+        {searching && <p className={s.footnote}>위 지표는 기간·교재 기준이며 결과·검색·사용자 조건은 적용하지 않습니다. 조건을 적용한 합계는 아래 ‘사용자별 합계’에 있습니다.</p>}
         <DownloadColumns points={d.daily} />
         <section aria-labelledby="reasons-title" className={s.studioSection}>
           <h2 id="reasons-title" className={s.sectionTitle}>확인 없이 끝난 이유 <span className={s.scope}>선택 기간</span></h2>
@@ -853,21 +934,74 @@ export function DownloadsView({ base, range, result, products, product, sort, li
         </section>
       </>;
     })()}
-    <section aria-labelledby="attempts-title" className={s.studioSection}>
-      <div className={s.chartHead}><h2 id="attempts-title">시도 목록</h2><span className={s.scope}>시도 생성 시각 기준</span></div>
-      {!list.ok ? <LoadError what="다운로드 시도 목록" code={list.code} /> : list.total === 0 ? <Empty>선택 기간에 유료 교재 다운로드 시도가 없습니다.</Empty>
+    <section aria-labelledby="customers-title" className={s.studioSection} data-download-customers>
+      <div className={s.chartHead}><h2 id="customers-title">사용자별 합계</h2><span className={s.scope}>시도 생성 시각 기준</span></div>
+      <p className={s.scopeLine} data-download-scope><span className={s.scope}>적용 조건</span> {scope}</p>
+      {!customers.ok ? (customers.code === 'CN_MIGRATION_15_PENDING'
+          ? <p className={s.note} role="status">사용자 정보와 사용자별 합계는 데이터베이스 마이그레이션 15를 적용한 뒤 표시됩니다. 아래 시도 목록은 이전 방식(사용자 없이)으로 표시합니다.</p>
+          : <LoadError what="사용자별 합계" code={customers.code} />)
         : <>
-          <div className={s.scroll}><table className={s.table}>
-            <thead><tr><th scope="col">주문</th><th scope="col">교재</th>
-              <SortHeader label="시도 시각" list="downloads" asc="created_asc" desc="created_desc" current={sort} path={path} params={filters} />
-              <th scope="col">결과</th><th scope="col">수신 확인 시각</th></tr></thead>
-            <tbody>{list.rows.map((row) => <tr key={row.id}><th scope="row" className={s.mono}>{row.order_number}</th><td><Issue title={row.title} /></td>
-              <td><Time at={row.created_at} /></td><td><Pill tone={row.tone}>{row.outcome}</Pill></td><td><Time at={row.received_at} /></td></tr>)}</tbody>
-          </table></div>
-          <Pager path={path} params={{ ...filters, sort }} page={list.page} total={list.total} />
+          <p className={s.totalsLine} data-download-totals>
+            사용자 <strong className={s.num}>{customers.data.totals.customers.toLocaleString('ko-KR')}명</strong>
+            {' · '}주문 <strong className={s.num}>{count(customers.data.totals.orders)}</strong>
+            {' · '}다운로드 시도 <strong className={s.num}>{count(customers.data.totals.attempts)}</strong>
+            {' · '}전체 파일 수신 확인 <strong className={s.num}>{count(customers.data.totals.verified)}</strong>
+            <Help label="사용자별 합계">주문은 조건에 맞는 시도가 있는 서로 다른 주문 수입니다. 시도는 서버가 발급한 1회용 다운로드 시도, 수신 확인은 전체 파일의 크기·해시가 확인된 시도입니다. 받은 파일을 기기에 저장하는 ‘PDF 저장’은 시도로 세지 않습니다.</Help>
+          </p>
+          {customers.data.total === 0 ? <Empty>조건에 맞는 사용자가 없습니다.</Empty> : <>
+            <div className={s.scroll}><table className={`${s.table} ${s.stackTable}`}>
+              <thead><tr><th scope="col">사용자</th><th scope="col" className={s.num}>주문</th><th scope="col" className={s.num}>시도</th>
+                <th scope="col" className={s.num}>수신 확인</th><th scope="col">마지막 수신 확인</th><th scope="col"><span className={s.visuallyHidden}>보기</span></th></tr></thead>
+              <tbody>{customers.data.rows.map((row) => {
+                const who = identityText(row);
+                return <tr key={row.id} aria-current={row.id === filter.customer ? 'true' : undefined} data-customer-row={row.id}>
+                  <th scope="row" data-label="사용자"><Customer customer={row} /></th>
+                  <td className={s.num} data-label="주문">{count(row.orders)}</td>
+                  <td className={s.num} data-label="시도">{count(row.attempts)}</td>
+                  <td className={s.num} data-label="수신 확인">{count(row.verified)}</td>
+                  <td data-label="마지막 수신 확인">{row.last_received_at ? <Time at={row.last_received_at} /> : <span className={s.meta}>없음</span>}</td>
+                  <td data-label="">{row.id === filter.customer ? <span className={s.meta}>보는 중</span>
+                    : <Link href={customerHref(row.id)} aria-label={`${who.name} (${who.email}) 시도 보기`} scroll={false}>시도 보기</Link>}</td>
+                </tr>;
+              })}</tbody>
+            </table></div>
+            <Pager path={path} params={{ ...filters, sort: sort === 'created_desc' ? undefined : sort, page: list.ok && list.page > 1 ? String(list.page) : undefined }}
+              page={customers.page} total={customers.data.total} param="cpage" label="사용자 목록 페이지" />
+          </>}
         </>}
     </section>
-    <p className={s.footnote}>무료 워크북 PDF는 저장소 링크로 바로 받으므로 클릭도 완료도 집계하지 않습니다. {days}</p>
+    <section aria-labelledby="attempts-title" className={s.studioSection} data-download-attempts>
+      <div className={s.chartHead}><h2 id="attempts-title">{timeline ? '다운로드 활동 기록' : '시도 목록'}</h2>
+        <nav className={s.viewSwitch} aria-label="다운로드 기록 보기 방식">
+          <Link href={viewHref('attempts')} aria-current={!timeline ? 'page' : undefined} scroll={false}>시도 목록</Link>
+          <Link href={viewHref('activity')} aria-current={timeline ? 'page' : undefined} scroll={false} data-activity-link>활동 기록</Link>
+          {timeline && <Link href={viewHref('activity', !filter.newestFirst)} scroll={false}>{filter.newestFirst ? '오래된 순으로 보기' : '최신순으로 보기'}</Link>}
+        </nav>
+        <span className={s.scope}>{timeline ? `조건에 맞는 시도의 활동 · ${filter.newestFirst ? '최신순' : '시간순'}` : '시도 생성 시각 기준'}</span></div>
+      {filter.customer && <p className={s.selectedCustomer} data-selected-customer>
+        <span className={s.scope}>사용자</span>
+        {selected ? <Customer customer={selected} /> : <span className={s.meta}>선택한 사용자의 시도가 이 조건에 없습니다.</span>}
+        {!timeline && selected && <Link href={viewHref('activity')} scroll={false}>이 사용자의 활동 기록 보기</Link>}
+        <Link href={allCustomersHref} scroll={false}>모든 사용자 보기</Link>
+      </p>}
+      {timeline ? <ActivityTimeline activity={timeline} path={path} now={now}
+          params={{ ...filters, sort: sortKept, cpage: customers.ok && customers.page > 1 ? String(customers.page) : undefined }} />
+        : !list.ok ? <LoadError what="다운로드 시도 목록" code={list.code} />
+        : list.total === 0 ? <Empty>{searching ? '조건에 맞는 다운로드 시도가 없습니다.' : '선택 기간에 유료 교재 다운로드 시도가 없습니다.'}</Empty>
+        : <>
+          <div className={s.scroll}><table className={`${s.table} ${s.stackTable}`}>
+            <thead><tr><th scope="col">주문</th><th scope="col">사용자</th><th scope="col">교재</th>
+              <SortHeader label="시도 시각" list="downloads" asc="created_asc" desc="created_desc" current={sort} path={path} params={filters} />
+              <th scope="col">결과</th><th scope="col">수신 확인 시각</th></tr></thead>
+            <tbody>{list.rows.map((row) => <tr key={row.id}><th scope="row" className={s.mono} data-label="주문">{row.order_number}</th>
+              <td data-label="사용자"><Customer customer={row.customer} /></td><td data-label="교재"><Issue title={row.title} /></td>
+              <td data-label="시도 시각"><Time at={row.created_at} /></td><td data-label="결과"><Pill tone={row.tone}>{row.outcome}</Pill></td>
+              <td data-label="수신 확인 시각"><Time at={row.received_at} /></td></tr>)}</tbody>
+          </table></div>
+          <Pager path={path} params={{ ...filters, sort, cpage: customers.ok && customers.page > 1 ? String(customers.page) : undefined }} page={list.page} total={list.total} />
+        </>}
+    </section>
+    <p className={s.footnote}>무료 워크북 PDF는 저장소 링크로 바로 받으므로 클릭도 완료도 집계하지 않습니다. 받은 파일을 기기에 저장하는 ‘PDF 저장’은 새 시도를 만들지 않습니다. {days}</p>
   </div>;
 }
 

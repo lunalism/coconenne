@@ -13,7 +13,8 @@ import { lastPage, pageRows, type SortOption } from '../admin/list.ts';
 import { issues } from '../catalog.ts';
 import type { DailyDownload, DailyPayment, OrderStatus, ProductMetrics, StudioMetrics } from '../admin/metrics.ts';
 import { addDays, seoulDate, seoulStart, seoulToday, type StudioRange } from '../admin/range.ts';
-import type { AttemptListRow, AuditListRow, List, Metrics, OrderListRow } from '../../components/studio-views.tsx';
+import type { ActivityList, AttemptListRow, AuditListRow, CustomerList, List, Metrics, OrderListRow } from '../../components/studio-views.tsx';
+import type { ActivityRow, CustomerTotalsRow, DownloadCustomer, DownloadFilter } from '../admin/downloads.ts';
 
 export type Scenario = 'populated' | 'empty' | 'error';
 export const scenarios: { key: Scenario; name: string }[] = [
@@ -21,7 +22,7 @@ export const scenarios: { key: Scenario; name: string }[] = [
 ];
 export const parseScenario = (value: unknown): Scenario => (value === 'empty' || value === 'error' ? value : 'populated');
 
-type Order = OrderListRow & { slug: string };
+type Order = OrderListRow & { slug: string; customer: DownloadCustomer };
 type Attempt = { id: string; order_id: string; state: 'issued' | 'transferring' | 'receipt_verified' | 'failed' | 'ambiguous'; created_at: string; expires_at: string; received_at: string | null };
 type Data = { products: (ProductMetrics & { asset_version_id: string | null })[]; orders: Order[]; confirmations: { order_id: string; amount_krw: number; confirmed_at: string }[];
   attempts: Attempt[]; notices: StudioMetrics['notices']; audit: AuditListRow[] };
@@ -36,6 +37,16 @@ function random(seed: number) {
 }
 const uuid = (n: number) => `00000000-0000-4000-8000-${n.toString(16).padStart(12, '0')}`;
 const iso = (ms: number) => new Date(ms).toISOString();
+// SYNTHETIC customers (DEC-082): invented names on the reserved example.test domain. Two have a missing field, shown
+// as missing; one has a long address to check wrapping. Not people and not real accounts.
+const customers: DownloadCustomer[] = [
+  { id: uuid(700), name: '합성 고객 김하늘', email: 'haneul.synthetic@example.test' },
+  { id: uuid(701), name: '합성 고객 이바다', email: 'very.long.synthetic.customer.address.for.wrapping@example.test' },
+  { id: uuid(702), name: null, email: 'no-name.synthetic@example.test' },
+  { id: uuid(703), name: '합성 고객 박들', email: null },
+  { id: uuid(704), name: '합성 고객 최노을', email: 'noeul.synthetic@example.test' },
+  { id: uuid(705), name: '합성 고객 정솔', email: 'sol.synthetic@example.test' },
+];
 
 function generate(scenario: Scenario, now: Date): Data {
   const products = issues.map((issue) => ({
@@ -79,7 +90,7 @@ function generate(scenario: Scenario, now: Date): Data {
       if (paid && paid > now.getTime()) { status = 'awaiting_payment'; paid = null; }
       const orderId = uuid(id++);
       const order: Order = {
-        id: orderId, slug: product.slug, order_number: `CN-SYN-${String(id).padStart(4, '0')}`, title_snapshot: product.title, status,
+        id: orderId, slug: product.slug, customer: customers[id % customers.length], order_number: `CN-SYN-${String(id).padStart(4, '0')}`, title_snapshot: product.title, status,
         price_krw: product.price_krw!, created_at: iso(created), paid_at: paid ? iso(paid) : null, refund_requested_at: null, refund_reason: null,
         purchase_notice: 'synthetic-purchase-v1',
         // Synthetic bank-transfer snapshot (no real bank, account or person).
@@ -201,6 +212,8 @@ function aggregate(data: Data, range: StudioRange, product: string, now: Date): 
 }
 
 const failed = { ok: false as const, code: 'SYNTHETIC_ERROR' };
+const noFilter: DownloadFilter = { search: '', result: '', customer: '', customerPage: 1, view: 'attempts' as const, newestFirst: false };
+const resultOf = (key: string) => (key === 'verified' ? 'verified' : key === 'pending' ? 'pending' : 'unverified');
 
 /** Order like the database query: the chosen column, then id as a tiebreak, in the same direction. */
 function by<T>(sort: SortOption, value: (row: T) => string | number, id: (row: T) => string | number) {
@@ -217,6 +230,14 @@ function slice<T>(rows: T[], page: number) {
 /** Everything a /demo/studio page needs, for one scenario. */
 export function studioFixture(scenario: Scenario, now = new Date()) {
   const data = generate(scenario, now);
+  const orderOf = new Map(data.orders.map((order) => [order.id, order]));
+  const scoped = (range: StudioRange, product: string, filter: DownloadFilter) => {
+    const needle = filter.search.toLowerCase();
+    return data.attempts.map((a) => ({ ...a, order: orderOf.get(a.order_id)! })).filter((a) => inRange(a.created_at, range)
+      && (!product || a.order.slug === product) && (!filter.customer || a.order.customer.id === filter.customer)
+      && (!filter.result || resultOf(outcome(a, now)) === filter.result)
+      && (!needle || [a.order.order_number, a.order.customer.name, a.order.customer.email].some((v) => v?.toLowerCase().includes(needle))));
+  };
   return {
     products: data.products.map(({ slug, title }) => ({ slug, title })),
     metrics: (range: StudioRange, product = ''): Metrics => (scenario === 'error' ? failed : { ok: true, metrics: aggregate(data, range, product, now) }),
@@ -226,14 +247,52 @@ export function studioFixture(scenario: Scenario, now = new Date()) {
         .sort(by(sort, (o) => (sort.column === 'price_krw' ? o.price_krw : o.created_at), (o) => o.id));
       return slice(rows, page);
     },
-    attempts: (range: StudioRange, product: string, sort: SortOption, page: number): List<AttemptListRow> => {
+    attempts: (range: StudioRange, product: string, sort: SortOption, page: number, filter: DownloadFilter = noFilter): List<AttemptListRow> => {
       if (scenario === 'error') return failed;
-      const byId = new Map(data.orders.map((order) => [order.id, order]));
-      const rows = data.attempts.filter((a) => inRange(a.created_at, range) && (!product || byId.get(a.order_id)!.slug === product))
-        .sort(by(sort, (a) => a.created_at, (a) => a.id))
-        .map((a) => ({ id: a.id, order_number: byId.get(a.order_id)!.order_number, title: byId.get(a.order_id)!.title_snapshot,
+      const rows = scoped(range, product, filter).sort(by(sort, (a) => a.created_at, (a) => a.id))
+        .map((a) => ({ id: a.id, order_number: a.order.order_number, title: a.order.title_snapshot, customer: a.order.customer,
           outcome: outcomeLabel[outcome(a, now)], tone: tone(outcome(a, now)), created_at: a.created_at, received_at: a.received_at }));
       return slice(rows, page);
+    },
+    /** Same definitions as public.studio_download_activity: request and receipt from the attempts, plus SYNTHETIC save
+     * clicks (one after each verified receipt of every third order, a second click on every sixth). */
+    activity: (range: StudioRange, product: string, filter: DownloadFilter, page: number): ActivityList => {
+      if (scenario === 'error') return failed;
+      const events: (ActivityRow & { rank: number })[] = [];
+      for (const a of scoped(range, product, filter)) {
+        const base = { attempt_id: a.id, order_number: a.order.order_number, title: a.order.title_snapshot, state: a.state, expires_at: a.expires_at, customer: a.order.customer };
+        events.push({ ...base, kind: 'request', rank: 1, id: a.id, at: a.created_at });
+        if (a.state === 'receipt_verified' && a.received_at) {
+          events.push({ ...base, kind: 'receipt', rank: 2, id: a.id, at: a.received_at });
+          const n = Number.parseInt(a.order_id.slice(-6), 16);
+          if (n % 3 === 0) events.push({ ...base, kind: 'save', rank: 3, id: `${a.id}-s1`, at: iso(Date.parse(a.received_at) + 9_000) });
+          if (n % 6 === 0) events.push({ ...base, kind: 'save', rank: 3, id: `${a.id}-s2`, at: iso(Date.parse(a.received_at) + 64_000) });
+        }
+      }
+      const dir = filter.newestFirst ? -1 : 1;
+      events.sort((x, y) => dir * (x.at.localeCompare(y.at) || x.rank - y.rank || x.id.localeCompare(y.id)));
+      const sliced = slice(events.map(({ rank, ...row }) => row), page);
+      return { ok: true, page: sliced.page, data: { total: events.length, rows: sliced.rows, saves_since: data.attempts.length ? iso(now.getTime() - 20 * 86_400_000) : null,
+        counts: { events: events.length, requests: events.filter((e) => e.kind === 'request').length, receipts: events.filter((e) => e.kind === 'receipt').length,
+          saves: events.filter((e) => e.kind === 'save').length } } };
+    },
+    /** Same definitions as public.studio_download_customers (migration 15): per customer over every matching attempt. */
+    customers: (range: StudioRange, product: string, filter: DownloadFilter = noFilter): CustomerList => {
+      if (scenario === 'error') return failed;
+      const matching = scoped(range, product, { ...filter, customer: '' });
+      const groups = new Map<string, typeof matching>();
+      for (const a of matching) groups.set(a.order.customer.id, [...(groups.get(a.order.customer.id) ?? []), a]);
+      const rows: CustomerTotalsRow[] = [...groups.values()].map((mine) => ({
+        ...mine[0].order.customer, orders: new Set(mine.map((a) => a.order_id)).size, attempts: mine.length,
+        verified: mine.filter((a) => a.state === 'receipt_verified').length,
+        last_received_at: mine.map((a) => a.received_at).filter((at): at is string => !!at).sort().at(-1) ?? null,
+        last_attempt_at: mine.map((a) => a.created_at).sort().at(-1)!,
+      })).sort((x, y) => y.last_attempt_at.localeCompare(x.last_attempt_at) || x.id.localeCompare(y.id));
+      const shown = Math.min(filter.customerPage, lastPage(rows.length));
+      const { from, to } = pageRows(shown);
+      return { ok: true, page: shown, data: { total: rows.length, rows: rows.slice(from, to + 1), totals: {
+        customers: rows.length, orders: new Set(matching.map((a) => a.order_id)).size, attempts: matching.length,
+        verified: matching.filter((a) => a.state === 'receipt_verified').length } } };
     },
     audit: (range: StudioRange, kind: string, sort: SortOption, page: number): List<AuditListRow> => {
       if (scenario === 'error') return failed;

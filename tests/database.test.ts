@@ -2603,3 +2603,247 @@ test('supabase/checks/workbook_languages_state.sql tells "not applied" from "app
   assert.deepEqual((await db.query<Record<string, unknown>>(`select * from public.products order by slug`)).rows.map(({ target_language, explanation_language, ...rest }) => (assert.equal(target_language, null), assert.equal(explanation_language, null), rest)), before);
   await db.close();
 });
+
+// DEC-082 (migration 15): who downloaded and how often, for verified operators only. All identities are synthetic.
+test('DL-CUSTOMERS-01: download attempts with customer identity, search, result filter, per-customer totals and paging; operator only; read-only', async () => {
+  const { db, as, one, operator, asset } = await fixture();
+  const product = (await db.query<{ id: string }>(`select id from public.products where slug = 'test-workbook'`)).rows[0].id;
+  const second = (await db.query<{ id: string }>(`insert into public.products (slug, title) values ('test-second', 'Synthetic second workbook') returning id`)).rows[0].id;
+  const [alpha, beta, gamma, delta] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+  await db.query(`insert into auth.users (id, email, raw_user_meta_data) values
+    ($1, 'alpha.synthetic.customer.with.a.long.address@example.test', '{"full_name":"합성 고객 가"}'),
+    ($2, 'beta@example.test', '{}'), ($3, null, '{"full_name":"합성 고객 다"}'), ($4, 'delta@example.test', '{"full_name":"합성 고객 라"}')`, [alpha, beta, gamma, delta]);
+  // The sign-up trigger made the profiles; beta has no name, gamma no email (both shown as unavailable, never invented).
+  const addOrder = async (user: string, productId: string, number: string) => (await db.query<{ id: string }>(
+    `insert into public.orders (order_number, user_id, product_id, asset_version_id, title_snapshot, price_krw, status, paid_at)
+     values ($1, $2, $3, $4, 'Synthetic test workbook', 1234, 'paid', now()) returning id`, [number, user, productId, asset])).rows[0].id;
+  const attempt = (order: string, user: string, state: string, createdKst: string, expires = `$5::timestamp at time zone 'Asia/Seoul' + interval '2 minutes'`) => db.query(
+    `insert into public.download_attempts (order_id, user_id, session_id, asset_version_id, state, created_at, expires_at, received_at, byte_length, sha256)
+     values ($1, $2, gen_random_uuid(), $3, $4, $5::timestamp at time zone 'Asia/Seoul', ${expires},
+       case when $4 = 'receipt_verified' then $5::timestamp at time zone 'Asia/Seoul' + interval '30 seconds' end, 10, $6)`,
+    [order, user, asset, state, createdKst, digest]);
+  const a1 = await addOrder(alpha, product, 'CN-261201-AAAA0001');
+  const a2 = await addOrder(alpha, second, 'CN-261201-AAAA0002');
+  const b1 = await addOrder(beta, product, 'CN-261202-BBBB0001');
+  const g1 = await addOrder(gamma, product, 'CN-261203-CCCC0001');
+  const d1 = await addOrder(delta, product, 'CN-261204-DDDD0001');
+  await attempt(a1, alpha, 'receipt_verified', '2026-12-01 10:00');        // one order received twice:
+  await attempt(a1, alpha, 'receipt_verified', '2026-12-02 10:00');        //   1 order, 2 attempts, 2 receipts
+  await attempt(a2, alpha, 'failed', '2026-12-03 10:00');
+  await attempt(a1, alpha, 'receipt_verified', '2026-11-30 23:59');        // outside the range (previous KST day)
+  await attempt(b1, beta, 'issued', '2026-12-02 11:00');                   // expired before starting: unverified
+  await attempt(b1, beta, 'transferring', '2026-12-04 11:00', `now() + interval '1 day'`); // still pending
+  await attempt(g1, gamma, 'receipt_verified', '2026-12-05 12:00');
+  for (let i = 0; i < 30; i++) await attempt(d1, delta, i % 3 ? 'failed' : 'ambiguous', `2026-12-0${1 + (i % 9)} 0${i % 10}:${String(10 + i).padStart(2, '0')}`);
+  const before = Number((await db.query<{ n: number }>(`select count(*)::int as n from public.download_attempts`)).rows[0].n);
+
+  type Args = { product?: string | null; result?: string | null; search?: string | null; customer?: string | null; asc?: boolean; offset?: number; limit?: number };
+  const attempts = (who: Claims, a: Args = {}, from = '2026-12-01', to = '2026-12-10') => one<Record<string, any>>(who,
+    `select public.studio_download_attempts($1::date, $2::date, $3, $4, $5, $6::uuid, $7, $8, $9)`,
+    [from, to, a.product ?? null, a.result ?? null, a.search ?? null, a.customer ?? null, a.asc ?? false, a.offset ?? 0, a.limit ?? 25]);
+  const customers = (who: Claims, a: Args = {}) => one<Record<string, any>>(who,
+    `select public.studio_download_customers('2026-12-01'::date, '2026-12-10'::date, $1, $2, $3, $4::uuid, $5, $6)`,
+    [a.product ?? null, a.result ?? null, a.search ?? null, a.customer ?? null, a.offset ?? 0, a.limit ?? 25]);
+
+  // Access: signed out, customers and operators without a verified Studio session get nothing; the helper is never callable.
+  await fails(as(null, `select public.studio_download_attempts('2026-12-01', '2026-12-10')`), 'permission denied');
+  await fails(as(null, `select public.studio_download_customers('2026-12-01', '2026-12-10')`), 'permission denied');
+  await fails(attempts(google(alpha)), 'CN_ADMIN_REQUIRED');
+  await fails(customers(google(alpha)), 'CN_ADMIN_REQUIRED');
+  await fails(attempts(google(admin)), 'CN_ADMIN_REQUIRED');
+  await fails(customers(google(admin)), 'CN_ADMIN_REQUIRED');
+  const staff = await operator();
+  await fails(as(staff, `select * from private.studio_download_scope('2026-12-01', '2026-12-10', null, null, null, null)`), 'permission denied');
+  // Customers still cannot read other people's attempts or emails directly.
+  assert.equal((await as(google(beta), `select * from public.download_attempts where user_id <> $1`, [beta])).length, 0);
+  await fails(as(google(beta), `select email from auth.users`), 'permission denied');
+
+  // Everything in range: 3 + 2 + 1 + 30 attempts (the Nov 30 one is outside), 4 customers, 5 orders, 3 receipts.
+  const all = await customers(staff);
+  assert.deepEqual(all.totals, { customers: 4, orders: 5, attempts: 36, verified: 3 });
+  assert.equal(all.total, 4);
+  const row = (list: any, id: string) => list.rows.find((r: any) => r.id === id);
+  assert.deepEqual(['name', 'email', 'orders', 'attempts', 'verified'].map((k) => row(all, alpha)[k]),
+    ['합성 고객 가', 'alpha.synthetic.customer.with.a.long.address@example.test', 2, 3, 2]);
+  assert.equal(new Date(row(all, alpha).last_received_at).toISOString(), '2026-12-02T01:00:30.000Z'); // Dec 2 10:00:30 KST
+  // Missing identity is reported as missing.
+  assert.deepEqual([row(all, beta).name, row(all, beta).email, row(all, beta).verified, row(all, beta).last_received_at], [null, 'beta@example.test', 0, null]);
+  assert.deepEqual([row(all, gamma).name, row(all, gamma).email], ['합성 고객 다', null]);
+
+  // Search: one order number → 1 order, 2 attempts, 2 confirmed receipts (the owner's example).
+  const one1 = await customers(staff, { search: 'aaaa0001' });
+  assert.deepEqual(one1.totals, { customers: 1, orders: 1, attempts: 2, verified: 2 });
+  assert.deepEqual([one1.rows[0].orders, one1.rows[0].attempts, one1.rows[0].verified], [1, 2, 2]);
+  // Case-insensitive email and name matches; wildcard characters are literal.
+  assert.deepEqual((await customers(staff, { search: 'ALPHA.SYNTHETIC' })).totals, { customers: 1, orders: 2, attempts: 3, verified: 2 });
+  assert.deepEqual((await customers(staff, { search: '고객 라' })).totals, { customers: 1, orders: 1, attempts: 30, verified: 0 });
+  assert.equal((await customers(staff, { search: '%' })).total, 0);
+  assert.equal((await customers(staff, { search: '_' })).total, 0);
+  assert.equal((await customers(staff, { search: '   ' })).total, 4); // blank search = no search
+  // Search combined with the result filter and the date range.
+  assert.deepEqual((await customers(staff, { search: 'alpha', result: 'verified' })).totals, { customers: 1, orders: 1, attempts: 2, verified: 2 });
+  assert.deepEqual((await customers(staff, { search: 'alpha', result: 'unverified' })).totals, { customers: 1, orders: 1, attempts: 1, verified: 0 });
+  assert.equal((await attempts(staff, { search: 'alpha' }, '2026-12-02', '2026-12-02')).total, 1);
+  // Result categories match the dashboard: pending = not yet expired; unverified = failed, ambiguous or expired.
+  assert.deepEqual((await customers(staff, { result: 'pending' })).rows.map((r: any) => [r.id, r.attempts]), [[beta, 1]]);
+  assert.deepEqual((await customers(staff, { result: 'unverified' })).totals, { customers: 3, orders: 3, attempts: 32, verified: 0 });
+  assert.equal((await attempts(staff, { result: 'verified' })).total, 3);
+  // Product filter.
+  assert.deepEqual((await customers(staff, { product: 'test-second' })).totals, { customers: 1, orders: 1, attempts: 1, verified: 0 });
+
+  // Attempts: identity on every row; paging over the full matching set, both orders, without overlap.
+  const page1 = await attempts(staff);
+  const page2 = await attempts(staff, { offset: 25 });
+  assert.equal(page1.total, 36);
+  assert.deepEqual([page1.rows.length, page2.rows.length], [25, 11]);
+  const ids = [...page1.rows, ...page2.rows].map((r: any) => r.id);
+  assert.equal(new Set(ids).size, 36);
+  const times = [...page1.rows, ...page2.rows].map((r: any) => Date.parse(r.created_at));
+  assert.ok(times.every((t, i) => i === 0 || t <= times[i - 1]), 'newest first');
+  const asc = await attempts(staff, { asc: true, limit: 100 });
+  assert.equal(asc.rows.length, 36);
+  assert.ok(asc.rows.every((r: any, i: number) => i === 0 || Date.parse(r.created_at) >= Date.parse(asc.rows[i - 1].created_at)), 'oldest first');
+  const alphaRow = [...page1.rows, ...page2.rows].find((r: any) => r.order_number === 'CN-261201-AAAA0001');
+  assert.deepEqual(alphaRow.customer, { id: alpha, name: '합성 고객 가', email: 'alpha.synthetic.customer.with.a.long.address@example.test' });
+  // One customer's attempts (the detail view keeps the other filters).
+  const mine = await attempts(staff, { customer: alpha, limit: 100 });
+  assert.deepEqual([mine.total, new Set(mine.rows.map((r: any) => r.customer.id)).size], [3, 1]);
+  assert.equal((await attempts(staff, { customer: alpha, result: 'verified' })).total, 2);
+  const deltaPage2 = await customers(staff, { customer: delta });
+  assert.deepEqual([deltaPage2.total, deltaPage2.rows[0].attempts], [1, 30]);
+  // Customer list paging.
+  const c1 = await customers(staff, { limit: 3 });
+  const c2 = await customers(staff, { limit: 3, offset: 3 });
+  assert.deepEqual([c1.total, c1.rows.length, c2.rows.length], [4, 3, 1]);
+  assert.equal(new Set([...c1.rows, ...c2.rows].map((r: any) => r.id)).size, 4);
+
+  // Invalid input is refused.
+  await fails(attempts(staff, { result: 'clicked' }), 'CN_FILTER_INVALID');
+  await fails(attempts(staff, { search: 'x'.repeat(101) }), 'CN_FILTER_INVALID');
+  await fails(attempts(staff, { limit: 500 }), 'CN_PAGE_INVALID');
+  await fails(attempts(staff, { offset: -1 }), 'CN_PAGE_INVALID');
+  await fails(attempts(staff, {}, '2026-12-10', '2026-12-01'), 'CN_RANGE_INVALID');
+  await fails(customers(staff, { product: 'no-such-product' }), 'CN_PRODUCT_NOT_FOUND');
+
+  // Read-only: no attempt, order or audit row was written.
+  assert.equal(Number((await db.query<{ n: number }>(`select count(*)::int as n from public.download_attempts`)).rows[0].n), before);
+  assert.equal(Number((await db.query<{ n: number }>(`select count(*)::int as n from public.audit_events where kind like '%download%'`)).rows[0].n), 0);
+  await db.close();
+});
+
+test('supabase/checks/studio_download_customers_state.sql tells "not applied" from "applied" for migration 15; it changes no order or attempt', async () => {
+  const state = readFileSync(join(root, 'supabase/checks/studio_download_customers_state.sql'), 'utf8');
+  const read = async (db: PGlite) => Object.values((await db.query<Record<string, unknown>>(state)).rows[0]).map((value) => (typeof value === 'boolean' ? value : Number(value)));
+  const db = new PGlite();
+  await db.exec(stub);
+  for (const [index, sql] of migrations.entries()) if (migrationFiles[index] < '20261225000000') await db.exec(sql);
+  const tables = async () => JSON.stringify([(await db.query(`select * from public.orders order by id`)).rows, (await db.query(`select * from public.download_attempts order by id`)).rows]);
+  const before = await tables();
+  assert.deepEqual(await read(db), [false, false, false, false, false, false, 0]);
+  for (const [index, sql] of migrations.entries()) if (migrationFiles[index] >= '20261225000000') await db.exec(sql);
+  assert.deepEqual(await read(db), [true, true, true, false, false, false, 0]);
+  assert.equal(await tables(), before);
+  await db.close();
+});
+
+// DEC-082 timeline: client-reported PDF 저장 clicks and the Studio activity reader. All identities are synthetic.
+test('DL-ACTIVITY-01: PDF 저장 clicks — own verified attempt and session only, retries once, clicks separate, cap; timeline counts and paging; operator only; counts and refund state unchanged', async () => {
+  const { db, as, one, order, issue, operator } = await fixture();
+  const session = randomUUID();
+  const me = google(reader, session);
+  const staff = await operator();
+  const id = await order(me);
+  await as(staff, `select public.confirm_payment($1, 'bank-ref-test-save', 1234)`, [id]);
+  const receive = async () => {
+    const attempt = await issue(me, id);
+    await as(me, `select * from public.begin_download($1)`, [attempt]);
+    assert.equal(await one(me, `select public.finish_download($1, 10, $2, false)`, [attempt, digest]), true);
+    return attempt;
+  };
+  const save = (who: Claims | null, attempt: string, event = randomUUID()) => one<boolean>(who, `select public.record_download_save($1, $2)`, [attempt, event]);
+
+  // A pending (not yet verified) attempt cannot be "saved".
+  const pending = await issue(me, id);
+  await fails(save(me, pending), 'CN_RECEIPT_REQUIRED');
+  await one(me, `select public.finish_download($1, null, null, true)`, [pending]); // ends it (failed)
+  // Two verified receipts of one order.
+  const first = await receive();
+  const second = await receive();
+  // Distinct, realistic times (the steps above ran within the same millisecond): request, then receipt 30 s later.
+  await db.query(`update public.download_attempts set created_at = now() - interval '2 hours', received_at = now() - interval '2 hours' + interval '30 seconds' where id = $1`, [first]);
+  await db.query(`update public.download_attempts set created_at = now() - interval '1 hour', received_at = now() - interval '1 hour' + interval '30 seconds' where id = $1`, [second]);
+  await db.query(`update public.download_attempts set created_at = now() - interval '3 hours' where id = $1`, [pending]);
+  const snapshot = async () => JSON.stringify([
+    (await db.query(`select id, status, first_receipt_at, refund_requested_at from public.orders where id = $1`, [id])).rows,
+    (await db.query(`select id, state, received_at from public.download_attempts where order_id = $1 order by id`, [id])).rows]);
+  const before = await snapshot();
+
+  // Forged and cross-customer reports are refused; nothing is recorded.
+  await fails(as(null, `select public.record_download_save($1, $2)`, [second, randomUUID()]), 'permission denied');
+  await fails(save(google(other), second), 'CN_ATTEMPT_NOT_FOUND');          // another customer
+  await fails(save(google(reader), second), 'CN_ATTEMPT_OTHER_SESSION');      // same customer, another session/device
+  await fails(save(me, randomUUID()), 'CN_ATTEMPT_NOT_FOUND');                // no such attempt
+  await fails(as(me, `select public.record_download_save($1, null)`, [second]), 'CN_ATTEMPT_NOT_FOUND');
+  await fails(as(me, `insert into public.download_save_events (attempt_id, order_id, user_id, client_event) values ($1, $2, $3, gen_random_uuid())`, [second, id, reader]), 'permission denied');
+  await fails(as(me, `select * from public.download_save_events`), 'permission denied');
+  assert.equal(Number((await db.query<{ n: number }>(`select count(*)::int as n from public.download_save_events`)).rows[0].n), 0);
+
+  // One click, retried with the same event id: one row. A second deliberate click: a second row.
+  const click = randomUUID();
+  assert.equal(await save(me, second, click), true);
+  assert.equal(await save(me, second, click), true);
+  assert.equal(Number((await db.query<{ n: number }>(`select count(*)::int as n from public.download_save_events`)).rows[0].n), 1);
+  // Rows are append-only and minimal (ids and time only).
+  const [row] = (await db.query<Record<string, unknown>>(`select * from public.download_save_events`)).rows;
+  assert.deepEqual(Object.keys(row).sort(), ['attempt_id', 'client_event', 'id', 'order_id', 'reported_at', 'user_id']);
+  await fails(db.query(`delete from public.download_save_events`), 'CN_APPEND_ONLY');
+  await fails(db.query(`update public.download_save_events set reported_at = now()`), 'CN_APPEND_ONLY');
+  // Saving changed no order or attempt and created no attempt; refund state is untouched.
+  assert.equal(await snapshot(), before);
+
+  const activity = (who: Claims, a: { customer?: string | null; search?: string | null; result?: string | null; asc?: boolean; offset?: number; limit?: number } = {}) =>
+    one<Record<string, any>>(who, `select public.studio_download_activity(current_date - 1, current_date + 1, null, $1, $2, $3::uuid, $4, $5, $6)`,
+      [a.result ?? null, a.search ?? null, a.customer ?? null, a.asc ?? true, a.offset ?? 0, a.limit ?? 25]);
+  const customers = (who: Claims) => one<Record<string, any>>(who, `select public.studio_download_customers(current_date - 1, current_date + 1)`);
+  // Access: signed out, customers and aal1 operators get nothing.
+  await fails(as(null, `select public.studio_download_activity(current_date, current_date)`), 'permission denied');
+  await fails(activity(me), 'CN_ADMIN_REQUIRED');
+  await fails(activity(google(admin)), 'CN_ADMIN_REQUIRED');
+
+  // The owner's example: 1 order, 2 verified attempts (+ the failed one), 2 receipts, and a separate save-click event.
+  const c = await customers(staff);
+  const mine = c.rows.find((r: any) => r.id === reader);
+  assert.deepEqual([mine.orders, mine.attempts, mine.verified], [1, 3, 2]);
+  const verifiedOnly = await one<Record<string, any>>(staff, `select public.studio_download_customers(current_date - 1, current_date + 1, null, 'verified')`);
+  assert.deepEqual(verifiedOnly.totals, { customers: 1, orders: 1, attempts: 2, verified: 2 });
+  const timeline = await activity(staff, { result: 'verified' });
+  assert.deepEqual(timeline.counts, { events: 5, requests: 2, receipts: 2, saves: 1 });
+  assert.deepEqual(timeline.rows.map((r: any) => r.kind), ['request', 'receipt', 'request', 'receipt', 'save']);
+  assert.ok(timeline.rows.every((r: any, i: number) => i === 0 || Date.parse(r.at) >= Date.parse(timeline.rows[i - 1].at)), 'chronological');
+  assert.equal(timeline.rows[4].attempt_id, second);
+  assert.equal(timeline.rows[4].customer.id, reader);
+  assert.ok(timeline.saves_since);
+  // All results: the failed attempt adds its request only.
+  assert.deepEqual((await activity(staff)).counts, { events: 6, requests: 3, receipts: 2, saves: 1 });
+  // Repeated clicks are separate events; newest first on request; paging covers every event without overlap.
+  for (let i = 0; i < 24; i++) assert.equal(await save(me, first), true);
+  const all = await activity(staff);
+  assert.deepEqual(all.counts, { events: 30, requests: 3, receipts: 2, saves: 25 });
+  const p1 = await activity(staff, { limit: 25 });
+  const p2 = await activity(staff, { offset: 25, limit: 25 });
+  assert.deepEqual([p1.rows.length, p2.rows.length], [25, 5]);
+  assert.equal(new Set([...p1.rows, ...p2.rows].map((r: any) => `${r.kind}:${r.id}`)).size, 30);
+  const desc = await activity(staff, { asc: false, limit: 100 });
+  assert.deepEqual(desc.rows.map((r: any) => `${r.kind}:${r.id}`), [...p1.rows, ...p2.rows].map((r: any) => `${r.kind}:${r.id}`).reverse());
+  // Filters: customer and search apply; another customer's search finds nothing.
+  assert.equal((await activity(staff, { customer: reader })).total, 30);
+  assert.equal((await activity(staff, { customer: other })).total, 0);
+  assert.equal((await activity(staff, { search: 'no-such-customer' })).total, 0);
+  // Cap: at most 50 clicks per attempt; beyond that the report is refused quietly (false), not an error.
+  for (let i = 0; i < 26; i++) await save(me, first);
+  assert.equal(await save(me, first), false);
+  assert.equal(Number((await db.query<{ n: number }>(`select count(*)::int as n from public.download_save_events where attempt_id = $1`, [first])).rows[0].n), 50);
+  // Still: no new attempt, and the order and attempts are unchanged.
+  assert.equal(await snapshot(), before);
+  await db.close();
+});

@@ -2,14 +2,40 @@
 
 Updated 2026-12-13 (Asia/Seoul), session 51.
 
-## Session 51 follow-up: diary catalog sidebar and storefront wrapping (DEC-081; local, not released)
+## Studio → 다운로드: who downloaded, how often, and the activity timeline (DEC-082)
+- **New:**
+  - A 사용자 column (name over email).
+  - Search by name, email or order number, and a 결과 filter.
+  - 사용자별 합계 with its scope line.
+  - 시도 보기, which keeps the filters.
+  - A 활동 기록 timeline (파일 받기 요청 / 파일 수신 완료 from the server, PDF 저장 클릭 from the browser) with precise KST times, both orders and paging.
+  - The customer's 'PDF 저장' button now reports each click (fire and forget, one retry with the same id, silent on failure).
+- **Migration 15: applied in production 2026-12-13 (owner-reported; the agent ran no production SQL).** The owner's after-check `supabase/checks/studio_download_customers_state.sql` returned exactly functions=true, save_table_rls=true, authenticated_calls=true, anon_calls=false, authenticated_calls_helpers=false, api_reads_table=false, save_events=0 (the expected values). The file is `supabase/migrations/20261225000000_studio_download_customers.sql` (runbook SUPABASE_SETUP §1.13); the pre-check output was not reported.
+- **Files:**
+  - Code: `lib/admin/downloads.ts`, `components/studio-views.tsx` (DownloadsView, ActivityTimeline, Pager `param`), `app/studio/[[...section]]/page.tsx`, `app/api/downloads/route.ts` (action `saved`), `components/download.tsx` (`reportSaves`), `app/orders/[id]/page.tsx`, `lib/commerce/errors.ts`, the demo fixture and page, and CSS.
+  - Local mock: the four new RPCs.
+  - Tests: `tests/studio-downloads.test.ts`, database DL-CUSTOMERS-01 and DL-ACTIVITY-01, the migration 15 check test, browser STUDIO-DL-01 and DL-01 (extended), `tests/review/downloads.review.ts` and `tests/support/download-fixture.mjs`.
+- **Checks:** see VALIDATION, “Studio → 다운로드”.
+
+## Catalog, grid and storefront wrapping release (2026-12-13)
+- **Commits on main** (owner noreply identity, no AI co-author): `26ee7ec` (DEC-080 composition grid, DEC-081 catalog sidebar/panel, 필터 초기화, storefront wrapping) and `57135e9`. The production check of `26ee7ec` found the diary page heading wrapping as “다이어리 1년 / · 만년형” at 390 px (h1 and related-edition names were outside `Ko`; neither local audit read them). `57135e9` adds `Intro koTitle` (diary product pages only) and `Ko` on related names; the audits now read the h1 and two diary product pages. Before pushing `57135e9`: unit 187/187, typecheck, build, browser 40/40 (`browser-full-14.log`), storefront-wrap (now incl. product pages), diary wrap audit, catalog and grid review tests all clean.
+- **Vercel:** success for both commits; coconenne.net served the new markup (checked by GET).
+- **Production check of `57135e9`** (headless Chromium, signed out, GET pages and filter links only; no forms, orders, SQL or data changes): 77/77 (`test-logs/session51/prod-catalog-2.log`, screenshots `review-shots/production-session51-catalog/`).
+  - /diaries at 390×844, 768×1024, 1000×800, 1440×900 and 1280×600: sidebar from 1000, panel below; 11 products; all images load; no overflow. Short window: sidebar sticks at 16 px and its last filter is reachable.
+  - Desktop: 3년 + 날짜형 + 로즈 베이지 → 1 card; reload restores; back/back/forward/forward; removing 날짜형 leaves 2 cards, each opening a 3년 로즈 베이지 product; 필터 초기화 hidden with no filter, shown with one, quiet style, 44 px, focus ring by Tab, Enter resets to 11 and it disappears; empty result (만년형 + 2028년) and reset from it; card hover preview.
+  - Phone (390, touch emulated): panel stays open while choosing; reset in the panel restores 11, panel stays open, reset disappears; “결과 1개 보기” closes and focuses the results; Escape returns focus to 필터.
+  - Grids: diary-000044 (5년 날짜형) and diary-000007 (1년 만년형) at 1440/1000 two columns, 페이지 이동 bottom-left, 2월 29일 bottom-right on 000044; at 390 one column ending 페이지 이동 (, 2월 29일).
+  - Wrapping at 390 and 1440 on /, /diaries, /books, /books/bimoji-monthly-01, /free-workbook, /fonts/fumiune and /products/diary-000007: no in-word breaks, no line starting with “·”, no dangling 수/것/때; images load; no overflow. No page errors or failed requests.
+- **Not checked:** Safari/WebKit, real phones, signed-in pages. The pre-existing 2 px header overflow at 320 px remains.
+
+## Session 51 follow-up: diary catalog sidebar and storefront wrapping (DEC-081; released 26ee7ec + 57135e9)
 - **Catalog:** /diaries has a left filter sidebar from 900 px and a “필터” panel below it (`components/filter-panel.tsx`), sharing one filter model; URL-only state, same links and grouping. Grid: 3 columns only when cards stay ≥ 13.5rem, else 2.
 - **필터 초기화:** the reset action (formerly “모두 지우기”) is a quiet text link with a small inline-SVG reset icon (`components/reset-icon.tsx`; the site has no icon library), set apart after the applied-filter chips and in the phone panel; shown whenever at least one filter is active (previously two or more), 44 px tall, keyboard focus ring; still links to `/diaries`. Catalog test checks its style, spacing, focus, keyboard and mouse reset of combined filters, full results restored, and that the panel stays open after reset.
 - **Wrapping:** `.koProse` now on the public storefront pages (not Studio, checkout, account, orders, or the workbook order form); `Ko` on cards, workbook captions/usage and “-ㄹ 수 있습니다” ledes; `keepTogether` gained the “word ·” and “noun + number-counter” rules.
 - **Checks:** unit 187/187, typecheck/build clean, browser 40/40, catalog and storefront-wrap review tests, diary wrap audit and composition grid re-run clean; after 필터 초기화: unit 187/187, typecheck, build, browser 40/40 (`browser-full-13.log`), catalog (`catalog-9.log`), grid and storefront-wrap re-run clean. Owner screenshots `review-shots/catalog-filters-owner-review/` (05–07 refreshed, 09–10 added).
 - **Not done:** no commit, push or deploy; Safari and real phones not checked. The 320 px header overflow (2 px) remains, out of scope.
 
-## Session 51 follow-up: “안에 담긴 구성” two-column grid (DEC-080; local, not released)
+## Session 51 follow-up: “안에 담긴 구성” two-column grid (DEC-080; released 26ee7ec)
 - **Change:** the section is a grid of at most two columns, decided by the list's width (two from about 1000 px; 768 px and phones stay single-column). Order fixed by item id in `lib/diary-previews.ts`: 기록 페이지, 하루·해마다, 시작할 때, 마지막에, 페이지 이동, then 2월 29일 (dated 2–5-year). No item spans both columns: desktop's last row is 페이지 이동 | 2월 29일, or 페이지 이동 alone on the left. Bullets replaced by subtle top rules. Wording, labels, phrase protection and every other section unchanged.
 - **Checks:** unit 186/186, typecheck/build clean, browser 40/40, grid review test (11 editions × 5 widths) and wrapping audit clean. Desktop section 435 / 459 px vs 479 / 590 px live (1년 만년형 / 5년 날짜형, 1440 px). Screenshots `review-shots/diary-contents-grid-owner-review/`.
 - **Not done:** no commit, push or deploy; Safari and real phones not checked.

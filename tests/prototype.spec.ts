@@ -1050,12 +1050,12 @@ test('DL-01: paid PDF larger than 4.5 MB goes browser -> signed Storage URL, nev
   const app = 'http://127.0.0.1:3277';
   const mock = 'http://127.0.0.1:54329';
   const control = (body: object) => fetch(`${mock}/__control`, { method: 'POST', body: JSON.stringify(body) });
-  await control({ provider: 'google', resetMfa: true, withOrder: true, consent: false, rpc: [], storage: [] });
+  await control({ provider: 'google', resetMfa: true, withOrder: true, consent: false, rpc: [], storage: [], downloadSaves: [], saveFail: false });
   const context = await browser.newContext({ baseURL: app });
   const page = await context.newPage();
   const appBodies: number[] = [];
   page.on('response', async (response) => {
-    if (response.url().startsWith(`${app}/api/downloads`)) appBodies.push((await response.body()).length);
+    if (response.url().startsWith(`${app}/api/downloads`)) appBodies.push(await response.body().then((body) => body.length, () => 0));
   });
   const order = '/orders/5d6c9a43-8c7b-4a7f-9d3c-0d1e2f3a4b5c';
   await page.goto(`/login?next=${encodeURIComponent(order)}`);
@@ -1085,6 +1085,35 @@ test('DL-01: paid PDF larger than 4.5 MB goes browser -> signed Storage URL, nev
   const saved = await pdf;
   expect(saved.suggestedFilename()).toBe('coconenne-CN-261211-TEST0001.pdf');
   expect((await import('node:fs')).statSync((await saved.path())!).size).toBe(6 * 1024 * 1024);
+  // DEC-082: each 'PDF 저장' click is reported once for the verified attempt (client reported; never a new attempt).
+  const rpcCalls = async () => (await (await fetch(`${mock}/__state`)).json()).rpc.filter((call: { name: string }) => call.name !== 'studio_access');
+  const saves = async () => (await rpcCalls()).filter((call: { name: string }) => call.name === 'record_download_save');
+  await expect.poll(async () => (await saves()).length).toBe(1);
+  const again = page.waitForEvent('download', { timeout: 10_000 });
+  await page.getByRole('button', { name: 'PDF 저장' }).click();
+  await again;
+  await expect.poll(async () => (await saves()).length).toBe(2);
+  const [one, two] = await saves();
+  expect(one.args.p_attempt).toBe('7f1e2d3c-4b5a-4968-8776-655443322110');
+  expect(one.args.p_event).toMatch(/^[0-9a-f-]{36}$/);
+  expect(two.args.p_event).not.toBe(one.args.p_event); // separate clicks are separate events
+  expect(Object.keys(one.args).sort()).toEqual(['p_attempt', 'p_event']); // nothing else is sent
+  expect((await rpcCalls()).filter((call: { name: string }) => call.name !== 'record_download_save').map((call: { name: string }) => call.name))
+    .toEqual(['issue_download', 'begin_download', 'finish_download']); // no new attempt
+  expect((await (await fetch(`${mock}/__state`)).json()).downloadSaves).toHaveLength(2);
+  // A failing report: the PDF is still saved, the same click id is retried once, and nothing breaks on the page.
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await control({ saveFail: true });
+  const third = page.waitForEvent('download', { timeout: 10_000 });
+  await page.getByRole('button', { name: 'PDF 저장' }).click();
+  expect((await third).suggestedFilename()).toBe('coconenne-CN-261211-TEST0001.pdf');
+  await expect.poll(async () => (await saves()).length).toBe(4);
+  const [, , retryA, retryB] = await saves();
+  expect(retryA.args.p_event).toBe(retryB.args.p_event); // a retry, not a new click
+  expect(errors).toEqual([]);
+  await expect(page.locator('main').getByRole('status')).toContainText('전체 파일을 수신했습니다');
+  await control({ saveFail: false });
   await context.close();
 });
 
@@ -5387,5 +5416,173 @@ test('STUDIO-LIST-01: product list — canonical URLs and the edit route, contex
   } finally {
     await context.close();
     await control({ shop: 'reset', consent: false, grant: null, resetMfa: true });
+  }
+});
+
+test('STUDIO-DL-01: downloads show who and how often — 사용자 column, activity timeline, search with result/date filters, per-customer totals, drill-down keeping filters, paging, missing identity, access and fallback (local mock)', async ({ browser }) => {
+  test.setTimeout(240_000);
+  const app = 'http://127.0.0.1:3277';
+  const mock = 'http://127.0.0.1:54329';
+  const control = (body: object) => fetch(`${mock}/__control`, { method: 'POST', body: JSON.stringify(body) });
+  const { syntheticDownloadAttempts, syntheticSaves, syntheticCustomers: c } = await import('./support/download-fixture.mjs');
+  const seeded = syntheticDownloadAttempts();
+  await control({ provider: 'google', resetMfa: true, grant: null, products: [], rpc: [], shop: 'reset', downloadsMissing: false, downloadAttempts: seeded, downloadSaves: syntheticSaves(seeded) });
+  const asked = async () => (await (await fetch(`${mock}/__state`)).json()).rpc.filter((call: { name: string }) => call.name.startsWith('studio_download_'));
+
+  // Signed out: login with the downloads screen as the return path; a customer gets 403 and no identity; no identity function called.
+  const anonymous = await browser.newContext({ baseURL: app });
+  const signedOut = await anonymous.request.get('/studio/downloads?q=haneul', { maxRedirects: 0 });
+  expect(signedOut.status()).toBe(307);
+  expect(signedOut.headers().location).toContain('/login?next=');
+  await anonymous.close();
+  const customer = await browser.newContext({ baseURL: app });
+  const customerPage = await customer.newPage();
+  await customerPage.goto('/login?next=%2F');
+  await customerPage.getByRole('button', { name: 'Google로 계속하기' }).click();
+  await customerPage.waitForLoadState('networkidle');
+  expect((await customerPage.goto('/studio/downloads'))?.status()).toBe(403);
+  expect(await customerPage.locator('main').innerText()).not.toMatch(/example\.test|TEST 합성/);
+  await customer.close();
+  expect(await asked()).toEqual([]);
+  // A direct call without an operator session is refused by the function itself (mirrors CN_ADMIN_REQUIRED in SQL).
+  const direct = await fetch(`${mock}/rest/v1/rpc/studio_download_customers`, { method: 'POST', body: JSON.stringify({ p_from: '2026-01-01', p_to: '2026-12-31', p_offset: 0, p_limit: 25 }) });
+  expect(direct.ok).toBe(false);
+  expect(JSON.stringify(await direct.json())).not.toContain('example.test');
+
+  const { context, page } = await operatorPage(browser, app, '/studio/downloads');
+  try {
+    await page.goto('/studio/downloads');
+    const totals = page.locator('[data-download-totals]');
+    // 36 attempts by 5 customers on 6 orders, 3 verified receipts; all identities are shown, missing ones said plainly.
+    await expect(totals).toContainText('사용자 5명');
+    await expect(totals).toContainText('주문 6건');
+    await expect(totals).toContainText('다운로드 시도 36건');
+    await expect(totals).toContainText('전체 파일 수신 확인 3건');
+    await expect(page.locator('[data-download-scope]')).toContainText('최근 30일');
+    const customerRows = page.locator('[data-download-customers] tbody tr');
+    await expect(customerRows).toHaveCount(5);
+    const kim = page.locator(`[data-customer-row="${c.kim.id}"]`);
+    await expect(kim.locator('td')).toHaveText(['2건', '3건', '2건', /\d{1,2}\.\d{1,2} \d{2}:\d{2}/, '시도 보기']);
+    await expect(page.locator(`[data-customer-row="${c.noName.id}"]`)).toContainText('이름 없음');
+    await expect(page.locator(`[data-customer-row="${c.noEmail.id}"]`)).toContainText('이메일 없음');
+    const attempts = page.locator('[data-download-attempts]');
+    await expect(attempts.getByRole('columnheader')).toHaveText(['주문', '사용자', '교재', /시도 시각/, '결과', '수신 확인 시각']);
+    await expect(attempts.locator('tbody tr')).toHaveCount(25);
+    await expect(attempts.getByRole('navigation', { name: '목록 페이지' })).toBeVisible();
+
+    // Search by order number: one order received twice → 1 order, 2 attempts, 2 receipts.
+    await page.getByRole('searchbox', { name: '사용자·주문 검색' }).fill('testa001');
+    await page.getByRole('button', { name: '필터 적용' }).click();
+    await expect(page).toHaveURL(/q=testa001/);
+    await expect(totals).toContainText('사용자 1명');
+    await expect(totals).toContainText('주문 1건');
+    await expect(totals).toContainText('다운로드 시도 2건');
+    await expect(totals).toContainText('전체 파일 수신 확인 2건');
+    await expect(page.locator('[data-download-scope]')).toContainText('검색: “testa001”');
+    await expect(page.getByText('위 지표는 기간·교재 기준이며')).toBeVisible();
+
+    // Search by email combined with the result filter and a 7-day range.
+    await page.goto('/studio/downloads?range=7d&q=HANEUL.TEST&result=unverified');
+    await expect(totals).toContainText('다운로드 시도 1건');
+    await expect(attempts.locator('tbody tr')).toHaveCount(1);
+    await expect(attempts.locator('tbody tr')).toContainText('CN-261202-TESTA002');
+    await expect(page.locator('[data-download-scope]')).toContainText('결과: 확인 없이 종료');
+    // Name search, case and spacing tolerant; a search with no match says so.
+    await page.goto('/studio/downloads?q=%20%20TEST%20%ED%95%A9%EC%84%B1%20%EC%B5%9C%EB%85%B8%EC%9D%84%20');
+    await expect(totals).toContainText('다운로드 시도 30건');
+    await page.goto('/studio/downloads?q=nobody');
+    await expect(page.getByText('조건에 맞는 사용자가 없습니다.')).toBeVisible();
+    await expect(page.getByText('조건에 맞는 다운로드 시도가 없습니다.')).toBeVisible();
+
+    // Drill-down keeps range, result and search; "모든 사용자 보기" removes only the customer.
+    await page.goto('/studio/downloads?range=30d&result=unverified');
+    await page.locator(`[data-customer-row="${c.busy.id}"]`).getByRole('link', { name: /시도 보기/ }).click();
+    await expect(page).toHaveURL(new RegExp(`result=unverified.*customer=${c.busy.id}|customer=${c.busy.id}.*result=unverified`));
+    await expect(page.locator('[data-selected-customer]')).toContainText('TEST 합성 최노을');
+    await expect(attempts.locator('tbody tr')).toHaveCount(25);
+    await expect(page.locator(`[data-customer-row="${c.busy.id}"]`)).toHaveAttribute('aria-current', 'true');
+    // Page 2 of that customer's 30 attempts keeps every filter.
+    await attempts.getByRole('navigation', { name: '목록 페이지' }).getByRole('link', { name: '2' }).click();
+    await expect(page).toHaveURL(/page=2/);
+    await expect(page).toHaveURL(/customer=/);
+    await expect(page).toHaveURL(/result=unverified/);
+    await expect(attempts.locator('tbody tr')).toHaveCount(5);
+    await expect(attempts.locator('tbody tr')).toContainText(Array(5).fill('noeul.test@example.test'));
+    await page.locator('[data-selected-customer]').getByRole('link', { name: '모든 사용자 보기' }).click();
+    await expect(page).not.toHaveURL(/customer=/);
+    await expect(page).toHaveURL(/result=unverified/);
+    // A malformed customer id is ignored rather than sent to the database.
+    await control({ rpc: [] });
+    await page.goto(`/studio/downloads?customer=not-a-uuid&q=${'%27'.repeat(3)}`);
+    expect((await asked()).every((call: { args: Record<string, unknown> }) => call.args.p_customer === null)).toBe(true);
+
+    // Activity timeline, from one customer's attempts, keeping every filter.
+    await page.goto(`/studio/downloads?range=30d&q=testa001&customer=${c.kim.id}`);
+    await expect(totals).toContainText('주문 1건');
+    await expect(totals).toContainText('다운로드 시도 2건');
+    await expect(totals).toContainText('전체 파일 수신 확인 2건');
+    await page.locator('[data-selected-customer]').getByRole('link', { name: '이 사용자의 활동 기록 보기' }).click();
+    await expect(page).toHaveURL(/view=activity/);
+    for (const kept of ['range=30d', 'q=testa001', `customer=${c.kim.id}`]) await expect(page).toHaveURL(new RegExp(kept));
+    const counts = page.locator('[data-activity-counts]');
+    // 1 order, 2 attempts, 2 receipts — plus one separate PDF 저장 click event.
+    await expect(counts).toContainText('활동 5건 = 파일 받기 요청 2건 + 파일 수신 완료 2건 + PDF 저장 클릭 1건');
+    const events = page.locator('[data-activity] tbody tr');
+    await expect(events).toHaveCount(5);
+    expect(await events.evaluateAll((rows) => rows.map((row) => row.getAttribute('data-activity-kind')))).toEqual(['request', 'receipt', 'request', 'receipt', 'save']);
+    const times = await events.locator('time').evaluateAll((els) => els.map((el) => el.getAttribute('datetime')!));
+    expect(times).toEqual([...times].sort());
+    await expect(events.first().locator('time')).toHaveText(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} KST$/);
+    const saveRow = page.locator('[data-activity-kind="save"]');
+    await expect(saveRow).toContainText('PDF 저장 클릭');
+    await expect(saveRow).toContainText('브라우저 보고');
+    await expect(saveRow).toContainText('저장 여부 모름');
+    await expect(page.locator('[data-activity-kind="receipt"]').first()).toContainText('서버 검증');
+    await expect(page.locator('[data-save-note]')).toContainText('파일이 기기에 저장되었다는 뜻이 아닙니다');
+    await expect(page.locator('[data-save-note]')).toContainText('그 이전의 클릭은 남아 있지 않습니다');
+    // Newest first, then back; the filters stay.
+    await page.getByRole('link', { name: '최신순으로 보기' }).click();
+    await expect(page).toHaveURL(/order=newest/);
+    expect(await events.evaluateAll((rows) => rows.map((row) => row.getAttribute('data-activity-kind')))).toEqual(['save', 'receipt', 'request', 'receipt', 'request']);
+    await expect(page).toHaveURL(/q=testa001/);
+    // Paging across the full set: 30 events of one customer → 25 + 5, page 2 keeps the view and filters.
+    await page.goto(`/studio/downloads?result=unverified&customer=${c.busy.id}&view=activity`);
+    await expect(counts).toContainText('활동 30건');
+    await expect(events).toHaveCount(25);
+    await page.getByRole('navigation', { name: '활동 기록 페이지' }).getByRole('link', { name: '2' }).click();
+    await expect(page).toHaveURL(/page=2/);
+    await expect(page).toHaveURL(/view=activity/);
+    await expect(page).toHaveURL(/result=unverified/);
+    await expect(events).toHaveCount(5);
+    // Back to the attempt list keeps the filters.
+    await page.getByRole('navigation', { name: '다운로드 기록 보기 방식' }).getByRole('link', { name: '시도 목록' }).click();
+    await expect(page).not.toHaveURL(/view=activity/);
+    await expect(page).toHaveURL(new RegExp(`customer=${c.busy.id}`));
+    await expect(attempts.locator('tbody tr')).toHaveCount(25);
+    await page.setViewportSize({ width: 360, height: 800 });
+    await page.goto(`/studio/downloads?customer=${c.kim.id}&view=activity`);
+    await expect(events).toHaveCount(6);
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    // 360 px: no page overflow; the long email wraps inside its cell.
+    await page.setViewportSize({ width: 360, height: 800 });
+    await page.goto('/studio/downloads');
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+    const longEmail = page.locator(`[data-customer-row="${c.long.id}"]`).getByText(c.long.email);
+    await expect(longEmail).toBeVisible();
+    expect((await longEmail.boundingBox())!.width).toBeLessThanOrEqual(360);
+
+    // A database without migration 15: the list still loads (without identities) and the totals explain why.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await control({ downloadsMissing: true });
+    await page.goto('/studio/downloads');
+    await expect(page.getByText('데이터베이스 마이그레이션 15를 적용한 뒤 표시됩니다')).toBeVisible();
+    await expect(page.locator('[data-download-attempts]')).toBeVisible();
+    await page.goto('/studio/downloads?view=activity');
+    await expect(page.getByText('활동 기록은 데이터베이스 마이그레이션 15를 적용한 뒤 표시됩니다.')).toBeVisible();
+  } finally {
+    await context.close();
+    await control({ shop: 'reset', grant: null, resetMfa: true, downloadsMissing: false, downloadAttempts: [], downloadSaves: [] });
   }
 });

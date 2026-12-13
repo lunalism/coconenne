@@ -21,6 +21,9 @@ const SIGNED_URL_SECONDS = 60;
  *               Storage URL created with the secret key for exactly that object
  *   finish   -> public.finish_download: counts only an exact length + SHA-256
  *               acknowledgement for a transferring attempt of a still-paid order
+ *   saved    -> public.record_download_save: the customer pressed 'PDF 저장' for their own verified attempt in
+ *               this session (client reported, DEC-082). `event` is the click's random id, so a retry is recorded
+ *               once. Nothing else is sent or stored; the save itself never depends on this call.
  * getSession() confirms the session with the Auth server first, and every SQL
  * function rejects tokens whose session was signed out.
  */
@@ -67,6 +70,12 @@ export async function POST(request: Request) {
       p_failed: failed,
     });
     return error ? fail(errorCode(error)) : json({ verified: verified === true });
+  }
+
+  if (data.action === 'saved') {
+    if (typeof data.event !== 'string' || !isUuid(data.event)) return json({ error: '잘못된 요청입니다.' }, 400);
+    const { data: recorded, error } = await supabase.rpc('record_download_save', { p_attempt: data.id, p_event: data.event });
+    return error ? fail(errorCode(error)) : json({ recorded: recorded === true });
   }
 
   return json({ error: '잘못된 요청입니다.' }, 400);

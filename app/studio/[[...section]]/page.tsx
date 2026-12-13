@@ -6,7 +6,7 @@ import { StudioShell } from '@/components/studio-shell';
 import { StudioSkeleton } from '@/components/studio-skeleton';
 import {
   AuditView, DownloadsView, href, OrdersView, ProductsView, SummaryView, type ProductDetail,
-  type AttemptListRow, type AuditListRow, type List, type Metrics, type OrderListRow,
+  type ActivityList, type AttemptListRow, type AuditListRow, type List, type Metrics, type OrderListRow,
 } from '@/components/studio-views';
 import { auditKinds } from '@/lib/admin/audit';
 import { expiryStatus } from '@/lib/admin/expiry';
@@ -14,7 +14,8 @@ import type { StudioMetrics } from '@/lib/admin/metrics';
 import { studioOrderPath, studioPath, studioSections } from '@/lib/admin/paths';
 import { canonicalQuery, isEditSlug, listUrl, parseFilter, type ProductFilter } from '@/lib/admin/product-filters';
 import type { CategoryRow } from '@/lib/admin/products';
-import { lastPage, pageRows, parsePage, parseSort } from '@/lib/admin/list';
+import { lastPage, PAGE_SIZE, pageRows, parsePage, parseSort } from '@/lib/admin/list';
+import { parseDownloadFilter, type Activity, type AttemptRpcRow, type CustomerTotals } from '@/lib/admin/downloads';
 import { parseRange, rangeQuery } from '@/lib/admin/range';
 import { analyticsStatus, visitorAnalytics } from '@/lib/analytics/server';
 import { AnalyticsStatusView, VisitorCountries, VisitorsView } from '@/components/studio-visitors';
@@ -39,7 +40,8 @@ const descriptions: Record<string, string> = {
 };
 
 type Query = { error?: string; saved?: string; edit?: string; tab?: string; created?: string; category?: string; format?: string; year?: string; colour?: string; kind?: string; range?: string; from?: string; to?: string; product?: string; status?: string; open?: string; page?: string; sort?: string;
-  price?: string; ready?: string; duration?: string; series?: string; target?: string; explain?: string; month?: string };
+  price?: string; ready?: string; duration?: string; series?: string; target?: string; explain?: string; month?: string;
+  q?: string; result?: string; customer?: string; cpage?: string };
 type Tone = AttemptListRow['tone'];
 const code = (error: { code?: string; message?: string } | null) =>
   /CN_[A-Z_]+/.exec(error?.message ?? '')?.[0] ?? error?.code ?? 'unknown';
@@ -204,22 +206,75 @@ async function StudioData({ section: key, supabase, query, products: productCont
   }
 
   if (active.key === 'downloads') {
+    // Who downloaded and how often (DEC-082, migration 15): attempts with the order's customer, and per-customer
+    // totals over every matching attempt, from two operator-only SQL functions (no per-row queries). Before migration
+    // 15 is applied the list falls back to the earlier query without identities, and the totals say why.
     const sort = parseSort('downloads', query.sort);
-    const { data, error, count, page: shown } = await paged(page, (from, to) => {
-      let request = supabase.from('download_attempts')
-        .select('id, state, created_at, expires_at, received_at, orders!inner(order_number, title_snapshot, product_id)', { count: 'exact' })
-        .gte('created_at', range.start).lt('created_at', range.end);
-      if (productRow) request = request.eq('orders.product_id', productRow.id);
-      return request.order(sort.column, { ascending: sort.ascending }).order('id', { ascending: sort.ascending }).range(from, to)
-        .overrideTypes<{ id: string; state: 'issued' | 'transferring' | 'receipt_verified' | 'failed' | 'ambiguous'; created_at: string; expires_at: string; received_at: string | null;
-          orders: { order_number: string; title_snapshot: string } }[], { merge: false }>();
-    });
-    const list: List<AttemptListRow> = error ? { ok: false, code: code(error) } : {
-      ok: true, total: count ?? 0, page: shown,
-      rows: (data ?? []).map((row) => ({ id: row.id, order_number: row.orders.order_number, title: row.orders.title_snapshot,
-        outcome: attemptStateLabel(row), tone: attemptTone(row.state, row.expires_at), created_at: row.created_at, received_at: row.received_at })),
-    };
-    body = <DownloadsView base={base} range={range} result={metrics} products={products} product={product} sort={sort.key} list={list} />;
+    const filter = parseDownloadFilter(query as Record<string, unknown>);
+    const args = { p_from: range.from, p_to: range.to, p_product: filterProduct || null, p_result: filter.result || null,
+      p_search: filter.search || null, p_customer: filter.customer || null };
+    const readAttempts = (n: number) => supabase.rpc('studio_download_attempts', { ...args, p_ascending: sort.ascending,
+      p_offset: pageRows(n).from, p_limit: PAGE_SIZE }).then(({ data, error }) => ({ data: data as { total: number; rows: AttemptRpcRow[] } | null, error }));
+    const readCustomers = (n: number) => supabase.rpc('studio_download_customers', { ...args, p_customer: null,
+      p_offset: pageRows(n).from, p_limit: PAGE_SIZE }).then(({ data, error }) => ({ data: data as CustomerTotals | null, error }));
+    const readActivity = (n: number) => supabase.rpc('studio_download_activity', { ...args, p_ascending: !filter.newestFirst,
+      p_offset: pageRows(n).from, p_limit: PAGE_SIZE }).then(({ data, error }) => ({ data: data as Activity | null, error }));
+    const timeline = filter.view === 'activity';
+    // The timeline replaces the attempt list; the attempt read then only serves the fallback check (one row).
+    let [attemptsRead, customersRead, activityRead] = await Promise.all([
+      timeline ? supabase.rpc('studio_download_attempts', { ...args, p_offset: 0, p_limit: 1 }).then(({ data, error }) => ({ data: data as { total: number; rows: AttemptRpcRow[] } | null, error }))
+        : readAttempts(page),
+      readCustomers(filter.customerPage), timeline ? readActivity(page) : Promise.resolve(null)]);
+    let shown = page; let customerPage = filter.customerPage;
+    if (activityRead && !activityRead.error && activityRead.data && activityRead.data.rows.length === 0 && activityRead.data.total > 0 && page > 1) {
+      shown = lastPage(activityRead.data.total); activityRead = await readActivity(shown);
+    }
+    // A page past the end (a stale link) is re-read as the last page, like every other Studio list.
+    if (!timeline && !attemptsRead.error && attemptsRead.data && attemptsRead.data.rows.length === 0 && attemptsRead.data.total > 0 && page > 1) {
+      shown = lastPage(attemptsRead.data.total); attemptsRead = await readAttempts(shown);
+    }
+    if (!customersRead.error && customersRead.data && customersRead.data.rows.length === 0 && customersRead.data.total > 0 && customerPage > 1) {
+      customerPage = lastPage(customersRead.data.total); customersRead = await readCustomers(customerPage);
+    }
+    const missing = (error: { code?: string; message?: string } | null) =>
+      !!error && (error.code === 'PGRST202' || error.code === '42883' || /Could not find the function/.test(error.message ?? ''));
+    let list: List<AttemptListRow>;
+    let identity = true;
+    if (missing(attemptsRead.error)) {
+      identity = false;
+      const { data, error, count, page: fallbackPage } = await paged(page, (from, to) => {
+        let request = supabase.from('download_attempts')
+          .select('id, state, created_at, expires_at, received_at, orders!inner(order_number, title_snapshot, product_id)', { count: 'exact' })
+          .gte('created_at', range.start).lt('created_at', range.end);
+        if (productRow) request = request.eq('orders.product_id', productRow.id);
+        return request.order(sort.column, { ascending: sort.ascending }).order('id', { ascending: sort.ascending }).range(from, to)
+          .overrideTypes<{ id: string; state: AttemptRpcRow['state']; created_at: string; expires_at: string; received_at: string | null;
+            orders: { order_number: string; title_snapshot: string } }[], { merge: false }>();
+      });
+      list = error ? { ok: false, code: code(error) } : {
+        ok: true, total: count ?? 0, page: fallbackPage,
+        rows: (data ?? []).map((row) => ({ id: row.id, order_number: row.orders.order_number, title: row.orders.title_snapshot, customer: null,
+          outcome: attemptStateLabel(row), tone: attemptTone(row.state, row.expires_at), created_at: row.created_at, received_at: row.received_at })),
+      };
+    } else {
+      list = attemptsRead.error || !attemptsRead.data ? { ok: false, code: code(attemptsRead.error) } : {
+        ok: true, total: attemptsRead.data.total, page: shown,
+        rows: attemptsRead.data.rows.map((row) => ({ id: row.id, order_number: row.order_number, title: row.title, customer: row.customer,
+          outcome: attemptStateLabel(row), tone: attemptTone(row.state, row.expires_at), created_at: row.created_at, received_at: row.received_at })),
+      };
+    }
+    const customers: { ok: true; data: CustomerTotals; page: number } | { ok: false; code: string } =
+      !identity ? { ok: false, code: 'CN_MIGRATION_15_PENDING' }
+        : customersRead.error || !customersRead.data ? { ok: false, code: code(customersRead.error) } : { ok: true, data: customersRead.data, page: customerPage };
+    const activity: ActivityList | null = !timeline ? null : !identity ? { ok: false, code: 'CN_MIGRATION_15_PENDING' }
+      : !activityRead || activityRead.error || !activityRead.data ? { ok: false, code: code(activityRead?.error ?? null) }
+      : { ok: true, data: activityRead.data, page: shown };
+    // The selected customer's identity comes from rows already read (no extra query).
+    const selected = !filter.customer ? null
+      : (list.ok ? list.rows.find((row) => row.customer?.id === filter.customer)?.customer : undefined)
+        ?? (activity?.ok ? activity.data.rows.find((row) => row.customer.id === filter.customer)?.customer : undefined) ?? null;
+    body = <DownloadsView base={base} range={range} result={metrics} products={products} product={product} sort={sort.key} list={list}
+      filter={filter} customers={customers} activity={activity} selected={selected} productTitle={productRow?.title ?? null} />;
   }
 
   if (active.key === 'audit') {

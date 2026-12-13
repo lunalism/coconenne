@@ -37,6 +37,17 @@ async function readAll(response: Response, expected: number | undefined, progres
   return bytes;
 }
 
+/**
+ * Reports one 'PDF 저장' click (DEC-082): fire and forget, after the save has already started, with one retry of the
+ * same click id on a network or server error. A failure is silent: it never blocks or undoes the save. The report
+ * says only that the button was pressed, not that a file was stored.
+ */
+function reportSave(endpoint: string, attempt: string) {
+  const body = JSON.stringify({ action: 'saved', id: attempt, event: crypto.randomUUID() });
+  const send = () => fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: true });
+  send().then((response) => (response.status >= 500 ? send() : response), () => send()).catch(() => undefined);
+}
+
 export type ConsentNotice = { id: string; title: string; body: string };
 
 /**
@@ -47,13 +58,16 @@ export type ConsentNotice = { id: string; title: string; body: string };
  * In production the customer accepts the owner-activated download notice and
  * its version id is recorded with the attempt.
  */
-export function Download({ order, endpoint, fileName, consent }: {
+export function Download({ order, endpoint, fileName, consent, reportSaves = false }: {
   order: string; endpoint: string; fileName: string; consent?: ConsentNotice;
+  /** Report each 'PDF 저장' click for the verified attempt (DEC-082); production only. */
+  reportSaves?: boolean;
 }) {
   const router = useRouter();
   const [agreed, setAgreed] = useState(false);
   const [status, setStatus] = useState('');
   const [file, setFile] = useState<Blob>();
+  const [received, setReceived] = useState<string>();
   const [busy, setBusy] = useState(false);
   const controller = useRef<AbortController | null>(null);
 
@@ -63,6 +77,7 @@ export function Download({ order, endpoint, fileName, consent }: {
     controller.current = transfer;
     setBusy(true);
     setFile(undefined);
+    setReceived(undefined);
     setStatus('파일을 수신하고 있습니다.');
     let attempt: { id: string; proof?: string } | undefined;
     let acknowledging = false;
@@ -87,6 +102,7 @@ export function Download({ order, endpoint, fileName, consent }: {
       const result = await (await post(endpoint, { action: 'finish', ...attempt, bytes: bytes.byteLength, digest }, transfer.signal)).json();
       if (!result.verified) throw new Error('전체 파일 수신을 확인할 수 없습니다. 내역을 확인해 주세요.');
       setFile(new Blob([bytes as BlobPart], { type: 'application/pdf' }));
+      setReceived(attempt?.id);
       setStatus('전체 파일을 수신했습니다. PDF 저장 버튼으로 파일을 저장할 수 있습니다.');
     } catch (error) {
       if (attempt && !acknowledging) {
@@ -110,6 +126,7 @@ export function Download({ order, endpoint, fileName, consent }: {
     link.download = fileName;
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    if (reportSaves && received) reportSave(endpoint, received);
   }
 
   return <div>

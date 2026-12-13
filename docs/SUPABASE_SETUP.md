@@ -255,6 +255,27 @@ Apply **after** §1.11 (migration 13). It adds `public.product_languages` (publi
 
 **If it fails:** state file still at the pre-check values: nothing changed, keep the error text. Mixed values: do not re-run the file (`create table` fails the second time); send the output.
 
+### 1.13 Migration 15 (who downloaded, how often, download activity timeline, DEC-082)
+**Applied in production 2026-12-13 (owner-reported; the agent ran no production SQL):** the state file returned `true, true, true, false, false, false, 0`. The text below is the runbook as written before applying.
+
+`supabase/migrations/20261225000000_studio_download_customers.sql`. **Why a migration:** a customer's email exists only in `auth.users`, which no API role can read; search, per-customer totals and the timeline must cover every matching record rather than the loaded page; and a “PDF 저장” click has no record today.
+
+It adds:
+- the private filter `private.studio_download_scope` (no API role may execute it);
+- three Studio readers, `public.studio_download_attempts`, `public.studio_download_customers` and `public.studio_download_activity`. They are security definer with `search_path = ''`, executable by `authenticated`, and each refuses anyone who is not a fully verified Studio operator (`public.is_admin()`: grant, aal2 and a registered Studio session) before reading anything;
+- the table `public.download_save_events` (RLS on, no API role may read or write it, append-only trigger) and `public.record_download_save`, which records one 'PDF 저장' click for the caller's own verified attempt from the same session, once per click id, at most 50 per attempt.
+
+No existing table, row, policy or function changes. Request and receipt events are read from `download_attempts`; nothing is copied or backfilled.
+
+**Compatibility with the deployed code (`57135e9`):** the deployed code calls none of these functions and reads none of the new table, so applying the migration changes nothing customers or Studio see until the new code is deployed. Apply **before** deploying the new code. If the new code ever ran without the migration, Studio would show the old attempt list with a note, and save reports would fail silently without blocking the PDF save.
+
+1. **Pre-check (read-only):** run `supabase/checks/studio_download_customers_state.sql` → `false, false, false, false, false, false, 0`.
+2. **Apply:** run the migration file whole, once, in SQL Editor. `create table` fails on a second run. If the pre-check had shown anything but the values above, stop.
+3. **Check (read-only):** the same state file → `true, true, true, false, false, false, 0`. The columns are functions, save_table_rls, authenticated_calls, anon_calls, authenticated_calls_helpers, api_reads_table and save_events.
+4. **Rollback (if wanted):** `drop function public.record_download_save(uuid, uuid); drop function public.studio_download_activity(date, date, text, text, text, uuid, boolean, integer, integer); drop function public.studio_download_attempts(date, date, text, text, text, uuid, boolean, integer, integer); drop function public.studio_download_customers(date, date, text, text, text, uuid, integer, integer); drop table public.download_save_events; drop function private.download_save_events_append_only(); drop function private.studio_download_scope(date, date, text, text, text, uuid);` (the table drop also removes its trigger).
+
+**If it fails:** if the state file still shows the pre-check values, nothing changed; keep the error text. If it shows mixed values, do not re-run the file; send the output.
+
 ## 2. Google Cloud OAuth client
 1. Google Cloud Console → **APIs & Services → OAuth consent screen**: user type External, app name `coconenne`, the owner's real support email and privacy policy URL, and scopes `openid`, `email`, `profile` only. Publish the app when ready. Testing mode limits sign-in to listed test users.
 2. **Credentials → Create credentials → OAuth client ID → Web application**:

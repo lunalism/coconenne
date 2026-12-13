@@ -18,6 +18,11 @@ const jwk = { ...publicKey.export({ format: 'jwk' }), kid, alg: 'ES256', use: 's
 
 const state = {
   provider: 'google', withOrder: false, consent: false, products: [], metricsFail: false,
+  // TEST ONLY (DEC-082): synthetic download attempts with customers for Studio → 다운로드, and a switch that answers like a
+  // database without migration 15 ({ downloadAttempts: [...], downloadsMissing: true } through /__control).
+  downloadAttempts: [], downloadsMissing: false,
+  // TEST ONLY: synthetic PDF 저장 clicks ({ id, attempt_id, reported_at }), recorded saves, and a switch that fails save reports.
+  downloadSaves: [], saveFail: false,
   // TEST ONLY: studio_access answers 500 (grant lookup failure).
   accessError: false,
   authorize: [], exchanges: [], logouts: [], rpc: [], storage: [], challenges: new Map(), sessions: new Map(), signed: new Map(),
@@ -572,6 +577,57 @@ createServer(async (request, response) => {
         recent_orders: [],
       });
     }
+    // Who downloaded and how often (public.studio_download_attempts / studio_download_customers, migration 15): operator
+    // only, same filters and counting as the SQL, over the synthetic state.downloadAttempts (TEST ONLY identities).
+    if (['/rest/v1/rpc/studio_download_attempts', '/rest/v1/rpc/studio_download_customers', '/rest/v1/rpc/studio_download_activity'].includes(path)) {
+      const args = JSON.parse(body || '{}');
+      const name = path.slice('/rest/v1/rpc/'.length);
+      state.rpc.push({ name, args });
+      if (state.downloadsMissing) return send(response, 404, { code: 'PGRST202', message: `Could not find the function public.${name}` });
+      if (!operator) return send(response, 400, { code: '42501', message: 'CN_ADMIN_REQUIRED' });
+      const start = Date.parse(`${args.p_from}T00:00:00+09:00`);
+      const end = Date.parse(`${args.p_to}T00:00:00+09:00`) + 86_400_000;
+      const needle = String(args.p_search ?? '').trim().toLowerCase();
+      const now = Date.now();
+      const result = (a) => (a.state === 'receipt_verified' ? 'verified'
+        : ['issued', 'transferring'].includes(a.state) && Date.parse(a.expires_at) > now ? 'pending' : 'unverified');
+      const scope = (customer) => state.downloadAttempts.filter((a) => Date.parse(a.created_at) >= start && Date.parse(a.created_at) < end
+        && (!args.p_product || a.product === args.p_product) && (!customer || a.customer.id === customer)
+        && (!args.p_result || result(a) === args.p_result)
+        && (!needle || [a.order_number, a.customer.name, a.customer.email].some((v) => v?.toLowerCase().includes(needle))));
+      if (name === 'studio_download_activity') {
+        const scoped = scope(args.p_customer);
+        const events = [];
+        for (const a of scoped) {
+          const { product, ...base } = a;
+          const row = { attempt_id: a.id, order_number: a.order_number, title: a.title, state: a.state, expires_at: a.expires_at, customer: a.customer };
+          events.push({ ...row, kind: 'request', rank: 1, id: a.id, at: a.created_at });
+          if (a.state === 'receipt_verified' && a.received_at) events.push({ ...row, kind: 'receipt', rank: 2, id: a.id, at: a.received_at });
+          for (const e of state.downloadSaves.filter((x) => x.attempt_id === a.id)) events.push({ ...row, kind: 'save', rank: 3, id: e.id, at: e.reported_at });
+          void base;
+        }
+        const dir = args.p_ascending === false ? -1 : 1;
+        events.sort((x, y) => dir * (x.at.localeCompare(y.at) || x.rank - y.rank || x.id.localeCompare(y.id)));
+        const count = (kind) => events.filter((e) => e.kind === kind).length;
+        return send(response, 200, { total: events.length, counts: { events: events.length, requests: count('request'), receipts: count('receipt'), saves: count('save') },
+          saves_since: state.downloadSaves.map((e) => e.reported_at).sort()[0] ?? null,
+          rows: events.slice(args.p_offset, args.p_offset + args.p_limit).map(({ rank, ...e }) => e) });
+      }
+      if (name === 'studio_download_attempts') {
+        const rows = scope(args.p_customer).sort((x, y) => (args.p_ascending ? 1 : -1) * (x.created_at.localeCompare(y.created_at) || x.id.localeCompare(y.id)));
+        return send(response, 200, { total: rows.length, rows: rows.slice(args.p_offset, args.p_offset + args.p_limit)
+          .map(({ product, ...row }) => row) });
+      }
+      const rows = scope(null);
+      const groups = new Map();
+      for (const a of rows) groups.set(a.customer.id, [...(groups.get(a.customer.id) ?? []), a]);
+      const customers = [...groups.values()].map((mine) => ({ ...mine[0].customer, orders: new Set(mine.map((a) => a.order_number)).size, attempts: mine.length,
+        verified: mine.filter((a) => a.state === 'receipt_verified').length,
+        last_received_at: mine.map((a) => a.received_at).filter(Boolean).sort().at(-1) ?? null, last_attempt_at: mine.map((a) => a.created_at).sort().at(-1) }))
+        .sort((x, y) => y.last_attempt_at.localeCompare(x.last_attempt_at) || x.id.localeCompare(y.id));
+      return send(response, 200, { total: customers.length, rows: customers.slice(args.p_offset, args.p_offset + args.p_limit), totals: {
+        customers: customers.length, orders: new Set(rows.map((a) => a.order_number)).size, attempts: rows.length, verified: rows.filter((a) => a.state === 'receipt_verified').length } });
+    }
     if (path === '/rest/v1/audit_events' && request.method === 'GET') {
       // PostgREST shape: ?kind=eq.…, ?order=id.desc|asc, ?offset=&limit=, and with Prefer: count=exact a Content-Range total.
       const kind = url.searchParams.get('kind')?.replace(/^eq\./, '');
@@ -597,6 +653,15 @@ createServer(async (request, response) => {
       }
       if (name === 'begin_download') return send(response, 200, [{ object_path: 'test/synthetic.pdf', byte_length: pdf.length, sha256: pdfSha, expires_at: new Date(Date.now() + 300_000).toISOString() }]);
       if (name === 'finish_download') return send(response, 200, args.p_bytes === pdf.length && args.p_digest === pdfSha && !args.p_failed);
+      // PDF 저장 click report (public.record_download_save): the mock's one issued attempt only; a retried event id once.
+      if (name === 'record_download_save') {
+        if (state.saveFail) return send(response, 500, { code: 'XX000', message: 'TEST ONLY save report failure' });
+        if (args.p_attempt !== '7f1e2d3c-4b5a-4968-8776-655443322110') return send(response, 400, { code: 'P0001', message: 'CN_ATTEMPT_NOT_FOUND' });
+        if (!state.downloadSaves.some((e) => e.attempt_id === args.p_attempt && e.client_event === args.p_event)) {
+          state.downloadSaves.push({ id: randomUUID(), attempt_id: args.p_attempt, client_event: args.p_event, reported_at: new Date().toISOString() });
+        }
+        return send(response, 200, true);
+      }
       return send(response, 404, { message: 'unknown rpc' });
     }
     if (path === '/rest/v1/orders' && state.withOrder) return send(response, 200, [order()]);

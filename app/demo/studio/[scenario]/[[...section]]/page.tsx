@@ -11,6 +11,7 @@ import { auditKinds } from '@/lib/admin/audit';
 import { studioSections } from '@/lib/admin/paths';
 import { isEditSlug, parseFilter } from '@/lib/admin/product-filters';
 import { parsePage, parseSort } from '@/lib/admin/list';
+import { parseDownloadFilter } from '@/lib/admin/downloads';
 import { parseRange, rangeQuery } from '@/lib/admin/range';
 import { localHost } from '@/lib/demo/session';
 import { demoProductDetails, scenarios, studioFixture, type Scenario } from '@/lib/demo/studio-fixtures';
@@ -86,8 +87,13 @@ export default async function DemoStudio({ params, searchParams }: {
   }
   if (active.key === 'downloads') {
     const sort = parseSort('downloads', query.sort);
-    body = <DownloadsView base={base} range={range} result={fixture.metrics(range, product)}
-      products={fixture.products} product={product} sort={sort.key} list={fixture.attempts(range, product, sort, page)} />;
+    const filter = parseDownloadFilter(query as Record<string, unknown>);
+    const list = fixture.attempts(range, product, sort, page, filter);
+    const selected = filter.customer && list.ok ? list.rows.find((row) => row.customer?.id === filter.customer)?.customer ?? null : null;
+    body = <DownloadsView base={base} range={range} result={fixture.metrics(range, product)} filter={filter} customers={fixture.customers(range, product, filter)}
+      activity={filter.view === 'activity' ? fixture.activity(range, product, filter, page) : null}
+      selected={selected} productTitle={fixture.products.find((p) => p.slug === product)?.title ?? null}
+      products={fixture.products} product={product} sort={sort.key} list={list} />;
   }
   if (active.key === 'audit') {
     const kind = auditKinds.includes(query.kind ?? '') ? query.kind! : '';

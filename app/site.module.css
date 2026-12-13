@@ -1221,3 +1221,37 @@ a.swatchOption:hover .swatchDot { box-shadow: 0 0 0 2px #fffefb, 0 0 0 3px #9aa4
 .contentsGrid > li { min-width: 0; padding: 14px 0 16px; border-top: 1px solid #e3e5dc; }
 .contentsGrid > li > strong, .contentsGrid > li > span { display: block; }
 .contentsGrid > li > strong { font-weight: var(--weight-strong); margin-bottom: 4px; }
+
+/* Studio → 다운로드: who downloaded and how often (DEC-082). Name over email; long emails wrap inside the cell. */
+.toolbarSearch { display: grid; gap: 2px; font-size: 0.75rem; color: var(--color-muted); min-width: 0; }
+.toolbarSearch > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.toolbarSearch input { font: inherit; font-size: 0.8125rem; color: var(--color-text); padding: 4px 8px; border: 1px solid #cfd3c4; border-radius: 4px; background: #fffefb; min-height: 32px; width: min(17rem, 100%); }
+.customerCell { display: grid; gap: 1px; min-width: 11rem; max-width: 20rem; font-weight: var(--weight-regular, 400); }
+.customerCell > span:first-child { font-weight: var(--weight-strong); }
+.customerEmail { font-size: 0.8125rem; color: var(--color-muted); overflow-wrap: anywhere; }
+.studio .customerCell { white-space: normal; }
+.customerCell [data-missing] { font-weight: var(--weight-regular, 400); font-style: italic; color: var(--color-muted); }
+.scopeLine, .totalsLine, .selectedCustomer { font-size: 0.8125rem; margin: 0; overflow-wrap: anywhere; }
+.totalsLine strong { font-weight: var(--weight-strong); }
+.selectedCustomer { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 8px 10px; border-left: 3px solid #668955; background: #f1f3ea; }
+.selectedCustomer a { font-size: 0.8125rem; }
+.stackTable tr[aria-current='true'] { background: #f1f3ea; }
+/* Phones: each row becomes a short labelled block instead of a sideways-scrolling table. */
+@media (max-width: 640px) {
+  .stackTable, .stackTable tbody, .stackTable tr, .stackTable th, .stackTable td { display: block; }
+  .stackTable thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .stackTable tr { padding: 8px 0; border-bottom: 1px solid #deded3; }
+  .studio .stackTable th, .studio .stackTable td { border: 0; padding: 2px 0; text-align: left; white-space: normal; }
+  .stackTable td[data-label]:not([data-label=''])::before { content: attr(data-label) ' '; color: var(--color-muted); font-size: 0.75rem; margin-right: 6px; }
+  .studio .stackTable td.num, .studio .stackTable th.num { text-align: left; }
+  .studio .stackTable td.num { display: inline-block; margin-right: 16px; }
+  .customerCell { max-width: none; min-width: 0; }
+  .toolbarSearch, .toolbarSearch input { width: 100%; }
+}
+/* Download activity timeline (DEC-082): server records vs client-reported clicks. */
+.viewSwitch { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 0.8125rem; }
+.viewSwitch a[aria-current='page'] { font-weight: var(--weight-strong); color: var(--color-text); text-decoration: none; border-bottom: 2px solid #668955; }
+.activityLabel { font-weight: var(--weight-medium); }
+.activitySource { display: inline-block; margin-left: 4px; padding: 0 6px; border: 1px dashed #b9bcae; border-radius: 4px; font-size: 0.72rem; color: var(--color-muted); }
+.activitySource[data-server] { border-style: solid; border-color: #9fb592; color: #3f5a33; background: #eef2e8; }
+.studio .table time { font-variant-numeric: tabular-nums; }

@@ -95,7 +95,7 @@ export default async function Order({ params, searchParams }: {
           : '아직 전체 파일 수신이 확인되지 않았습니다. 그 전까지는 단순 변심으로도 환불을 요청할 수 있습니다. 받기에 실패하거나 중단된 시도는 수신 확인으로 세지 않습니다.'}</p>
         {downloadConsent
           ? <Download order={order.id} endpoint="/api/downloads" fileName={`coconenne-${order.order_number}.pdf`}
-            consent={{ id: downloadConsent.id, title: downloadConsent.title, body: downloadConsent.body }} />
+            consent={{ id: downloadConsent.id, title: downloadConsent.title, body: downloadConsent.body }} reportSaves />
           : <><p>다운로드 안내가 확정되지 않아 지금은 파일을 받을 수 없습니다. 운영자에게 문의해 주세요.</p>{contact}</>}
         <p className={s.meta}>{refundCopy}</p></section>}
       {((order.status === 'awaiting_payment' && !expiring) || order.status === 'paid') && <section className={s.card}>

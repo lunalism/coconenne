@@ -430,3 +430,48 @@ Local only; not committed or deployed. No migration, environment variable, SQL o
 - `pnpm test` 187/187 (`unit-22.log`; KOWRAP-07 adds the separator and counter rules); typecheck clean (`typecheck-10.log`); build clean (`build-46.log`); browser full suite 40/40 headless (`browser-full-12.log`); no test browser left running.
 - Screenshots reviewed by the agent; owner set `review-shots/catalog-filters-owner-review/` (01–08 catalog, `wrap-*-BEFORE-live` read from coconenne.net by GET only, `wrap-*-AFTER` local).
 - **필터 초기화 follow-up:** renamed from “모두 지우기”; quiet text link with inline-SVG icon (no icon library exists), shown from one active filter. Catalog test (`catalog-9.log`): transparent background, no border, 44 px tall, 22 px apart from the chips on desktop, focus ring when reached by Tab, Enter and click both return to `/diaries` with 11 products and the button gone; a four-filter empty result cleared by click; phone panel reset 44 px, full results, panel stays open. Unit 187/187, typecheck clean, build clean, browser 40/40 (`browser-full-13.log`), composition grid and storefront wrapping audit (all 0) re-run.
+
+## Studio → 다운로드: who downloaded, how often, and the activity timeline (session 51 follow-up, DEC-082, 2026-12-13)
+Local only: nothing committed or deployed. Migration 15 is prepared but not applied anywhere, and no production SQL or data was touched.
+- **Unit + database (PGlite, all 15 migrations):** 195/195 (`test-logs/session51/unit-27.log`).
+  - **DL-CUSTOMERS-01:**
+    - Access: signed-out, customer and aal1 callers are refused, and the private helper is not callable.
+    - The owner's case: one order received twice shows 1 order, 2 attempts, 2 receipts.
+    - Search by order number, email and name; `%` and `_` match literally; search combines with result and a one-day range.
+    - Product filter; 36 attempts paged 25 + 11 without overlap; customer drill-down and customer paging.
+    - Missing name or email stays null; invalid input is refused; nothing is written.
+  - **DL-ACTIVITY-01:**
+    - Save reports:
+      - A save is refused for a pending attempt, for signed-out callers, for another customer (CN_ATTEMPT_NOT_FOUND) and for the same customer in another session (CN_ATTEMPT_OTHER_SESSION).
+      - Unknown attempts, a missing event id and direct table insert or select are refused.
+      - A retry with the same event id makes one row; separate clicks make separate rows.
+      - Rows hold only ids and the time, and are append-only; the cap is 50, after which it returns false.
+      - The order, its attempts and refund fields are unchanged, and no attempt is created.
+    - Timeline:
+      - Signed-out, customer and aal1 callers are refused.
+      - 1 order, 2 verified attempts and 1 click show customer totals of 2 attempts and 2 receipts (verified filter), and timeline counts of 5 events = 2 requests + 2 receipts + 1 save, in chronological order.
+      - Paging over 30 events gives 25 + 5; newest-first is the exact reverse; customer and search filters apply.
+  - **Migration 15 state check:** `false, false, false, false, false, false, 0` before, `true, true, true, false, false, false, 0` after; orders and attempts are unchanged.
+  - **`tests/studio-downloads.test.ts` DLC-01–05:**
+    - URL parsing: view and order values fall back safely.
+    - Missing-identity text, the scope line, and demo totals matching the lists.
+    - KST seconds, including the 2027-01-01 rollover.
+    - Event labels: a save click is never described as stored.
+- **Typecheck and build:** clean (`typecheck-15.log`, `build-53.log`).
+- **Browser suite:** 41/41 headless (`browser-full-16.log`); no test browser, mock or server left running.
+  - **STUDIO-DL-01 (extended, TEST ONLY identities):** everything from before, plus:
+    - The timeline opens from the selected customer, keeping range, search and customer: 5 events (2 + 2 + 1).
+    - Rows are chronological with `YYYY-MM-DD HH:MM:SS KST` stamps.
+    - Labels show their source: 서버 기록, 서버 검증, 브라우저 보고 · 저장 여부 모름.
+    - The no-history note is shown; newest-first works.
+    - 30 events page 25 + 5 with the view kept; switching back to 시도 목록 keeps the filters.
+    - At 360 px there is no overflow; without the migration, the timeline shows a note.
+  - **DL-01 (extended):**
+    - Each PDF 저장 click sends one `record_download_save` with only the attempt and event ids; two clicks give two different ids.
+    - No new attempt (issue/begin/finish unchanged).
+    - With the report failing (HTTP 500), the PDF still saves, the same id is retried once, and there are no page errors.
+- **Screenshots** (synthetic identities, inspected): `review-shots/studio-downloads-owner-review/`
+  - 01–06: totals, search, detail
+  - 07–08: desktop timeline, chronological and newest first
+  - 09: mobile timeline
+- **Not run:** `pnpm test:postgres` (no PostgreSQL here; it covers only the Studio throttle); Safari and real phones; production (pending the owner's migration).
