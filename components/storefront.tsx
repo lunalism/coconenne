@@ -14,8 +14,9 @@ import { IssuePrice } from './issue-price';
 
 export { ActionLink } from './action-link';
 
-export function Intro({ label, title, children }: { label: string; title: string; children?: React.ReactNode }) {
-  return <div className={s.intro}><p className={s.eyebrow}>{label}</p><h1>{title}</h1>{children && <p>{children}</p>}</div>;
+/** koTitle: keep short phrases of a Korean title together (DEC-081), e.g. “1년 · 만년형” never starts a line with “·”. */
+export function Intro({ label, title, children, koTitle = false }: { label: string; title: string; children?: React.ReactNode; koTitle?: boolean }) {
+  return <div className={s.intro}><p className={s.eyebrow}>{label}</p><h1>{koTitle ? <Ko text={title} /> : title}</h1>{children && <p>{children}</p>}</div>;
 }
 
 /** Page 1 of the PDF, uncropped (900×1273, the A4 ratio of the source). */

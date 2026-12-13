@@ -98,7 +98,7 @@ export default async function ProductPage({ params, searchParams }: Params & { s
     {/* Grouped diaries (DEC-073): the heading is the shared product name, as on its card and in the colour card;
         the selected colour is shown on its own line. The database title, SKU, checkout target and order snapshot
         are unchanged (the checkout page still names the exact SKU). Standalone or ambiguous products keep their title. */}
-    <Intro label={seriesName ?? product.categoryName} title={view ? view.name : product.title}>
+    <Intro label={seriesName ?? product.categoryName} title={view ? view.name : product.title} koTitle={diary}>
       {view && <span data-selected-colour>선택한 색상 <strong className={s.keep}>{view.colour}</strong></span>}
     </Intro>
     {hero}
@@ -138,7 +138,7 @@ export default async function ProductPage({ params, searchParams }: Params & { s
       <div className={s.sectionHead}><h2 id="diary-related">같은 시리즈의 다른 다이어리</h2></div>
       <p className={s.meta}>기간이나 날짜 형식이 다른 다이어리는 별도 상품입니다. 열면 그 상품의 표지·가격·구매로 바뀝니다.</p>
       <ul className={s.relatedList}>{view.related.map((entry) => <li key={entry.key}>
-        <Link href={productPath(entry.slug)}>{entry.name}</Link><span className={s.meta}>{entry.price}</span></li>)}</ul>
+        <Link href={productPath(entry.slug)}><Ko text={entry.name} /></Link><span className={s.meta}>{entry.price}</span></li>)}</ul>
     </section>}
     <section className={s.section}><div className={s.sectionHead}><h2>먼저 무료 워크북으로</h2><ActionLink href="/free-workbook" light>무료 워크북 보기</ActionLink></div>
       <p><span className={s.keep}><Link href="/free-workbook">{freeWorkbook.title}</Link> ·</span> <Ko text={`${freeWorkbook.label} · ${freeWorkbook.pages}쪽`} /></p>

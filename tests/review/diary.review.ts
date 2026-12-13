@@ -334,7 +334,7 @@ test('diary hero layout review captures', async ({ browser }) => {
 async function wrapAudit(page: Page) {
   return page.evaluate(() => {
     const names = ['더스티 블루', '로즈 베이지', '아쿠아 2027'];
-    const roots = [...document.querySelectorAll('[data-diary-hero], main section, [data-preview-colours]')];
+    const roots = [...document.querySelectorAll('main h1, [data-diary-hero], main section, [data-preview-colours]')];
     // Text is read per block (p, li, h2, a block span …) across all of its text nodes, so a break at a node boundary —
     // e.g. just before a kept-phrase span: “볼 ⏎<span>수 있습니다.</span>” — is measured like any other break.
     const blockOf = (el: Element): Element => { let e: Element = el; while (e.parentElement && getComputedStyle(e).display === 'inline') e = e.parentElement; return e; };
@@ -803,7 +803,7 @@ test('storefront wrapping audit', async ({ browser }) => {
   try {
     await page.goto('/books');
     const book = await page.locator('main a[href^="/books/"]').first().getAttribute('href');
-    const routes = ['/', '/diaries', '/books', book!, '/free-workbook', '/fonts/fumiune'];
+    const routes = ['/', '/diaries', '/books', book!, '/free-workbook', '/fonts/fumiune', `/products/${slug(12, false, 'dusty_blue')}`, `/products/${slug(60, true, 'rose_beige')}`];
     if (book !== '/books/bimoji-monthly-01') throw new Error(`first workbook is ${book}`);
     for (const width of [360, 390, 430, 768, 1000, 1280, 1440]) {
       await page.setViewportSize({ width, height: 900 });
