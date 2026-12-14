@@ -42,6 +42,13 @@ Logical model below. UUID internal keys; separate opaque customer-facing order n
 
 Migration 11 (DEC-061, applied in production 2026-12-12, owner-reported): `orders.payment_due_at` (UTC, `created_at + 24 h` by trigger), `cancelled_at`, `cancel_reason` (`customer` | `payment_expired` | `no_deposit`; required when cancelled); `public.payment_reviews` (operator-only, immutable: `no_deposit`, `late_deposit_reinstated`, `late_deposit_refund_due`, `late_deposit_refunded` with amount and internal evidence reference); `private.order_expiry_runs` (last scheduler run).
 
+## Refunds (migration 16, DEC-083; prepared, not applied)
+- `orders.status` gains `refunded` (terminal; `refunded_at` = recorded transfer time, set only with it). `refund_reason` and `refund_requested_at` keep the latest request's values for older screens.
+- `refund_requests`: id, order, customer, reason (`change`/`remedy`), customer note (≤500), state (`requested`/`reviewing`/`approved`/`rejected`/`completed`), amount fixed at request time, verified receipts at request time, request/review/approval/rejection/completion times and operators, customer-facing rejection reason (≤500), `migrated` (backfilled from an existing `refund_requested` order). One active and one completed request per order. Final rows cannot change or be deleted.
+- `refund_settlements`: one per completed request and per order; amount, transfer time, transfer reference (≤200, no account numbers), recorder, recorded time; immutable.
+- `refund_notes`: append-only internal operator notes (≤1000); never shown to customers.
+- No refund bank account is stored (see COMMERCE).
+
 ## Integrity
 Financial confirmations and refund corrections are append-only ledger events, never history deletion.
 One transaction couples confirmation, entitlement activation, business event and outbox.

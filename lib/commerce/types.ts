@@ -1,6 +1,6 @@
 // Row shapes returned by the Supabase Data API under RLS. Kept by hand until
 // generated types are available from a live project (see docs/SUPABASE_SETUP.md).
-export type OrderStatus = 'awaiting_payment' | 'paid' | 'cancelled' | 'refund_requested';
+export type OrderStatus = 'awaiting_payment' | 'paid' | 'cancelled' | 'refund_requested' | 'refunded';
 export type AttemptState = 'issued' | 'transferring' | 'receipt_verified' | 'failed' | 'ambiguous';
 
 export type AttemptRow = {
@@ -13,6 +13,8 @@ export type OrderRow = {
   transfer_reported_at?: string | null;
   /** Migration 11: deadline (UTC, created_at + 24 h) and how the order was cancelled. Absent before the migration. */
   payment_due_at?: string | null; cancelled_at?: string | null; cancel_reason?: 'customer' | 'payment_expired' | 'no_deposit' | null;
+  /** Migration 16: when the refund transfer was made (status 'refunded' only). Absent before the migration. */
+  refunded_at?: string | null;
 };
 
 /** Payment-destination snapshot of one order (public.order_payments); never changes after the order. */

@@ -399,11 +399,40 @@ body:has([data-concept="f"]) .footer .sellerFooter p, body:has([data-concept="f"
 .currentLine .scope { margin-right: 4px; }
 
 /* Statistic groups: one panel, columns equal to the number of items (two on phones). */
-.statGroup { display: grid; grid-template-columns: repeat(var(--stat-count, 4), minmax(0, 1fr)); border: 1px solid var(--color-border); border-radius: 8px; background: #fffefb; }
-.stat { padding: 12px 16px; display: grid; gap: 2px; align-content: start; min-width: 0; }
-.stat + .stat { border-left: 1px solid var(--color-border); }
+/* Metric groups (DEC-084): columns follow the group's own width, not the viewport (the Studio sidebar takes 212 px from
+   901 px up). data-c4 / data-c2 (lib/admin/stat-fit.ts) give the smallest group width at which every figure fits on one
+   line with all stats in one row, or two per row; below that, one per row. Figures never wrap, shrink or clip; a column
+   may widen for a long figure (min-content) while the others share the rest. Layout rules only set the variables below;
+   each card reads its dividers from them (2nd card; later even cards; later odd cards), so no rule has to out-rank another. */
+.statWrap { container: stats / inline-size; min-width: 0; }
+.statGroup {
+  --stat-cols: 1; --last-span: 1;
+  --a-t: 1px; --a-l: 0px; --b-t: 1px; --b-l: 0px; --c-t: 1px; --c-l: 0px;
+  display: grid; grid-template-columns: repeat(var(--stat-cols), minmax(min-content, 1fr));
+  border: 1px solid var(--color-border); border-radius: 8px; background: #fffefb;
+}
+.stat { padding: 12px 16px; display: grid; gap: 2px; align-content: start; min-width: 0; border: 0 solid var(--color-border); }
+.stat:nth-child(2) { border-top-width: var(--a-t); border-left-width: var(--a-l); }
+.stat:nth-child(n + 3):nth-child(even) { border-top-width: var(--b-t); border-left-width: var(--b-l); }
+.stat:nth-child(n + 3):nth-child(odd) { border-top-width: var(--c-t); border-left-width: var(--c-l); }
+.stat:last-child:nth-child(odd) { grid-column: span var(--last-span); }
+@container stats (min-width: 440px) { .statGroup[data-c2="440"] { --stat-cols: 2; --last-span: 2; --a-t: 0px; --a-l: 1px; --b-t: 1px; --b-l: 1px; --c-t: 1px; --c-l: 0px; } }
+@container stats (min-width: 480px) { .statGroup[data-c2="480"] { --stat-cols: 2; --last-span: 2; --a-t: 0px; --a-l: 1px; --b-t: 1px; --b-l: 1px; --c-t: 1px; --c-l: 0px; } }
+@container stats (min-width: 520px) { .statGroup[data-c2="520"] { --stat-cols: 2; --last-span: 2; --a-t: 0px; --a-l: 1px; --b-t: 1px; --b-l: 1px; --c-t: 1px; --c-l: 0px; } }
+@container stats (min-width: 560px) { .statGroup[data-c2="560"] { --stat-cols: 2; --last-span: 2; --a-t: 0px; --a-l: 1px; --b-t: 1px; --b-l: 1px; --c-t: 1px; --c-l: 0px; } }
+@container stats (min-width: 600px) { .statGroup[data-c2="600"] { --stat-cols: 2; --last-span: 2; --a-t: 0px; --a-l: 1px; --b-t: 1px; --b-l: 1px; --c-t: 1px; --c-l: 0px; } }
+@container stats (min-width: 640px) { .statGroup[data-c2="640"] { --stat-cols: 2; --last-span: 2; --a-t: 0px; --a-l: 1px; --b-t: 1px; --b-l: 1px; --c-t: 1px; --c-l: 0px; } }
+@container stats (min-width: 800px) { .statGroup[data-c4="800"] { --stat-cols: var(--stat-count); --last-span: 1; --a-t: 0px; --a-l: 1px; --b-t: 0px; --b-l: 1px; --c-t: 0px; --c-l: 1px; } }
+@container stats (min-width: 840px) { .statGroup[data-c4="840"] { --stat-cols: var(--stat-count); --last-span: 1; --a-t: 0px; --a-l: 1px; --b-t: 0px; --b-l: 1px; --c-t: 0px; --c-l: 1px; } }
+@container stats (min-width: 880px) { .statGroup[data-c4="880"] { --stat-cols: var(--stat-count); --last-span: 1; --a-t: 0px; --a-l: 1px; --b-t: 0px; --b-l: 1px; --c-t: 0px; --c-l: 1px; } }
+@container stats (min-width: 920px) { .statGroup[data-c4="920"] { --stat-cols: var(--stat-count); --last-span: 1; --a-t: 0px; --a-l: 1px; --b-t: 0px; --b-l: 1px; --c-t: 0px; --c-l: 1px; } }
+@container stats (min-width: 960px) { .statGroup[data-c4="960"] { --stat-cols: var(--stat-count); --last-span: 1; --a-t: 0px; --a-l: 1px; --b-t: 0px; --b-l: 1px; --c-t: 0px; --c-l: 1px; } }
+@container stats (min-width: 1000px) { .statGroup[data-c4="1000"] { --stat-cols: var(--stat-count); --last-span: 1; --a-t: 0px; --a-l: 1px; --b-t: 0px; --b-l: 1px; --c-t: 0px; --c-l: 1px; } }
+@container stats (min-width: 1040px) { .statGroup[data-c4="1040"] { --stat-cols: var(--stat-count); --last-span: 1; --a-t: 0px; --a-l: 1px; --b-t: 0px; --b-l: 1px; --c-t: 0px; --c-l: 1px; } }
+@container stats (min-width: 1080px) { .statGroup[data-c4="1080"] { --stat-cols: var(--stat-count); --last-span: 1; --a-t: 0px; --a-l: 1px; --b-t: 0px; --b-l: 1px; --c-t: 0px; --c-l: 1px; } }
+.statValue { white-space: nowrap; }
 .statLabel { font-size: 0.8125rem; color: var(--color-muted); font-weight: var(--weight-medium); display: flex; align-items: center; gap: 4px; }
-.statValue { font-size: 1.75rem; font-weight: var(--weight-strong); letter-spacing: -0.01em; font-variant-numeric: tabular-nums; line-height: 1.25; overflow-wrap: anywhere; }
+.statValue { font-size: 1.75rem; font-weight: var(--weight-strong); letter-spacing: -0.01em; font-variant-numeric: tabular-nums; line-height: 1.25; }
 .stat[data-primary] .statValue { font-size: 2rem; color: var(--color-accent); }
 .statDetail { font-size: 0.75rem; color: var(--color-muted); }
 .statusChips { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -489,6 +518,14 @@ th[aria-sort="ascending"] .sortLink, th[aria-sort="descending"] .sortLink { colo
 .orderFacts dt { color: var(--color-muted); font-size: 0.8125rem; }
 .orderFacts dd { margin: 0; overflow-wrap: anywhere; }
 @media (max-width: 480px) { .orderFacts div { grid-template-columns: minmax(0, 1fr); } }
+/* Customer Library card (session 54): label and value in two columns, one fact per row, no rules between rows (the
+   card already has its border). Labels stay short so the value column keeps most of a phone's width. */
+.libraryFacts { margin: 0 0 12px; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 14px; font-size: 0.94rem; line-height: 1.55; }
+.libraryFacts > div { display: contents; }
+.libraryFacts dt { color: var(--color-muted); font-size: 0.875rem; font-weight: var(--weight-medium); white-space: nowrap; padding-top: 0.06rem; }
+.libraryFacts dd { margin: 0; min-width: 0; word-break: keep-all; overflow-wrap: anywhere; }
+.keepLine { display: inline-block; max-width: 100%; }
+.factNote { display: block; color: var(--color-muted); font-size: 0.875rem; }
 .detailList { margin: 8px 0 0; display: grid; gap: 4px; font-size: 0.75rem; white-space: normal; }
 .detailList div { display: grid; grid-template-columns: 7rem minmax(0, 1fr); gap: 8px; }
 .detailList dt { color: var(--color-muted); }
@@ -525,11 +562,6 @@ th[aria-sort="ascending"] .sortLink, th[aria-sort="descending"] .sortLink { colo
   .studioMenu .studioSideEnd { padding: 6px 18px 12px; }
   .studioNav a { min-height: 44px; display: flex; align-items: center; }
   .chartGrid { grid-template-columns: minmax(0, 1fr); }
-  .statGroup { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .stat + .stat { border-left: 0; }
-  .stat:nth-child(even) { border-left: 1px solid var(--color-border); }
-  .stat:nth-child(n + 3) { border-top: 1px solid var(--color-border); }
-  .stat:last-child:nth-child(odd) { grid-column: 1 / -1; }
   .rangeNote { margin-left: 0; flex-basis: 100%; }
 }
 @media (max-width: 640px) {
@@ -547,13 +579,9 @@ th[aria-sort="ascending"] .sortLink, th[aria-sort="descending"] .sortLink { colo
   .customForm { left: 0; right: auto; min-width: 0; width: min(20rem, calc(100vw - 40px)); }
   .segmented > a, .customRange > summary { min-height: 40px; }
 }
-/* Phones up to 480 px: one figure per row. Two columns leave ~115 px per figure at 320 px, so amounts such as
-   ₩374,700 broke mid-number or pushed past the card; a full row fits them whole. Same order, labels and borders. */
+/* Phones up to 480 px: one figure per row (session 52, owner-approved), whatever the group-width rules above allow. */
 @media (max-width: 480px) {
-  .statGroup { grid-template-columns: minmax(0, 1fr); }
-  .stat:nth-child(even) { border-left: 0; }
-  .stat + .stat { border-top: 1px solid var(--color-border); }
-  .stat:last-child:nth-child(odd) { grid-column: auto; }
+  .statWrap .statGroup[data-c2] { --stat-cols: 1; --last-span: 1; --a-t: 1px; --a-l: 0px; --b-t: 1px; --b-l: 0px; --c-t: 1px; --c-l: 0px; }
 }
 
 
@@ -1295,3 +1323,70 @@ a.swatchOption:hover .swatchDot { box-shadow: 0 0 0 2px #fffefb, 0 0 0 3px #9aa4
 .activitySource { display: inline-block; margin-left: 4px; padding: 0 6px; border: 1px dashed #b9bcae; border-radius: 4px; font-size: 0.72rem; color: var(--color-muted); }
 .activitySource[data-server] { border-style: solid; border-color: #9fb592; color: #3f5a33; background: #eef2e8; }
 .studio .table time { font-variant-numeric: tabular-nums; }
+
+/* Refund request and status (order page, migration 16). Native controls at 16 px so iOS does not zoom on focus;
+   customer and operator text keeps its line breaks and wraps anywhere (long words, URLs). */
+.refundForm { display: grid; gap: 16px; max-width: 40rem; }
+.refundField { display: grid; gap: 6px; }
+.refundField label { font-weight: var(--weight-strong); }
+.refundField select, .refundField textarea {
+  width: 100%; box-sizing: border-box; font: inherit; font-size: 16px; line-height: 1.5; color: inherit;
+  padding: 10px 12px; border: 1px solid #c9cdc2; border-radius: 4px; background: #fff;
+}
+.refundField select { min-height: 46px; }
+.refundField textarea { resize: vertical; min-height: 6.5em; }
+.refundField select:focus-visible, .refundField textarea:focus-visible { outline: 2px solid #385a2a; outline-offset: 2px; }
+.refundConfirm { display: grid; gap: 10px; padding: 14px 16px; border-left: 3px solid #668955; background: #f3f5ee; }
+.refundConfirm p { margin: 0; }
+.refundForm button { justify-self: start; min-height: 44px; }
+.refundFacts { display: grid; gap: 8px; margin: 14px 0 0; }
+.refundFacts div { display: grid; grid-template-columns: minmax(6.5rem, auto) 1fr; gap: 4px 14px; }
+.refundFacts dt { color: var(--color-muted); font-size: 0.89rem; }
+.refundFacts dd { margin: 0; min-width: 0; }
+.refundText { white-space: pre-line; overflow-wrap: anywhere; }
+.refundHistory { margin: 8px 0 0; padding-left: 1.2em; display: grid; gap: 6px; font-size: 0.92rem; }
+@media (max-width: 520px) {
+  .refundFacts div { grid-template-columns: 1fr; }
+  .refundForm button { justify-self: stretch; }
+}
+
+/* Studio → 환불 (migration 16). Cards instead of a wide table so phones need no sideways scroll; native fields at
+   16 px on phones and touch screens (no iOS focus zoom), 14 px elsewhere like the rest of Studio. */
+.refundTabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.refundTabs a { display: inline-flex; align-items: center; gap: 4px; min-height: 34px; padding: 0 12px; border: 1px solid #cfd3c4; border-radius: 999px;
+  background: #fffefb; font-size: 0.8125rem; text-decoration: none; color: var(--color-text); white-space: nowrap; }
+.refundTabs a[aria-current="true"] { background: #e8ede1; border-color: #b9c8ad; color: var(--color-accent); font-weight: var(--weight-strong); }
+.refundFilters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 12px; }
+.refundOps { display: grid; gap: 4px; min-width: 0; font-size: 0.8125rem; color: var(--color-muted); }
+.refundOps input, .refundOps textarea {
+  font: inherit; font-size: 0.875rem; color: var(--color-text); padding: 7px 10px; border: 1px solid #c9cdc2; border-radius: 6px; background: #fff;
+  min-height: 36px; box-sizing: border-box; width: 100%; max-width: 100%;
+}
+.refundOps textarea { resize: vertical; line-height: 1.5; }
+.refundOps input:focus-visible, .refundOps textarea:focus-visible { outline: 2px solid #385a2a; outline-offset: 2px; }
+.refundFilters .refundOps:first-of-type { flex: 1 1 16rem; }
+.refundList { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.refundRow { border: 1px solid var(--color-border); border-radius: 8px; background: #fffefb; padding: 12px 16px; display: grid; gap: 6px; min-width: 0; }
+.refundRowHead { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.refundRowTitle { margin: 0; font-weight: var(--weight-medium); overflow-wrap: break-word; word-break: keep-all; }
+.refundRowFacts { margin: 0; display: grid; gap: 4px; font-size: 0.8125rem; }
+.refundRowFacts div { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); gap: 2px 10px; }
+.refundRowFacts dt { color: var(--color-muted); }
+.refundRowFacts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.refundEmail { overflow-wrap: anywhere; }
+.refundCard { display: grid; gap: 10px; max-width: 44rem; }
+.refundCardHead { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0; }
+.refundOpsGroup { display: grid; gap: 14px; border-top: 1px solid #e2e4dc; padding-top: 12px; }
+.refundOpsForm { display: grid; gap: 8px; min-width: 0; }
+.refundOpsForm h3 { font-size: 0.9375rem; margin: 0; }
+.refundOpsForm + .refundOpsForm { border-top: 1px dashed #e2e4dc; padding-top: 12px; }
+.refundEarlier { display: grid; gap: 10px; }
+.refundEarlier > summary { cursor: pointer; font-size: 0.875rem; }
+@media (max-width: 720px), (pointer: coarse) {
+  .refundOps input, .refundOps textarea { font-size: 16px; min-height: 44px; }
+  .refundTabs a { min-height: 40px; }
+}
+@media (max-width: 520px) {
+  .refundRowFacts div { grid-template-columns: 1fr; }
+  .refundFilters > * { flex: 1 1 100%; }
+}

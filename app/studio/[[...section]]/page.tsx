@@ -25,6 +25,10 @@ import { siteOrigin, supabaseConfig } from '@/lib/supabase/config';
 import { errorMessage } from '@/lib/commerce/errors';
 import { attemptStateLabel } from '@/lib/commerce/labels';
 import { orderStatus } from '@/lib/labels';
+import { RefundStats, RefundsView } from '@/components/studio-refunds';
+import type { RefundMetrics } from '@/lib/admin/metrics';
+import { parseRefundDates, type RefundList } from '@/lib/admin/refunds';
+import { parseRefundFilter } from '@/lib/commerce/refunds';
 
 // Verifying a large private PDF streams it through SHA-256 inside this route's
 // server action; keep it well inside Vercel's duration limit (Hobby max 300 s).
@@ -37,11 +41,12 @@ const descriptions: Record<string, string> = {
   downloads: '유료 교재 다운로드 시도와 전체 파일 수신 확인을 구분합니다.',
   analytics: 'Umami 방문 분석의 설정 상태와 대시보드 링크입니다. 방문 수치는 추정치이며 거래 기록과 섞지 마세요.',
   audit: '운영·주문·인증 기록 (읽기 전용).',
+  refunds: '고객의 환불 요청을 검토·승인·거절하고, 은행에서 직접 송금한 뒤 송금 완료를 기록합니다. 이 화면은 돈을 보내지 않으며, 승인은 송금 완료가 아닙니다.',
 };
 
 type Query = { error?: string; saved?: string; edit?: string; tab?: string; created?: string; category?: string; format?: string; year?: string; colour?: string; kind?: string; range?: string; from?: string; to?: string; product?: string; status?: string; open?: string; page?: string; sort?: string;
   price?: string; ready?: string; duration?: string; series?: string; target?: string; explain?: string; month?: string;
-  q?: string; result?: string; customer?: string; cpage?: string };
+  q?: string; result?: string; customer?: string; cpage?: string; state?: string };
 type Tone = AttemptListRow['tone'];
 const code = (error: { code?: string; message?: string } | null) =>
   /CN_[A-Z_]+/.exec(error?.message ?? '')?.[0] ?? error?.code ?? 'unknown';
@@ -134,7 +139,7 @@ async function StudioData({ section: key, supabase, query, products: productCont
   const filterProduct = ['orders', 'downloads'].includes(active.key) ? product : '';
 
   let metrics: Metrics = { ok: false, code: 'not_loaded' };
-  if (active.key !== 'audit' && active.key !== 'analytics') {
+  if (active.key !== 'audit' && active.key !== 'analytics' && active.key !== 'refunds') {
     const { data, error } = await supabase.rpc('studio_metrics', { p_from: range.from, p_to: range.to, p_product: filterProduct || null });
     metrics = error ? { ok: false, code: code(error) } : { ok: true, metrics: data as StudioMetrics };
   }
@@ -146,7 +151,11 @@ async function StudioData({ section: key, supabase, query, products: productCont
   const analytics = analyticsStatus();
   if (active.key === '') {
     const visitors = analytics.mode === 'api' ? await visitorAnalytics(range.from, range.to, range.start, range.end) : null;
+    // Refund queues and completed refunds (migration 16): a separate function, so the gross payment figures above keep
+    // their meaning. Before the migration the card says it is unavailable.
+    const { data: refundData, error: refundError } = await supabase.rpc('studio_refund_metrics', { p_from: range.from, p_to: range.to, p_product: null });
     body = <SummaryView base={base} range={range} result={metrics}
+      refunds={<RefundStats base={base} now={new Date()} result={refundError ? { ok: false, code: code(refundError) } : { ok: true, metrics: refundData as RefundMetrics }} />}
       visitors={visitors && <VisitorCountries result={visitors} href={href(studioPath('analytics'), rangeQuery(range))} />} />;
   }
   if (active.key === 'analytics') {
@@ -180,6 +189,16 @@ async function StudioData({ section: key, supabase, query, products: productCont
     };
     body = <OrdersView base={base} range={range} result={metrics} products={products} product={product} status={status} open={open} sort={sort.key}
       list={list} confirm={(id) => confirmPayment.bind(null, id)} orderHref={studioOrderPath} expiry={await expiry} />;
+  }
+
+  if (active.key === 'refunds') {
+    const filter = parseRefundFilter(query as Record<string, unknown>);
+    const { dates, invalid } = parseRefundDates(query.from, query.to);
+    const size = 25;
+    const { data, error } = await supabase.rpc('studio_refunds', { p_state: filter.state === 'open' ? null : filter.state, p_from: dates?.from ?? null,
+      p_to: dates?.to ?? null, p_search: filter.search || null, p_offset: (filter.page - 1) * size, p_limit: size });
+    const result: RefundList = error ? { ok: false, code: code(error) } : { ok: true, ...(data as Omit<Extract<RefundList, { ok: true }>, 'ok'>) };
+    body = <RefundsView base={base} result={result} state={filter.state} search={filter.search} dates={dates} datesInvalid={invalid} page={filter.page} pageSize={size} />;
   }
 
   if (active.key === 'products' && productContext) {

@@ -2,6 +2,7 @@
 // Supabase stand-in (tests/support/mock-supabase.mjs). It mirrors the SQL contract of
 // supabase/migrations/20261217000000_bank_transfer_checkout.sql; the PGlite and PostgreSQL tests are
 // the authority for the SQL itself. Every account, product and person here is synthetic.
+import { handleRefunds, requestRefund } from './mock-refunds.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { cleanSellerText, sellerFieldError, sellerKeys } from '../../lib/commerce/seller.ts';
 import { cleanNoticeBody, cleanNoticeTitle, noticeDraftErrors } from '../../lib/commerce/notices.ts';
@@ -53,6 +54,9 @@ export const freshShop = () => ({
   // Payment deadline (migration 11): operator payment decisions (public.payment_reviews) and the last scheduler run.
   reviews: [],
   expiryRun: null,
+  // Refund management (migration 16): refund_requests rows (with settlement and internal notes), TEST ONLY.
+  refunds: [],
+  refundSeed: null,
 });
 
 // Migration 11 (DEC-061), mirrored: one rule, applied by the scheduler stand-in (/__control runExpiry) and inline.
@@ -273,7 +277,8 @@ function route(ctx) {
   }
   if (path === '/rest/v1/orders' && (request.method === 'GET' || request.method === 'HEAD') && shop.shopOrders.length) {
     const rows = filterRows(shop.shopOrders.filter((o) => operator || o.user_id === user), url)
-      .map(({ payment, consent_doc, ...o }) => ({ ...o, download_attempts: [], consent_records: [{ kind: 'purchase', document_id: consent_doc ?? purchaseDoc.id, recorded_at: o.created_at }],
+      .map(({ payment, consent_doc, attempts, customer_name, customer_email, colour, ...o }) => ({ ...o,
+        download_attempts: (attempts ?? []).map(({ state, received_at }) => ({ state, received_at })), consent_records: [{ kind: 'purchase', document_id: consent_doc ?? purchaseDoc.id, recorded_at: o.created_at }],
         order_payments: { bank_name: payment.bank_name, depositor_name: payment.depositor_name },
         notification_outbox: shop.notifications[o.id] ? [{ kind: 'transfer_reported', state: shop.notifications[o.id].state }] : [] }))
       .sort((a, b) => b.created_at.localeCompare(a.created_at));
@@ -313,6 +318,9 @@ function route(ctx) {
     send(response, 200, (request.headers.accept ?? '').includes('vnd.pgrst.object') ? list[0] ?? null : list);
     return true;
   }
+  // Refund management (migration 16): refund_requests reads and the studio_refund_* functions (tests/support/mock-refunds.mjs).
+  if (handleRefunds({ shop, path, request, url, send, response, operator, user, args: path.startsWith('/rest/v1/rpc/') ? args() : {}, audit,
+    err: (code) => err(send, response, code) })) return true;
   if (!path.startsWith('/rest/v1/rpc/')) return false;
   const name = path.slice('/rest/v1/rpc/'.length);
   const a = args();
@@ -323,7 +331,7 @@ function route(ctx) {
     if (a.p_expected_price !== product.price_krw) return err(send, response, 'CN_PRICE_CHANGED'), true;
     const notice = activePurchaseDoc(shop);
     if (!notice || a.p_consent_document !== notice.id) return err(send, response, 'CN_CONSENT_INVALID'), true;
-    const open = shop.shopOrders.find((o) => o.user_id === user && o.product_id === product.id && o.status !== 'cancelled');
+    const open = shop.shopOrders.find((o) => o.user_id === user && o.product_id === product.id && o.status !== 'cancelled' && o.status !== 'refunded');
     if (open && !expire(open)) return send(response, 200, open.id), true;
     const depositor = String(a.p_depositor ?? '').trim();
     if (!depositor || depositor.length > 40) return err(send, response, 'CN_DEPOSITOR_REQUIRED'), true;
@@ -371,10 +379,8 @@ function route(ctx) {
     const order = shop.shopOrders.find((o) => o.id === a.p_order && o.user_id === user);
     if (!order) return false;
     if (expire(order)) return send(response, 200, 'cancelled'), true;
-    if (order.status === 'cancelled' || order.status === 'refund_requested') return send(response, 200, order.status), true;
-    if (order.status === 'awaiting_payment') { Object.assign(order, { status: 'cancelled', refund_reason: a.p_reason, cancel_reason: 'customer', cancelled_at: now() }); return send(response, 200, 'cancelled'), true; }
-    order.status = 'refund_requested'; order.refund_reason = a.p_reason;
-    return send(response, 200, 'refund_requested'), true;
+    const result = requestRefund(shop, order, user, a, audit);
+    return (result.error ? err(send, response, result.error) : send(response, 200, result.value)), true;
   }
   if (name === 'confirm_payment' && shop.shopOrders.some((o) => o.id === a.p_order)) {
     if (!operator) return err(send, response, 'CN_ADMIN_REQUIRED'), true;

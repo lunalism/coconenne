@@ -276,6 +276,24 @@ No existing table, row, policy or function changes. Request and receipt events a
 
 **If it fails:** if the state file still shows the pre-check values, nothing changed; keep the error text. If it shows mixed values, do not re-run the file; send the output.
 
+### 1.14 Migration 16 (refund management and manual settlement, DEC-083) — prepared, NOT applied
+`supabase/migrations/20261226000000_refund_settlement.sql`, check `supabase/checks/refund_settlement_state.sql`. Do not re-run migrations 1–15.
+
+It adds:
+- `orders.status` value `refunded` and `orders.refunded_at` (set only together); the one-open-order-per-product index and the open-order checks in `place_order` and `studio_late_deposit` now exclude `refunded` as well as `cancelled` (a refunded customer may buy again). Function bodies are otherwise those of migration 11.
+- `public.refund_requests` (one row per request; at most one active and one completed per order; final rows immutable by trigger), `public.refund_settlements` (immutable; one per request and per order) and `public.refund_notes` (append-only internal notes). RLS on all three; no API role may insert, update or delete; customers read only the customer columns of their own requests with an active session; settlements and notes are operator-only.
+- `request_refund(p_order, p_reason, p_note default null)` replacing `request_refund(uuid, text)`: the deployed code's two-argument call still resolves to it. Operator functions `studio_refund_begin_review`, `studio_refund_approve`, `studio_refund_reject`, `studio_refund_complete`, `studio_refund_note` and readers `studio_refunds`, `studio_refund_detail`, `studio_refund_metrics`, all security definer, `search_path = ''`, executable by `authenticated` only, each refusing non-operators (`is_admin()`: grant + aal2 + registered Studio session).
+- **Backfill:** one `migrated` request row (state `requested`, no note) for each order currently in `refund_requested`, so those orders can be reviewed. It changes no order, attempt, consent, payment snapshot, confirmation, review, audit or outbox row.
+
+**Order with the code:** apply **before** deploying the session 53 code (the new pages call the new functions; before the migration they degrade: no refund cards, Studio says the refund metrics are unavailable). The deployed code works unchanged after the migration.
+
+1. **Pre-check (read-only):** run the state file → `false, 0, false, false, false, false, false, N, 0, false` (N = orders now in refund_requested). Anything else: stop.
+2. **Apply:** run the migration file whole, once, in SQL Editor (it is one transaction in the editor; `create table` fails on a second run).
+3. **Check (read-only):** the state file → `true, 3, true, true, false, false, true, N, N, true` with the same N.
+4. **Rollback (only while no order is `refunded` and no new request exists):** restore the migration 11 `place_order`, `studio_late_deposit` and two-argument `request_refund` bodies, drop the nine new public functions and the private helpers, drop the three tables, recreate `orders_one_open_per_product` with `where status <> 'cancelled'`, drop `orders_refund_recorded` and `refunded_at`, and restore `orders_status_check` without `refunded`. Ask for the exact script before doing this; it has not been rehearsed.
+
+**If it fails:** if the state file still shows the pre-check values, nothing changed; keep the error text. If it shows mixed values, do not re-run the file; send the output.
+
 ## 2. Google Cloud OAuth client
 1. Google Cloud Console → **APIs & Services → OAuth consent screen**: user type External, app name `coconenne`, the owner's real support email and privacy policy URL, and scopes `openid`, `email`, `profile` only. Publish the app when ready. Testing mode limits sign-in to listed test users.
 2. **Credentials → Create credentials → OAuth client ID → Web application**:

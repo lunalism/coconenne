@@ -8,6 +8,7 @@ import { requireAdmin } from '@/lib/auth/session';
 import { errorCode } from '@/lib/commerce/errors';
 import { isUuid } from '@/lib/commerce/labels';
 import { wonAmount } from '@/lib/commerce/readiness';
+import { OPERATOR_NOTE_MAX, refundAmount, refundText, REJECTION_REASON_MAX, transferInstant } from '@/lib/commerce/refunds';
 import {
   cleanNoticeBody, cleanNoticeNote, cleanNoticeTitle, isNoticeKind, noticeDraftErrors, noticeNoteError,
   type NoticeActivateState, type NoticeDraftState,
@@ -375,3 +376,84 @@ export async function activateNotice(_previous: NoticeActivateState, form: FormD
   return { status: 'activated', id: result.id, retired: result.retired };
 }
 
+
+// Refund management (migration 16, DEC-083). Each action re-runs requireAdmin() (grant + registered aal2 session) and
+// a studio_refund_* function that re-checks it in SQL, locks the order then the request, and allows only the next
+// state. Repeats return the current state; a conflicting decision is refused (CN_REFUND_STATE). No money moves here:
+// “송금 완료 기록” records a transfer the operator already made in the bank.
+const refundBack = (order: string) => {
+  if (!isUuid(order) || order !== order.toLowerCase()) redirect(`${studioPath('refunds')}?error=CN_ORDER_NOT_FOUND`);
+  return studioOrderPath(order);
+};
+const refundDone = (back: string, saved: string): never => {
+  revalidatePath(studioBase, 'layout');
+  redirect(`${back}?saved=${saved}#refund`);
+};
+const refundNote = (form: FormData, back: string) => {
+  const note = refundText(form.get('note'), OPERATOR_NOTE_MAX);
+  if (note === 'invalid') redirect(`${back}?error=CN_REFUND_NOTE_INVALID#refund`);
+  return note;
+};
+
+export async function refundBeginReview(order: string, refund: string) {
+  const back = refundBack(order);
+  const { supabase } = await requireAdmin(back);
+  if (!isUuid(refund)) redirect(`${back}?error=CN_REFUND_NOT_FOUND#refund`);
+  const { error } = await supabase.rpc('studio_refund_begin_review', { p_refund: refund, p_note: null });
+  if (error) redirect(`${back}?error=${errorCode(error)}#refund`);
+  refundDone(back, 'paid_refund_reviewing');
+}
+
+export async function refundApprove(order: string, refund: string, form: FormData) {
+  const back = refundBack(order);
+  const { supabase } = await requireAdmin(back);
+  if (!isUuid(refund)) redirect(`${back}?error=CN_REFUND_NOT_FOUND#refund`);
+  if (form.get('checked') !== 'on') redirect(`${back}?error=CN_CHECK_REQUIRED#refund`);
+  const note = refundNote(form, back);
+  const { error } = await supabase.rpc('studio_refund_approve', { p_refund: refund, p_note: note });
+  if (error) redirect(`${back}?error=${errorCode(error)}#refund`);
+  refundDone(back, 'paid_refund_approved');
+}
+
+export async function refundReject(order: string, refund: string, form: FormData) {
+  const back = refundBack(order);
+  const { supabase } = await requireAdmin(back);
+  if (!isUuid(refund)) redirect(`${back}?error=CN_REFUND_NOT_FOUND#refund`);
+  if (form.get('checked') !== 'on') redirect(`${back}?error=CN_CHECK_REQUIRED#refund`);
+  const reason = refundText(form.get('reason'), REJECTION_REASON_MAX);
+  if (reason === null || reason === 'invalid') redirect(`${back}?error=CN_REJECTION_REASON_REQUIRED#refund`);
+  const note = refundNote(form, back);
+  const { error } = await supabase.rpc('studio_refund_reject', { p_refund: refund, p_reason: reason, p_note: note });
+  if (error) redirect(`${back}?error=${errorCode(error)}#refund`);
+  refundDone(back, 'paid_refund_rejected');
+}
+
+export async function refundComplete(order: string, refund: string, form: FormData) {
+  const back = refundBack(order);
+  const { supabase } = await requireAdmin(back);
+  if (!isUuid(refund)) redirect(`${back}?error=CN_REFUND_NOT_FOUND#refund`);
+  if (form.get('confirmed') !== 'on') redirect(`${back}?error=CN_TRANSFER_CONFIRM_REQUIRED#refund`);
+  const amount = refundAmount(form.get('amount'));
+  if (amount === null) redirect(`${back}?error=CN_REFUND_AMOUNT_MISMATCH#refund`);
+  const at = transferInstant(form.get('transferred_at'));
+  if (at === null) redirect(`${back}?error=CN_TRANSFER_TIME_INVALID#refund`);
+  const evidence = refundText(form.get('evidence'), 200);
+  if (evidence === null || evidence === 'invalid') redirect(`${back}?error=CN_EVIDENCE_REQUIRED#refund`);
+  const note = refundNote(form, back);
+  const { data, error } = await supabase.rpc('studio_refund_complete', {
+    p_refund: refund, p_amount_krw: amount, p_transferred_at: at, p_evidence_ref: evidence, p_confirmed: true, p_note: note,
+  });
+  if (error) redirect(`${back}?error=${errorCode(error)}#refund`);
+  refundDone(back, data === 'already_completed' ? 'paid_refund_already_completed' : 'paid_refund_completed');
+}
+
+export async function refundAddNote(order: string, refund: string, form: FormData) {
+  const back = refundBack(order);
+  const { supabase } = await requireAdmin(back);
+  if (!isUuid(refund)) redirect(`${back}?error=CN_REFUND_NOT_FOUND#refund`);
+  const note = refundNote(form, back);
+  if (note === null) redirect(`${back}?error=CN_REFUND_NOTE_INVALID#refund`);
+  const { error } = await supabase.rpc('studio_refund_note', { p_refund: refund, p_note: note });
+  if (error) redirect(`${back}?error=${errorCode(error)}#refund`);
+  refundDone(back, 'paid_refund_note');
+}

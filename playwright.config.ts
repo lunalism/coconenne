@@ -12,12 +12,15 @@ process.env.COCONENNE_TEST_DEMO_DIR = demoDir;
 // with PW_HEADED=1 for a visible run). Tests never attach to or close the owner's own Chrome.
 const channel = process.env.PW_CHANNEL || undefined;
 const headless = process.env.PW_HEADED !== '1';
+// PW_BROWSER=webkit (session 54) runs the same tests in Playwright's bundled WebKit (Safari's engine), headless; the
+// default stays chromium. Used for the layout checks the owner asked to see in both engines.
+const browserName = process.env.PW_BROWSER === 'webkit' ? 'webkit' : process.env.PW_BROWSER === 'firefox' ? 'firefox' : 'chromium';
 
 export default defineConfig({
   testDir: './tests',
   testMatch: '**/*.spec.ts',
   workers: 1,
-  use: { baseURL: 'http://127.0.0.1:3275', channel, headless },
+  use: { baseURL: 'http://127.0.0.1:3275', browserName, channel: browserName === 'chromium' ? channel : undefined, headless },
   webServer: [
     // Opt-in local demo (synthetic identities + SQLite).
     {

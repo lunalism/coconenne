@@ -19,6 +19,10 @@ import { visitorFixture } from '@/lib/demo/visitor-fixtures';
 import { AnalyticsStatusView, VisitorCountries, VisitorsView } from '@/components/studio-visitors';
 import { analyticsStatusFrom } from '@/lib/analytics/policy';
 import { orderStatus } from '@/lib/labels';
+import { RefundPanel, RefundStats, RefundsView } from '@/components/studio-refunds';
+import { parseRefundDates } from '@/lib/admin/refunds';
+import { parseRefundFilter } from '@/lib/commerce/refunds';
+import { demoRefundDetail, demoRefundMetrics, demoRefunds } from '@/lib/demo/refund-fixtures';
 import s from '@/app/site.module.css';
 
 export const metadata = { title: '운영 화면 검토 (합성 데이터)', robots: { index: false, follow: false } };
@@ -50,7 +54,9 @@ export default async function DemoStudio({ params, searchParams }: {
   const query = await searchParams;
   const range = parseRange(query);
   const page = parsePage(query.page);
-  const fixture = studioFixture(scenario as Scenario);
+  // One clock for every fixture on the page, so the queue, refund cards and refund list describe the same dataset.
+  const now = new Date();
+  const fixture = studioFixture(scenario as Scenario, now);
   const product = fixture.products.some((item) => item.slug === query.product) ? query.product! : '';
 
   let body: React.ReactNode = null;
@@ -63,6 +69,7 @@ export default async function DemoStudio({ params, searchParams }: {
   });
   const visitors = visitorFixture(scenario as Scenario, range);
   if (active.key === '') body = <SummaryView base={base} range={range} result={fixture.metrics(range)}
+    refunds={<RefundStats base={base} now={now} result={demoRefundMetrics(scenario as Scenario, range, now)} />}
     visitors={apiMode ? <VisitorCountries result={visitors} href={href(`${base}/analytics`, { ...rangeQuery(range), analytics: 'api' })} /> : undefined} />;
   if (active.key === 'analytics') body = apiMode ? <VisitorsView path={path} range={range} result={visitors} keep={{ analytics: 'api' }} /> : <AnalyticsStatusView status={hobby} />;
   if (active.key === 'orders') {
@@ -94,6 +101,17 @@ export default async function DemoStudio({ params, searchParams }: {
       activity={filter.view === 'activity' ? fixture.activity(range, product, filter, page) : null}
       selected={selected} productTitle={fixture.products.find((p) => p.slug === product)?.title ?? null}
       products={fixture.products} product={product} sort={sort.key} list={list} />;
+  }
+  if (active.key === 'refunds') {
+    // TEST ONLY: the list, then the detail panel of the first listed request (actions disabled in the review copy).
+    const filter = parseRefundFilter(query as Record<string, unknown>);
+    const { dates, invalid } = parseRefundDates(query.from, query.to);
+    const list = demoRefunds(scenario as Scenario, filter.state, filter.search, dates, now);
+    body = <>
+      <RefundsView base={base} result={list} state={filter.state} search={filter.search} dates={dates} datesInvalid={invalid} page={1} pageSize={25} />
+      {list.ok && list.rows[0] && <div className={s.studioBody}><p className={s.meta}>아래는 목록 첫 요청의 주문 상세 환불 영역 예시입니다 (합성 데이터, 실행 안 됨).</p>
+        <RefundPanel detail={demoRefundDetail(list.rows[0], scenario as Scenario, now)} actions={{}} now={now} /></div>}
+    </>;
   }
   if (active.key === 'audit') {
     const kind = auditKinds.includes(query.kind ?? '') ? query.kind! : '';

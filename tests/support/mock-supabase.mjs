@@ -4,6 +4,7 @@
 // credentials. It does not talk to Google or Supabase. Tokens are ES256 JWTs
 // signed with a throwaway key served from a JWKS endpoint, so the app's real
 // signature verification path (getClaims) runs.
+import { seedRefundOrders } from './mock-refunds.mjs';
 import { createHash, generateKeyPairSync, randomUUID, sign } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -160,7 +161,8 @@ createServer(async (request, response) => {
     if (state.umamiMode === 'fail') return send(response, 503, { error: 'TEST ONLY outage' });
     if (state.umamiMode === 'unauthorized') return send(response, 401, { error: 'Unauthorized' });
     const empty = state.umamiMode === 'empty';
-    if (umamiApi[2] === 'stats') return send(response, 200, empty ? { pageviews: 0, visitors: 0, visits: 0, bounces: 0, totaltime: 0 } : { pageviews: 240, visitors: 100, visits: 130, bounces: 40, totaltime: 9000 });
+    // TEST ONLY: `umamiStats` (through /__control) replaces the synthetic totals for layout checks with large values.
+    if (umamiApi[2] === 'stats') return send(response, 200, empty ? { pageviews: 0, visitors: 0, visits: 0, bounces: 0, totaltime: 0 } : (state.umamiStats ?? { pageviews: 240, visitors: 100, visits: 130, bounces: 40, totaltime: 9000 }));
     if (umamiApi[2] === 'pageviews') {
       const day = new Date(Number(params.endAt) + 9 * 3600_000).toISOString().slice(0, 10);
       return send(response, 200, { pageviews: empty ? [] : [{ x: `${day} 00:00:00`, y: 240 }], sessions: empty ? [] : [{ x: `${day} 00:00:00`, y: 100 }] });
@@ -191,7 +193,7 @@ createServer(async (request, response) => {
     if (shop === 'reset') state.shop = freshShop();
     else if (shop && typeof shop === 'object') {
       if (shop.seed) seedShop(state.shop, { pdfSha, pdfBytes: pdf.length, accounts: shop.seed, product: shop.product !== false });
-      for (const key of ['purchaseConsent', 'failCreate', 'loseCreate', 'loseSeries', 'loseStatus', 'sellerFail', 'noticeFail', 'faults', 'putDelayMs', 'losePut', 'failPut', 'failVerify']) if (key in shop) state.shop[key] = shop[key];
+      for (const key of ['purchaseConsent', 'failCreate', 'loseCreate', 'loseSeries', 'loseStatus', 'sellerFail', 'noticeFail', 'faults', 'putDelayMs', 'losePut', 'failPut', 'failVerify', 'refundMetricsPatch']) if (key in shop) state.shop[key] = shop[key];
       // TEST ONLY: preset seller values (synthetic), as if saved in Studio.
       // TEST ONLY: simulate a draft changed elsewhere (its hash no longer matches what the page loaded).
       if (shop.noticeStale) { const d = state.shop.notices.find((x) => x.id === shop.noticeStale); if (d) d.body_sha256 = 'f'.repeat(64); }
@@ -213,6 +215,8 @@ createServer(async (request, response) => {
       if (shop.patchNotification) Object.assign(state.shop.notifications[shop.patchNotification.order] ?? {}, shop.patchNotification.set);
       // TEST ONLY: move an order's stored payment deadline (offset ms from now), as time passing would.
       if (shop.orderDue) { const o = state.shop.shopOrders.find((x) => x.id === shop.orderDue.order); if (o) o.payment_due_at = new Date(Date.now() + shop.orderDue.offsetMs).toISOString(); }
+      // TEST ONLY: synthetic orders of the mock customer in every refund state (browser suite and local owner preview).
+      if (shop.seedRefunds) state.shop.refundSeed = seedRefundOrders(state.shop, '00000000-0000-4000-8000-000000000001');
       // TEST ONLY: one run of the scheduled cancellation, as pg_cron runs it (no session, no page).
       if (shop.runExpiry) runExpiry(state.shop, (order, kind, detail) => audit(null, kind, { ...detail, order }));
     }
@@ -564,14 +568,17 @@ createServer(async (request, response) => {
       // TEST ONLY: `metricsPatch` (set through /__control) merges synthetic large figures into the top-level sections,
       // for layout checks with realistic-length amounts. Absent by default, so every existing test sees the empty shape.
       const patch = state.metricsPatch ?? {};
+      const refundQueue = state.shop.shopOrders.filter((o) => o.status === 'refund_requested' && (!args.p_product || state.shop.shopProducts.find((p) => p.slug === args.p_product)?.id === o.product_id));
       const merged = (result) => Object.fromEntries(Object.entries(result).map(([key, value]) =>
         [key, patch[key] && value && typeof value === 'object' && !Array.isArray(value) ? { ...value, ...patch[key] } : value]));
       return send(response, 200, merged({
         version: 1, timezone: 'Asia/Seoul', generated_at: new Date().toISOString(),
         range: { from: args.p_from, to: args.p_to, start: `${args.p_from}T00:00:00+09:00`, end: null, product: args.p_product ?? null },
-        queue: { awaiting_payment: 0, awaiting_oldest: null, refund_requested: 0, refund_oldest: null, download_unresolved: 0, download_oldest: null },
+        // Refund queue from the same synthetic orders as the refund list and cards (status refund_requested ⇔ one active request).
+        queue: { awaiting_payment: 0, awaiting_oldest: null, refund_requested: refundQueue.length,
+          refund_oldest: refundQueue.map((o) => o.refund_requested_at ?? o.paid_at ?? o.created_at).sort()[0] ?? null, download_unresolved: 0, download_oldest: null },
         payments: { count: 0, amount_krw: 0, now_refund_requested: 0, wait_median_seconds: null, wait_max_seconds: null, daily: days.map((day) => ({ day, count: 0, amount_krw: 0 })) },
-        orders: { created: 0, awaiting_payment: 0, paid: 0, cancelled: 0, refund_requested: 0, paid_rate: null },
+        orders: { created: 0, awaiting_payment: 0, paid: 0, cancelled: 0, refund_requested: refundQueue.length, paid_rate: null },
         downloads: { total: 0, verified: 0, verified_orders: 0, failed: 0, ambiguous: 0, expired_unstarted: 0, expired_transfer: 0, pending: 0, success_rate: null,
           daily: days.map((day) => ({ day, verified: 0, unverified: 0, pending: 0 })) },
         notices: { purchase: (({ id, activated_at } = activePurchaseDoc(state.shop) ?? {}) => id ? { id, activated_at } : null)(),

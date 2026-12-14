@@ -702,6 +702,336 @@ try {
   for (const slug of ready.slice(1)) assert.equal(publishRace.find((r) => r.slug === slug).outcome, 'changed', `${slug} published`);
   pass(`L5 bulk status (${CONNECTIONS} simultaneous calls, opposite orders, draft vs archived): no deadlock, ${changed5} real changes audited once each, final states ${[...new Set(finals)].join('/')}; a price removal committed while a publish waited → that product blocked, the others published`);
 
+  // M. Refund management (migration 16). Synthetic customers, orders and transfer references only.
+  step('M');
+  await operator(setup, bound, `select public.studio_payment_account_set_status($1, 'active')`, [account]);
+  const paidFor = async (person) => {
+    const id = await placeFor(person);
+    await operator(setup, bound, `select public.confirm_payment($1, 'TEST-paid', 1500)`, [id]);
+    return id;
+  };
+  const refundOf = async (id) => (await setup.query(`select id from public.refund_requests where order_id = $1 order by requested_at desc limit 1`, [id])).rows[0].id;
+  const nowIso = () => new Date().toISOString();
+  // M1. The same customer presses “환불 요청” from 25 connections at once: one request row, one audit row, one answer.
+  step('M1');
+  const m1 = await newCustomer();
+  const m1Order = await paidFor(m1);
+  const m1Results = await Promise.all(clients.map((client, index) =>
+    customer(client, m1.user, m1.sid, `select public.request_refund($1, $2, null) as r`, [m1Order, index % 2 ? 'change' : 'remedy'])));
+  assert.ok(m1Results.every((rows) => rows[0].r === 'refund_requested'));
+  assert.equal(Number((await setup.query(`select count(*) from public.refund_requests where order_id = $1`, [m1Order])).rows[0].count), 1);
+  assert.equal(Number((await setup.query(`select count(*) from public.audit_events where order_id = $1 and kind = 'refund_requested'`, [m1Order])).rows[0].count), 1);
+  pass(`M1 ${CONNECTIONS} simultaneous refund requests for one order → 1 request row, 1 audit row, every caller 'refund_requested'`);
+  // M2. Conflicting decisions: 12 approvals and 12 rejections at once, ${ROUNDS} rounds. One decision wins; the others
+  //     repeat it (same decision) or are refused (CN_REFUND_STATE); the order status always matches the winner.
+  step('M2');
+  let approvedWon = 0; let rejectedWon = 0;
+  for (let round = 0; round < ROUNDS; round += 1) {
+    const person = await newCustomer();
+    const id = await paidFor(person);
+    await customer(setup, person.user, person.sid, `select public.request_refund($1, 'change', null)`, [id]);
+    const refund = await refundOf(id);
+    const settled = await Promise.allSettled(clients.slice(0, 24).map((client, index) => jitter(30).then(() => index % 2
+      ? operator(client, bound, `select public.studio_refund_approve($1, null) as r`, [refund])
+      : operator(client, bound, `select public.studio_refund_reject($1, 'TEST ONLY reason', null) as r`, [refund]))));
+    const [{ state }] = (await setup.query(`select state from public.refund_requests where id = $1`, [refund])).rows;
+    const [{ status }] = (await setup.query(`select status from public.orders where id = $1`, [id])).rows;
+    for (const [index, result] of settled.entries()) {
+      const mine = index % 2 ? 'approved' : 'rejected';
+      if (mine === state) assert.ok(result.status === 'fulfilled' && result.value[0].r === state, 'the winning decision repeats safely');
+      else assert.ok(result.status === 'rejected' && /CN_REFUND_STATE/.test(result.reason.message), 'the losing decision is refused');
+    }
+    assert.equal(status, state === 'approved' ? 'refund_requested' : 'paid');
+    if (state === 'approved') approvedWon += 1; else rejectedWon += 1;
+  }
+  pass(`M2 approve vs reject (${ROUNDS} rounds x 24 simultaneous decisions): approved ${approvedWon}, rejected ${rejectedWon}; never both; order status matches`);
+  // M3. 25 simultaneous settlements of one approved refund: one settlement, one audit row; the rest 'already_completed'.
+  step('M3');
+  const m3 = await newCustomer();
+  const m3Order = await paidFor(m3);
+  await customer(setup, m3.user, m3.sid, `select public.request_refund($1, 'change', null)`, [m3Order]);
+  const m3Refund = await refundOf(m3Order);
+  await operator(setup, bound, `select public.studio_refund_approve($1, null)`, [m3Refund]);
+  const at = nowIso();
+  const m3Results = await Promise.all(clients.map((client) => operator(client, bound,
+    `select public.studio_refund_complete($1, 1500, $2::timestamptz, 'TEST-transfer', true, null) as r`, [m3Refund, at])));
+  assert.deepEqual(m3Results.map((rows) => rows[0].r).sort().filter((value, index, all) => all.indexOf(value) === index), ['already_completed', 'completed']);
+  assert.equal(m3Results.filter((rows) => rows[0].r === 'completed').length, 1);
+  assert.equal(Number((await setup.query(`select count(*) from public.refund_settlements where order_id = $1`, [m3Order])).rows[0].count), 1);
+  assert.equal(Number((await setup.query(`select count(*) from public.audit_events where order_id = $1 and kind = 'refund_completed'`, [m3Order])).rows[0].count), 1);
+  pass(`M3 ${CONNECTIONS} simultaneous settlements of one approved refund → 1 'completed', ${CONNECTIONS - 1} 'already_completed', 1 settlement row, 1 audit row`);
+  // M4. Settlement racing the finish of a transfer that began before the request, ${ROUNDS} x 12 orders. The finish is
+  //     never verified (the order is not paid); the settlement either waits (CN_REFUND_TRANSFER_ACTIVE, transfer still
+  //     open when it ran) or completes after the finish closed the attempt. Never a verified receipt on a refunded order.
+  step('M4');
+  let waited = 0; let settledAfter = 0;
+  for (let round = 0; round < ROUNDS; round += 1) {
+    const people = await Promise.all(Array.from({ length: 12 }, () => newCustomer()));
+    const pairs = [];
+    for (const person of people) {
+      const id = await paidFor(person);
+      const [{ a }] = await customer(setup, person.user, person.sid, 'select public.issue_download($1, $2) as a', [id, getDoc]);
+      await customer(setup, person.user, person.sid, 'select * from public.begin_download($1)', [a]);
+      await customer(setup, person.user, person.sid, `select public.request_refund($1, 'change', null)`, [id]);
+      const refund = await refundOf(id);
+      await operator(setup, bound, `select public.studio_refund_approve($1, null)`, [refund]);
+      pairs.push({ person, id, attempt: a, refund });
+    }
+    const stamp = nowIso();
+    const settled = await Promise.allSettled(pairs.flatMap(({ person, attempt, refund }, index) => [
+      jitter(40).then(() => operator(clients[2 * index], bound, `select public.studio_refund_complete($1, 1500, $2::timestamptz, 'TEST-transfer', true, null) as r`, [refund, stamp])),
+      jitter(40).then(() => customer(clients[2 * index + 1], person.user, person.sid, `select public.finish_download($1, 10, $2, false) as v`, [attempt, 'a'.repeat(64)])),
+    ]));
+    for (const [index, { id, attempt }] of pairs.entries()) {
+      const [complete, finish] = [settled[2 * index], settled[2 * index + 1]];
+      assert.ok(finish.status === 'fulfilled' && finish.value[0].v === false, 'never verified after the request');
+      const [{ state }] = (await setup.query(`select state from public.download_attempts where id = $1`, [attempt])).rows;
+      const [{ status }] = (await setup.query(`select status from public.orders where id = $1`, [id])).rows;
+      assert.equal(state, 'ambiguous');
+      if (complete.status === 'fulfilled') { assert.equal(complete.value[0].r, 'completed'); assert.equal(status, 'refunded'); settledAfter += 1; }
+      else { assert.match(complete.reason.message, /CN_REFUND_TRANSFER_ACTIVE/); assert.equal(status, 'refund_requested'); waited += 1; }
+    }
+  }
+  pass(`M4 settlement vs transfer finish (${ROUNDS} rounds x 12 pairs): settlement waited ${waited}, settled after the finish ${settledAfter}; no verified receipt on any refunded order`);
+
+  // Invariants checked after every refund race below (and once over everything at the end of M):
+  //  - at most one active request per order, and an order is refund_requested exactly when it has one;
+  //  - at most one settlement per request, only on completed requests, amount = request amount; refunded orders have one;
+  //  - no request is both rejected and approved/completed (terminal fields agree with the state);
+  //  - no verified receipt began after a request was made on a still-active or completed refund (downloads never reopened);
+  //  - verified receipts, consent records and payment confirmations are unchanged by refund actions (counted before/after).
+  const evidence = async () => (await setup.query(`select
+      (select count(*) from public.download_attempts where state = 'receipt_verified') as receipts,
+      (select coalesce(sum(extract(epoch from received_at)), 0)::text from public.download_attempts where state = 'receipt_verified') as receipt_times,
+      (select count(*) from public.consent_records) as consents,
+      (select count(*) from public.payment_confirmations) as confirmations,
+      (select coalesce(sum(amount_krw), 0) from public.payment_confirmations) as confirmed_krw`)).rows[0];
+  const invariants = async (label) => {
+    const q = async (sql) => Number((await setup.query(sql)).rows[0].n);
+    assert.equal(await q(`select count(*) as n from (select order_id from public.refund_requests where state in ('requested', 'reviewing', 'approved') group by order_id having count(*) > 1) x`), 0, `${label}: one active request per order`);
+    assert.equal(await q(`select count(*) as n from public.orders o where (o.status = 'refund_requested') <> exists
+      (select 1 from public.refund_requests r where r.order_id = o.id and r.state in ('requested', 'reviewing', 'approved'))`), 0, `${label}: order status matches its active request`);
+    assert.equal(await q(`select count(*) as n from (select refund_id from public.refund_settlements group by refund_id having count(*) > 1) x`), 0, `${label}: one settlement per refund`);
+    assert.equal(await q(`select count(*) as n from public.refund_settlements s join public.refund_requests r on r.id = s.refund_id
+      where r.state <> 'completed' or s.amount_krw <> r.amount_krw or s.order_id <> r.order_id`), 0, `${label}: settlements only on completed refunds, exact amount`);
+    assert.equal(await q(`select count(*) as n from public.refund_requests r where r.state = 'completed' and not exists (select 1 from public.refund_settlements s where s.refund_id = r.id)`), 0, `${label}: every completed refund has its settlement`);
+    assert.equal(await q(`select count(*) as n from public.orders o where o.status = 'refunded' and (select count(*) from public.refund_settlements s where s.order_id = o.id) <> 1`), 0, `${label}: a refunded order has exactly one settlement`);
+    assert.equal(await q(`select count(*) as n from public.refund_requests where (state = 'rejected') <> (rejected_at is not null and rejection_reason is not null)
+      or (state = 'completed') <> (completed_at is not null) or (state = 'rejected' and (approved_at is not null or completed_at is not null))`), 0, `${label}: terminal fields agree, never rejected and approved/completed`);
+    assert.equal(await q(`select count(*) as n from public.download_attempts a join public.refund_requests r on r.order_id = a.order_id
+      where r.state in ('requested', 'reviewing', 'approved', 'completed') and a.state = 'receipt_verified' and a.created_at > r.requested_at`), 0, `${label}: no download reopened under an active or completed refund`);
+  };
+  await invariants('M1–M4');
+
+  // M5. Duplicate approvals (and duplicate begin-review): 25 operators approve the same request at once, ROUNDS rounds.
+  step('M5');
+  let m5Approved = 0;
+  for (let round = 0; round < ROUNDS; round += 1) {
+    const person = await newCustomer();
+    const id = await paidFor(person);
+    await customer(setup, person.user, person.sid, `select public.request_refund($1, 'change', null)`, [id]);
+    const refund = await refundOf(id);
+    const reviews = await Promise.all(clients.map((client) => jitter(20).then(() => operator(client, bound, `select public.studio_refund_begin_review($1, null) as r`, [refund]))));
+    assert.ok(reviews.every((rows) => typeof rows[0].r === 'string'), 'every begin-review answers');
+    const approvals = await Promise.all(clients.map((client) => jitter(20).then(() => operator(client, bound, `select public.studio_refund_approve($1, null) as r`, [refund]))));
+    assert.ok(approvals.every((rows) => rows[0].r === 'approved'), 'every duplicate approval answers approved');
+    const audit = (await setup.query(`select count(*) filter (where kind = 'refund_approved') as approved, count(*) filter (where kind = 'refund_review_started') as reviewed
+      from public.audit_events where order_id = $1`, [id])).rows[0];
+    assert.deepEqual([Number(audit.approved), Number(audit.reviewed)], [1, 1], 'one approval and one review audit row');
+    const [{ state, approved_at: approvedAt }] = (await setup.query(`select state, approved_at from public.refund_requests where id = $1`, [refund])).rows;
+    assert.equal(state, 'approved'); assert.ok(approvedAt);
+    await invariants(`M5 round ${round}`);
+    m5Approved += 1;
+  }
+  pass(`M5 duplicate decisions (${ROUNDS} rounds x ${CONNECTIONS} begin-review + ${CONNECTIONS} approvals at once): approved once each round (${m5Approved}), one review and one approval audit row, invariants hold`);
+
+  // M6. Settlement retried after an ambiguous outcome, ROUNDS rounds each:
+  //   a) committed but the answer was lost: the retry (even with a different reference) returns 'already_completed' and adds nothing;
+  //   b) the connection died before commit (server-side termination): nothing was recorded, the retry completes once.
+  step('M6');
+  let lostAnswer = 0; let diedBefore = 0;
+  const approvedRefund = async () => {
+    const person = await newCustomer();
+    const id = await paidFor(person);
+    await customer(setup, person.user, person.sid, `select public.request_refund($1, 'change', null)`, [id]);
+    const refund = await refundOf(id);
+    await operator(setup, bound, `select public.studio_refund_approve($1, null)`, [refund]);
+    return { id, refund };
+  };
+  for (let round = 0; round < ROUNDS; round += 1) {
+    const a = await approvedRefund();
+    const stamp = nowIso();
+    await operator(clients[0], bound, `select public.studio_refund_complete($1, 1500, $2::timestamptz, 'TEST-transfer-a', true, null)`, [a.refund, stamp]); // answer “lost”
+    const retries = await Promise.all(clients.slice(0, 5).map((client, index) => operator(client, bound,
+      `select public.studio_refund_complete($1, 1500, $2::timestamptz, $3, true, null) as r`, [a.refund, stamp, index ? `TEST-retry-${index}` : 'TEST-transfer-a'])));
+    assert.ok(retries.every((rows) => rows[0].r === 'already_completed'), 'retries after a lost answer change nothing');
+    const settlement = (await setup.query(`select count(*) as n, min(evidence_ref) as ref from public.refund_settlements where refund_id = $1`, [a.refund])).rows[0];
+    assert.deepEqual([Number(settlement.n), settlement.ref], [1, 'TEST-transfer-a'], 'the first settlement stands; nothing overwritten');
+    lostAnswer += 1;
+
+    const b = await approvedRefund();
+    const doomed = new pg.Client({ database: DB });
+    doomed.on('error', () => {}); // its termination below is the point of the scenario
+    await doomed.connect();
+    const pid = (await doomed.query('select pg_backend_pid() as pid')).rows[0].pid;
+    await doomed.query('begin');
+    await doomed.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ sub: admin, role: 'authenticated', session_id: bound, aal: 'aal2',
+      app_metadata: { provider: 'google', providers: ['google'] }, amr: [{ method: 'totp', timestamp: 2 }, { method: 'oauth', timestamp: 1 }] })]);
+    await doomed.query('set local role authenticated');
+    await doomed.query(`select public.studio_refund_complete($1, 1500, now(), 'TEST-transfer-b', true, null)`, [b.refund]);
+    await setup.query('select pg_terminate_backend($1)', [pid]); // the connection dies before commit: the caller cannot tell
+    await doomed.end().catch(() => {});
+    assert.equal(Number((await setup.query(`select count(*) as n from public.refund_settlements where refund_id = $1`, [b.refund])).rows[0].n), 0, 'nothing recorded before commit');
+    assert.equal((await setup.query(`select state from public.refund_requests where id = $1`, [b.refund])).rows[0].state, 'approved');
+    const retry = await Promise.all(clients.slice(0, 5).map((client) => operator(client, bound,
+      `select public.studio_refund_complete($1, 1500, now(), 'TEST-transfer-b', true, null) as r`, [b.refund])));
+    assert.deepEqual(retry.map((rows) => rows[0].r).sort(), ['already_completed', 'already_completed', 'already_completed', 'already_completed', 'completed']);
+    assert.equal(Number((await setup.query(`select count(*) as n from public.audit_events where order_id = $1 and kind = 'refund_completed'`, [b.id])).rows[0].n), 1);
+    diedBefore += 1;
+    await invariants(`M6 round ${round}`);
+  }
+  pass(`M6 ambiguous settlement (${ROUNDS} rounds each): answer lost after commit → ${lostAnswer}× 5 retries 'already_completed', one settlement, first reference kept; connection killed before commit → ${diedBefore}× nothing recorded, 5 simultaneous retries → exactly one 'completed'`);
+
+  // M7. Repeated legitimate remedy requests after rejection, ROUNDS rounds: request → reject → (after a verified
+  //     receipt, change of mind refused) remedy → reject → remedy again from 25 connections → one new active request;
+  //     earlier rejected rows stay unchanged.
+  step('M7');
+  let m7Rows = 0;
+  for (let round = 0; round < ROUNDS; round += 1) {
+    const person = await newCustomer();
+    const id = await paidFor(person);
+    const [{ a }] = await customer(setup, person.user, person.sid, 'select public.issue_download($1, $2) as a', [id, getDoc]);
+    await customer(setup, person.user, person.sid, 'select * from public.begin_download($1)', [a]);
+    const [{ v }] = await customer(setup, person.user, person.sid, 'select public.finish_download($1, 10, $2, false) as v', [a, 'a'.repeat(64)]);
+    assert.equal(v, true, 'the synthetic receipt is verified');
+    const before = await evidence();
+    for (let cycle = 0; cycle < 2; cycle += 1) {
+      await customer(setup, person.user, person.sid, `select public.request_refund($1, 'remedy', $2)`, [id, `TEST ONLY remedy ${cycle}`]);
+      await operator(setup, bound, `select public.studio_refund_reject($1, $2, null)`, [await refundOf(id), `TEST ONLY reason ${cycle}`]);
+    }
+    const snapshot = (await setup.query(`select id, state, rejection_reason, rejected_at from public.refund_requests where order_id = $1 order by requested_at`, [id])).rows;
+    const change = await Promise.allSettled(clients.slice(0, 5).map((client) => customer(client, person.user, person.sid, `select public.request_refund($1, 'change', null) as r`, [id])));
+    assert.ok(change.every((r) => r.status === 'rejected' && /CN_CHANGE_OF_MIND_RESTRICTED/.test(r.reason.message)), 'change of mind refused after a verified receipt');
+    const again = await Promise.all(clients.map((client) => customer(client, person.user, person.sid, `select public.request_refund($1, 'remedy', 'TEST ONLY third') as r`, [id])));
+    assert.ok(again.every((rows) => rows[0].r === 'refund_requested'));
+    const rows = (await setup.query(`select id, state, rejection_reason, rejected_at from public.refund_requests where order_id = $1 order by requested_at`, [id])).rows;
+    assert.equal(rows.length, 3, 'two rejected + one new request');
+    assert.deepEqual(rows.slice(0, 2), snapshot, 'history unchanged');
+    assert.equal(rows[2].state, 'requested');
+    assert.deepEqual(await evidence(), before, 'receipts, consents and payment confirmations unchanged');
+    await invariants(`M7 round ${round}`);
+    m7Rows += rows.length;
+  }
+  pass(`M7 remedy after rejection (${ROUNDS} rounds: verified receipt, 2 request/reject cycles, 5 change-of-mind attempts refused, ${CONNECTIONS} simultaneous remedy requests): one new request each round, ${m7Rows} rows kept, earlier rejections and evidence unchanged`);
+
+  // M8. Authorization and MFA, from separate connections at once: a customer, the operator without MFA (aal1), the
+  //     operator on an unregistered login session, and another customer on someone else's order are all refused and
+  //     change nothing; the anonymous role cannot read the refund tables.
+  step('M8');
+  const m8Target = await approvedRefund();
+  const m8Pending = await (async () => { const person = await newCustomer(); const id = await paidFor(person);
+    await customer(setup, person.user, person.sid, `select public.request_refund($1, 'change', null)`, [id]); return { person, id, refund: await refundOf(id) }; })();
+  const m8As = async (client, claims, sql, params) => {
+    await client.query('begin');
+    await client.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify(claims)]);
+    await client.query('set local role authenticated');
+    try { return (await client.query(sql, params)).rows; } finally { await client.query('rollback'); }
+  };
+  const m8Stranger = await newCustomer();
+  const oauth = [{ method: 'oauth', timestamp: 1 }];
+  // A real aal2 login session of the operator that was never registered with Studio (studio_mfa_register).
+  const unregistered = randomUUID();
+  await setup.query(`insert into auth.sessions (id, user_id, aal, factor_id) values ($1, $2, 'aal2', $3)`, [unregistered, admin, fresh]);
+  const identities = {
+    customer: { sub: m8Pending.person.user, role: 'authenticated', session_id: m8Pending.person.sid, app_metadata: { provider: 'google', providers: ['google'] }, amr: oauth },
+    adminAal1: { sub: admin, role: 'authenticated', session_id: bound, aal: 'aal1', app_metadata: { provider: 'google', providers: ['google'] }, amr: oauth },
+    adminUnregistered: { sub: admin, role: 'authenticated', session_id: unregistered, aal: 'aal2', app_metadata: { provider: 'google', providers: ['google'] }, amr: [{ method: 'totp', timestamp: 2 }, ...oauth] },
+    adminUnknownSession: { sub: admin, role: 'authenticated', session_id: randomUUID(), aal: 'aal2', app_metadata: { provider: 'google', providers: ['google'] }, amr: [{ method: 'totp', timestamp: 2 }, ...oauth] },
+  };
+  const operatorCalls = [
+    [`select public.studio_refund_begin_review($1, null)`, [m8Pending.refund]],
+    [`select public.studio_refund_approve($1, null)`, [m8Pending.refund]],
+    [`select public.studio_refund_reject($1, 'TEST ONLY', null)`, [m8Pending.refund]],
+    [`select public.studio_refund_complete($1, 1500, now(), 'TEST-x', true, null)`, [m8Target.refund]],
+    [`select public.studio_refund_note($1, 'TEST ONLY')`, [m8Pending.refund]],
+    [`select public.studio_refunds(null, null, null, null, 0, 50)`, []],
+    [`select public.studio_refund_detail($1)`, [m8Pending.id]],
+    [`select public.studio_refund_metrics(current_date, current_date, null)`, []],
+  ];
+  const auditsBefore = Number((await setup.query(`select count(*) as n from public.audit_events`)).rows[0].n);
+  // One connection per call, in two simultaneous waves of 16 (customer + aal1, then the two session cases).
+  const entries = Object.values(identities);
+  const m8Attempts = [];
+  for (const wave of [entries.slice(0, 2), entries.slice(2)]) m8Attempts.push(...await Promise.allSettled(wave.flatMap((claims, who) =>
+    operatorCalls.map(([sql, params], index) => m8As(clients[who * operatorCalls.length + index], claims, sql, params)))));
+  assert.equal(m8Attempts.length, 32);
+  const m8Labels = Object.keys(identities).flatMap((who) => operatorCalls.map(([sql]) => `${who}: ${sql.slice(7, 40)}`));
+  const m8Open = m8Attempts.map((r, i) => [m8Labels[i], r]).filter(([, r]) => !(r.status === 'rejected' && /CN_ADMIN_REQUIRED|CN_SESSION_REVOKED|permission denied/.test(r.reason.message)))
+    .map(([label, r]) => `${label} → ${r.status === 'fulfilled' ? JSON.stringify(r.value) : r.reason.message}`);
+  assert.deepEqual(m8Open, [], 'every operator call refused without grant + MFA + registered session');
+  const strangerTry = await Promise.allSettled(clients.slice(0, 5).map((client) => customer(client, m8Stranger.user, m8Stranger.sid, `select public.request_refund($1, 'remedy', null)`, [m8Target.id])));
+  assert.ok(strangerTry.every((r) => r.status === 'rejected' && /CN_ORDER_NOT_FOUND/.test(r.reason.message)), 'another customer cannot request on this order');
+  const strangerRead = await customer(setup, m8Stranger.user, m8Stranger.sid, `select count(*) as n from public.refund_requests`);
+  assert.equal(Number(strangerRead[0].n), 0, 'RLS: a customer sees only their own refund requests');
+  assert.equal(Number((await setup.query(`select count(*) as n from public.audit_events`)).rows[0].n), auditsBefore, 'refused calls recorded nothing');
+  // Settlements and operator notes: RLS returns rows to an MFA-verified operator only (is_admin()); a customer sees none.
+  await operator(setup, bound, `select public.studio_refund_note($1, 'TEST ONLY internal note')`, [m8Pending.refund]);
+  for (const table of ['public.refund_settlements', 'public.refund_notes']) {
+    assert.ok(Number((await setup.query(`select count(*) as n from ${table}`)).rows[0].n) > 0, `${table} has rows`);
+    const seen = await customer(setup, m8Pending.person.user, m8Pending.person.sid, `select count(*) as n from ${table}`);
+    assert.equal(Number(seen[0].n), 0, `${table}: hidden from customers`);
+  }
+  await setup.query('begin'); await setup.query('set local role anon');
+  const anonDenied = await setup.query('select count(*) from public.refund_requests').then(() => false, (error) => /permission denied/.test(error.message));
+  await setup.query('rollback');
+  assert.ok(anonDenied, 'anon cannot read refund requests');
+  
+  assert.equal((await setup.query(`select state from public.refund_requests where id = $1`, [m8Pending.refund])).rows[0].state, 'requested');
+  assert.equal((await setup.query(`select state from public.refund_requests where id = $1`, [m8Target.refund])).rows[0].state, 'approved');
+  await invariants('M8');
+  pass(`M8 authorization (settlements and notes hidden from customers by RLS): 32 operator calls (2 waves of 16 connections) as customer / operator without MFA (aal1) / aal2 session never registered with Studio / unknown session → all refused, nothing recorded; 5 requests on another customer's order → CN_ORDER_NOT_FOUND; RLS hides other customers' requests; anon denied`);
+
+  // M9. Simultaneous refund requests repeated: ROUNDS rounds x 25 connections, two reasons mixed, on fresh orders.
+  step('M9');
+  for (let round = 0; round < ROUNDS; round += 1) {
+    const person = await newCustomer();
+    const id = await paidFor(person);
+    const results = await Promise.allSettled(clients.map((client, index) => jitter(20).then(() =>
+      customer(client, person.user, person.sid, `select public.request_refund($1, $2, null) as r`, [id, index % 3 ? 'remedy' : 'change']))));
+    assert.ok(results.every((r) => r.status === 'fulfilled' && r.value[0].r === 'refund_requested'));
+    assert.equal(Number((await setup.query(`select count(*) as n from public.refund_requests where order_id = $1`, [id])).rows[0].n), 1);
+    await invariants(`M9 round ${round}`);
+  }
+  pass(`M9 ${ROUNDS} rounds x ${CONNECTIONS} simultaneous requests (mixed reasons) → one request row per order each round`);
+
+  // M10. Request vs verified receipt, request vs settlement (refund K4 covers the pre-request transfer): ROUNDS x 12
+  //      pairs, a request racing the finish of a transfer that began before it, then the invariants and evidence.
+  step('M10');
+  let requestFirst = 0; let receiptFirst = 0;
+  for (let round = 0; round < ROUNDS; round += 1) {
+    const people = await Promise.all(Array.from({ length: 12 }, () => newCustomer()));
+    const pairs = [];
+    for (const person of people) {
+      const id = await paidFor(person);
+      const [{ a }] = await customer(setup, person.user, person.sid, 'select public.issue_download($1, $2) as a', [id, getDoc]);
+      await customer(setup, person.user, person.sid, 'select * from public.begin_download($1)', [a]);
+      pairs.push({ person, id, attempt: a });
+    }
+    const settled = await Promise.allSettled(pairs.flatMap(({ person, id, attempt }, index) => [
+      jitter(40).then(() => customer(clients[2 * index], person.user, person.sid, `select public.request_refund($1, 'change', null) as r`, [id])),
+      jitter(40).then(() => customer(clients[2 * index + 1], person.user, person.sid, 'select public.finish_download($1, 10, $2, false) as v', [attempt, 'a'.repeat(64)])),
+    ]));
+    for (const [index, { id }] of pairs.entries()) {
+      const [request, finish] = [settled[2 * index], settled[2 * index + 1]];
+      assert.equal(finish.status, 'fulfilled');
+      const [{ status }] = (await setup.query(`select status from public.orders where id = $1`, [id])).rows;
+      if (request.status === 'fulfilled') { assert.equal(finish.value[0].v, false, 'request first: the transfer is not verified'); assert.equal(status, 'refund_requested'); requestFirst += 1; }
+      else { assert.match(request.reason.message, /CN_CHANGE_OF_MIND_RESTRICTED/); assert.equal(finish.value[0].v, true); assert.equal(status, 'paid'); receiptFirst += 1; }
+    }
+    await invariants(`M10 round ${round}`);
+  }
+  pass(`M10 request vs verified receipt (${ROUNDS} rounds x 12 pairs): request first ${requestFirst} (transfer left unverified), receipt first ${receiptFirst} (change of mind refused); never both; invariants hold`);
+
   step('done');
   console.log(`PostgreSQL ${version}, default isolation ${isolation}, ${CONNECTIONS} connections`);
   console.log(`ALL PASSED (${results.length} checks)`);

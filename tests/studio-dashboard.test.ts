@@ -59,7 +59,7 @@ test('Publishing readiness lists exactly what is missing', () => {
 
 test('Studio navigation is the same for /studio and the local review copy; settings is current on any settings page', () => {
   const demo = studioNavFor('/demo/studio/empty');
-  assert.deepEqual(demo.map((item) => item.href), ['/demo/studio/empty', '/demo/studio/empty/orders', '/demo/studio/empty/products',
+  assert.deepEqual(demo.map((item) => item.href), ['/demo/studio/empty', '/demo/studio/empty/orders', '/demo/studio/empty/refunds', '/demo/studio/empty/products',
     '/demo/studio/empty/downloads', '/demo/studio/empty/analytics', '/demo/studio/empty/audit', '/demo/studio/empty/settings/security']);
   assert.deepEqual(demo.filter((item) => item.current('/demo/studio/empty/settings/security')).map((item) => item.name), ['설정']);
 });
@@ -77,7 +77,9 @@ test('Synthetic review fixture: totals match their daily series and tables; empt
   assert.equal(m.payments.daily.reduce((sum, day) => sum + day.count, 0), m.payments.count);
   assert.equal(m.downloads.daily.reduce((sum, day) => sum + day.verified + day.unverified + day.pending, 0), m.downloads.total);
   assert.equal(m.downloads.verified + unverifiedTotal(m.downloads) + m.downloads.pending, m.downloads.total);
-  assert.equal(m.orders.awaiting_payment + m.orders.paid + m.orders.cancelled + m.orders.refund_requested, m.orders.created);
+  // studio_metrics has no refunded count (migration 5); refunded orders are the rest (DEC-083), shown as such in Studio.
+  const refunded = m.orders.created - (m.orders.awaiting_payment + m.orders.paid + m.orders.cancelled + m.orders.refund_requested);
+  assert.ok(refunded >= 0 && refunded <= 1);
   assert.equal(m.products.reduce((sum, product) => sum + product.confirmed_krw, 0), m.payments.amount_krw);
   const newest = parseSort('orders', undefined);
   const orders = populated.orders(range, '', '', false, newest, 1);
@@ -130,4 +132,22 @@ test('List helpers: page and sort parsing, issue titles, short and exact KST tim
   assert.equal(shortKst('2026-12-10T15:00:05Z', now), '12.11 00:00'); // midnight KST is the next Seoul day
   assert.equal(shortKst('2025-12-31T14:59:59Z', now), '2025.12.31 23:59');
   assert.equal(exactKst('2026-12-10T15:00:05Z'), '2026-12-11 00:00:05 KST');
+});
+
+test('STAT-FIT-01: metric groups choose columns from the width their figures need, never by shrinking or breaking a figure', async () => {
+  const { statFit, statNeed } = await import('../lib/admin/stat-fit.ts');
+  // Measured one-line widths (Pretendard 600, Chromium and WebKit agree): the estimate must never be smaller.
+  const measured: [string, boolean, number][] = [['₩374,700', true, 159], ['₩12,480,000', true, 208], ['₩123,456,789', true, 228],
+    ['₩374,700', false, 139], ['₩123,456,789', false, 200], ['1,248건', false, 103], ['100%', false, 79], ['1,248회', false, 103]];
+  for (const [text, primary, px] of measured) assert.ok(statNeed(text, primary) - 33 >= px, `${text} ${primary}: estimate ${statNeed(text, primary) - 33} < measured ${px}`);
+  // Typical payment row: all four in one row from an 800 px group, two per row from 440 px.
+  assert.deepEqual(statFit([{ value: '₩374,700', primary: true }, { value: '12건' }, { value: '30건' }, { value: '9건' }]), { c4: '800', c2: '440' });
+  // Owner's case: ₩374,700 in a 625–748 px group (sidebar visible, 901–1024 px windows) is two per row, not four.
+  const owner = statFit([{ value: '₩374,700', primary: true }, { value: '1,248건' }, { value: '1,248건' }, { value: '1,248건' }]);
+  assert.equal(owner.c4, '800');
+  // A nine-digit amount still fits four in one row from 800 px: its column widens (min-content) and the others share the rest.
+  const big = statFit([{ value: '₩123,456,789', primary: true }, { value: '1,248건' }, { value: '1,248건' }, { value: '100%' }]);
+  assert.ok(Number(big.c4) >= 640 && Number(big.c2) >= 440, JSON.stringify(big));
+  // Refund row: four figures including a won amount, not primary.
+  assert.deepEqual(statFit([{ value: '0건' }, { value: '0건' }, { value: '1건' }, { value: '₩1,500' }]), { c4: '800', c2: '440' });
 });

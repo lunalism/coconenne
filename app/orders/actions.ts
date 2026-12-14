@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation';
 import { requireCustomer } from '@/lib/auth/session';
 import { saleState } from '@/lib/commerce/sale';
 import { errorCode } from '@/lib/commerce/errors';
+import { CUSTOMER_NOTE_MAX, refundText } from '@/lib/commerce/refunds';
 import { isUuid } from '@/lib/commerce/labels';
 import { checkoutPath, depositorName, isIssueSlug, productPath, validSlug, wonAmount } from '@/lib/commerce/readiness';
 import { deliverTransferNotice } from '@/lib/notify/operator';
@@ -76,11 +77,20 @@ export async function reportTransfer(id: string) {
   redirect(`${target}?reported=1`);
 }
 
+/**
+ * “주문 취소” (unpaid) and “환불 요청하기” (paid). public.request_refund decides everything (ownership, eligibility after a
+ * verified receipt, one active request); a paid order's request also needs the customer's explicit confirmation here,
+ * since it suspends downloads. The optional note is checked with the database's limits before the call.
+ */
 export async function requestRefund(id: string, form: FormData) {
   if (!isUuid(id)) redirect('/library');
   const target = `/orders/${id}`;
   const { supabase } = await requireCustomer(target);
-  const { error } = await supabase.rpc('request_refund', { p_order: id, p_reason: String(form.get('reason') ?? '') });
+  const paidForm = form.has('note') || form.has('confirm');
+  if (paidForm && form.get('confirm') !== 'on') redirect(`${target}?error=CN_REFUND_CONFIRM_REQUIRED`);
+  const note = refundText(form.get('note'), CUSTOMER_NOTE_MAX);
+  if (note === 'invalid') redirect(`${target}?error=CN_REFUND_NOTE_INVALID`);
+  const { error } = await supabase.rpc('request_refund', { p_order: id, p_reason: String(form.get('reason') ?? ''), p_note: note });
   if (error) redirect(`${target}?error=${errorCode(error)}`);
   revalidatePath(target);
   redirect(target);

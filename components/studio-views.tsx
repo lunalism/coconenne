@@ -6,7 +6,8 @@ import { PendingButton } from '@/components/pending-button';
 import { DrawerPending, DrawerSubmit, EditDrawer } from '@/components/studio-drawer';
 import { ProductDetailsForm } from '@/components/studio-product-form';
 import { ProductFileUpload } from '@/components/studio-upload';
-import type { ReactNode } from 'react';
+import { isValidElement, type ReactNode } from 'react';
+import { statFit } from '@/lib/admin/stat-fit';
 import { DayColumns, DownloadColumns, RankBars } from '@/components/studio-charts';
 import { auditKinds, auditLabel } from '@/lib/admin/audit';
 import { LABEL_MAX } from '@/lib/admin/labels';
@@ -54,6 +55,8 @@ export type OrderListRow = {
   notice?: Pick<NoticeRow, 'state'> | null;
   /** Migration 11: payment deadline (UTC) and how the order was cancelled. */
   payment_due_at?: string | null; cancelled_at?: string | null; cancel_reason?: CancelReason | null;
+  /** Migration 16: when the refund transfer was made (status 'refunded'). */
+  refunded_at?: string | null;
 };
 /** Operator payment decisions other than a confirmation (public.payment_reviews, migration 11). */
 export type PaymentReviewRow = { kind: 'no_deposit' | 'late_deposit_reinstated' | 'late_deposit_refund_due' | 'late_deposit_refunded';
@@ -69,8 +72,11 @@ export type AuditListRow = { id: number; occurred_at: string; kind: string; acto
 
 const productStatus = { draft: '준비 중', published: '공개', archived: '보관' } as const;
 const productTone: Record<keyof typeof productStatus, Tone> = { draft: 'muted', published: 'ok', archived: 'info' };
-const orderTone: Record<OrderStatus, Tone> = { awaiting_payment: 'warn', paid: 'ok', cancelled: 'muted', refund_requested: 'danger' };
+const orderTone: Record<OrderStatus, Tone> = { awaiting_payment: 'warn', paid: 'ok', cancelled: 'muted', refund_requested: 'danger', refunded: 'muted' };
 const disabledNote = '검토용 합성 화면에서는 실행되지 않습니다.';
+/** studio_metrics (migration 5) has no `refunded` count: every created order is in exactly one status, so it is the rest. */
+const orderCount = (orders: StudioMetrics['orders'], key: OrderStatus) => key !== 'refunded' ? orders[key]
+  : orders.refunded ?? Math.max(0, orders.created - orders.awaiting_payment - orders.paid - orders.cancelled - orders.refund_requested);
 const short = (id: unknown) => (typeof id === 'string' && id.length >= 8 ? `${id.slice(0, 8)}…` : '—');
 export const href = (path: string, params: Record<string, string | undefined>) => {
   const query = new URLSearchParams(Object.entries(params).filter((entry): entry is [string, string] => !!entry[1])).toString();
@@ -104,17 +110,25 @@ export function Help({ label, children }: { label: string; children: ReactNode }
   </details>;
 }
 
-export function Stat({ label, value, detail, help, primary }: { label: string; value: string; detail?: ReactNode; help?: ReactNode; primary?: boolean }) {
+export function Stat({ label, value, detail, help, primary, scope }: { label: string; value: string; detail?: ReactNode; help?: ReactNode; primary?: boolean; scope?: string }) {
   return <div className={s.stat} data-primary={primary ? 'true' : undefined}>
-    <p className={s.statLabel}>{label}{help && <Help label={label}>{help}</Help>}</p>
+    <p className={s.statLabel}>{label}{scope && <span className={s.scope}>{scope}</span>}{help && <Help label={label}>{help}</Help>}</p>
     <p className={s.statValue}>{value}</p>
     {detail && <p className={s.statDetail}>{detail}</p>}
   </div>;
 }
 
-/** A row of statistics that share one scope; columns match the number of items (two on phones). */
+/**
+ * A row of statistics that share one scope. Columns follow the group's own width (lib/admin/stat-fit.ts): all in one
+ * row when every figure fits on one line, else two, else one (always one on phones). Figures are never broken.
+ */
 export function StatGroup({ label, children }: { label: string; children: ReactNode[] }) {
-  return <div className={s.statGroup} role="group" aria-label={label} style={{ ['--stat-count' as string]: children.length }}>{children}</div>;
+  const stats = children.map((child) => (isValidElement<{ value?: unknown; primary?: boolean }>(child) && typeof child.props.value === 'string'
+    ? { value: child.props.value, primary: !!child.props.primary } : { value: '' }));
+  const fit = statFit(stats);
+  return <div className={s.statWrap}>
+    <div className={s.statGroup} role="group" aria-label={label} data-c4={fit.c4} data-c2={fit.c2} style={{ ['--stat-count' as string]: children.length }}>{children}</div>
+  </div>;
 }
 
 /** The data could not be loaded: say so, with the code only (never raw error text). */
@@ -204,7 +218,7 @@ function Pager({ path, params, page, total, param = 'page', label = '목록 페�
 }
 
 const help = {
-  payments: '운영자가 은행 내역과 대조해 기록한 입금 금액의 합계입니다. 입금 확인 시각 기준. 환불 완료 기록이 아직 없어 차감하지 않으므로 매출·순매출이 아닙니다.',
+  payments: '운영자가 은행 내역과 대조해 기록한 입금 금액의 합계입니다. 입금 확인 시각 기준. 나중에 환불된 주문도 그대로 포함하며(환불 완료액은 아래 ‘환불’에 따로 표시), 매출·순매출이 아닙니다.',
   paymentCount: '이 기간에 입금 확인한 주문 수입니다(주문당 한 번). 현재 환불 검토 중인 주문도 포함하고 따로 표시합니다.',
   newOrders: '이 기간에 생성된 주문 수입니다. 입금 확인 비율 = 이 중 지금까지 입금 확인된 주문 / 이 기간에 생성된 주문. 분모가 0이면 “해당 없음”.',
   received: '유료 교재 다운로드 시도 중, 받은 파일의 크기와 SHA-256이 원본과 일치한 시도입니다. 시도 생성 시각 기준. 버튼 클릭이나 시도 발급만으로는 세지 않습니다.',
@@ -222,8 +236,8 @@ function QueueStrip({ base, queue, now }: { base: string; queue: StudioMetrics['
   const items = [
     { key: 'awaiting', label: '입금 대기', value: queue.awaiting_payment, oldest: queue.awaiting_oldest, wait: '가장 오래된 주문',
       link: href(`${base}/orders`, { status: 'awaiting_payment', open: '1' }), action: '확인하기' },
-    { key: 'refund', label: '환불 검토', value: queue.refund_requested, oldest: queue.refund_oldest, wait: '가장 오래된 요청',
-      link: href(`${base}/orders`, { status: 'refund_requested', open: '1' }), action: '검토하기' },
+    { key: 'refund', label: '환불 처리', value: queue.refund_requested, oldest: queue.refund_oldest, wait: '가장 오래된 요청',
+      link: `${base}/refunds`, action: '환불 보기', help: '환불을 요청했고 아직 거절되거나 송금 완료되지 않은 주문입니다 (접수·검토 중·승인 후 송금 대기).' },
     { key: 'download', label: '다운로드 미해결', value: queue.download_unresolved, oldest: queue.download_oldest, wait: '가장 오래된 마지막 시도',
       link: `${base}/downloads`, action: '시도 보기', help: help.unresolved },
   ];
@@ -238,7 +252,7 @@ function QueueStrip({ base, queue, now }: { base: string; queue: StudioMetrics['
   </section>;
 }
 
-export function SummaryView({ base, range, result, visitors, now = new Date() }: { base: string; range: StudioRange; result: Metrics; visitors?: ReactNode; now?: Date }) {
+export function SummaryView({ base, range, result, visitors, refunds, now = new Date() }: { base: string; range: StudioRange; result: Metrics; visitors?: ReactNode; refunds?: ReactNode; now?: Date }) {
   const keep = rangeQuery(range);
   if (!result.ok) return <div className={s.studioBody}><Toolbar path={base} range={range} /><LoadError what="대시보드 집계" code={result.code} />{visitors}</div>;
   const m = result.metrics;
@@ -258,6 +272,7 @@ export function SummaryView({ base, range, result, visitors, now = new Date() }:
           detail={`다운로드 시도 ${count(m.downloads.total)} 중`} />,
       ]}</StatGroup>
     </section>
+    {refunds}
     <div className={s.chartGrid}>
       <DayColumns id="chart-payments" title="일별 입금 확인액" unit="입금 확인 시각 기준" format={won}
         points={m.payments.daily.map((day) => ({ day: day.day, value: day.amount_krw }))} empty="선택 기간에 입금 확인 기록이 없습니다." />
@@ -323,9 +338,9 @@ export function ExpiryStatusPanel({ status, path, orderHref, now = new Date() }:
       : last ? `자동 취소가 ${exactKst(last.toISOString())} 이후 실행되지 않았습니다. 데이터베이스 예약 작업(pg_cron)을 확인해 주세요. 기한은 주문을 처리할 때도 적용됩니다.`
         : '자동 취소가 아직 한 번도 실행되지 않았습니다. 데이터베이스 예약 작업(pg_cron)을 설정해 주세요. 기한은 주문을 처리할 때도 적용됩니다.'}</p>
     <ul className={s.plainList}>
-      {status.overdue > 0 && <li data-tone="danger">기한이 지났는데 아직 취소되지 않은 주문 {count(status.overdue)}건</li>}
-      <li><Link href={href(path, { status: 'awaiting_payment', open: '1' })}>기한이 지난 입금 알림 주문 {count(status.held)}건</Link> · 자동 취소되지 않습니다. 통장을 확인해 입금 확인 또는 ‘입금 없음’ 처리를 해 주세요.</li>
-      <li data-refunds-due={status.refunds.length}>돌려드릴 취소 후 입금 {count(status.refunds.length)}건{status.refunds.map((refund) => <span key={refund.order_id}>
+      {status.overdue > 0 && <li data-tone="danger">기한이 지났는데 아직 취소되지 않은 주문 {count(status.overdue)}</li>}
+      <li><Link href={href(path, { status: 'awaiting_payment', open: '1' })}>기한이 지난 입금 알림 주문 {count(status.held)}</Link> · 자동 취소되지 않습니다. 통장을 확인해 입금 확인 또는 ‘입금 없음’ 처리를 해 주세요.</li>
+      <li data-refunds-due={status.refunds.length}>돌려드릴 취소 후 입금 {count(status.refunds.length)}{status.refunds.map((refund) => <span key={refund.order_id}>
         {' · '}{orderHref ? <Link href={orderHref(refund.order_id)} className={s.mono}>{refund.order_number}</Link> : <span className={s.mono}>{refund.order_number}</span>} {won(refund.amount_krw)}</span>)}</li>
     </ul>
   </section>;
@@ -367,7 +382,7 @@ export function OrdersView({ base, range, result, products, product, status, ope
           전체 <span className={s.num}>{count(result.metrics.orders.created)}</span></Link>
         {(Object.keys(orderStatus) as OrderStatus[]).map((key) => <Link key={key} href={href(path, { ...rangeQuery(range), product, status: key })}
           aria-current={status === key && !open ? 'true' : undefined} data-tone={orderTone[key]}>
-          {orderStatus[key]} <span className={s.num}>{count(result.metrics.orders[key])}</span></Link>)}
+          {orderStatus[key]} <span className={s.num}>{count(orderCount(result.metrics.orders, key))}</span></Link>)}
       </nav>
       <StatGroup label="입금 처리 지표">{[
         <Stat key="rate" label="입금 확인 비율" value={percent(result.metrics.orders.paid_rate)} help={help.newOrders} detail={`새 주문 ${count(result.metrics.orders.created)} 기준`} />,
@@ -496,9 +511,9 @@ function PaymentDecisions({ order, reviews, cancelUnpaid, lateDeposit, lateRefun
 }
 
 export function OrderDetailView({ order, notice, notifyStatus, confirm, retry, saved, outcome, listHref, reviews = null,
-  cancelUnpaid, lateDeposit, lateRefunded, now = new Date() }: {
+  cancelUnpaid, lateDeposit, lateRefunded, refund, now = new Date() }: {
   order: OrderListRow; notice: NoticeRow | null; notifyStatus: string; confirm?: Action; retry?: Action;
-  saved?: string; outcome?: string; listHref: string; now?: Date;
+  saved?: string; outcome?: string; listHref: string; now?: Date; refund?: ReactNode;
   reviews?: PaymentReviewRow[] | null; cancelUnpaid?: Action; lateDeposit?: Action; lateRefunded?: Action;
 }) {
   const awaiting = order.status === 'awaiting_payment';
@@ -523,7 +538,8 @@ export function OrderDetailView({ order, notice, notifyStatus, confirm, retry, s
         {order.payment && fact('입금자명', order.payment.depositor_name)}
         {fact('고객 입금 알림', order.transfer_reported_at ? `${exactKst(order.transfer_reported_at)} (확인 아님)` : '없음')}
         {order.paid_at && fact('입금 확인', exactKst(order.paid_at))}
-        {order.refund_reason && fact('요청 사유', order.refund_reason === 'change' ? '단순 변심' : '안내와 다르거나 정상 제공되지 않음')}
+        {order.refunded_at && fact('환불 송금', exactKst(order.refunded_at))}
+        {order.refund_reason && !refund && fact('요청 사유', order.refund_reason === 'change' ? '단순 변심' : '안내와 다르거나 정상 제공되지 않음')}
       </dl>
     </section>
     {awaiting && <section aria-labelledby="order-confirm" className={s.studioSection}>
@@ -532,6 +548,7 @@ export function OrderDetailView({ order, notice, notifyStatus, confirm, retry, s
       {phase?.kind === 'expiring' && <p className={s.note} role="status">입금 기한이 지났고 고객 입금 알림이 없어 곧 자동으로 취소됩니다. 지금 확인을 누르면 확인 대신 취소가 기록됩니다. 실제로 입금이 들어왔다면 취소된 뒤 ‘취소 후 입금’으로 기록하세요.</p>}
       <div className={`${s.card} ${s.orderPanel}`}><ConfirmPaymentForm order={order} action={confirm} back="order" /></div>
     </section>}
+    {refund}
     <PaymentDecisions order={order} reviews={reviews} cancelUnpaid={cancelUnpaid} lateDeposit={lateDeposit} lateRefunded={lateRefunded} now={now} />
     {reviews && reviews.length > 0 && <section aria-labelledby="order-reviews" className={s.studioSection}>
       <h2 id="order-reviews" className={s.sectionTitle}>입금 처리 기록</h2>

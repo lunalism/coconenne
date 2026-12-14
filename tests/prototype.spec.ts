@@ -1497,7 +1497,7 @@ test('STUDIO-REVIEW: local synthetic Studio copy covers populated, empty and err
   }
   await page.goto('/demo/studio');
   await expect(page).toHaveURL(/\/demo\/studio\/populated$/);
-  const sections = [['', '요약'], ['orders', '주문·입금'], ['products', '상품'], ['downloads', '다운로드'], ['analytics', '방문 분석'], ['analytics?analytics=api', '방문 분석'], ['audit', '감사 기록'], ['settings/security', '보안 설정']];
+  const sections = [['', '요약'], ['orders', '주문·입금'], ['refunds', '환불'], ['products', '상품'], ['downloads', '다운로드'], ['analytics', '방문 분석'], ['analytics?analytics=api', '방문 분석'], ['audit', '감사 기록'], ['settings/security', '보안 설정']];
   for (const scenario of ['populated', 'empty', 'error']) {
     for (const [width, height] of [[1440, 900], [360, 740]]) {
       await page.setViewportSize({ width, height });
@@ -1509,7 +1509,7 @@ test('STUDIO-REVIEW: local synthetic Studio copy covers populated, empty and err
         expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${scenario}/${section} ${width}`).toBe(0);
         // Review buttons never act.
         for (const button of await page.locator('main form button[type="submit"]:not([formmethod]):not(:has-text("적용"))').all()) await expect(button).toBeDisabled();
-        if (scenario === 'error' && ['', 'orders', 'products', 'downloads', 'audit'].includes(section)) {
+        if (scenario === 'error' && ['', 'orders', 'refunds', 'products', 'downloads', 'audit'].includes(section)) {
           await expect(page.locator('main').getByRole('alert').first()).toContainText('불러오지 못했습니다');
         }
         if (section === '' || section === 'downloads' || section.startsWith('analytics')) await page.screenshot({ path: info.outputPath(`review-${scenario}-${(section || 'summary').replace('?analytics=', '-')}-${width}.png`), fullPage: true });
@@ -1914,7 +1914,8 @@ async function operatorPage(browser: import('@playwright/test').Browser, app: st
   const control = (body: object) => fetch(`${mock}/__control`, { method: 'POST', body: JSON.stringify(body) });
   const { totp } = await import('./support/totp.mjs');
   const context = await browser.newContext({ baseURL: app, viewport });
-  await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: app });
+  // Clipboard permissions exist in Chromium only; PW_BROWSER=webkit runs skip the grant (no copy-button checks there).
+  if (browser.browserType().name() === 'chromium') await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: app });
   const page = await context.newPage();
   await page.goto(`/login?next=${encodeURIComponent(next)}`);
   await page.getByRole('button', { name: 'Google로 계속하기' }).click();
@@ -2067,7 +2068,7 @@ test('CHECKOUT-01: bank-transfer order to verified download; snapshots survive a
     await instructions.getByRole('button', { name: '계좌번호 복사' }).click();
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('000-0000-0001');
     await expect(instructions.getByRole('status').filter({ hasText: '복사했습니다' })).toBeVisible();
-    await expect(page.getByRole('heading', { name: '교재 받기' })).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: '파일 받기' })).toHaveCount(0);
     let shop = (await mockState()).shop;
     expect(shop.shopOrders).toHaveLength(1); // double click: one order
     // A repeated submission returns the same order.
@@ -2083,7 +2084,7 @@ test('CHECKOUT-01: bank-transfer order to verified download; snapshots survive a
     await page.getByRole('button', { name: '입금했습니다' }).click();
     await expect(page.getByText('입금 알림을 받았습니다')).toBeVisible();
     await expect(page.getByRole('heading', { name: '입금 대기' })).toBeVisible();
-    await expect(page.getByRole('heading', { name: '교재 받기' })).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: '파일 받기' })).toHaveCount(0);
     await page.goto('/library');
     await expect(page.getByRole('link', { name: '입금 안내 보기' })).toBeVisible();
     await expect(page.locator('main')).toContainText('₩1,500');
@@ -4886,7 +4887,7 @@ test('EXPIRY-01: 24-hour payment deadline shown in KST; scheduled cancellation w
       .map((row: { actor: string | null }) => row.actor)).toEqual([null]);
     await page.goto(`/orders/${c}`);
     await expect(page.locator('[data-cancelled="payment_expired"]')).toContainText('24시간 안에 입금이 확인되지 않아 자동으로 취소');
-    await expect(page.getByRole('heading', { name: '교재 받기' })).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: '파일 받기' })).toHaveCount(0);
     await page.goto(`/studio/orders/${c}`);
     await late.getByLabel('입금 확인 참조').fill('TEST-late-c');
     await late.getByLabel('통장에 실제로 들어온 금액(원)').fill('1,500');
@@ -4895,7 +4896,7 @@ test('EXPIRY-01: 24-hour payment deadline shown in KST; scheduled cancellation w
     await late.getByRole('button', { name: '취소 후 입금 기록' }).click();
     await expect(page.getByRole('status').filter({ hasText: '주문을 다시 열었습니다' })).toBeVisible();
     await page.goto(`/orders/${c}`);
-    await expect(page.getByRole('heading', { name: '교재 받기' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '파일 받기' })).toBeVisible();
     await expect(page.locator('[data-refund-state="open"]')).toContainText('단순 변심으로도 환불을 요청할 수 있습니다');
     await expect(page.getByLabel('사유').locator('option[value="change"]')).toHaveCount(1);
     await page.goto('/studio/audit');
@@ -5596,5 +5597,255 @@ test('STUDIO-DL-01: downloads show who and how often — 사용자 column, activ
   } finally {
     await context.close();
     await control({ shop: 'reset', grant: null, resetMfa: true, downloadsMissing: false, downloadAttempts: [], downloadSaves: [] });
+  }
+});
+
+test('REFUND-01: refund requests, review, approval, rejection and manual settlement — customer and Studio screens, separate approval and transfer, duplicates, 320–1440 px (local mock)', async ({ browser }) => {
+  test.setTimeout(240_000);
+  const app = 'http://127.0.0.1:3277';
+  const mock = 'http://127.0.0.1:54329';
+  const control = (body: object) => fetch(`${mock}/__control`, { method: 'POST', body: JSON.stringify(body) });
+  const mockState = async () => (await fetch(`${mock}/__state`)).json();
+  type Refund = { order_id: string; state: string; customer_note: string | null; rejection_reason: string | null; settlement: { amount_krw: number; evidence_ref: string } | null };
+  const refundsOf = async (order: string) => ((await mockState()).shop.refunds as Refund[]).filter((row) => row.order_id === order);
+  await control({ provider: 'google', resetMfa: true, grant: null, withOrder: false, consent: true, products: [], rpc: [], storage: [], shop: 'reset' });
+  await control({ shop: { seed: 'two', seedRefunds: true } });
+  const seed = (await mockState()).shop.refundSeed as Record<'paid_open' | 'paid_received' | 'requested' | 'reviewing' | 'approved' | 'rejected' | 'completed', string>;
+  try {
+    // Customer (no operator grant): Studio refunds are refused; the library names each refund state.
+    const customer = await browser.newContext({ baseURL: app, viewport: { width: 390, height: 844 } });
+    const page = await customer.newPage();
+    await page.goto('/login?next=%2Flibrary');
+    await page.getByRole('button', { name: 'Google로 계속하기' }).click();
+    await page.waitForLoadState('networkidle');
+    expect((await page.goto('/studio/refunds'))?.status()).toBe(403);
+    await page.goto('/library');
+    for (const label of ['환불 요청 접수', '환불 검토 중', '환불 승인 · 송금 대기', '환불 완료', '입금 확인 · 환불 요청 거절']) await expect(page.locator('main')).toContainText(label);
+    // Grouped rows (session 54): one fact per row; each time keeps its KST suffix; nothing overflows at 320 px.
+    const refunded = page.locator(`[data-library-order="refunded"]`);
+    await expect(refunded.locator('dt')).toHaveText(['주문번호', '파일 수신', '환불 완료']);
+    await expect(refunded.locator('dd').nth(1)).toHaveText(/^1회 · \d{4}\. \d{1,2}\. \d{1,2}\. 오[전후]\s\d{1,2}:\d{2}\sKST$/);
+    await expect(refunded.locator('dd').nth(2)).toHaveText(/^₩1,500 · \d{4}\. \d{1,2}\. \d{1,2}\. 오[전후]\s\d{1,2}:\d{2}\sKST$/);
+    await expect(page.locator('[data-library-order="refund_requested"]').first().locator('dt')).toHaveText(['주문번호', '파일 수신', '환불 요청']);
+    for (const width of [320, 390, 1024]) {
+      await page.setViewportSize({ width, height: 844 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `library overflow at ${width}`).toBe(0);
+      // A time is one unit: its last line box is never "KST" alone.
+      const alone = await page.locator('[data-library-order] dd span').evaluateAll((spans) => spans.filter((span) => {
+        const range = document.createRange(); range.selectNodeContents(span); const rects = [...range.getClientRects()];
+        return /KST$/.test(span.textContent ?? '') && rects.length > 1 && rects.at(-1)!.width < 40;
+      }).length);
+      expect(alone, `KST alone at ${width}`).toBe(0);
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+
+    // Before a verified receipt: change of mind allowed; failed or interrupted tries do not count. A confirmation is required.
+    await page.goto(`/orders/${seed.paid_open}`);
+    const form = page.locator('[data-refund-form]');
+    await expect(form.getByLabel('사유').locator('option[value="change"]')).toHaveCount(1);
+    await expect(form).toContainText('새 다운로드가 중지');
+    await form.getByLabel(/설명/).fill('TEST ONLY 다른 호를 주문하려 했습니다.\n두 번째 줄');
+    await form.getByRole('button', { name: '환불 요청하기' }).click();
+    await expect(page).toHaveURL(`${app}/orders/${seed.paid_open}`); // the browser refused: the checkbox is required
+    expect(await refundsOf(seed.paid_open)).toHaveLength(0);
+    await form.getByRole('checkbox').check();
+    await form.getByRole('button', { name: '환불 요청하기' }).click();
+    await expect(page.getByRole('heading', { level: 2, name: '환불 요청 접수' }).first()).toBeVisible();
+    await expect(page.locator('[data-refund-status="requested"]')).toContainText('새 다운로드는 중지됩니다');
+    await expect(page.locator('[data-refund-status="requested"]')).toContainText('두 번째 줄');
+    await expect(page.getByRole('heading', { name: '파일 받기' })).toHaveCount(0);
+    await expect(page.locator('[data-refund-form]')).toHaveCount(0); // no second active request from the page
+    expect((await refundsOf(seed.paid_open)).map((row) => [row.state, row.customer_note])).toEqual([['requested', 'TEST ONLY 다른 호를 주문하려 했습니다.\n두 번째 줄']]);
+
+    // After a verified receipt: only the remedy reason remains (the server refuses change of mind as well).
+    await page.goto(`/orders/${seed.paid_received}`);
+    await expect(page.locator('[data-refund-form]').getByLabel('사유').locator('option')).toHaveText(['안내와 다르거나 정상 제공되지 않음']);
+    await expect(page.locator('[data-refund-state="restricted"]')).toBeVisible();
+
+    // Rejected: the customer-facing reason, and downloads are back. Completed: amount and KST transfer time, no downloads, history kept.
+    await page.goto(`/orders/${seed.rejected}`);
+    await expect(page.locator('[data-rejection-reason]')).toContainText('열리지 않는 기기를 알려 주시면');
+    await expect(page.getByRole('heading', { name: '파일 받기' })).toBeVisible();
+    await page.goto(`/orders/${seed.completed}`);
+    await expect(page.getByRole('heading', { level: 2, name: '환불 완료' }).first()).toBeVisible();
+    await expect(page.locator('[data-refund-amount]')).toHaveText('₩1,500');
+    await expect(page.locator('[data-refund-completed]')).toContainText('KST');
+    await expect(page.getByRole('heading', { name: '파일 받기' })).toHaveCount(0);
+    await expect(page.locator('[data-refund-form]')).toHaveCount(0);
+    await expect(page.locator('main')).toContainText('구매 안내 동의');
+
+    // Phones to desktop: no sideways scroll; the long diary title wraps; the colour name stays on one line; 16 px fields.
+    for (const width of [320, 360, 375, 390, 430, 768, 1024, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const path of [`/orders/${seed.reviewing}`, `/orders/${seed.paid_received}`, '/library']) {
+        await page.goto(path);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${path} ${width}`).toBe(0);
+      }
+      await page.goto(`/orders/${seed.paid_received}`);
+      for (const field of [page.locator('#reason'), page.locator('#refund-note')]) {
+        expect(await field.evaluate((el) => getComputedStyle(el).fontSize), `${width}`).toBe('16px');
+      }
+      await page.goto(`/orders/${seed.reviewing}`);
+      const colour = page.locator('h1 span', { hasText: '더스티 블루' });
+      await expect(colour).toHaveCSS('white-space', 'nowrap');
+      expect(await colour.evaluate((el) => el.getClientRects().length), `colour on one line at ${width}`).toBe(1);
+    }
+    await customer.close();
+
+    // Operator: list (open requests, oldest first), search, the order's refund panel, then each decision.
+    const { context, page: studio } = await operatorPage(browser, app, '/studio/refunds');
+    await studio.goto('/studio');
+    await expect(studio.locator('[data-refund-metrics]')).toContainText('검토 대기');
+    await expect(studio.locator('[data-refund-metrics]')).toContainText('승인 · 송금 대기');
+    await studio.goto('/studio/refunds');
+    const list = studio.locator('[data-refund-list]');
+    await expect(list.locator('[data-refund-row]')).toHaveCount(4); // requested ×2, reviewing, approved
+    await expect(list).toContainText('시도 ≠ 수신');
+    // Receipt and attempt counts carry one unit each (owner screenshot: “0건회 · 시도 2건회”).
+    await expect(list).not.toContainText('건회');
+    await expect(list.locator('[data-refund-row]').first()).toContainText(/\d+회 · 시도 \d+회/);
+    await studio.getByRole('searchbox', { name: '검색' }).fill('refund-preview-4');
+    await studio.getByRole('button', { name: '적용' }).click();
+    await expect(list.locator('[data-refund-row]')).toHaveCount(1);
+    await expect(list).toContainText('더스티 블루');
+    const open = studio.getByRole('link', { name: /^처리 중/ });
+    const target = new URL((await open.getAttribute('href'))!, app).href;
+    await open.click();
+    await studio.waitForURL(target); // finish this navigation before the next goto (WebKit raced them)
+
+    // Begin review → approve: approval is not a transfer; the customer sees “환불 승인 · 송금 대기”.
+    await studio.goto(`/studio/orders/${seed.requested}`);
+    const panel = studio.locator('#refund');
+    await expect(panel).toContainText('파일 수신 확인');
+    await expect(panel).toContainText('다운로드 시도');
+    await panel.getByRole('button', { name: '검토 시작' }).click();
+    await expect(studio.getByRole('status').filter({ hasText: '검토를 시작했습니다' })).toBeVisible();
+    const approve = studio.locator('[data-refund-op="approve"]');
+    await approve.getByLabel(/내부 메모/).fill('TEST ONLY 승인 메모');
+    await approve.getByRole('checkbox').check();
+    await approve.getByRole('button', { name: '환불 승인' }).click();
+    await expect(studio.getByRole('status').filter({ hasText: '아직 송금 완료가 아닙니다' })).toBeVisible();
+    await expect(studio.locator('[data-refund-op="reject"]')).toHaveCount(0); // approved requests cannot be rejected
+    expect((await refundsOf(seed.requested))[0].state).toBe('approved');
+
+    // Settlement: wrong amount and a future time are refused; then the exact amount with a reference completes it once.
+    const kstNow = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 16);
+    const complete = studio.locator('[data-refund-op="complete"]');
+    await complete.getByLabel(/송금액/).fill('1,000');
+    await complete.getByLabel(/송금 시각/).fill(kstNow);
+    await complete.getByLabel(/송금 참조/).fill('TEST-TRANSFER-001');
+    await complete.getByRole('checkbox').check();
+    await complete.getByRole('button', { name: '송금 완료 기록' }).click();
+    await expect(studio.locator('main').getByRole('alert')).toContainText('송금액이 환불할 금액');
+    expect((await refundsOf(seed.requested))[0].state).toBe('approved');
+    await complete.getByLabel(/송금액/).fill('1,500');
+    await complete.getByLabel(/송금 시각/).fill(kstNow);
+    await complete.getByLabel(/송금 참조/).fill('TEST-TRANSFER-001');
+    await complete.getByRole('checkbox').check();
+    await complete.getByRole('button', { name: '송금 완료 기록' }).click();
+    await expect(studio.getByRole('status').filter({ hasText: '송금 완료를 기록했습니다' })).toBeVisible();
+    await expect(studio.locator('[data-refund-op]:not([data-refund-op="note"])')).toHaveCount(0); // final: no decision reopens it (notes only)
+    const settled = (await refundsOf(seed.requested))[0];
+    expect([settled.state, settled.settlement?.amount_krw, settled.settlement?.evidence_ref]).toEqual(['completed', 1500, 'TEST-TRANSFER-001']);
+
+    // Reject the reviewing diary request: the customer-facing reason is required and kept apart from the internal note.
+    await studio.goto(`/studio/orders/${seed.reviewing}`);
+    const reject = studio.locator('[data-refund-op="reject"]');
+    await reject.getByLabel(/거절 사유/).fill('TEST ONLY 파일에서 문제를 찾지 못했습니다.');
+    await reject.getByLabel(/내부 메모/).fill('TEST ONLY 내부 판단 근거');
+    await reject.getByRole('checkbox').check();
+    await reject.getByRole('button', { name: '요청 거절' }).click();
+    await expect(studio.getByRole('status').filter({ hasText: '요청을 거절했습니다' })).toBeVisible();
+    const order = ((await mockState()).shop.shopOrders as { id: string; status: string }[]).find((o) => o.id === seed.reviewing)!;
+    expect(order.status).toBe('paid');
+    await studio.goto('/studio/audit');
+    for (const label of ['환불 검토 시작', '환불 승인 (송금 전)', '환불 송금 완료 기록', '환불 요청 거절']) await expect(studio.locator('main')).toContainText(label);
+
+    // Studio at phone and tablet widths: cards, no sideways scroll, 16 px fields on phones.
+    for (const width of [320, 360, 390, 768, 1024]) {
+      await studio.setViewportSize({ width, height: 900 });
+      for (const path of ['/studio/refunds?state=all', `/studio/orders/${seed.approved}`]) {
+        await studio.goto(path);
+        expect(await studio.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${path} ${width}`).toBe(0);
+      }
+      if (width <= 390) expect(await studio.locator('[data-refund-op="complete"] input[name="amount"]').evaluate((el) => getComputedStyle(el).fontSize)).toBe('16px');
+    }
+    await context.close();
+
+    // The customer now sees the rejection reason (not the internal note) and can download again.
+    const back = await browser.newContext({ baseURL: app });
+    const again = await back.newPage();
+    await again.goto(`/login?next=${encodeURIComponent(`/orders/${seed.reviewing}`)}`);
+    await again.getByRole('button', { name: 'Google로 계속하기' }).click();
+    await again.waitForLoadState('networkidle');
+    await again.goto(`/orders/${seed.reviewing}`);
+    await expect(again.locator('[data-rejection-reason]')).toHaveText('TEST ONLY 파일에서 문제를 찾지 못했습니다.');
+    await expect(again.locator('main')).not.toContainText('내부 판단 근거');
+    await expect(again.getByRole('heading', { name: '파일 받기' })).toBeVisible();
+    await again.goto(`/orders/${seed.requested}`);
+    await expect(again.locator('[data-refund-status="completed"]')).toContainText('₩1,500');
+    await back.close();
+  } finally {
+    await control({ shop: 'reset', consent: false, grant: null, resetMfa: true });
+  }
+});
+
+test('STAT-LAYOUT-01: metric groups (payments, refunds, downloads, visitors) keep every figure on one line — four, two or one per row by group width, 320–1440 px (local mock)', async ({ browser }) => {
+  test.setTimeout(180_000);
+  const app = 'http://127.0.0.1:3277';
+  const mock = 'http://127.0.0.1:54329';
+  const control = (body: object) => fetch(`${mock}/__control`, { method: 'POST', body: JSON.stringify(body) });
+  // TEST ONLY large synthetic figures: ₩123,456,789 payments, ₩12,480,000 refunds, 1,248건 counts, 100% rates.
+  await control({ shop: 'reset' });
+  await control({
+    metricsPatch: { payments: { amount_krw: 123_456_789, count: 1248 }, orders: { created: 1248, paid_rate: 1 }, downloads: { total: 1248, verified: 1248, success_rate: 1 } },
+    umamiStats: { pageviews: 123_456_789, visitors: 12_480_000, visits: 1248, bounces: 40, totaltime: 9000 },
+    shop: { refundMetricsPatch: { awaiting_review: 1248, approved_waiting: 1248, completed_count: 1248, completed_amount_krw: 12_480_000 } },
+  });
+  const { context, page } = await operatorPage(browser, app, '/studio');
+  try {
+    // Expected columns per viewport: one on phones; the sidebar appears from 901 px and narrows the group (625–748 px
+    // at 901–1024), where two per row keep ₩374,700-sized figures whole; four from an 800 px group.
+    const expected: Record<number, number> = { 320: 1, 360: 1, 375: 1, 390: 1, 400: 1, 430: 1, 480: 1, 481: 2, 600: 2, 768: 2, 820: 2, 900: 4, 960: 2, 1024: 2, 1100: 4, 1200: 4, 1280: 4, 1440: 4 };
+    for (const path of ['/studio', '/studio/downloads', '/studio/analytics']) {
+      for (const [width, columns] of Object.entries(expected)) {
+        await page.setViewportSize({ width: Number(width), height: 900 });
+        await page.goto(path);
+        await page.waitForLoadState('networkidle');
+        await expect(page.locator('[role="group"][data-c4]').first()).toBeVisible(); // streamed in, not the skeleton
+        const m = await page.evaluate(() => ({
+          overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          groups: [...document.querySelectorAll('[role="group"][data-c4]')].filter((group) => group.getClientRects().length > 0).map((group) => ({
+            // Columns as laid out: distinct left edges of the cards (computed grid-template-columns may stay unresolved).
+            columns: new Set([...group.children].map((card) => Math.round(card.getBoundingClientRect().left))).size,
+            right: group.getBoundingClientRect().right,
+            values: [...group.querySelectorAll('[class*="statValue"]')].map((value) => {
+              const range = document.createRange(); range.selectNodeContents(value);
+              return { text: value.textContent, lines: new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top))).size,
+                clipped: value.scrollWidth > value.clientWidth + 1, right: value.getBoundingClientRect().right };
+            }),
+          })),
+        }));
+        const where = `${path} at ${width}px`;
+        expect(m.overflow, where).toBe(0);
+        expect(m.groups.length, where).toBeGreaterThan(0);
+        for (const group of m.groups) {
+          expect(group.columns, where).toBe(columns);
+          for (const value of group.values) {
+            expect(value.lines, `${where}: ${value.text}`).toBe(1);
+            expect(value.clipped, `${where}: ${value.text}`).toBe(false);
+            expect(value.right, `${where}: ${value.text}`).toBeLessThanOrEqual(group.right + 1);
+          }
+        }
+      }
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/studio');
+    await expect(page.locator('[role="group"][aria-label="선택 기간 지표"]')).toContainText('₩123,456,789');
+    await expect(page.locator('[role="group"][aria-label="환불 지표"]')).toContainText('₩12,480,000');
+  } finally {
+    await context.close();
+    await control({ metricsPatch: null, umamiStats: null, shop: { refundMetricsPatch: null }, grant: null, resetMfa: true });
+    await control({ shop: 'reset' });
   }
 });
