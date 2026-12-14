@@ -133,6 +133,18 @@ body:has([data-concept="f"]) .footer p { margin: 13px 0; }
 body:has([data-concept="f"]) .placeholderFooter {
   display: block; background: #f1f2ed; color: var(--color-muted); text-align: center; padding: 12px; font-size: 12px;
 }
+/* Seller and contact details on the F homepage: one compact group. The homepage's 13 px paragraph margins above are for
+   the brand and navigation lines; on the detail lines they left 28 px between every line. Lines keep their own
+   wrapping (items wrap inside a line, long values wrap anywhere); type and colour are unchanged. */
+body:has([data-concept="f"]) .footer .sellerFooter { gap: 6px; }
+body:has([data-concept="f"]) .footer .sellerFooter p, body:has([data-concept="f"]) .footer p.sellerFooter { margin: 0; }
+/* Wide screens: two columns filled top to bottom: business name, representative and number, then the mail-order
+   registration on the left; address, then phone, email and hours on the right. */
+@media (min-width: 900px) {
+  body:has([data-concept="f"]) .footer .sellerFooter {
+    grid-template-rows: auto auto; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px 48px;
+  }
+}
 /* The notice is the last block on the F homepage except on phones, where the sticky CTA bar follows it. */
 @media (min-width: 651px) {
   body:has([data-concept="f"]) .placeholderFooter { padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
@@ -142,8 +154,15 @@ body:has([data-concept="f"]) .placeholderFooter {
   body:has([data-concept="f"]) .footer { flex-direction: column; padding-top: 30px; }
   body:has([data-concept="f"]) .mobileBar {
     display: block; position: sticky; bottom: 0; background: var(--color-page);
+    box-sizing: border-box; min-height: calc(var(--mobile-cta-height) + env(safe-area-inset-bottom, 0px));
     padding: 10px var(--page-inset) calc(10px + env(safe-area-inset-bottom, 0px));
     border-top: 1px solid var(--color-border); z-index: 1;
+  }
+  /* Hidden (components/mobile-cta.tsx) while the hero cards, books or diaries are on screen, where it would cover their
+     covers and buttons. It keeps its place in the layout; while hidden it is neither focusable nor read out. */
+  body:has([data-concept="f"]) .mobileBar[data-hidden] { opacity: 0; visibility: hidden; }
+  @media (prefers-reduced-motion: no-preference) {
+    body:has([data-concept="f"]) .mobileBar { transition: opacity 160ms ease-out, visibility 160ms; }
   }
   .mobileBar a {
     display: grid; place-items: center; min-height: 50px; padding: 14px 24px;
@@ -178,6 +197,14 @@ body:has([data-concept="f"]) .placeholderFooter {
   .nav .navList a[aria-current] { box-shadow: inset 3px 0 0 var(--color-accent); }
   .nav .navList a:focus-visible { outline-offset: -2px; }
   .loginLink { min-height: 40px; }
+}
+/* 320–360 px: brand (153 px), 로그인 and 메뉴 needed ~313 px of a 282 px row at 320 px, so the page was 2 px wider
+   than the screen and “메뉴” wrapped to two lines. A slightly smaller wordmark and tighter buttons fit the row. */
+@media (max-width: 360px) {
+  .headerInner .brand { font-size: 28px; }
+  .headerInner, .headerEnd { gap: 8px; }
+  .loginLink { padding-inline: 10px; }
+  .menuToggle { white-space: nowrap; padding-inline: 8px; gap: 6px; }
 }
 
 /* Interior previews: whole pages, readable in place, enlarge on click. */
@@ -290,6 +317,11 @@ body:has([data-concept="f"]) .placeholderFooter {
 .mfaForm .loginError { margin-top: 0; }
 .mfaSignOut { margin-top: 28px; display: flex; justify-content: center; }
 .mfaChoice { color: var(--color-muted); font-size: 0.84rem; }
+/* Phones and touch screens: iOS Safari zooms the page in when a focused field's text is under 16 px, and Mantine's
+   default inputs are 14 px. The code and app-name fields use 16 px there; pinch zoom stays available. */
+@media (max-width: 720px), (pointer: coarse) {
+  .mfaForm input:not([type="hidden"]) { font-size: 16px; }
+}
 
 
 /* ------------------------------------------------------------------------------------------
@@ -514,6 +546,14 @@ th[aria-sort="ascending"] .sortLink, th[aria-sort="descending"] .sortLink { colo
   .toolbarSelect select { max-width: none; width: 100%; }
   .customForm { left: 0; right: auto; min-width: 0; width: min(20rem, calc(100vw - 40px)); }
   .segmented > a, .customRange > summary { min-height: 40px; }
+}
+/* Phones up to 480 px: one figure per row. Two columns leave ~115 px per figure at 320 px, so amounts such as
+   ₩374,700 broke mid-number or pushed past the card; a full row fits them whole. Same order, labels and borders. */
+@media (max-width: 480px) {
+  .statGroup { grid-template-columns: minmax(0, 1fr); }
+  .stat:nth-child(even) { border-left: 0; }
+  .stat + .stat { border-top: 1px solid var(--color-border); }
+  .stat:last-child:nth-child(odd) { grid-column: auto; }
 }
 
 

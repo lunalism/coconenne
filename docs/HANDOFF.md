@@ -1,6 +1,65 @@
 # Handoff
 
-Updated 2026-12-13 (Asia/Seoul), session 51.
+Updated 2026-12-14 (Asia/Seoul), session 52.
+
+## Mobile fixes: homepage CTA, Studio summary cards, MFA code field, narrow header, homepage footer (session 52)
+- **Release (2026-12-14, owner-authorized):** one commit on `main` after `1b09666` (owner noreply identity, no AI co-author), pushed to trigger the Vercel deployment. The deployment result and the commit hash are in the session report; record them in the next handoff.
+- **Owner screenshots:** not available to the agent. Each issue was reproduced locally instead:
+  - HEAD `1b09666` (as deployed) was built in a scratch worktree and compared with the change on the same Supabase mock.
+  - Engines: Playwright WebKit and Chromium.
+  - Safari-like phone viewports: 320×568, 360×640, 375×553, 390×664 and 430×740, plus 1440×900.
+- **1. Homepage CTA “손글씨 교재 둘러보기”:**
+  - **Reproduced on HEAD:** the bar shows on load and covers the free-workbook card while that card is on screen.
+    - Scrolling in 20 px steps, the bar overlapped the card at 9–18 of about 42 positions where the card was visible.
+    - It fully hid “무료 워크북 살펴보기”, “12월호 살펴보기”, the issue cards' “자세히 보기”, diary cards and “다이어리 페이지”.
+  - **Change:** new `components/mobile-cta.tsx`, rendered from `app/layout.tsx`.
+    - The bar is hidden (`visibility: hidden`, fade only without reduced motion) while a section marked `data-cta-clear` is on screen. Marked in `app/page.tsx`: hero, the two cards, books, diaries.
+    - Past those sections it shows again as the way back to the books.
+    - It keeps its place in the layout, so the page still ends with the bar below the notice (UI-04).
+    - It starts hidden; with no IntersectionObserver it stays visible as before.
+  - **After (WebKit and Chromium, all five phone sizes):** card overlap 0 and card button covered 0; at the end of the page the bar is shown, and its top equals the notice's bottom.
+  - Round 1 also added `scroll-padding-bottom` (`--mobile-cta-height` 75 px + safe-area inset + 12 px) and a bar `min-height`. These still keep focused links clear when the bar is shown.
+  - **FUMIUNE “개발 이야기”:** the button carries `data-cta-clear-bottom`. The bar is hidden only while the button reaches into the bottom strip the bar occupies (the bar's measured height + 12 px). It is not marked for the whole section, which would also hide the bar at the page end.
+    - Before (5 px steps through the section, 320/360/375/390/430, WebKit and Chromium): the bar overlapped the button for 26 steps, and a centre tap hit the bar for 20–21.
+    - After: 0 overlap and 0 blocked taps, in both engines at all five widths. Chromium showed one apparent blocked step at 360, 375 and 390; there the button was only 0.4 px into the viewport, with the bar hidden.
+    - The bar's state at 20 px steps over the whole page differs only at the 7–8 positions where the button is in the strip. It is still shown at the page end, below the notice.
+    - Logs: `test-logs/session52/fumiune-before.log`, `fumiune-after.log`. Browser tests rerun: 8/8 (`browser-r3.log`).
+- **Homepage footer (business/contact details):**
+  - **Cause:** the homepage rule `body:has([data-concept="f"]) .footer p { margin: 13px 0 }` also matched each seller-detail line. That left 28 px between lines, against 2 px on other pages.
+  - **Change (`app/site.module.css`, homepage only):**
+    - detail lines have no margin and a 6 px gap;
+    - at ≥ 900 px they form two columns filled top to bottom: business and registration on the left, address and contact on the right (4 px rows, 48 px between columns);
+    - brand and navigation blocks, type, colours, wrapping, text and links are unchanged.
+  - **Measured with every seller field set (TEST ONLY values via the mock's `shop.seller`), WebKit and Chromium:**
+    - footer 378 → 251 px at 1440, 629 → 537 px at 320, 543 → 451 px at 375–430;
+    - the footer's text and link targets are identical before and after;
+    - no horizontal overflow.
+  - **CTA:** the `<footer>` is marked `data-cta-clear-bottom`. Before, the bar covered footer text and links at about 400 of the 5 px scroll steps; after, at 0. It is still shown at the page end, below the notice.
+  - **Owner screenshot discrepancy (resolved, 2026-12-14):** the owner's screenshots came from production (coconenne.net, then still `1b09666`). At that point nothing in this session had been deployed.
+    - Production inspected read-only (Chromium): no seller-grid rule in its stylesheets; one column at 900, 1000 and 1440; 28 px between the four lines at every width; footer 378 px at 1440.
+    - Working tree, clean rebuild (`rm -rf .next`), WebKit and Chromium: two columns of 568 px at 1440 (394 px at 900) with a 48 px gap; 4 px rows; 6 px gaps at 320–430; footer 251 px at 1440.
+    - Production has the same four detail lines, so the change applies to the real details once deployed.
+    - Logs: `footer-dom-production.log` (text snippets removed), `footer-dom-worktree-*.log`, `footer-clean.log`. Browser tests 7/7 (`browser-r5.log`).
+  - Logs: `test-logs/session52/footer-before.log`, `footer-after.log`. Browser tests T01, AUTH-01 (×2), UI-04, UI-05, SELLER-01 and DIARY-03: 7/7 (`browser-r4.log`).
+- **2. Studio summary:**
+  - **Before:** with TEST ONLY figures (₩12,480,000, 1,248건, 1,532건, 2,817건) at ≤ 480 px, the two-column grid split the amount over two lines (“₩12, / 480,000”). No horizontal scroll appeared in either engine here: both break the number with `overflow-wrap: anywhere`. A browser that cannot break it would push the value past the card and the screen, which matches the owner's report. That was not reproduced.
+  - **After:** one card per row up to 480 px. Every value is on one line and inside its card at 320–430 px. Desktop keeps 4 columns.
+  - The mock gained a TEST ONLY `metricsPatch` control (`tests/support/mock-supabase.mjs`). It is absent by default.
+- **3. MFA code field:**
+  - **Cause:** Mantine's default input is 14 px, and iOS Safari zooms on focus below 16 px. The enrolment and challenge fields measured 14 px.
+  - **Change:** `.mfaForm` inputs are 16 px at ≤ 720 px or with a coarse pointer. The viewport meta is unchanged (pinch zoom kept).
+  - **After:** the fields measure 16 px. Desktop WebKit does not emulate focus zoom (scale 1 before and after), so the zoom itself still needs an iPhone.
+  - **Not changed:** other Studio inputs (product, settings and filter forms) remain 14 px.
+- **4. Header:** the signed-out header at ≤ 360 px (round 1: 28 px wordmark, tighter gaps and padding, “메뉴” on one line) still fits. The signed-in header (account avatar) fits at 320, 360 and 375 px on `/` and `/studio`, on HEAD as well.
+- **Checks:**
+  - `pnpm build` and `pnpm typecheck` are clean.
+  - Reproduction script logs: `test-logs/session52/owner-before-webkit.log`, `owner-after-webkit.log`, `owner-after-chromium.log`.
+  - Screenshots are in the scratchpad (not in Git); see the session report.
+  - Existing browser tests T01, STUDIO-UI, UI-02, UI-04, UI-05, STUDIO-REVIEW, DIARY-03 and DIARY-04: 8/8 pass (`test-logs/session52/browser-r2.log`).
+- **Needs the owner on a physical phone:**
+  - the bar's fade while scrolling in iOS Safari and in KakaoTalk's in-app browser;
+  - no zoom on tapping the code field;
+  - the signed-in production Studio summary with live figures.
 
 ## Studio → 다운로드: who downloaded, how often, and the activity timeline (DEC-082)
 - **Release (2026-12-13):**

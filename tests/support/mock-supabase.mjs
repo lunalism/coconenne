@@ -560,7 +560,12 @@ createServer(async (request, response) => {
       if (state.metricsFail) return send(response, 404, { code: 'PGRST202', message: 'Could not find the function public.studio_metrics' });
       const days = [];
       for (let day = args.p_from; day <= args.p_to; day = new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10)) days.push(day);
-      return send(response, 200, {
+      // TEST ONLY: `metricsPatch` (set through /__control) merges synthetic large figures into the top-level sections,
+      // for layout checks with realistic-length amounts. Absent by default, so every existing test sees the empty shape.
+      const patch = state.metricsPatch ?? {};
+      const merged = (result) => Object.fromEntries(Object.entries(result).map(([key, value]) =>
+        [key, patch[key] && value && typeof value === 'object' && !Array.isArray(value) ? { ...value, ...patch[key] } : value]));
+      return send(response, 200, merged({
         version: 1, timezone: 'Asia/Seoul', generated_at: new Date().toISOString(),
         range: { from: args.p_from, to: args.p_to, start: `${args.p_from}T00:00:00+09:00`, end: null, product: args.p_product ?? null },
         queue: { awaiting_payment: 0, awaiting_oldest: null, refund_requested: 0, refund_oldest: null, download_unresolved: 0, download_oldest: null },
@@ -575,7 +580,7 @@ createServer(async (request, response) => {
           orders_created: state.shop.shopOrders.filter((o) => o.product_id === p.id).length, confirmed_count: state.shop.shopOrders.filter((o) => o.product_id === p.id && o.status === 'paid').length,
           confirmed_krw: state.shop.shopOrders.filter((o) => o.product_id === p.id && o.status === 'paid').reduce((sum, o) => sum + o.price_krw, 0), verified_downloads: 0 })),
         recent_orders: [],
-      });
+      }));
     }
     // Who downloaded and how often (public.studio_download_attempts / studio_download_customers, migration 15): operator
     // only, same filters and counting as the SQL, over the synthetic state.downloadAttempts (TEST ONLY identities).

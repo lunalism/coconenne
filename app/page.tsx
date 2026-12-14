@@ -36,11 +36,11 @@ export default async function Home() {
 
   // Korean wrapping (DEC-081): word-boundary breaks via .koProse (display: contents, so the layout is unchanged).
   return <div className={s.koProse}><div className={f.home} data-concept="f">
-    <section className={f.balance} id="about">
+    <section className={f.balance} id="about" data-cta-clear>
       <h1>쓰는 즐거움.<br />한 장에서, 한 권으로.</h1>
       <p>일본어 손글씨 교재와 기록하는 디지털 다이어리.<br />무료 워크북으로 먼저 써보거나, 마음에 드는 한 권부터 펼쳐보세요.</p>
     </section>
-    <section className={f.dual}>
+    <section className={f.dual} data-cta-clear>
       <article className={`${f.panel} ${f.sample}`}>
         <span className={f.eyebrow}>처음이라면</span>
         <h2>무료로 먼저 써보기</h2>
@@ -59,7 +59,7 @@ export default async function Home() {
     <div className={f.flow}>
       <span><b>종이에</b> 인쇄해서 쓰기</span><span><b>태블릿에</b> PDF로 펼쳐 쓰기</span><span><b>내 서재에</b> 구매한 PDF 보관</span>
     </div>
-    <section className={f.wrap} id="books">
+    <section className={f.wrap} id="books" data-cta-clear>
       <div className={f.sectionHead}><div><span className={f.eyebrow}>손글씨 교재</span><h2>어떤 달을 써볼까요?</h2></div><Link className={f.textLink} href="/books">12권 모두 보기</Link></div>
       <div className={f.products}>{catalog.map((issue) => <article className={f.product} key={issue.slug}>
         <Link href={`/books/${issue.slug}`}>
@@ -73,7 +73,7 @@ export default async function Home() {
         </div>
       </article>)}</div>
     </section>
-    <section className={`${f.wrap} ${f.diarySection}`} id="diaries" aria-labelledby="home-diaries">
+    <section className={`${f.wrap} ${f.diarySection}`} id="diaries" aria-labelledby="home-diaries" data-cta-clear>
       <div className={f.sectionHead}><div><span className={f.eyebrow}>디지털 다이어리</span><h2 id="home-diaries">하루를 모으는 다이어리</h2></div>
         <Link className={f.textLink} href="/diaries">다이어리 보기</Link></div>
       <div className={f.diaryIntro}>
@@ -116,7 +116,7 @@ export default async function Home() {
       <div>
         <span className={f.eyebrow}>IN THE MAKING · 개발 중</span><h2>FUMIUNE</h2>
         <p>한국어·영어·일본어를 하나의 서체로.<br />글자를 만드는 이야기도 천천히 전하겠습니다.</p>
-        <Link className={`${f.button} ${f.light}`} href="/fonts/fumiune">개발 이야기</Link>
+        <Link className={`${f.button} ${f.light}`} href="/fonts/fumiune" data-cta-clear-bottom>개발 이야기</Link>
       </div>
       <div className={f.specimen} data-specimen>
         글자에 머무는 시간.<br /><span lang="ja">言葉に、余韻を。</span><br />

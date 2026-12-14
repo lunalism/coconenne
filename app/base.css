@@ -33,6 +33,14 @@
   /* Inline inset that puts a full-width block's content on the container edges. */
   --page-inset: max(var(--page-gutter), (100% - var(--page-max)) / 2);
   --header-height: 74px;
+  /* Phone homepage CTA bar (site.module.css .mobileBar) without the safe-area inset: 1 px border, 10 px padding
+     above and below, a 53.25 px button. The bar is at least this tall, so the scroll padding below always clears it. */
+  --mobile-cta-height: 75px;
+}
+/* Phone homepage: the sticky “손글씨 교재 둘러보기” bar covers the bottom of the viewport. Focus moves, anchor jumps
+   and find-in-page scroll their target to end above the bar (plus a 12 px gap), not behind it. */
+@media (max-width: 650px) {
+  html:has([data-concept="f"]) { scroll-padding-bottom: calc(var(--mobile-cta-height) + env(safe-area-inset-bottom, 0px) + 12px); }
 }
 @media (max-width: 780px) { :root { --page-gutter: 19px; } }
 html { background: var(--color-page); }

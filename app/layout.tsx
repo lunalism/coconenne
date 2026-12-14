@@ -8,6 +8,7 @@ import { FooterAuth } from '@/components/footer-auth';
 import { FooterStatus } from '@/components/footer-status';
 import { SellerFooter } from '@/components/seller-footer';
 import { HeaderAuth } from '@/components/header-auth';
+import { MobileCta } from '@/components/mobile-cta';
 import { NavigationProgress } from '@/components/navigation-progress';
 import { VisitorTracker } from '@/components/visitor-tracker';
 import { trackingConfig } from '@/lib/analytics/server';
@@ -51,7 +52,8 @@ export default function Layout({ children }: { children: React.ReactNode }) {
           </div>
         </header>
         <main id="main" tabIndex={-1} className={s.shell}>{children}</main>
-        <footer className={s.footer}>
+        {/* data-cta-clear-bottom: the phone homepage CTA bar steps aside while footer content is in its strip. */}
+        <footer className={s.footer} data-cta-clear-bottom>
           <div>
             <Link className={s.brand} href="/">coconenne<span className={s.brandDot}>.</span></Link>
             <p className={s.homeOnly}>쓰는 즐거움, 글자가 되는 이야기.</p>
@@ -66,7 +68,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
           <SellerFooter />
         </footer>
         <div className={s.placeholderFooter}>‘글씨 옆의 작은 이야기’는 콘텐츠 구성 예시이며, FUMIUNE 문구는 시스템 글꼴로 표시한 배치 예시입니다.</div>
-        <div className={s.mobileBar}><Link href="/#books">손글씨 교재 둘러보기</Link></div>
+        <MobileCta />
       </MantineProvider>
     </body>
   </html>;
