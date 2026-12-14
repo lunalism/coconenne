@@ -28,5 +28,7 @@ export type ProductRow = {
   current_asset_version_id: string | null;
 };
 
-export type ConsentDocument = { id: string; kind: 'purchase' | 'download'; title: string; body: string; body_sha256: string };
+export type ConsentDocument = { id: string; kind: 'purchase' | 'download'; title: string; body: string; body_sha256: string;
+  /** When the owner activated it (customer label “…부터 적용”); absent in older fixtures. */
+  activated_at?: string | null };
 export type ConsentRecordRow = { kind: 'purchase' | 'download'; document_id: string; recorded_at: string };

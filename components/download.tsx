@@ -48,7 +48,7 @@ function reportSave(endpoint: string, attempt: string) {
   send().then((response) => (response.status >= 500 ? send() : response), () => send()).catch(() => undefined);
 }
 
-export type ConsentNotice = { id: string; title: string; body: string };
+export type ConsentNotice = { id: string; title: string; body: string; activatedAt?: string | null };
 
 /**
  * Receipt protocol client shared by the isolated demo (/api/demo/receipt, which
@@ -132,7 +132,7 @@ export function Download({ order, endpoint, fileName, consent, reportSaves = fal
   return <div>
     {consent && <div style={{ marginBottom: 12 }}><DownloadNotice notice={consent} /></div>}
     <Checkbox checked={agreed} onChange={(event) => setAgreed(event.currentTarget.checked)}
-      label={consent ? noticeKindInfo.download.agree(consent.id) : '즉시 제공 및 전체 파일 수신 후 단순 변심 환불 제한 안내를 확인했습니다.'} />
+      label={consent ? noticeKindInfo.download.agree : '즉시 제공 및 전체 파일 수신 후 단순 변심 환불 제한 안내를 확인했습니다.'} />
     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
       <Button onClick={receive} disabled={!agreed || busy}>교재 파일 받기</Button>
       {busy && <Button variant="default" onClick={() => controller.current?.abort()}>수신 중단</Button>}

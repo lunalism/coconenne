@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import {
-  cleanNoticeBody, cleanNoticeTitle, noticeDraftErrors, noticeKindInfo, noticeNoteError, parseNoticeDocs,
+  cleanNoticeBody, cleanNoticeTitle, noticeDraftErrors, noticeEffectiveLabel, noticeKindInfo, noticeNoteError, parseNoticeDocs,
 } from '../lib/commerce/notices.ts';
 import { safeStudioPath, settingsNavFor, studioNoticesPath } from '../lib/admin/paths.ts';
 
@@ -38,8 +38,13 @@ test('NOTICE-UNIT-03: the Studio list parser keeps known shapes only', () => {
 });
 
 test('NOTICE-UNIT-04: the customer agreement lines and the settings path', () => {
-  assert.equal(noticeKindInfo.purchase.agree('v1'), '위 안내(버전 v1)를 확인하고 주문합니다.');
-  assert.equal(noticeKindInfo.download.agree('v1'), '위 안내(버전 v1)를 확인했습니다.');
+  // Customer wording names the notice, never the stored version id (that is submitted and recorded separately).
+  assert.equal(noticeKindInfo.purchase.agree, '위 구매 안내를 확인하고 주문합니다.');
+  assert.equal(noticeKindInfo.download.agree, '위 다운로드 안내를 확인했습니다.');
+  assert.equal(noticeEffectiveLabel('2026-12-11T15:00:00.000Z'), '2026년 12월 12일부터 적용'); // 00:00 KST
+  assert.equal(noticeEffectiveLabel('2026-12-12T14:59:59.000Z'), '2026년 12월 12일부터 적용'); // 23:59 KST
+  assert.equal(noticeEffectiveLabel(null), null);
+  assert.equal(noticeEffectiveLabel('not a date'), null);
   assert.equal(studioNoticesPath, '/studio/settings/notices');
   assert.equal(safeStudioPath(studioNoticesPath), studioNoticesPath);
   assert.ok(settingsNavFor('/studio').some((item) => item.href === studioNoticesPath && item.name === '구매·다운로드 안내'));

@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { KeepColours } from '@/components/ko-text';
 import { ActionLink, Intro } from '@/components/storefront';
 import { SignOut } from '@/components/sign-out';
 import { requireCustomer } from '@/lib/auth/session';
@@ -28,7 +29,7 @@ export default async function Library() {
         const deadline = !phase ? '' : phase.kind === 'open' ? ` · ${deadlineKst(phase.due)}까지 입금해 주세요. 기한이 지나면 자동으로 취소됩니다.`
           : phase.kind === 'reported' ? ' · 입금 알림을 받아 운영자 확인을 기다리는 중입니다.' : ' · 입금 기한이 지나 곧 자동으로 취소됩니다. 입금하지 마세요.';
         return <article key={order.id} className={s.card}>
-          <div className={s.row}><h2>{order.title_snapshot}</h2><p>{orderStatus[order.status]}</p></div>
+          <div className={s.row}><h2><KeepColours text={order.title_snapshot} /></h2><p>{orderStatus[order.status]}</p></div>
           {order.status === 'awaiting_payment'
             ? <p data-library-deadline={phase?.kind ?? 'none'}>{order.order_number} · 입금할 금액 <span className={s.amount}>{won(order.price_krw)}</span>{deadline || ' · 입금이 확인되면 교재를 받을 수 있습니다.'}</p>
             : order.status === 'cancelled' ? <p>{order.order_number} · {order.cancel_reason ? cancelReasonLabel[order.cancel_reason] : '취소'}</p>

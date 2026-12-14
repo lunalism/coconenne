@@ -1068,7 +1068,9 @@ test('DL-01: paid PDF larger than 4.5 MB goes browser -> signed Storage URL, nev
   await control({ consent: true });
   await page.reload();
   await expect(page.getByText('TEST ONLY download notice')).toBeVisible();
-  await page.getByRole('checkbox', { name: /mock-download-v1/ }).check();
+  // The label names the notice, not its id; the exact version is in the markup and is what the request sends.
+  await expect(page.locator('[data-customer-notice="download"] [data-notice-version="mock-download-v1"]')).toHaveText('2026년 12월 12일부터 적용');
+  await page.getByRole('checkbox', { name: '위 다운로드 안내를 확인했습니다.' }).check();
   await page.getByRole('button', { name: '교재 파일 받기' }).click();
   await expect(page.locator('main').getByRole('status')).toContainText('전체 파일을 수신했습니다', { timeout: 15_000 });
   const state = await (await fetch(`${mock}/__state`)).json();
@@ -2132,7 +2134,7 @@ test('CHECKOUT-01: bank-transfer order to verified download; snapshots survive a
 
     // Download: verified full receipt through a signed Storage URL.
     await page.goto(orderUrl);
-    await page.getByRole('checkbox', { name: /mock-download-v1/ }).check();
+    await page.getByRole('checkbox', { name: '위 다운로드 안내를 확인했습니다.' }).check();
     await page.getByRole('button', { name: '교재 파일 받기' }).click();
     await expect(page.locator('main').getByRole('status').filter({ hasText: '전체 파일을 수신했습니다' })).toBeVisible({ timeout: 15_000 });
 
@@ -3460,7 +3462,8 @@ test('DIARY-06: diary previews and separate checkout — matching pages for all 
     await expect(form).toHaveAttribute('data-consent-version', 'test-purchase-v2');
     await expect(form.locator('[data-notice-layout="outline"] ol li')).toHaveText(['상품', '취소와 환불']);
     await expect(form.getByRole('checkbox')).not.toBeChecked();
-    await expect(form.getByRole('checkbox')).toHaveAccessibleName(/버전 test-purchase-v2/);
+    await expect(form.getByRole('checkbox')).toHaveAccessibleName('위 구매 안내를 확인하고 주문합니다.');
+    await expect(form.locator('input[name="consentDocument"]')).toHaveValue('test-purchase-v2');
     await form.getByRole('button', { name: '전문 모두 펼치기' }).click();
     await expect(form.getByRole('button', { name: '전문 줄여 보기' })).toHaveAttribute('aria-expanded', 'true');
     expect(await orders()).toHaveLength(0);
@@ -4554,7 +4557,7 @@ test('SELLER-01: Studio 판매자·고객지원 — operator-only editor with pr
     expect((await mockState()).shop.shopOrders[0]).toEqual(orderBefore);
     await page.goto(orderUrl);
     await expect(page.locator('[data-support-card]')).toContainText('other@example.test');
-    await expect(page.locator('main')).toContainText('구매 안내 동의: 버전 mock-purchase-v1');
+    await expect(page.locator('main [data-consent-document="mock-purchase-v1"]')).toContainText('구매 안내 동의 · ');
     await expect(page.locator('main')).toContainText('000-0000-0001');
 
     // Studio at 360 px: one column, inputs full width, no horizontal overflow.
@@ -4643,8 +4646,10 @@ test('NOTICE-01: Studio 구매·다운로드 안내 — operator-only drafts wit
     await editor.getByLabel('버전 ID', { exact: true }).fill('syn-purchase-2027-01');
     await expect(editor.getByText('버전 ID는 영문 소문자')).toHaveCount(0); // the error clears once corrected
     await expect(editor.getByRole('alert')).toHaveCount(0);
-    await expect(preview).toContainText('안내 버전 syn-purchase-2027-01');
-    await expect(preview).toContainText('위 안내(버전 syn-purchase-2027-01)를 확인하고 주문합니다.');
+    // Customer text names no version id; a draft has no effective date yet. The id stays in the markup.
+    await expect(preview.locator('[data-notice-version="syn-purchase-2027-01"]')).toHaveText('활성화한 날부터 적용');
+    await expect(preview).toContainText('위 구매 안내를 확인하고 주문합니다.');
+    await expect(preview).not.toContainText('syn-purchase-2027-01');
     await page.screenshot({ path: info.outputPath('studio-notices-draft-1440.png'), fullPage: true });
     await editor.getByRole('button', { name: '초안 저장' }).click();
     await expect(page.getByRole('status').filter({ hasText: '초안 syn-purchase-2027-01을(를) 저장했습니다' })).toBeVisible();
@@ -4704,11 +4709,15 @@ test('NOTICE-01: Studio 구매·다운로드 안내 — operator-only drafts wit
     html = await productPage();
     expect(html).toContain(TITLE);
     expect(html).toContain('&lt;b&gt;굵게&lt;/b&gt;');
-    expect(html).toContain('위 안내(버전 syn-purchase-2027-01)를 확인하고 주문합니다.');
+    expect(html).toContain('위 구매 안내를 확인하고 주문합니다.');
+    expect(html).toContain('name="consentDocument" value="syn-purchase-2027-01"');
     await page.goto(orderUrl);
-    await expect(page.locator('main')).toContainText('구매 안내 동의: 버전 mock-purchase-v1');
+    await expect(page.locator('main [data-consent-document="mock-purchase-v1"]')).toContainText('구매 안내 동의 · ');
+    await expect(page.locator('main')).not.toContainText('mock-purchase-v1');
     const accepted = page.locator('[data-accepted-notice]');
+    await expect(accepted.locator('summary')).toHaveText('주문할 때 확인한 구매 안내 보기 (2026년 1월 1일부터 적용)');
     await accepted.locator('summary').click();
+    await expect(accepted.locator('[data-notice-version="mock-purchase-v1"]')).toHaveText('2026년 1월 1일부터 적용');
     await expect(accepted).toContainText('Synthetic purchase notice for tests; not legal text.');
     await expect(accepted).not.toContainText(TITLE);
 
@@ -4937,7 +4946,7 @@ test('NOTICE-02: ready-made notices — loaded into the editor only (no save or 
     const preview = purchase.locator('[data-notice-preview]');
     await expect(preview.locator('h4')).toHaveText(P.title);
     await expect(preview.locator('h5')).toHaveText(['상품', '이용 범위', '결제와 입금 기한', '취소와 환불', '문의']);
-    await expect(preview).toContainText(`안내 버전 ${purchaseId}`);
+    await expect(preview.locator(`[data-notice-version="${purchaseId}"]`)).toHaveText('활성화한 날부터 적용');
     expect(await calls('studio_consent_draft_save')).toBe(0);
     expect(await calls('studio_consent_activate')).toBe(0);
     await page.screenshot({ path: info.outputPath('notices-template-1440.png'), fullPage: true });
@@ -5010,7 +5019,9 @@ test('NOTICE-02: ready-made notices — loaded into the editor only (no save or 
     expect(await customer.innerHTML()).toBe(studioMarkup);
     await expect(customer.locator('h5')).toHaveText(['상품', '이용 범위', '결제와 입금 기한', '취소와 환불', '문의']);
     await expect(form.getByRole('checkbox')).toHaveAttribute('required', '');
-    await expect(form).toContainText(`위 안내(버전 ${purchaseId})를 확인하고 주문합니다.`);
+    await expect(form).toContainText('위 구매 안내를 확인하고 주문합니다.');
+    await expect(form.locator('input[name="consentDocument"]')).toHaveValue(purchaseId);
+    await expect(form).not.toContainText(purchaseId);
     await customer.scrollIntoViewIfNeeded();
     await page.screenshot({ path: info.outputPath('checkout-notice-1440.png'), fullPage: true });
     await page.setViewportSize({ width: 360, height: 740 });
@@ -5023,7 +5034,8 @@ test('NOTICE-02: ready-made notices — loaded into the editor only (no save or 
     await form.getByRole('checkbox').check();
     await form.getByRole('button', { name: '₩1,500 주문하기' }).click();
     await expect(page).toHaveURL(/\/orders\/[0-9a-f-]{36}$/);
-    await expect(page.locator('main')).toContainText(`구매 안내 동의: 버전 ${purchaseId}`);
+    await expect(page.locator(`main [data-consent-document="${purchaseId}"]`)).toContainText('구매 안내 동의 · ');
+    await expect(page.locator('main')).not.toContainText(purchaseId);
     const accepted = page.locator('[data-accepted-notice]');
     await accepted.locator('summary').click();
     await expect(accepted.locator('h5')).toHaveText(['상품', '이용 범위', '결제와 입금 기한', '취소와 환불', '문의']);

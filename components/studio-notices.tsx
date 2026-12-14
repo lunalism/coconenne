@@ -104,13 +104,13 @@ function KindSection({ kind, docs, taken, impact, selected, onSelect, onFlash, a
 const templateSeed = (kind: NoticeKind, taken: string[]): Seed => ({ ...noticeTemplates[kind], id: suggestNoticeId(kind, taken), template: true });
 const loadedMessage = `기본 안내문(${NOTICE_TEMPLATE_REVISION} 판)을 불러왔습니다. 아직 저장되지 않았고 고객에게 보이지 않습니다. 검토하고 필요하면 고친 뒤 초안으로 저장해 주세요.`;
 
-function Preview({ kind, id, title, body, scope }: { kind: NoticeKind; id: string; title: string; body: string; scope: string }) {
-  const notice = { id: id || '미정', title: title || '(제목 없음)', body: body || '(본문 없음)' };
+function Preview({ kind, id, title, body, scope, activatedAt = null }: { kind: NoticeKind; id: string; title: string; body: string; scope: string; activatedAt?: string | null }) {
+  const notice = { id: id || '미정', title: title || '(제목 없음)', body: body || '(본문 없음)', activatedAt };
   return <section className={s.sellerPreview} aria-label={`${noticeKindInfo[kind].name} 고객 화면 미리보기`}>
     <h3 className={s.drawerSub}>고객 화면 미리보기 <span className={s.scope} data-notice-scope>{scope}</span></h3>
     <div className={s.previewFrame} data-notice-preview>
       {kind === 'purchase' ? <PurchaseNotice notice={notice} /> : <DownloadNotice notice={notice} />}
-      <label className={s.agree}><input type="checkbox" disabled /> {noticeKindInfo[kind].agree(notice.id)}</label>
+      <label className={s.agree}><input type="checkbox" disabled /> {noticeKindInfo[kind].agree}</label>
     </div>
   </section>;
 }
@@ -129,7 +129,7 @@ function VersionView({ doc, canCopy, onCopy }: { doc: NoticeDoc; canCopy: boolea
       <p className={s.meta}>이 버전의 문구는 고칠 수 없습니다. 바꾸려면 이 문구로 새 초안을 만들어 고친 뒤 새 버전으로 활성화해 주세요.</p>
       <div><Button size="compact-sm" variant="default" disabled={!canCopy} onClick={onCopy}>이 문구로 새 초안 만들기</Button></div>
     </div>
-    <Preview kind={doc.kind} id={doc.id} title={doc.title} body={doc.body}
+    <Preview kind={doc.kind} id={doc.id} title={doc.title} body={doc.body} activatedAt={doc.activated_at}
       scope={doc.status === 'active' ? '현재 고객에게 표시 중' : '보관됨 · 더 이상 표시되지 않음'} />
   </div>;
 }

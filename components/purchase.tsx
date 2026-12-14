@@ -35,7 +35,7 @@ export async function Purchase({ slug, title }: { slug: string; title: string })
   }
   // Keyed by product: a different product never inherits the previous form's answers or agreement.
   return <><CheckoutForm key={slug} action={placeOrder.bind(null, slug)} title={title} price={price} priceLabel={won(price)} accounts={accounts}
-    consent={{ id: consent.id, title: consent.title, body: consent.body }} />{sellerCard}</>;
+    consent={{ id: consent.id, title: consent.title, body: consent.body, activatedAt: consent.activated_at }} />{sellerCard}</>;
 }
 
 export function SaleClosed({ reason }: { reason: string }) {

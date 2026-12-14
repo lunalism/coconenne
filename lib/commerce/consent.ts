@@ -10,7 +10,7 @@ type Client = Pick<SupabaseClient, 'from'>;
  */
 export async function activeConsent(supabase: Client, kind: ConsentDocument['kind']): Promise<ConsentDocument | null> {
   const { data, error } = await supabase.from('consent_documents')
-    .select('id, kind, title, body, body_sha256').eq('kind', kind).eq('status', 'active').maybeSingle();
+    .select('id, kind, title, body, body_sha256, activated_at').eq('kind', kind).eq('status', 'active').maybeSingle();
   if (error) throw new Error(`Consent query failed: ${error.message}`);
   return (data as ConsentDocument | null) ?? null;
 }

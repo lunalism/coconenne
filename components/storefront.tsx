@@ -7,7 +7,7 @@ import { productPath, type SaleItem } from '@/lib/commerce/readiness';
 import { DiaryCardCover } from './diary-card-cover';
 import { ProductCover } from './product-cover';
 import { won } from '@/lib/catalog';
-import { Ko } from '@/components/ko-text';
+import { KeepColours, Ko } from '@/components/ko-text';
 import s from '@/app/site.module.css';
 
 import { IssuePrice } from './issue-price';
@@ -15,8 +15,9 @@ import { IssuePrice } from './issue-price';
 export { ActionLink } from './action-link';
 
 /** koTitle: keep short phrases of a Korean title together (DEC-081), e.g. “1년 · 만년형” never starts a line with “·”. */
-export function Intro({ label, title, children, koTitle = false }: { label: string; title: string; children?: React.ReactNode; koTitle?: boolean }) {
-  return <div className={s.intro}><p className={s.eyebrow}>{label}</p><h1>{koTitle ? <Ko text={title} /> : title}</h1>{children && <p>{children}</p>}</div>;
+/** koTitle: diary prose wrapping (Ko). keepColours: order/product titles, only diary colour names kept on one line. */
+export function Intro({ label, title, children, koTitle = false, keepColours = false }: { label: string; title: string; children?: React.ReactNode; koTitle?: boolean; keepColours?: boolean }) {
+  return <div className={s.intro}><p className={s.eyebrow}>{label}</p><h1>{koTitle ? <Ko text={title} /> : keepColours ? <KeepColours text={title} /> : title}</h1>{children && <p>{children}</p>}</div>;
 }
 
 /** Page 1 of the PDF, uncropped (900×1273, the A4 ratio of the source). */

@@ -5,6 +5,7 @@ import { placeCheckoutOrder } from '@/app/orders/actions';
 import { CheckoutForm } from '@/components/checkout-form';
 import { ProductCover } from '@/components/product-cover';
 import { SaleClosed, currentSellerCard } from '@/components/purchase';
+import { KeepColours } from '@/components/ko-text';
 import { ErrorNote, Intro } from '@/components/storefront';
 import { won } from '@/lib/catalog';
 import { colourLabel, diaryFormat, durationLabel } from '@/lib/commerce/diary';
@@ -58,17 +59,17 @@ export default async function CheckoutPage({ params, searchParams }: Params & { 
 
   return <>
     <p className={s.backLink}><Link href={back}>← 상품으로 돌아가기</Link></p>
-    <Intro label="주문서 · 계좌이체" title={name}>{colour && <span data-checkout-colour>선택한 색상 <strong>{colour}</strong></span>}</Intro>
+    <Intro label="주문서 · 계좌이체" title={name} keepColours>{colour && <span data-checkout-colour>선택한 색상 <strong><KeepColours text={colour} /></strong></span>}</Intro>
     <div className={s.checkoutPage}>
       <section className={s.card} aria-labelledby="checkout-product" data-checkout-product={slug}>
         <h2 id="checkout-product">주문할 상품</h2>
         <div className={s.checkoutProduct}>
           <div className={s.checkoutCover}><ProductCover src={coverUrl(product.coverPath, supabaseConfig()?.url)} alt={`${name}${colour ? ` ${colour}` : ''} 표지`} eager /></div>
           <dl className={s.summary}>
-            <div><dt>상품</dt><dd>{product.title}</dd></div>
+            <div><dt>상품</dt><dd><KeepColours text={product.title} /></dd></div>
             {product.diary.durationMonths && <div><dt>기간</dt><dd>{durationLabel(product.diary.durationMonths)}</dd></div>}
             {period && <div><dt>날짜 형식</dt><dd>{period}</dd></div>}
-            {colour && <div><dt>색상</dt><dd>{colour}</dd></div>}
+            {colour && <div><dt>색상</dt><dd><KeepColours text={colour} /></dd></div>}
             <div><dt>형식</dt><dd>{diaryFormat} · 배송 없음</dd></div>
             {state.open && <div><dt>결제 금액</dt><dd className={s.amount} data-checkout-price={state.price}>{won(state.price)}</dd></div>}
           </dl>
@@ -89,7 +90,7 @@ export default async function CheckoutPage({ params, searchParams }: Params & { 
           {/* Keyed by SKU and notice version: another SKU or a newly activated notice never inherits the agreement. */}
           <CheckoutForm key={`${slug}|${state.consent.id}`} layout="page" action={placeCheckoutOrder.bind(null, slug)} title={product.title}
             price={state.price} priceLabel={won(state.price)} accounts={state.accounts}
-            consent={{ id: state.consent.id, title: state.consent.title, body: state.consent.body }} />
+            consent={{ id: state.consent.id, title: state.consent.title, body: state.consent.body, activatedAt: state.consent.activated_at }} />
           {sellerCard}
         </> : <SaleClosed reason={state.reason} />}
         <p><Link href={back}>상품으로 돌아가기</Link></p>

@@ -6,16 +6,29 @@ export const noticeKinds = ['purchase', 'download'] as const;
 export type NoticeKind = (typeof noticeKinds)[number];
 export const isNoticeKind = (value: unknown): value is NoticeKind => value === 'purchase' || value === 'download';
 
-export const noticeKindInfo: Record<NoticeKind, { name: string; where: string; agree: (id: string) => string; idHint: string }> = {
+// Customer wording names the notice by kind and by the date it took effect; the stored version id (e.g.
+// “purchase-2026-12-12”) is recorded with the order and shown in Studio, never in customer text.
+export const noticeKindInfo: Record<NoticeKind, { name: string; where: string; agree: string; idHint: string }> = {
   purchase: {
     name: '구매 안내', where: '상품 페이지의 주문 양식 안, 주문 버튼 바로 위', idHint: 'purchase-2027-01',
-    agree: (id) => `위 안내(버전 ${id})를 확인하고 주문합니다.`,
+    agree: '위 구매 안내를 확인하고 주문합니다.',
   },
   download: {
     name: '다운로드 안내', where: '결제 확인된 주문의 ‘교재 받기’, 파일 받기 버튼 위 (받을 때마다 확인)', idHint: 'download-2027-01',
-    agree: (id) => `위 안내(버전 ${id})를 확인했습니다.`,
+    agree: '위 다운로드 안내를 확인했습니다.',
   },
 };
+
+const effectiveDate = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', year: 'numeric', month: 'long', day: 'numeric' });
+
+/**
+ * Customer-facing name of a notice version: the Asia/Seoul date it was activated (“2026년 12월 12일부터 적용”).
+ * Null when there is no valid activation time (a draft in the Studio preview); callers then say so in words.
+ */
+export function noticeEffectiveLabel(activatedAt: string | null | undefined): string | null {
+  const at = activatedAt ? new Date(activatedAt) : null;
+  return at && !Number.isNaN(at.getTime()) ? `${effectiveDate.format(at)}부터 적용` : null;
+}
 
 export type NoticeStatus = 'draft' | 'active' | 'retired';
 export type NoticeDoc = {

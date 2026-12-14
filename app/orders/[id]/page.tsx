@@ -1,4 +1,5 @@
-import { NoticeBody } from '@/components/notice-text';
+import { NoticeBody, NoticeVersion } from '@/components/notice-text';
+import { noticeEffectiveLabel } from '@/lib/commerce/notices';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { reportTransfer, requestRefund } from '@/app/orders/actions';
@@ -46,8 +47,10 @@ export default async function Order({ params, searchParams }: {
   // The exact purchase notice this order accepted (immutable once active; readable by the customer while active or
   // retired), so the terms agreed at ordering stay available on the order page even after a newer version.
   const { data: acceptedNotice } = purchaseConsent
-    ? await supabase.from('consent_documents').select('id, title, body').eq('id', purchaseConsent.document_id).maybeSingle<{ id: string; title: string; body: string }>()
+    ? await supabase.from('consent_documents').select('id, title, body, activated_at').eq('id', purchaseConsent.document_id)
+      .maybeSingle<{ id: string; title: string; body: string; activated_at: string | null }>()
     : { data: null };
+  const acceptedLabel = noticeEffectiveLabel(acceptedNotice?.activated_at);
   const downloadConsents = order.consent_records.filter((record) => record.kind === 'download')
     .sort((a, b) => a.recorded_at.localeCompare(b.recorded_at));
   // Current support contacts (Studio → 판매자·고객지원). The order's own snapshots above are never rewritten.
@@ -60,7 +63,7 @@ export default async function Order({ params, searchParams }: {
   const phase = paymentPhase(order, now);
   const expiring = phase?.kind === 'expiring';
   const cancelledForPayment = order.status === 'cancelled' && (order.cancel_reason === 'payment_expired' || order.cancel_reason === 'no_deposit');
-  return <><Intro label="주문 상세" title={order.title_snapshot} />
+  return <><Intro label="주문 상세" title={order.title_snapshot} keepColours />
     <div className={s.stack}>
       {problem && <p className={s.note} role="alert">{problem}</p>}
       <div className={s.card}>
@@ -74,10 +77,14 @@ export default async function Order({ params, searchParams }: {
           {order.cancelled_at ? ` (${seoul(order.cancelled_at)} KST)` : ''} 이 주문으로는 입금하지 마세요.</p>}
         {cancelledForPayment && <><p>이미 입금하셨다면 주문번호와 함께 문의해 주세요. 운영자가 입금 내역을 확인한 뒤 주문을 다시 열거나 입금하신 금액을 돌려드립니다. 확인 전에는 다운로드가 열리지 않습니다.</p>{contact}</>}
         {order.status === 'refund_requested' && <p>새 다운로드는 중지됩니다. 환불 검토 결과는 운영자가 확인 후 안내합니다.</p>}
-        {purchaseConsent && <p className={s.meta}>구매 안내 동의: 버전 {purchaseConsent.document_id} · {seoul(purchaseConsent.recorded_at)} KST</p>}
-        {acceptedNotice && <details data-accepted-notice><summary className={s.meta}>주문할 때 확인한 구매 안내 보기 (버전 {acceptedNotice.id})</summary>
-          <div className={s.noticeDoc}><h3 className={s.noticeTitle}>{acceptedNotice.title}</h3><NoticeBody body={acceptedNotice.body} /><p className={s.noticeVersion}>{`안내 버전 ${acceptedNotice.id}`}</p></div></details>}
-        {downloadConsents.length > 0 && <p className={s.meta}>다운로드 안내 동의 {downloadConsents.length}회 · 최근 버전 {downloadConsents.at(-1)!.document_id}</p>}
+        {/* Customer wording: when the customer agreed and when that notice took effect. The stored version ids stay in the
+            consent records and in data-consent-document; they are not customer text. */}
+        {purchaseConsent && <p className={s.meta} data-consent-document={purchaseConsent.document_id}>구매 안내 동의 · {seoul(purchaseConsent.recorded_at)} KST</p>}
+        {acceptedNotice && <details data-accepted-notice><summary className={s.meta}>주문할 때 확인한 구매 안내 보기{acceptedLabel && <> <span className={s.keep}>({acceptedLabel})</span></>}</summary>
+          <div className={s.noticeDoc}><h3 className={s.noticeTitle}>{acceptedNotice.title}</h3><NoticeBody body={acceptedNotice.body} />
+            <NoticeVersion notice={{ id: acceptedNotice.id, title: acceptedNotice.title, body: acceptedNotice.body, activatedAt: acceptedNotice.activated_at }} /></div></details>}
+        {downloadConsents.length > 0 && <p className={s.meta} data-consent-document={downloadConsents.at(-1)!.document_id}>
+          다운로드 안내 동의 {downloadConsents.length}회 · 최근 {seoul(downloadConsents.at(-1)!.recorded_at)} KST</p>}
       </div>
       {order.status === 'awaiting_payment' && payment && !expiring && <>
         <PaymentInstructions orderNumber={order.order_number} payment={payment} due={order.payment_due_at} />
@@ -95,7 +102,7 @@ export default async function Order({ params, searchParams }: {
           : '아직 전체 파일 수신이 확인되지 않았습니다. 그 전까지는 단순 변심으로도 환불을 요청할 수 있습니다. 받기에 실패하거나 중단된 시도는 수신 확인으로 세지 않습니다.'}</p>
         {downloadConsent
           ? <Download order={order.id} endpoint="/api/downloads" fileName={`coconenne-${order.order_number}.pdf`}
-            consent={{ id: downloadConsent.id, title: downloadConsent.title, body: downloadConsent.body }} reportSaves />
+            consent={{ id: downloadConsent.id, title: downloadConsent.title, body: downloadConsent.body, activatedAt: downloadConsent.activated_at }} reportSaves />
           : <><p>다운로드 안내가 확정되지 않아 지금은 파일을 받을 수 없습니다. 운영자에게 문의해 주세요.</p>{contact}</>}
         <p className={s.meta}>{refundCopy}</p></section>}
       {((order.status === 'awaiting_payment' && !expiring) || order.status === 'paid') && <section className={s.card}>

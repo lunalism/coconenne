@@ -69,7 +69,8 @@ const order = () => ({
   price_krw: 1, status: 'paid', refund_reason: null, created_at: new Date().toISOString(), paid_at: new Date().toISOString(),
   first_receipt_at: null, download_attempts: [], consent_records: [],
 });
-const consentDoc = { id: 'mock-download-v1', kind: 'download', title: 'TEST ONLY download notice', body: 'Synthetic notice for tests; not legal text.', body_sha256: 'x' };
+const consentDoc = { id: 'mock-download-v1', kind: 'download', title: 'TEST ONLY download notice', body: 'Synthetic notice for tests; not legal text.', body_sha256: 'x',
+  activated_at: '2026-12-11T15:00:00.000Z' }; // TEST ONLY: 2026-12-12 00:00 KST
 // Same shape Supabase Auth stores for Google users (name, full_name, picture, avatar_url, email,
 // email_verified, iss, sub, provider_id), with synthetic values. The photo URL lets browser tests prove
 // the app never renders or fetches it (PRIV-01).
@@ -378,7 +379,7 @@ createServer(async (request, response) => {
     const docs = [...(state.consent ? [{ ...consentDoc, status: 'active' }] : []), ...noticeDocs(state.shop)]
       .filter((doc) => doc.status !== 'draft' || bearerIsOperator(request))
       .filter((doc) => ['kind', 'status', 'id'].every((key) => !url.searchParams.get(key) || url.searchParams.get(key) === `eq.${doc[key]}`))
-      .map(({ id, kind, title, body, body_sha256 }) => ({ id, kind, title, body, body_sha256 }));
+      .map(({ id, kind, title, body, body_sha256, activated_at = null }) => ({ id, kind, title, body, body_sha256, activated_at }));
     const single = (request.headers.accept ?? '').includes('vnd.pgrst.object');
     return send(response, 200, single ? docs[0] ?? null : docs);
   }

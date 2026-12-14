@@ -2,8 +2,36 @@
 
 Updated 2026-12-14 (Asia/Seoul), session 52.
 
+## Customer order screens: diary colour names kept together, notice versions in words (session 52)
+- **Release (2026-12-14, owner-reviewed on the local mock and owner-authorized):** one commit on `main` after `58050b2` (owner noreply identity, no AI co-author), a normal push to trigger Vercel. No migration, no production data change. Pre-release checks: clean `pnpm build` (no warnings), `pnpm typecheck`, `pnpm test` 195/195, full `pnpm test:browser` 41/41 (logs `test-logs/session52/release2-*.log`).
+- **Scope:** the two UI follow-ups listed under DEC-082 below. Presentation only: no data, migration, payment, order, refund or download change.
+- **1. Colour name split (“… 아쿠아 / 2027”):**
+  - `KeepColours` (`components/ko-text.tsx`): the title unchanged, wrapping normally. Only a diary colour name with a space (from `diaryColours`: 더스티 블루, 로즈 베이지, 아쿠아 2027) becomes a `.keep` nowrap span. No nowrap on the whole title, no size change.
+  - Used for the order page h1 (`Intro keepColours`), the 내 서재 order titles, and the checkout page h1, 선택한 색상, 상품 and 색상 rows, plus the inline checkout summary.
+- **2. Internal notice ids on customer screens:**
+  - Removed from customer text: “안내 버전 purchase-…”, “위 안내(버전 …)를 …”, the order page “구매 안내 동의: 버전 …”, “(버전 …)” and “최근 버전 …”.
+  - Customer text now:
+    - the notice line “YYYY년 M월 D일부터 적용” (activation date, Asia/Seoul; `noticeEffectiveLabel`);
+    - agreement lines “위 구매 안내를 확인하고 주문합니다.” / “위 다운로드 안내를 확인했습니다.”;
+    - order page lines “구매 안내 동의 · <time> KST” and “다운로드 안내 동의 N회 · 최근 <time> KST”;
+    - the accepted-notice summary “… 보기 (YYYY년 M월 D일부터 적용)”.
+  - **Unchanged:** the exact ids are still what is submitted and recorded (`consentDocument` hidden input, download request `consentDocument`, `consent_records.document_id`) and stay in the markup (`data-consent-version`, `data-notice-version`, `data-consent-document`). Studio still shows ids (operator screen); its preview shows the customer wording, with “활성화한 날부터 적용” for drafts.
+  - `activeConsent` and the order page's accepted-notice read add `activated_at` (column exists, readable by customers already; no migration).
+- **Verification (local mock, synthetic TEST ONLY diary “… 2027–2031 날짜형 · 아쿠아 2027”):**
+  - The deployed HEAD `58050b2` (scratch worktree) was compared with the change on WebKit and Chromium at 320, 360, 375, 390, 430 and 1440 px. Screens: checkout, order (accepted notice open), 내 서재 and the paid order's download notice.
+  - Before: the colour name split in 11 places (checkout rows at 320/390/430, order h1 at 375 in Chromium, library at 430), and ids were visible 84 times.
+  - After: 0 of 60 colour-name occurrences split, 0 visible ids, no horizontal overflow.
+  - Logs: `test-logs/session52/order-ui-before.log` and `order-ui-after.log`.
+- **Checks:**
+  - `pnpm typecheck` and `pnpm build` pass; `pnpm test` 195/195.
+  - Browser (`pnpm exec playwright test -g "DL-01|CHECKOUT-01|DIARY-06|SELLER-01|NOTICE-01|NOTICE-02|EXPIRY-01|T02/T04|DIARY-04"`): the runner reported “Running 10 tests using 1 worker” and “10 passed (34.8s)”, log `test-logs/session52/order-ui-browser.log`.
+    - The 10 test cases: T02/T04/T06/T12/T21 (one test whose title covers five acceptance IDs), DL-01, CHECKOUT-01, DIARY-04, DIARY-06, SELLER-01, NOTICE-01, EXPIRY-01, NOTICE-02 and STUDIO-DL-01.
+    - Counted as acceptance IDs, that is 14 IDs in 10 tests. STUDIO-DL-01 ran because its title also matches the `DL-01` pattern.
+  - Tests that matched the old id wording now check the customer text and assert the exact id through the hidden input / data attributes; NOTICE-UNIT-04 also covers `noticeEffectiveLabel`.
+- **Owner to check:** a real order page and download notice on a phone; that the production notices' activation dates read as expected.
+
 ## Mobile fixes: homepage CTA, Studio summary cards, MFA code field, narrow header, homepage footer (session 52)
-- **Release (2026-12-14, owner-authorized):** one commit on `main` after `1b09666` (owner noreply identity, no AI co-author), pushed to trigger the Vercel deployment. The deployment result and the commit hash are in the session report; record them in the next handoff.
+- **Release (2026-12-14, owner-authorized):** commit `58050b2` on `main` after `1b09666` (owner noreply identity, no AI co-author), a normal push. Vercel reported the deployment successful for that commit; production read-only checks afterwards matched (footer two columns from 900 px, bar hidden on load, no overflow at 320/375/430, signed-out `/studio` 307).
 - **Owner screenshots:** not available to the agent. Each issue was reproduced locally instead:
   - HEAD `1b09666` (as deployed) was built in a scratch worktree and compared with the change on the same Supabase mock.
   - Engines: Playwright WebKit and Chromium.
@@ -80,8 +108,8 @@ Updated 2026-12-14 (Asia/Seoul), session 52.
   - PDF 저장 click tracking after release: the first real click should appear as one PDF 저장 클릭 event, with the 첫 기록 time shown.
   - Safari and real phones.
 - **UI follow-ups (not started; no application change in this docs commit):**
-  - The order title splits the colour name “아쿠아 2027” across lines.
-  - Customer pages show internal notice version identifiers (e.g. in consent labels). Review what customers should see; recorded consent must still store the exact version.
+  - The order title splits the colour name “아쿠아 2027” across lines. **Done (session 52, see above).**
+  - Customer pages show internal notice version identifiers (e.g. in consent labels). Review what customers should see; recorded consent must still store the exact version. **Done (session 52, see above).**
 - **New:**
   - A 사용자 column (name over email).
   - Search by name, email or order number, and a 결과 filter.
