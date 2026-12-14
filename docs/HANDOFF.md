@@ -3,6 +3,7 @@
 Updated 2026-12-14 (Asia/Seoul), session 52.
 
 ## Customer order screens: diary colour names kept together, notice versions in words (session 52)
+- **Released 2026-12-14 as `0dd76ae`** (pushed `58050b2..0dd76ae`, normal push). Vercel status for the commit: pending → “success | Deployment has completed”. Production read-only check afterwards (signed out): `/`, `/books`, `/diaries` 200 with no notice ids in the HTML; `/library` and `/checkout/diary-000001` redirect 307 to login. The signed-in checkout, order and library pages were not viewed in production by the agent.
 - **Release (2026-12-14, owner-reviewed on the local mock and owner-authorized):** one commit on `main` after `58050b2` (owner noreply identity, no AI co-author), a normal push to trigger Vercel. No migration, no production data change. Pre-release checks: clean `pnpm build` (no warnings), `pnpm typecheck`, `pnpm test` 195/195, full `pnpm test:browser` 41/41 (logs `test-logs/session52/release2-*.log`).
 - **Scope:** the two UI follow-ups listed under DEC-082 below. Presentation only: no data, migration, payment, order, refund or download change.
 - **1. Colour name split (“… 아쿠아 / 2027”):**
