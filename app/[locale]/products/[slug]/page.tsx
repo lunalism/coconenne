@@ -37,6 +37,23 @@ type Params = { params: Promise<{ slug: string }> };
 // products are not in catalog_sale and give 404. The 12 monthly issues have built-in pages under /books.
 
 import { pageMetadata } from '@/lib/seo/metadata';
+import { product as productNode, webPage } from '@/lib/seo/jsonld';
+import { absoluteUrl } from '@/lib/seo/policy';
+import { StructuredData } from '@/lib/seo/structured-data';
+
+/**
+ * A published product (SEO Phase 3, DEC-088): its own SKU, cover and colour; never merged with its colour or edition
+ * siblings (each colour keeps its own canonical page until the owner decides otherwise). An Offer only on the Korean
+ * page, where it is ordered, while orderable at its shown KRW price.
+ */
+function productData(item: SaleItem, { locale, name, description, pageDescription = description, colour, cover }: { locale: string; name: string; description: string; pageDescription?: string; colour: string | null; cover: string | null }) {
+  const path = productPath(item.slug);
+  const offer = locale === 'ko' && item.orderable && item.price ? { price: item.price, url: absoluteUrl(path) } : null;
+  return <StructuredData page={{ kind: 'product', slug: item.slug, shared: item.category === 'diary' }} nodes={({ canonical, language }) => {
+    const node = productNode({ path, name, description, url: canonical, image: cover, sku: item.slug, category: locale === 'ko' ? item.categoryName : undefined, color: colour, offer });
+    return [webPage({ type: 'ItemPage', canonical, name, description: pageDescription, language, mainEntity: node['@id'] as string }), node];
+  }} />;
+}
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { slug } = await params;
@@ -121,7 +138,11 @@ export default async function ProductPage({ params, searchParams }: Params & { s
           {purchase}
         </div>
       </div>;
-  const page = <><NavSection href={catalogPathFor(product.category)} />
+  const data = productData(product, { locale, name: view ? `${view.name} · ${view.colour}` : product.title, cover,
+    // The product as the page shows it: the reviewed introduction where there is one, otherwise the stored description.
+    description: editorial ? editorial.body.join(' ') : product.description || product.title,
+    pageDescription: product.description || (diary ? catalogMessages.ko.diaries.metaDescription : product.title), colour: view ? view.colour : null });
+  const page = <>{data}<NavSection href={catalogPathFor(product.category)} />
     {/* Grouped diaries (DEC-073): the heading is the shared product name, as on its card and in the colour card;
         the selected colour is shown on its own line. The database title, SKU, checkout target and order snapshot
         are unchanged (the checkout page still names the exact SKU). Standalone or ambiguous products keep their title. */}
@@ -234,6 +255,10 @@ function LocalizedProduct({ locale, product, items }: { locale: OtherLocale; pro
         <div className={s.stack}>{about}{diary && languages}{order}</div>
       </div>;
   return <Prose locale={locale}>
+    {productData(product, { locale, name: view ? `${view.name}${words.separator}${view.colour}` : product.title, cover,
+      // The product as this page describes it (its visible introduction); the page itself by its meta description.
+      description: intro ? intro.body.join(' ') : product.description || product.title,
+      pageDescription: diary ? catalogMessages[locale].diaries.metaDescription : undefined, colour: view ? view.colour : null })}
     <div data-product-page={product.slug} data-sku={product.slug}>
       <NavSection href={catalogPathFor(product.category)} />
       <Intro label={seriesName ?? product.categoryName} title={title} titleLang={titleLang}>

@@ -3,6 +3,8 @@ import Link from 'next/link';
 import { LanguageFacts, Prose } from '@/components/catalog-bits';
 import { FreePdfLink } from '@/components/free-pdf-link';
 import { PreviewGallery } from '@/components/preview-gallery';
+import { FreeGuideSections } from '@/components/free-guide';
+import type { FreeGuide } from '@/lib/i18n/catalog/free-guides';
 import { CoverImage, Intro } from '@/components/storefront';
 import { koreanFreeEntry, koreanFreePath, koreanMonthName, koreanSeriesEntries, koreanSeriesText, type KoreanSeriesEntry } from '@/lib/i18n/catalog/korean-series';
 import { localePath, type Locale } from '@/lib/i18n/config';
@@ -27,7 +29,7 @@ import s from '@/app/site.module.css';
  */
 export type FreeDownload = { url: string; size: string; pages: Preview[]; inline: readonly number[] };
 
-export function KoreanSeriesPage({ locale, entry, download }: { locale: Locale; entry: KoreanSeriesEntry; download?: FreeDownload }) {
+export function KoreanSeriesPage({ locale, entry, download, guide }: { locale: Locale; entry: KoreanSeriesEntry; download?: FreeDownload; guide?: FreeGuide | null }) {
   const c = catalogMessages[locale];
   const text = koreanSeriesText(locale, entry);
   const edition = editions['korean-handwriting-en'];
@@ -87,6 +89,7 @@ export function KoreanSeriesPage({ locale, entry, download }: { locale: Locale; 
             : <Link href={localePath(locale, `/books/${other.slug}`)}>{koreanMonthName(locale, other.issue!.month)}</Link>}</li>)}
         </ul>
       </section>
+      {download && guide && <FreeGuideSections locale={locale} guide={guide} pages={entry.pages} size={download.size} />}
       {download && <section className={s.ctaBand} aria-labelledby="korean-cta"><div><h2 id="korean-cta">{c.koreanSeries.ctaTitle}</h2>
         <p>{fill(c.koreanSeries.ctaText, { pages: entry.pages, size: download.size })}</p></div>
         <FreePdfLink url={download.url} placement="bottom">{fill(c.koreanSeries.download, { size: download.size })}</FreePdfLink>

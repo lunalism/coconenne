@@ -8,8 +8,11 @@ import s from '@/app/site.module.css';
  * auxiliary pairs kept on one line (nowrap spans). Used inside `.koProse`, which breaks lines only at spaces.
  */
 export function Ko({ text }: { text: string }) {
-  return <>{koSegments(text).map((segment, index) => segment.glue
-    ? <span key={index} className={s.keep}>{segment.text}</span>
+  // A run ending in a range dash (“2027년 1월–”) is followed by <wbr>: WebKit does not break after “–” under keep-all
+  // on its own, so without it “2027년 1월–2028년 12월” could not wrap in a narrow diary card (session 60). <wbr> adds
+  // a break opportunity only; the text is unchanged.
+  return <>{koSegments(text).map((segment, index, all) => segment.glue
+    ? <Fragment key={index}><span className={s.keep}>{segment.text}</span>{segment.text.endsWith('–') && index < all.length - 1 && <wbr />}</Fragment>
     : <Fragment key={index}>{segment.text}</Fragment>)}</>;
 }
 

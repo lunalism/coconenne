@@ -21,6 +21,8 @@ export type PageSeo = {
   /** Social card (lib/seo/cards.ts), chosen by the page; null: no image (a plain summary card). */
   card: string | null;
   ogType?: 'website' | 'article';
+  /** Sharing text when it should differ from the search title and description (short titles for messenger previews). */
+  social?: { title: string; description: string };
 };
 
 /**
@@ -28,11 +30,12 @@ export type PageSeo = {
  * published equivalents only, robots from the fail-closed indexing switch, Open Graph and X card with absolute
  * production URLs. Uses the same publication answer as the page body (currentAvailability, once per render).
  */
-export async function pageMetadata({ page, title, absoluteTitle, description, card, ogType = 'website' }: PageSeo): Promise<Metadata> {
+export async function pageMetadata({ page, title, absoluteTitle, description, card, ogType = 'website', social }: PageSeo): Promise<Metadata> {
   const [locale, availability] = await Promise.all([currentLocale(), currentAvailability()]);
   const decision = decide(page, locale, { mode: indexingMode(), publicLocales: availability.public });
   const text = oneLine(description);
-  const fullTitle = absoluteTitle ? title : `${title} · coconenne`;
+  const fullTitle = social ? social.title : absoluteTitle ? title : `${title} · coconenne`;
+  const shareText = social ? oneLine(social.description) : text;
   const image = card ? cardByName.get(card) : undefined;
   const images = image ? [{ url: absoluteUrl(cardPath(image.name)), width: cardSize.width, height: cardSize.height, alt: image.alt }] : undefined;
   const alternateLocale = decision.languages ? Object.keys(decision.languages).filter((code) => code !== 'x-default' && code !== localeSettings[locale].htmlLang)
@@ -43,9 +46,9 @@ export async function pageMetadata({ page, title, absoluteTitle, description, ca
     alternates: { canonical: decision.canonical, ...(decision.languages ? { languages: decision.languages } : {}) },
     robots: { index: decision.robots.index, follow: decision.robots.follow },
     openGraph: {
-      type: ogType, siteName: 'coconenne', url: decision.canonical, title: fullTitle, description: text,
+      type: ogType, siteName: 'coconenne', url: decision.canonical, title: fullTitle, description: shareText,
       locale: ogLocale[locale], ...(alternateLocale?.length ? { alternateLocale } : {}), ...(images ? { images } : {}),
     },
-    twitter: { card: images ? 'summary_large_image' : 'summary', title: fullTitle, description: text, ...(images ? { images } : {}) },
+    twitter: { card: images ? 'summary_large_image' : 'summary', title: fullTitle, description: shareText, ...(images ? { images } : {}) },
   };
 }

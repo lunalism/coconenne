@@ -1,4 +1,4 @@
-# Search, crawlers and sharing (SEO Phase 2)
+# Search, crawlers and sharing (SEO Phase 2 and 3)
 
 DEC-087, 2026-12-16; owner-approved and released to production with indexing off. Production state: Korean and English public, Japanese off. Phase 1's audit and design report (outside the repository) is the background. This page describes what the code does now.
 
@@ -142,23 +142,103 @@ Disallow: /studio   (and /checkout, /library, /orders, /demo, each also under /e
 - **Known limitation, unchanged from production:** a 404's server HTML is Next.js's error shell, with no `lang` attribute; the not-found text renders in the browser. The status is 404 and the page carries `noindex`.
 - **Japanese:** metadata is ready but unused until the Japanese storefront is public.
 
-## Domains (owner actions in Vercel; nothing changed)
-Measured on 2026-12-16:
+## Structured data (SEO Phase 3, DEC-088)
+**Modules.**
+- `lib/seo/jsonld.ts`: pure, typed builders (Organization, WebSite, WebPage/ItemPage/CollectionPage, workbook = Book + LearningResource, Product, Offer, CreativeWork, ItemList, FAQPage), stable ids, value cleaning, and `serializeJsonLd`.
+- `lib/seo/structured-data.tsx`: the server component a page renders. It takes the **same policy decision** as the page's metadata (`decide()`), so a page an operator previews in an unpublished language (audience private) gets **no** structured data; 404s, sign-in, protected and checkout pages render none.
+- `lib/i18n/catalog/free-guides.ts`: the guide and question text of the two free workbook pages; `components/free-guide.tsx` renders it.
 
-| Request | Today | Target |
+**Entities and ids** (absolute, on `https://coconenne.net`, the same from every language):
+
+```mermaid
+graph LR
+  ORG["Organization<br/>/#organization<br/>name coconenne · legalName from Studio seller details"]
+  WS["WebSite /#website<br/>(home pages only)"]
+  PG["WebPage / ItemPage / CollectionPage<br/>{canonical}#webpage"]
+  WB["Book + LearningResource<br/>{Korean path}#workbook"]
+  PR["Product {path}#product<br/>(own SKU and colour)"]
+  OF["Offer (KRW)<br/>only orderable, Korean page"]
+  TF["CreativeWork /fonts/fumiune#typeface"]
+  IL["ItemList {canonical}#items"]
+  FAQ["FAQPage {canonical}#faq"]
+  WS -->|publisher| ORG
+  PG -->|isPartOf| WS
+  PG -->|publisher| ORG
+  PG -->|mainEntity| WB
+  PG -->|mainEntity| PR
+  PG -->|mainEntity| IL
+  PG -->|about| TF
+  WB -->|publisher| ORG
+  PR -->|offers| OF
+  OF -->|seller| ORG
+  FAQ -->|isPartOf| PG
+```
+
+**Page eligibility.**
+
+| Page | Nodes | Offer |
 |---|---|---|
-| `https://coconenne.net/…` | 200 | unchanged (canonical host) |
-| `https://www.coconenne.net/…?q` | 307 → apex, path and query kept | **308** (permanent) |
-| `http://www.coconenne.net/…` | 308 → `https://www…`, then 307 → apex (2 hops) | one 308 to `https://coconenne.net/…` |
-| `http://coconenne.net/…` | 308 → https | unchanged |
-| `https://coconenne.vercel.app/…` | **200**: a full duplicate of the site | 308 → `https://coconenne.net/…` |
+| `/`, `/en` | Organization, WebSite, WebPage | none |
+| `/free-workbook` (ko) | ItemPage, Book + LearningResource (teaches ja; PDF ja + ko; 83 pages; free; public PDF as `encoding`), FAQPage when the download is offered | never (isAccessibleForFree) |
+| `/en/free-workbook/korean-handwriting` | the same for the English edition (teaches ko; PDF ko + en; Beginner; © notice as printed in the PDF); id `/en/free-workbook/korean-handwriting#workbook`; `encoding` only for the public Storage copy, never a review route | never |
+| `/books`, `/en/books` | CollectionPage, ItemList of the workbooks shown | none |
+| `/books/bimoji-monthly-NN` | ItemPage, workbook | only on the Korean page while its catalog_sale row is orderable at a price (none today: not on sale) |
+| `/en/books/korean-handwriting-NN` | ItemPage, workbook (preview edition; id on its `/en` page) | never (no price, no file) |
+| Korean-storefront pages of the English-explained editions (`/free-workbook/korean-handwriting`, `/books/korean-handwriting-NN`; secondary audience) | ItemPage, the **same** workbook id as the English page, named as the Korean page shows it | never |
+| `/diaries`, `/en/diaries` | CollectionPage, ItemList of the edition cards in view | none |
+| `/products/<slug>` | ItemPage, Product (sku, colour, cover, brand; description = the introduction the page shows) | Korean page only, while orderable: price in KRW as shown, InStock |
+| `/en/products/<slug>` | ItemPage, the same Product id | none (ordering is in Korean) |
+| `/fonts/fumiune` | WebPage, CreativeWork with the visible status | none; no download, no date |
+| sign-in, Studio, library, orders, checkout, 404, unpublished languages or products | none | none |
 
-**Owner steps (Vercel → Project → Settings → Domains):**
-1. Edit `www.coconenne.net`: "Redirect to `coconenne.net`" with status **308 Permanent Redirect**.
-2. Add a redirect for `coconenne.vercel.app` to `coconenne.net` (308).
-   - Vercel's production alias cannot always be removed. If the dashboard offers no redirect for it, a host-based rule can redirect it instead (a `redirects()` entry with `has: [{ type: 'host', value: 'coconenne.vercel.app' }]`).
-   - Leave branch and preview URLs (`coconenne-git-…vercel.app`, `…-lunalisms-projects.vercel.app`) alone, so previews never send people to production.
-3. Check that Vercel's bot protection and firewall do not challenge Googlebot, Bingbot or Yeti.
+**Not used, and why.**
+- **BreadcrumbList:** no breadcrumbs are visible on the site; markup must describe visible content. Adding visible breadcrumbs is a design decision (owner).
+- **ProductGroup:** each diary colour keeps its own canonical page (Phase 2). ProductGroup would describe the 55 pages as variants of groups; it is an owner decision together with any canonical consolidation, and it is not needed for an Offer.
+- **AboutPage:** there is no About page.
+- **Fake facts:** no author, ISBN, rating, review, award, publication date, social profile (`sameAs`), address or phone. `legalName` is the business name the footer already shows (Studio → 판매자 정보); omitted if it cannot be read.
+- **Zero-price Offer** for free workbooks: they say `isAccessibleForFree` instead.
+- **llms.txt / llms-full.txt:** not created (no evidence of benefit; Google states AI features need no special files or markup).
+- **timeRequired:** schema.org defines it as the “approximate or typical time it usually takes to work with or through the content”. The workbooks state a suggested study *schedule* (30 days, 2–3 pages a day; monthly issues: one lesson a day), not a measured working time, so it is omitted (session 60). The schedule stays in the visible text and in `description`. No daily minutes or total hours are stated anywhere.
+
+**What search engines do with it (official, checked 2026-12):**
+- FAQ rich results are no longer shown in Google Search (from 7 May 2026). The FAQPage node only describes the visible questions; expect no rich result.
+- Book rich results come only from onboarded book-feed providers; the Book type here is descriptive.
+- Product snippets need an Offer (or reviews); merchant listings also need a positive price and currency. Only orderable diaries qualify. Eligibility is not guaranteed and nothing is shown while indexing is off.
+- Organization and WebSite help Google with the site name and logo (home page; `icon-512.png`, 512 × 512).
+- Google states that structured data is not required for AI Overviews or AI Mode; the same visible, crawlable text serves both.
+
+**Safety.** `serializeJsonLd` escapes `<`, `>`, `&`, U+2028 and U+2029, so text from the database (titles, descriptions) cannot close the script element; JSON parsers read the same values back. Tested with a hostile product title (tests/structured-data.spec.ts SD-3).
+
+**Maintenance rules.**
+- Every fact must be visible on the same page or verified in the source file. Change the page text and the structured data together; the browser test SD-4 fails if the FAQ markup and the visible questions differ.
+- A new page family: add its `SeoPage` kind to the policy first; render `StructuredData` with that page, so publication rules apply automatically.
+- Offers come only from `SaleItem.orderable && price`; never hard-code a price.
+- A new workbook edition gets its own entity id, on its own public landing page (Korean products: the unprefixed page; English-explained editions: the `/en` page); every language's page of that edition uses the same id. Never reuse another edition's id across learning products.
+- `name` and `description` of an entity are what that page shows (its heading, its visible introduction); the WebPage `description` is the page's meta description.
+
+## Free workbook pages (SEO Phase 3)
+Both pages keep their H1, layout, cover, preview and download card. While the download is offered, they add after the existing usage section, before the closing download band:
+1. **워크북 안내 / About this workbook:** who it is for, what is practised, what is inside, printing (A4, actual size), tablet use, the file.
+2. **자주 묻는 질문 / Questions:** eight native `<details>` items (keyboard and screen-reader operable, in the server HTML).
+3. **함께 보면 좋은 교재 / Keep going:** the monthly series.
+
+**Sources:** the Korean text is checked against `Bimoji_Vol01_83p_Free_Optimized.pdf` (page 2: plan, contents, “필순 도해는 포함하지 않았습니다”; romaji and Korean meanings on sampled pages). The English text is checked against `COCONENNE_Korean_Handwriting_00_Free_v1.1.pdf` (page 2: plan, contents, English explanations, licence line).
+
+**Search and sharing text.** While the download is offered, the search title and description are the owner-approved ones. Sharing (Open Graph, X) uses a short title so messenger previews do not split words: `하루 한 장, 일본어 손글씨 교정` and `Free Korean Handwriting Workbook`. The card images are unchanged. When no download is offered, the earlier title and description return.
+
+**FAQ rules.** Answers must stay consistent with the licence. The sharing answer is the owner-approved usage policy (2026-12-16; text in COMMERCE “Free workbooks: usage policy”), the same for both workbooks. The English PDF prints the matching licence line; the Korean PDF prints none yet and should receive the same notice in its next editorial revision. An answer may have paragraphs (blank line in the data): each is its own `<p>` on the page, and the markup keeps the blank line between them.
+
+## Domains (done by the owner, 2026-12-16)
+Both redirects were made in Vercel by the owner and verified in production:
+
+| Request | Now |
+|---|---|
+| `https://coconenne.net/…` | 200 (canonical host) |
+| `https://www.coconenne.net/…?q` | **308** → `https://coconenne.net/…?q` (path and query kept) |
+| `https://coconenne.vercel.app/…?q` | **308** → `https://coconenne.net/…?q` (path and query kept) |
+| branch and preview URLs | unchanged, never redirected to production |
+
+Still to check before indexing: that Vercel's bot protection and firewall do not challenge Googlebot, Bingbot or Yeti.
 
 **Compatibility:**
 - **Google OAuth and Supabase Auth:** the callback is `https://coconenne.net/auth/callback` (`COCONENNE_SITE_URL`). Redirecting the other hosts sends sign-ins to the apex before they start, so the Supabase redirect allow-list stays as it is.
@@ -170,8 +250,8 @@ Measured on 2026-12-16:
 - **Rollback:** undo the domain setting in the dashboard.
 
 ## Turning indexing on (later, after owner approval)
-1. Owner decisions: the list of indexable pages, the training-crawler policy, the domain redirects above, landing-page copy, and a native-speaker review of the English text.
-2. Complete the domain steps above and confirm the redirects with `curl -I`.
+1. Owner decisions: the list of indexable pages, the training-crawler policy, the Korean free workbook's sharing answer, and a native-speaker review of the English text. (Domain redirects: done; landing-page copy: Phase 3.)
+2. Confirm the domain redirects still answer 308 with `curl -I`.
 3. In Vercel → Settings → Environment Variables, for **Production** only, add `COCONENNE_SEARCH_INDEXING=enabled`, then redeploy production.
 4. Check as a signed-out visitor:
    - `/robots.txt` has the Sitemap line.

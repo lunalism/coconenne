@@ -1,6 +1,42 @@
 # Handoff
 
-Updated 2026-12-16 (Asia/Seoul), session 58.
+Updated 2026-12-16 (Asia/Seoul), session 60.
+
+## Phase 3 refinement: usage policy, two existing bugs, structured data review (session 60, DEC-088)
+- **Status:** on `feature/structured-data-aeo` (sessions 59–60). **Owner visual acceptance, 2026-12-16:** the Phase 3 implementation and refinements, including the free workbook guides and questions and the approved usage policy. **Release:** authorized for production with search indexing **OFF**; committed, pushed and fast-forwarded to `main` (the production check is in the release report). No migration, Supabase, Storage, Vercel, DNS or Studio change; no PDF changed.
+- **Free workbook usage policy, owner-approved (2026-12-16):** one personal-use policy for both free workbooks; it is the sharing question on both pages (text in COMMERCE “Free workbooks: usage policy”). **Owner follow-up:** the Korean PDF prints no usage notice and should receive the same notice in its next editorial revision.
+- **Existing bug 1, fixed:** `/diaries` at 320 px overflowed by 6 px in **both** engines (the session 59 sweep only caught WebKit).
+  - **Element:** the nowrap span “2027년 1월–2028년 12월 ·” (158 px) in the summary line of the 2-year and 4-year diary cards. The card is 133 px wide at 320 px (153 px at 360 px, where it spilled into the gap without page overflow).
+  - **Cause:** `koSegments` (DEC-078/081) glued the whole cross-year range plus its separator into one run. Its 15 em limit assumes a full 320 px column, but catalog cards are two to a row.
+  - **Fix:** a range dash that leads into another year is now a break point (`lib/korean-wrap.ts`), and `Ko` adds `<wbr>` after a run ending in “–”, because WebKit does not break there under keep-all. Same-year ranges (“2027년 1월–12월 ·”) stay together. No clipping and no `overflow-x`.
+  - **Result:** content is ≤ card width at all 8 widths in both engines; English cards are unaffected.
+- **Existing bug 2, resolved:** the four “src-less images” on `/en` were the enlarged covers inside the closed “View cover” dialogs. `CoverButton` deliberately set `src` only on first opening, so nothing was missing or broken on screen; the sweep's “complete with zero width” test was a false positive. Still, an `<img>` without `src` is invalid HTML and reads as broken to tools, so the dialog now renders its image only once opened. Each dialog shows its own month (checked for every button), and all 12 English monthly covers load on `/en/books` (new `tests/images.spec.ts`).
+- **Structured data review:**
+  - `timeRequired` removed: schema.org defines it as the time to work through the content, and the workbooks give only a suggested schedule. The schedule stays visible and in `description`.
+  - English-explained editions are identified on their `/en` landing page, and the Korean-storefront pages of the same editions use that id.
+  - Entity names and descriptions are now what each page shows: diary products use their visible introduction; English pages no longer use the catalog meta description as the product text.
+- **Extra sale-data read (session 59 risk):** measured behind a counting proxy. Every page makes the same number of Supabase requests as `d21a008`, with one `catalog_sale` call each (React `cache`). Median response time differed by < 1 ms (local mock).
+- **English editorial pass** (not a native-speaker review): serial commas to match the approved policy text, complete sentences in the FAQ, a US Letter printing note, “Frequently asked questions” as the heading.
+- **Tests:** typecheck, build, unit 278/278; Chromium full 74 passed, 2 skipped by design; WebKit images, structured data, SEO and i18n 33 passed, 2 skipped by design; I15 and I17 with the owner's local v1.1 files 2 passed. Details in VALIDATION.
+
+## Structured data and answer-ready free workbook pages (session 59, DEC-088)
+- **Status:** implemented on `feature/structured-data-aeo` (worktree `/Volumes/Data/dev/coconenne-aeo`, from `origin/main` `d21a008`); released together with session 60 (see above). No migration, Supabase, Vercel, DNS or Studio change. Search indexing stays OFF.
+- **Phase 2 release, recorded:** `d21a008` is live on coconenne.net (fast-forward to `main`; Vercel production deployment succeeded). Production check: 172/174 passed; the 2 others are expected (a not-on-sale checkout redirects to its product page; `favicon.ico` is served as `image/vnd.microsoft.icon`).
+- **Domains, done by the owner (2026-12-16):** `www.coconenne.net` and `coconenne.vercel.app` answer **308** to `https://coconenne.net`, keeping path and query. Verified in production. SEO.md “Domains” updated.
+- **Owner acceptance after release:** the favicon, the dark-theme favicon, the sharing cards, real KakaoTalk previews and the browser tab icon.
+- **What changed:**
+  - **JSON-LD** on the home pages, both free workbook pages, the workbook catalogs and issues, the diary catalog and products, and FUMIUNE. Nothing on private, unpublished, protected or error pages. Details, entity diagram and eligibility in SEO.md “Structured data”.
+  - **Offers** only for orderable products at their shown KRW price (diaries, Korean pages). None for free workbooks, monthly workbooks not on sale, preview editions or FUMIUNE.
+  - **Free workbook pages:** owner-approved search titles and descriptions; short sharing titles; a guide, eight questions and related workbooks after the existing usage section. The download card and H1s are unchanged.
+  - **Fix:** `/en/books` said “Free download coming soon” for the English free workbook while it was downloadable; it now says “Free to download, no sign-in needed.”
+- **Owner decisions:**
+  1. ~~Korean free workbook sharing answer~~ — resolved in session 60 (owner-approved usage policy).
+  2. Review of the Korean and English guide and FAQ wording (English not yet reviewed by a native speaker).
+  3. Breadcrumbs (none visible today, so no BreadcrumbList) and ProductGroup for diary colours (with any canonical consolidation): later.
+- **Existing issues seen, unchanged from production:** at 320 px in WebKit, `/diaries` overflows by 6 px; `/en` has four cover `<img>` elements without a `src` that browsers report as not loaded. Both are identical on `d21a008`. (Both resolved in session 60.)
+- **Local review:** 3311 = this branch (production-like: both free workbooks offered, indexing off); 3312 = `d21a008` with the same settings, for comparison; mock on 54329 seeded with 55 TEST ONLY diaries and English published.
+- **Refund branch:** expect conflicts only where it also edits `app/[locale]/products/[slug]/page.tsx` and `app/[locale]/books/[slug]/page.tsx` (imports and the top of the page body). No migration.
+- **Tests:** typecheck and build pass. Unit 277/277. Chromium full suite 71 passed, 2 skipped by design. WebKit SEO, structured data and i18n specs 30 passed, 2 skipped by design. Details in VALIDATION.
 
 ## Technical SEO foundation and the official “c.” icon (session 58, DEC-087)
 - **Status:** implemented on `feature/seo-foundation` (worktree `/Volumes/Data/dev/coconenne-seo`, from `origin/main` `9a45790`).

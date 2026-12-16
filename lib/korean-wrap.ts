@@ -61,22 +61,32 @@ export function keepTogether(a: string, b: string) {
 }
 
 export function koSegments(text: string): KoSegment[] {
+  // Words are split at spaces, and also after a range dash that leads into another year (“1월–2028년” → “1월–”,
+  // “2028년”): the browser may break a line after “–”, so a run never glues across it. A range within one year
+  // (“1월–12월”) stays one word. `joins[k]` is what follows word k (a space,
+  // or nothing after a dash). Without this, “2027년 1월–2028년 12월 ·” was one 158 px nowrap run, wider than a
+  // two-column diary card at 320 px (133 px), and /diaries overflowed the viewport by 6 px (VALIDATION, session 60).
+  const words: string[] = [];
+  const joins: string[] = [];
+  for (const word of text.split(' ')) {
+    const parts = word.split(/(?<=\S–)(?=\d{4}년)/);
+    parts.forEach((part, index) => { words.push(part); joins.push(index < parts.length - 1 ? '' : ' '); });
+  }
+  const span = (from: number, to: number) => words.slice(from, to + 1).map((word, k) => (from + k < to ? word + joins[from + k] : word)).join('');
   // Tokens are words, except that a short quoted name (‘…’, with what is attached to its closing quote) is one token.
-  const words = text.split(' ');
-  const tokens: string[][] = [];
+  const tokens: [number, number][] = [];
   for (let i = 0; i < words.length; i++) {
     const close = words[i].includes('‘') && !words[i].includes('’') ? words.findIndex((w, k) => k > i && w.includes('’')) : -1;
-    if (close > i && ems(words.slice(i, close + 1).join(' ')) <= MAX_EMS) { tokens.push(words.slice(i, close + 1)); i = close; }
-    else tokens.push([words[i]]);
+    if (close > i && ems(span(i, close)) <= MAX_EMS) { tokens.push([i, close]); i = close; }
+    else tokens.push([i, i]);
   }
-  const dotted = (token: string[]) => token.length === 1 && /\S·\S/.test(token[0]) && ems(token[0]) <= MAX_EMS;
-  const size = (from: number, to: number) => tokens.slice(from, to + 1).flat();
+  const dotted = ([from, to]: [number, number]) => from === to && /\S·\S/.test(words[from]) && ems(words[from]) <= MAX_EMS;
   const glued: KoSegment[] = [];
   for (let i = 0; i < tokens.length; i++) {
     let j = i;
-    while (j + 1 < tokens.length && keepTogether(tokens[j].at(-1)!, tokens[j + 1][0])
-      && size(i, j + 1).length <= 4 && ems(size(i, j + 1).join(' ')) <= MAX_EMS) j += 1;
-    if (j > i || tokens[i].length > 1 || dotted(tokens[i])) glued.push({ text: size(i, j).join(' '), glue: true });
+    while (j + 1 < tokens.length && joins[tokens[j][1]] === ' ' && keepTogether(words[tokens[j][1]], words[tokens[j + 1][0]])
+      && tokens[j + 1][1] - tokens[i][0] + 1 <= 4 && ems(span(tokens[i][0], tokens[j + 1][1])) <= MAX_EMS) j += 1;
+    if (j > i || tokens[i][1] > tokens[i][0] || dotted(tokens[i])) glued.push({ text: span(tokens[i][0], tokens[j][1]), glue: true });
     i = j;
   }
   return merge(glued, text);

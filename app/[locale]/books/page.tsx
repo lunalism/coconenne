@@ -17,6 +17,11 @@ import { showcase } from '@/lib/i18n/products';
 import { currentAvailability, currentMessages } from '@/lib/i18n/server';
 import s from '@/app/site.module.css';
 import { pageMetadata } from '@/lib/seo/metadata';
+import { koreanFreeAvailable } from '@/lib/delivery/korean-free-workbook';
+import { itemList, webPage } from '@/lib/seo/jsonld';
+import { absoluteUrl } from '@/lib/seo/policy';
+import { StructuredData } from '@/lib/seo/structured-data';
+import { productPath } from '@/lib/commerce/readiness';
 
 export async function generateMetadata(): Promise<Metadata> {
   const { locale } = await currentMessages();
@@ -52,8 +57,13 @@ export default async function Books() {
   const more = extras.length > 0 && <section className={s.section} aria-labelledby="more-products"><div className={s.sectionHead}><h2 id="more-products">{c.books.more}</h2></div>
     <ProductGrid items={extras} locale={locale} covers={new Map(extras.map((item) => [item.slug, coverUrl(item.coverPath, base)]))} />
   </section>;
+  // SEO Phase 3 (DEC-088): the catalog and the workbooks its grids show, in order (links only; no prices here).
+  const catalogData = (entries: { url: string; name: string }[], name: string) => <StructuredData page={{ kind: 'books' }} nodes={({ canonical, language }) =>
+    [webPage({ type: 'CollectionPage', canonical, name, description: fill(c.books.metaDescription, { series: seriesTitle }), language, mainEntity: `${canonical}#items` }), itemList(canonical, entries)]} />;
+  const extraEntries = extras.map((item) => ({ url: absoluteUrl(localePath(locale, productPath(item.slug))), name: item.title }));
   if (isDefaultLocale(locale)) {
-    return <div className={s.koProse}><Intro label={c.books.eyebrow} title={seriesTitle}>
+    return <div className={s.koProse}>{catalogData([...issues.map((issue) => ({ url: absoluteUrl(`/books/${issue.slug}`), name: issue.title })), ...extraEntries], seriesTitle)}
+      <Intro label={c.books.eyebrow} title={seriesTitle}>
         <Ko text={c.books.lede} />
       </Intro>
       <IssueGrid items={issues} />
@@ -64,9 +74,16 @@ export default async function Books() {
     </div>;
   }
   const showKorean = editionServed('korean-handwriting-en', (await currentAvailability()).served);
+  const freeOffered = locale === 'en' && showKorean && (await koreanFreeAvailable()) !== null;
   const free = koreanSeriesText(locale, koreanFreeEntry);
   const bimoji = bimojiCopy[locale];
+  const entries = [
+    ...(showKorean ? koreanSeriesEntries.map((entry) => ({ url: absoluteUrl(localePath(locale, `/books/${entry.slug}`)), name: koreanSeriesText(locale, entry).title })) : []),
+    ...issues.map((issue) => ({ url: absoluteUrl(localePath(locale, `/books/${issue.slug}`)), name: bimoji.issueTitle(issue) })),
+    ...extraEntries,
+  ];
   return <Prose locale={locale}>
+    {catalogData(entries, showcase[locale].seriesTitle)}
     <Intro label={c.books.eyebrow} title={showcase[locale].seriesTitle}>{c.books.lede}</Intro>
     {locale === 'ja' && <section className={`${s.note} ${s.languageNote}`} aria-labelledby="planned-edition" data-edition="korean-handwriting-ja" data-edition-status="planned">
       <h3 id="planned-edition">{c.books.plannedTitle}</h3>
@@ -76,7 +93,8 @@ export default async function Books() {
     {showKorean && <section className={s.section} aria-labelledby="korean-issues" id="english-edition" data-edition="korean-handwriting-en" data-edition-status="preview">
       <div className={s.sectionHead}><h2 id="korean-issues">{c.books.koreanSeriesTitle}</h2></div>
       <p className={s.meta}>{c.books.koreanSeriesNote}</p>
-      <p className={s.editionFree}><Link href={localePath(locale, koreanFreePath)} lang="en">{free.title}</Link> · {fill(c.common.pages, { pages: koreanFreeEntry.pages })} · {c.free.statusTitle}</p>
+      {/* The free workbook's state as its own page shows it: downloadable on the English page once offered. */}
+      <p className={s.editionFree}><Link href={localePath(locale, koreanFreePath)} lang="en">{free.title}</Link> · {fill(c.common.pages, { pages: koreanFreeEntry.pages })} · {freeOffered ? c.koreanSeries.availableIntro : c.free.statusTitle}</p>
       <IssueGrid items={[]} cards={koreanCards(locale)} locale={locale} />
     </section>}
     <section className={s.section} aria-labelledby="other-audience" data-edition="bimoji-ko" data-edition-status="sale">

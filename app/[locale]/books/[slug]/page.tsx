@@ -22,6 +22,40 @@ import { currentAvailability, currentLocale } from '@/lib/i18n/server';
 import { issuePreviews, issueUsage } from '@/lib/previews';
 import s from '@/app/site.module.css';
 import { pageMetadata } from '@/lib/seo/metadata';
+import { webPage, workbook } from '@/lib/seo/jsonld';
+import { absoluteUrl } from '@/lib/seo/policy';
+import { StructuredData } from '@/lib/seo/structured-data';
+import type { KoreanSeriesEntry } from '@/lib/i18n/catalog/korean-series';
+import type { Locale } from '@/lib/i18n/config';
+
+/**
+ * A monthly workbook of 365일 일본어 바른 글씨 습관 (SEO Phase 3, DEC-088). An Offer only on the Korean page, where it
+ * is ordered, and only while its catalog_sale row is published and orderable at a price (shown on the page).
+ */
+async function bimojiData(issue: Issue, slug: string, locale: Locale, name: string, description: string) {
+  const sale = (await saleState()).items.get(slug);
+  const offer = locale === 'ko' && sale?.orderable && sale.price ? { price: sale.price, url: absoluteUrl(`/books/${slug}`) } : null;
+  return <StructuredData page={{ kind: 'bimoji-issue', slug, published: sale !== undefined }} nodes={({ canonical, language }) => {
+    const item = workbook({
+      path: `/books/${slug}`, name, alternateName: `${printedSeriesTitle} ${issue.month}月号`, description, url: absoluteUrl(`/books/${slug}`),
+      cover: issue.cover, teachesLanguage: 'ja', pdfLanguages: ['ja', 'ko'], pages: issue.pages, topics: [issue.theme], free: false, offer,
+    });
+    return [webPage({ type: 'ItemPage', canonical, name, description, language, mainEntity: item['@id'] as string }), item];
+  }} />;
+}
+
+/** A preview issue of 365 Days of Beautiful Korean Handwriting: facts only, never an Offer (no price, no file). */
+function koreanIssueData(entry: KoreanSeriesEntry, locale: Locale) {
+  const text = koreanSeriesText(locale, entry);
+  return <StructuredData page={{ kind: 'korean-issue', slug: entry.slug! }} nodes={({ canonical, language }) => {
+    const item = workbook({
+      // Identified by its public landing page (the English page); each language names it as its page shows it.
+      path: `/en/books/${entry.slug}`, name: text.title, description: text.description, url: absoluteUrl(`/en/books/${entry.slug}`),
+      cover: entry.cover, teachesLanguage: 'ko', pdfLanguages: ['ko', 'en'], pages: entry.pages, topics: entry.source.topicsEn, free: false,
+    });
+    return [webPage({ type: 'ItemPage', canonical, name: text.title, description: text.description, language, mainEntity: item['@id'] as string }), item];
+  }} />;
+}
 
 type Params = { params: Promise<{ slug: string }> };
 
@@ -68,19 +102,19 @@ export default async function IssuePage({ params, searchParams }: Params & { sea
   const { error } = await searchParams;
   if (!issue) {
     const korean = await servedKoreanIssue(slug);
-    if (korean) return <KoreanSeriesPage locale={locale} entry={korean} />;
+    if (korean) return <>{koreanIssueData(korean, locale)}<KoreanSeriesPage locale={locale} entry={korean} /></>;
     // Not a built-in issue. A product registered in Studio lives at /products/<slug>; send old-style links
     // there only if it is published (drafts stay invisible: 404, never a redirect that reveals them).
     const product = (await saleState()).items.get(slug);
     if (!product) notFound();
     permanentRedirect(localePath(locale, productPath(slug)));
   }
-  if (!isDefaultLocale(locale)) return <LocalizedIssue locale={locale} issue={issue} slug={slug} />;
+  if (!isDefaultLocale(locale)) return <>{await bimojiData(issue, slug, locale, bimojiCopy[locale].issueTitle(issue), bimojiCopy[locale].summary)}<LocalizedIssue locale={locale} issue={issue} slug={slug} /></>;
   const previews = issuePreviews(issue);
   const c = catalogMessages.ko;
 
   // Korean wrapping (DEC-081): the storefront content is in .koProse; the order form (Purchase) is left as it is.
-  return <><div className={s.koProse}><Intro label={`월간 교재 · ${issue.shortTitle}`} title={issue.title}><span lang={issue.themeLang}>{issue.theme}</span></Intro></div>
+  return <>{await bimojiData(issue, slug, locale, issue.title, `${issue.shortTitle} · ${issue.theme} · A4 PDF ${issue.pages}쪽, ${issue.days}일 과정. ${issueSummary}`)}<div className={s.koProse}><Intro label={`월간 교재 · ${issue.shortTitle}`} title={issue.title}><span lang={issue.themeLang}>{issue.theme}</span></Intro></div>
     <div className={s.split}><div className={s.visual}><CoverImage src={issue.cover} alt={issue.coverAlt} sizes="(max-width: 650px) 76vw, 330px" priority /></div>
       <div className={s.stack}>
         <ErrorNote error={errorMessage(error)} />

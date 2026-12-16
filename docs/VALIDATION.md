@@ -12,6 +12,50 @@ Application build/tests/browser layout/transaction races/provider delivery/real 
 Local clone synchronization: blocked by session filesystem write permissions.
 Legal compliance not certified; final terms/current requirements to be verified at launch.
 
+## 2026-12-16 SEO Phase 3 refinement (session 60, DEC-088)
+Local only on `feature/structured-data-aeo`; not committed or deployed. Indexing off throughout.
+- **`git diff --check`, typecheck, production build:** pass.
+- **Unit:** 278/278. New: KOWRAP-08 (a dash into another year is a break point; same-year ranges stay glued; every run ≤ 9.3 em). The jsonld tests now check the owner-approved usage policy verbatim and that `timeRequired` is absent.
+- **Chromium full suite:** 74 passed, 2 skipped by design (I15, I17 need the owner's local files). New `tests/images.spec.ts`:
+  - IMG-01: `/en` has no src-less `<img>`; every rendered image loads; each “View cover” dialog shows its own month with the cover's aspect ratio.
+  - IMG-02: all 12 English monthly covers load on `/en/books`, each card linking to its month.
+  - IMG-03: Korean and English diary cards fit at 320/360/375/390 px with no text past the card.
+  - SD-4 now compares answer paragraphs.
+- **WebKit** (images, structured data, SEO, i18n): 33 passed, 2 skipped by design.
+- **I15 and I17 with the owner's local v1.1 PDF and rendered pages** (read-only source; Storage upload to the mock only): 2 passed. These cover the English 83-page viewer, the original PDF without sign-in, and byte-for-byte Storage delivery with the expected SHA-256. The Korean download and viewer are covered by CAT-01, UI-02 and T01 in the full suite.
+- **`/diaries` overflow, before → after** (content width of the 2-year card's summary vs card width; page overflow):
+
+  | Width | Before (both engines) | After WebKit | After Chromium |
+  |---|---|---|---|
+  | 320 | 158 in 133; overflow 6 px | 133 in 133; 0 | 133 in 133; 0 |
+  | 360 | 158 in 153; 0 (spill into the gap) | 153 in 153; 0 | 153 in 153; 0 |
+  | 375–1440 | fits; 0 | fits; 0 | fits; 0 |
+
+  English diary pages: 0 overflow before and after.
+- **Sale-data read** (counting proxy in front of the mock; 12 pages; `d21a008` vs Phase 3): Supabase requests per page identical (2–4; `catalog_sale` 0 or 1 in both); median of 15 responses within 1 ms per page.
+- **Structured data:** no `timeRequired` anywhere. The English free workbook id is `https://coconenne.net/en/free-workbook/korean-handwriting#workbook` on both its English and Korean-storefront pages. Indexing stays off (`noindex, nofollow` on every page).
+- **Not verified:** real phones; native-speaker review; production.
+
+## 2026-12-16 SEO Phase 3: structured data and free workbook pages (session 59, DEC-088)
+Local only on `feature/structured-data-aeo` (from `d21a008`); not committed or deployed. Indexing off throughout.
+- **Typecheck and production build:** pass.
+- **Unit (`pnpm test`):** 277/277, including `tests/jsonld.test.ts` (16): stable ids; Organization without contact data; free workbooks with `isAccessibleForFree` and no Offer; Offer only with a positive whole-won KRW price; product SKU and colour; FUMIUNE status; ItemList positions; empty values dropped; `serializeJsonLd` escaping (`</script>`, `&`, U+2028/2029) round-trips; the approved titles and descriptions verbatim; eight questions per page; the English sharing answer matches the PDF licence.
+- **Chromium, full suite:** 71 passed, 2 skipped by design (local review copy only). New `tests/structured-data.spec.ts`:
+  - SD-1: Korean pages: one parseable graph, one Organization (legalName from the synthetic seller details, never representative, number, address, e-mail or phone), unique absolute ids, the page node at its canonical URL, WebSite only on the home page, `noindex, nofollow` kept.
+  - SD-2: Offer on an orderable diary (12,000 KRW, visible on the page); none on the monthly issue not on sale, the free workbook or FUMIUNE; an unpublished product is 404 with no structured data and absent from the catalog list.
+  - SD-3: a product title containing `</script><script>…` stays inside the JSON (no `<` or `>` in the script; the injected script never runs).
+  - SD-4: Korean free workbook: approved title; the FAQ markup equals the visible questions and answers; questions open and close with Enter; the download precedes the guide.
+  - SD-5: English published: WebSite in ko + en; the English free workbook described (ko taught, PDF ko + en, Beginner, public Storage PDF); a different id from the Korean free workbook; the English diary page has no Offer; `/en/books` no longer says “coming soon”. English unpublished again: 404 and nothing described; `/ja` nothing.
+  - SD-6: none on sign-in, library, Studio, checkout and 404.
+  - SEO-B3 updated for the new Korean free workbook title.
+- **WebKit:** `seo`, `structured-data` and `i18n` specs: 30 passed, 2 skipped by design.
+- **Width sweep** (320, 360, 375, 390, 430, 768, 1024, 1440; Chromium and WebKit; 13 pages; 208 checks against 3311, with the visible text compared with `d21a008` on 3312):
+  - The free pages: eight questions; no overflow with a question open; download before the guide.
+  - The only visible text change outside the free pages: `/en/books` (the intended fix).
+  - Existing on `d21a008` too, unchanged: `/diaries` 6 px overflow at 320 px in WebKit; four `src`-less cover images on `/en`.
+- **Content check:** Korean guide and FAQ against `Bimoji_Vol01_83p_Free_Optimized.pdf` (page 2 plan and contents; no stroke-order diagrams; romaji and Korean meanings on sampled pages; no licence printed). English against `COCONENNE_Korean_Handwriting_00_Free_v1.1.pdf` (page 2 plan, contents, English explanations, licence line). Read-only; no PDF changed.
+- **Not verified:** Google's Rich Results Test or Schema Markup Validator (not used: no third-party submission of unreleased pages); production; real phones; native-speaker review.
+
 ## 2026-12-11 application update
 Application checks for the Supabase/Google foundation are recorded in [HANDOFF](HANDOFF.md). Live Supabase, Google OAuth, Vercel deployment, provider delivery and real analytics remain NOT RUN. The 2026-12-06 "local clone synchronization blocked" note is historical; later sessions had local write access.
 

@@ -38,6 +38,13 @@ Session 31 (DEC-060): notices are managed in Studio (drafts, preview, separate a
 
 Seller and support details (DEC-059): saved in Studio → 설정 → 판매자·고객지원 and shown as *current* information in the footer, beside the order form and on the customer's order page (support route; optional payment-confirmation note). They are not part of the versioned purchase/download notice the customer accepts and never rewrite it or any order snapshot. Missing details are shown as missing (“판매자 정보 준비 중”), never invented. Readiness is unchanged: seller details do not open or close sales by themselves.
 
+## Free workbooks: usage policy (owner-approved 2026-12-16, DEC-088)
+Both free workbooks (`/free-workbook`, Japanese handwriting with Korean explanations; `/en/free-workbook/korean-handwriting`, Korean handwriting with English explanations) are offered without sign-in or payment under one personal-use policy, shown in each page's questions and in its structured data:
+- **Korean:** “이 워크북은 개인 학습 및 가정에서의 인쇄를 위해 무료로 제공됩니다. PDF 파일의 무단 공유, 재판매 및 재배포는 허용되지 않습니다.” / “주변 분들에게도 소개하고 싶으시다면 이 페이지의 링크를 공유해 주세요. 누구나 회원가입 없이 무료로 다운로드할 수 있습니다.”
+- **English:** “This workbook is free for personal study and home printing. Unauthorized sharing, resale, or redistribution of the PDF is not permitted.” / “If you’d like to recommend it to someone, please share the link to this page. Anyone can download the workbook for free without creating an account.”
+- The English PDF (v1.1) already prints the matching licence line. **The Korean PDF prints no usage notice; it should receive the same notice in its next editorial revision** (owner action; the current file is unchanged).
+- Paid-product licensing (purchase notices, DEC-060) is separate and unchanged.
+
 ## Notifications
 ### Operator: customer transfer notices (Telegram, DEC-058; migration 8 applied in production 2026-12-12, owner-observed)
 - Trigger: the first successful `report_transfer` of an order (“입금했습니다”). Repeated or concurrent presses record nothing new and queue nothing new (order row lock, `notification_outbox` primary key `(order_id, 'transfer_reported')`).

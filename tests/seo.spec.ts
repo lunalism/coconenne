@@ -82,7 +82,7 @@ test('SEO-B3: canonical, Open Graph and X cards in raw HTML: absolute production
     ['/', 'https://coconenne.net', 'coconenne · 손으로 쓰는 시간', '/og/home-ko.jpg'],
     ['/books', 'https://coconenne.net/books', '365일 일본어 바른 글씨 습관 · 월간 교재 · coconenne', '/og/bimoji-series.jpg'],
     ['/books/bimoji-monthly-01', 'https://coconenne.net/books/bimoji-monthly-01', '365일 일본어 바른 글씨 습관 — 1월호 · coconenne', '/og/bimoji-monthly-01.jpg'],
-    ['/free-workbook', 'https://coconenne.net/free-workbook', '하루 한 장, 일본어 손글씨 교정 · coconenne', '/og/bimoji-free.jpg'],
+    ['/free-workbook', 'https://coconenne.net/free-workbook', '일본어 손글씨 교정 무료 PDF | 83쪽·30일 연습장 · coconenne', '/og/bimoji-free.jpg'],
     ['/diaries?duration=12&colour=sage', 'https://coconenne.net/diaries', '디지털 다이어리 · coconenne', '/og/diaries-ko.jpg'],
     ['/products/diary-000003', 'https://coconenne.net/products/diary-000003', '', '/og/diaries-ko.jpg'],
     ['/fonts/fumiune', 'https://coconenne.net/fonts/fumiune', 'FUMIUNE · 서체 개발 · coconenne', '/og/fumiune-ko.jpg'],

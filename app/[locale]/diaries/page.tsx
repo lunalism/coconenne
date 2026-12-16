@@ -9,7 +9,7 @@ import { ResetIcon } from '@/components/reset-icon';
 import { Intro, ProductGrid } from '@/components/storefront';
 import { freeWorkbook } from '@/lib/catalog';
 import { diaryCovers } from '@/lib/commerce/diary';
-import { coverUrl, diaryFilterOptions, extraProducts, matchesDiary, parseDiaryFilter, type DiaryFilter } from '@/lib/commerce/readiness';
+import { coverUrl, diaryFilterOptions, extraProducts, matchesDiary, parseDiaryFilter, productPath, type DiaryFilter } from '@/lib/commerce/readiness';
 import { groupCatalog } from '@/lib/commerce/diary-series';
 import { saleState } from '@/lib/commerce/sale';
 import { supabaseConfig } from '@/lib/supabase/config';
@@ -21,6 +21,9 @@ import { catalogMessages } from '@/lib/i18n/messages/catalog';
 import { currentLocale } from '@/lib/i18n/server';
 import s from '@/app/site.module.css';
 import { pageMetadata } from '@/lib/seo/metadata';
+import { itemList, webPage } from '@/lib/seo/jsonld';
+import { absoluteUrl } from '@/lib/seo/policy';
+import { StructuredData } from '@/lib/seo/structured-data';
 
 export async function generateMetadata(): Promise<Metadata> {
   const locale = await currentLocale();
@@ -119,7 +122,14 @@ export default async function Diaries({ searchParams }: { searchParams: Promise<
   const base = supabaseConfig()?.url;
   const korean = isDefaultLocale(locale);
   const alts = korean ? diaryCovers.map((cover) => cover.alt) : homeDiaryWords[locale].coverAlts;
-  return <Prose locale={locale}><Intro label={t.diaries.eyebrow} title={t.diaries.title}>
+  // SEO Phase 3 (DEC-088): the diary cards this view shows (one per edition card, linked to the colour it opens).
+  const cards = groupCatalog(items, diaryWordsFor[locale]).map((entry) => entry.kind === 'edition'
+    ? { url: absoluteUrl(localePath(locale, productPath(entry.representative.slug))), name: entry.name }
+    : { url: absoluteUrl(localePath(locale, productPath(entry.item.slug))), name: entry.item.title });
+  const data = <StructuredData page={{ kind: 'diaries' }} nodes={({ canonical, language }) =>
+    [webPage({ type: 'CollectionPage', canonical, name: t.diaries.title, description: t.diaries.metaDescription, language, ...(cards.length ? { mainEntity: `${canonical}#items` } : {}) }),
+      ...(cards.length ? [itemList(canonical, cards)] : [])]} />;
+  return <Prose locale={locale}>{data}<Intro label={t.diaries.eyebrow} title={t.diaries.title}>
       <Txt locale={locale} text={t.diaries.lede} />
     </Intro>
     {!korean && <p className={`${s.note} ${s.languageNote}`} data-file-language="ko">{t.diaries.fileLanguage}</p>}

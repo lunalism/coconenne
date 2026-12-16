@@ -84,3 +84,17 @@ test('KOWRAP-07: storefront separators — a line never starts with “·”; te
   assert.deepEqual(glued('날짜형 · 2027년 1월–12월 · 색상 5가지'), ['날짜형 ·', '2027년 1월–12월 ·', '색상 5가지']);
   assert.deepEqual(glued('태블릿에 펼쳐 쓸 수 있습니다.'), ['쓸 수 있습니다.']);
 });
+
+test('KOWRAP-08: a dash into another year is a break point: no glued run crosses it (diary card overflow at 320 px, session 60)', () => {
+  const text = '날짜형 · 2027년 1월–2028년 12월 · 색상 5가지';
+  const segments = koSegments(text);
+  assert.equal(segments.map((segment) => segment.text).join(''), text);
+  const glued = segments.filter((segment) => segment.glue).map((segment) => segment.text);
+  assert.ok(glued.includes('2027년 1월–'), JSON.stringify(glued));
+  assert.ok(glued.includes('2028년 12월 ·'), JSON.stringify(glued));
+  for (const run of glued) assert.ok(!/–\d{4}년/.test(run), run);
+  // A range within one year stays together.
+  assert.ok(koSegments('2027년 1월–12월 ·').some((segment) => segment.glue && segment.text === '2027년 1월–12월 ·'));
+  // Each glued run fits a two-column card at 320 px (133 px at 14.24 px ≈ 9.3 em).
+  for (const run of glued) assert.ok(ems(run) <= 9.3, `${run} ${ems(run)}`);
+});

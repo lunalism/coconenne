@@ -16,12 +16,24 @@ import { currentLocale } from '@/lib/i18n/server';
 import { freePreviews, freeUsage } from '@/lib/previews';
 import s from '@/app/site.module.css';
 import { pageMetadata } from '@/lib/seo/metadata';
+import { FreeGuideSections } from '@/components/free-guide';
+import { koreanFreeGuide } from '@/lib/i18n/catalog/free-guides';
+import { absoluteUrl } from '@/lib/seo/policy';
+import { faqPage, webPage, workbook } from '@/lib/seo/jsonld';
+import { StructuredData } from '@/lib/seo/structured-data';
 
 export async function generateMetadata(): Promise<Metadata> {
   const locale = await currentLocale();
   const page = { kind: 'free' as const };
-  if (isDefaultLocale(locale)) return pageMetadata({ page, title: freeWorkbook.title, card: 'bimoji-free',
-    description: `${freeWorkbook.label} · A4 PDF ${freeWorkbook.pages}쪽. 기본 획부터 히라가나·가타카나, 한자 단어, 문장과 손편지까지 ${freeWorkbook.plan}으로 연습합니다.` });
+  if (isDefaultLocale(locale)) {
+    // SEO Phase 3 (DEC-088): the approved search title and description while the download is offered (they promise
+    // a no-sign-in download); before that, the earlier description. Sharing keeps the H1 as a short title.
+    await connection();
+    const guide = koreanFreeGuide;
+    if (freeWorkbookUrl()) return pageMetadata({ page, title: guide.search.title, absoluteTitle: true, description: guide.search.description, card: 'bimoji-free', social: guide.social });
+    return pageMetadata({ page, title: freeWorkbook.title, card: 'bimoji-free',
+      description: `${freeWorkbook.label} · A4 PDF ${freeWorkbook.pages}쪽. 기본 획부터 히라가나·가타카나, 한자 단어, 문장과 손편지까지 ${freeWorkbook.plan}으로 연습합니다.` });
+  }
   const copy = bimojiCopy[locale];
   return pageMetadata({ page, title: copy.free.title, description: `${copy.free.label} · ${copy.free.plan}`, card: 'bimoji-free' });
 }
@@ -47,7 +59,23 @@ export default async function FreeWorkbook() {
   if (!isDefaultLocale(locale)) return <LocalizedFree locale={locale} url={url} />;
   const c = catalogMessages.ko;
   const download = fill(c.free.download, { size });
-  return <div className={s.koProse}><Intro label="무료 워크북" title={freeWorkbook.title}>
+  const guide = koreanFreeGuide;
+  return <div className={s.koProse}>
+    <StructuredData page={{ kind: 'free' }} nodes={({ canonical, language }) => {
+      const item = workbook({
+        path: '/free-workbook', name: freeWorkbook.title, alternateName: freeWorkbook.printedTitle,
+        description: `${freeWorkbook.label}. A4 PDF ${freeWorkbook.pages}쪽, ${freeWorkbook.plan}. 일본어 손글씨를 한국어 설명으로 연습합니다.`,
+        url: absoluteUrl('/free-workbook'), cover: freeWorkbook.cover, teachesLanguage: 'ja', pdfLanguages: ['ja', 'ko'],
+        pages: freeWorkbook.pages, topics: freeWorkbook.topics, free: true,
+        download: url ? { url, size, name: freeWorkbook.file.name } : null,
+      });
+      return [
+        webPage({ type: 'ItemPage', canonical, name: freeWorkbook.title, description: url ? guide.search.description : freeWorkbook.label, language, mainEntity: item['@id'] as string }),
+        item,
+        ...(url ? [faqPage(canonical, language, guide.faq)] : []),
+      ];
+    }} />
+    <Intro label="무료 워크북" title={freeWorkbook.title}>
       {freeWorkbook.label}. <Ko text={url ? '로그인 없이 무료로 받을 수 있습니다.' : '로그인 없이 무료로 받을 수 있도록 배포를 준비하고 있습니다.'} />
     </Intro>
     <div className={s.split}><div className={s.visual}><CoverImage src={freeWorkbook.cover} alt={freeWorkbook.coverAlt} sizes="(max-width: 650px) 76vw, 330px" priority /></div>
@@ -74,6 +102,7 @@ export default async function FreeWorkbook() {
     <section className={s.section} aria-labelledby="free-usage"><div className={s.sectionHead}><h2 id="free-usage">이렇게 사용하세요</h2></div>
       <ol className={s.usage}>{freeUsage.map((line) => <li key={line}><Ko text={line} /></li>)}</ol>
     </section>
+    {url && <FreeGuideSections locale="ko" guide={guide} pages={freeWorkbook.pages} size={size} />}
     <section className={s.ctaBand} aria-labelledby="free-cta"><div><h2 id="free-cta">오늘 한 장부터 시작해 보세요</h2>
       <p><Ko text={url ? `A4 PDF ${freeWorkbook.pages}쪽 · ${size} · 로그인 없이 무료` : '배포 준비 중입니다. 준비가 끝나면 여기에서 바로 받을 수 있습니다.'} /></p></div>
       {url && <DownloadButton url={url} placement="bottom" label={download} />}
