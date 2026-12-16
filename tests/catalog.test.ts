@@ -9,6 +9,7 @@ import { freeWorkbookUrlFrom } from '../lib/delivery/free-workbook.ts';
 import { allPreviewSources, freePreviews, issuePreviews } from '../lib/previews.ts';
 import { diaryCovers } from '../lib/commerce/diary.ts';
 import { koreanFreeWorkbook, koreanIssues } from '../lib/i18n/editions.ts';
+import { iconPublicPaths } from '../lib/brand/mark.ts';
 
 const root = join(import.meta.dirname, '..');
 
@@ -74,7 +75,8 @@ test('Previews: 4–6 free pages and 3–4 pages per issue, each a whole page th
 });
 
 test('Catalog: covers and interior previews are the only product files in public assets', () => {
-  assert.deepEqual(readdirSync(join(root, 'public')).sort(), ['covers', 'previews']);
+  // Besides covers and previews: the brand icon files and the social cards (DEC-087; tests/seo.test.ts checks them).
+  assert.deepEqual(readdirSync(join(root, 'public')).sort(), [...iconPublicPaths.map((path) => path.slice(1)), 'covers', 'og', 'previews'].sort());
   const files = readdirSync(join(root, 'public/covers')).sort();
   // Diary covers (DEC-067): page 1 of five local diary files, as images only. Korean Handwriting covers (i18n
   // Phase 1): the owner's v1.0 English-edition cover images, resized; their PDFs are not in the repository.

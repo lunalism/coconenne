@@ -1,6 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { revalidateCatalog } from '@/lib/seo/catalog';
 import { verifyStoredAsset } from '@/lib/admin/assets';
 import type { ItemState } from '@/lib/admin/batch';
 import { adminForAction } from '@/lib/auth/session';
@@ -72,7 +73,7 @@ export async function verifyRegisteredFile(assetId: string): Promise<{ ok: true 
   if (!gate.ok) return fail(gate.code);
   if (!isUuid(assetId)) return fail('CN_PRODUCT_NOT_FOUND');
   const result = await verifyStoredAsset(gate.supabase, gate.viewer.id, assetId);
-  revalidatePath('/', 'layout');
+  revalidateCatalog();
   return result.ok ? { ok: true } : fail(result.code);
 }
 
@@ -85,6 +86,6 @@ export async function publishSelected(slugs: string[]): Promise<{ ok: true; resu
   if (!Array.isArray(slugs) || !slugs.length || slugs.length > 300 || !slugs.every((slug) => typeof slug === 'string' && validSlug(slug))) return fail('CN_BATCH_INVALID');
   const { data, error } = await gate.supabase.rpc('studio_publish_products', { p_slugs: slugs });
   if (error) return fail(errorCode(error));
-  revalidatePath('/', 'layout');
+  revalidateCatalog();
   return { ok: true, results: ((data ?? []) as Omit<PublishOutcome, 'message'>[]).map((row) => ({ ...row, message: row.code ? errorMessage(row.code) ?? row.code : null })) };
 }

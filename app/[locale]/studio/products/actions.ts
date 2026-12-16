@@ -1,7 +1,7 @@
 'use server';
 
 import { randomUUID } from 'node:crypto';
-import { revalidatePath } from 'next/cache';
+import { revalidateCatalog } from '@/lib/seo/catalog';
 import { redirect } from 'next/navigation';
 import { verifyStoredAsset } from '@/lib/admin/assets';
 import { productsReturnUrl, studioCategoriesPath, studioPath } from '@/lib/admin/paths';
@@ -35,7 +35,7 @@ export async function setSeriesMembers(series: unknown, add: unknown, remove: un
   if (typeof series !== 'string' || !adding || !removing) return fail('CN_SERIES_INVALID');
   const { data, error } = await supabase.rpc('studio_set_series', { p_series: series, p_add: adding, p_remove: removing });
   if (error) return fail(errorCode(error));
-  revalidatePath('/', 'layout');
+  revalidateCatalog();
   return { ok: true, changed: Number(data) };
 }
 
@@ -52,7 +52,7 @@ export async function applySeriesPrices(series: unknown, prices: unknown, expect
   if (typeof series !== 'string' || !plain(prices) || !plain(expected)) return fail('CN_SERIES_INVALID');
   const { data, error } = await supabase.rpc('studio_series_prices', { p_series: series, p_prices: prices, p_expected: expected });
   if (error) return fail(errorCode(error));
-  revalidatePath('/', 'layout');
+  revalidateCatalog();
   return { ok: true, changed: Number(data) };
 }
 
@@ -96,7 +96,7 @@ export async function createProductRow(input: Partial<Record<keyof ProductDraft,
   });
   const row = data as { id?: unknown; slug?: unknown; replayed?: unknown } | null;
   if (error || !row || typeof row.id !== 'string' || typeof row.slug !== 'string') return fail(errorCode(error));
-  revalidatePath('/', 'layout');
+  revalidateCatalog();
   return { ok: true, id: row.id, slug: row.slug, replayed: row.replayed === true };
 }
 
@@ -135,13 +135,13 @@ export async function finishUpload(slug: string, kind: Kind, path: string, bytes
   if (kind === 'cover') {
     const { error } = await supabase.rpc('studio_set_product_cover', { p_slug: slug, p_path: path });
     if (error) return fail(errorCode(error));
-    revalidatePath('/', 'layout');
+    revalidateCatalog();
     return { ok: true };
   }
   const { data: asset, error } = await supabase.rpc('studio_register_asset', { p_slug: slug, p_path: path, p_bytes: bytes, p_sha256: sha256, p_label: null });
   if (error || typeof asset !== 'string' || !isUuid(asset)) return fail(errorCode(error));
   const verified = await verifyStoredAsset(supabase, viewer.id, asset);
-  revalidatePath('/', 'layout');
+  revalidateCatalog();
   return verified.ok ? { ok: true, verified: true } : fail(verified.code);
 }
 
@@ -162,7 +162,7 @@ export async function updateProduct(slug: string, form: FormData) {
     p_sort_order: order === 'invalid' ? -1 : order, p_details: detailsPayload(details.values, category.kind),
   });
   if (error) fail(errorCode(error));
-  revalidatePath('/', 'layout');
+  revalidateCatalog();
   redirect(productsReturnUrl(ret, { saved: 'details' }));
 }
 
@@ -174,7 +174,7 @@ async function categoryCall(name: string, args: Record<string, unknown>, saved: 
   const { supabase } = await requireAdmin(back);
   const { error } = await supabase.rpc(name, args);
   if (error) redirect(`${back}?error=${errorCode(error)}`);
-  revalidatePath('/', 'layout');
+  revalidateCatalog();
   redirect(`${back}?saved=${saved}`);
 }
 

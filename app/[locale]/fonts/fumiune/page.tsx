@@ -1,6 +1,12 @@
 import { Intro } from '@/components/storefront';
 import { currentMessages } from '@/lib/i18n/server';
+import { pageMetadata } from '@/lib/seo/metadata';
 import s from '@/app/site.module.css';
+
+export async function generateMetadata() {
+  const { locale, t } = await currentMessages();
+  return pageMetadata({ page: { kind: 'fumiune' }, title: `FUMIUNE · ${t.fumiune.eyebrow}`, description: `${t.fumiune.lead} ${t.fumiune.status}`, card: `fumiune-${locale}` });
+}
 
 export default async function Fumiune() {
   const { locale, t } = await currentMessages();

@@ -732,3 +732,64 @@ Worktree `feature/i18n-foundation` (upstream `origin/feature/i18n-foundation` at
 - `supabase/checks/storefront_locales_state.sql`: 8/8 pass.
 - `storefront_locales_rows.sql`: ko `published=true`, en and ja `published=false`, all at revision 0, every `updated_by` null, 0 language audit events.
 - The agent ran no production SQL, and migration 16 is not applied.
+
+
+## 2026-12-16 SEO Phase 2: technical SEO foundation and the “c.” icon (session 58, DEC-087)
+Local checks, on `feature/seo-foundation`.
+- **Owner visual approval:** Design A, the dark-theme favicon and all 37 social cards.
+- **Release preflight, rerun just before the commit:**
+  - `git diff --check` clean; typecheck and production build pass.
+  - Unit 261/261.
+  - Chromium full suite 65 passed, 2 skipped by design (owner-PDF tests I15, I17).
+  - WebKit SEO and i18n specs 24 passed, 2 skipped by design.
+- **What the commit contains:** no PDF, `.env`, credential, MFA secret, screenshot or test report. The social cards use only covers already public in `public/covers`.
+- **Typecheck and production build:** pass.
+- **Unit tests:** 261/261, including SEO-01…15:
+  - fail-closed indexing switch;
+  - five publication configurations: ko, ko+en, ko+ja, all three, settings unreadable;
+  - no hreflang across learning products; reciprocal hreflang;
+  - robots.txt and crawler registry;
+  - sitemap XML;
+  - icon geometry, colours, transparency, 16 px period visible, ICO contents, hashes;
+  - social cards: size and no prices or private data.
+  - Changed: CATALOG test (allowed public files) and the proxy matcher test, which now checks that look-alike paths still go through the proxy.
+- **Browser, Chromium, full suite:** 64 passed, 2 skipped by design (I15 and I17 need the owner's PDF).
+  - New `tests/seo.spec.ts` SEO-B1…B6: icon MIME types and caching; noindex everywhere while off; canonical, Open Graph and X metadata in raw HTML; 404s and protected routes; the same content without JavaScript.
+  - SEO-B6 is a Studio-driven run through configurations A→B→D→C→A on the simulation server (3281): hreflang and sitemaps follow at once, operator previews are `private, no-store` with `noindex, nofollow`, and a settings read failure means Korean only.
+- **WebKit (SEO and i18n specs):** 23 passed, 2 skipped by design.
+- **Raw HTTP checks, local:**
+  - Icons answer 200 with `image/x-icon`, `image/svg+xml` and `image/png`, and `Cache-Control: public, max-age=86400, stale-while-revalidate=604800`.
+  - `/icon-x` and `/og/none.jpg` answer 404.
+  - robots.txt answers 200.
+  - Sitemaps answer 404 while off. In simulation they are well-formed (xmllint) and list only primary pages with hreflang alternates.
+- **Layout and regression sweep:** this branch (3307) against `main` (3302) on the same mock.
+  - Coverage: 11 pages (ko and en) × 8 widths (320, 360, 375, 390, 430, 768, 1024, 1440) × Chromium and WebKit, which is 352 loads.
+  - Same status and identical visible text everywhere. No broken images.
+  - The first screen is pixel-identical except 3 WebKit `/en/diaries` frames (under 0.5% of pixels); a direct recheck found 0 differing pixels.
+  - `/diaries` at 320 px overflows by 6 px on `main` too; this is pre-existing and not changed here.
+- **Performance, local lab:**
+  - Server time: medians of 15 requests are within ±1 ms of `main` on 8 pages.
+  - HTML is about 4–5 KB larger uncompressed (the metadata).
+  - Publication reads per request are unchanged (0 on Korean pages, 1 on English pages, as on `main`).
+  - LCP is 184–224 ms against 200–220 ms on `main`; CLS is unchanged (0–0.002).
+  - These are lab figures, not field data.
+- **Production, read-only (2026-12-16):**
+  - `www` answers 307 to the apex, keeping path and query.
+  - `http://www` takes 2 hops (308, then 307).
+  - `coconenne.vercel.app` answers 200, a duplicate host.
+  - `/robots.txt` and `/sitemap.xml` answer 404.
+  - `/favicon.ico` answers 200 `text/html`; this branch fixes it.
+- **Dark-theme icon (owner-approved, same day):**
+  - `node scripts/brand-assets.mjs icons` changed only `public/icon.svg` and added two dark reference files. Every PNG, the ICO and the masters kept their SHA-256.
+  - Unit SEO-13: the served SVG is Design A plus exactly one dark-scheme rule, with the same geometry; ivory icons cannot adapt.
+  - Browser SEO-B7, Chromium and WebKit, 7/7 each. It draws the icon as a favicon is drawn, at 16 and 32 px, on light `#ffffff` and dark `#35363a` tabs.
+    - Chromium: Design A in light mode; in dark mode a light letter with contrast above 7:1 and a visible period.
+    - WebKit: Design A in both modes, because it does not pass the colour scheme into SVG images; asserted.
+    - The ICO and PNG fallbacks show Design A in dark mode; the Apple icon keeps its ivory square; the home page's computed colours are the same in both schemes.
+  - Typecheck, build and unit tests 261/261 rerun after the change.
+- **Not verified:**
+  - The dark icon in real browsers' tab bars (not capturable by automation), including Safari.
+  - A Vercel deployment of this branch, and whether every server instance sees an `updateTag` at once.
+  - Real search-engine and social-network fetches.
+  - Real devices.
+  - The 404 raw HTML is still Next.js's error shell without `lang` (pre-existing; status 404 with `noindex`).

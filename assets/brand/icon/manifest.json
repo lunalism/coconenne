@@ -1,0 +1,91 @@
+{
+  "design": "A (owner-approved 2026-12-16)",
+  "source": "lib/brand/mark.ts",
+  "chromium": "148.0.7778.96",
+  "files": [
+    {
+      "path": "public/icon.svg",
+      "size": null,
+      "bytes": 578,
+      "sha256": "658d732499023e5e87f17455cbe63e5c382cf8a653f157a097c0b4ce49fee30c"
+    },
+    {
+      "path": "public/favicon-16.png",
+      "size": 16,
+      "bytes": 492,
+      "sha256": "04b33487e0cb0a6c2d5d916e2115a0e69f4fcac55f50acbd9c7ea27e2ef0ee34"
+    },
+    {
+      "path": "public/favicon-32.png",
+      "size": 32,
+      "bytes": 884,
+      "sha256": "cb9bb45a051f329233a26951acb97ed8c9ede1071ebc0421261eaa48d942653b"
+    },
+    {
+      "path": "public/favicon-48.png",
+      "size": 48,
+      "bytes": 1370,
+      "sha256": "6d4e10f485d7e5f8a150ed0b71061a582928f88b78be0ea63416b9b6a85ceeae"
+    },
+    {
+      "path": "public/icon-96.png",
+      "size": 96,
+      "bytes": 2631,
+      "sha256": "e1db591d0154339b6771c4b7e5f0fbb118ee9293be742de1b45587c538e93c95"
+    },
+    {
+      "path": "public/apple-touch-icon.png",
+      "size": 180,
+      "bytes": 4295,
+      "sha256": "c2531bf0ed8a0a4ffb24864dae30925dca54dacb5ff8344bc663e6cdaac05d5d"
+    },
+    {
+      "path": "public/icon-192.png",
+      "size": 192,
+      "bytes": 4583,
+      "sha256": "d5364a0575d6c62817c31f9d82dac9388d839d3116f6e65f67df80cd5a22da3c"
+    },
+    {
+      "path": "public/icon-512.png",
+      "size": 512,
+      "bytes": 12887,
+      "sha256": "2c774f5f055c39f67460b4dde8cfee8d445e450a697d9f933fde8dcf1bb18506"
+    },
+    {
+      "path": "public/favicon.ico",
+      "size": null,
+      "bytes": 2800,
+      "sha256": "e1dcb0ef6d47eb77702c948cbd2a8fa64d8384eefd0a3da33cb1e276a0c0ab27"
+    },
+    {
+      "path": "assets/brand/icon/coconenne-c.svg",
+      "size": null,
+      "bytes": 475,
+      "sha256": "ee451de51744ec763818ddf4934a2aa9d47d9348033935bb7f70a5bdf5de85c7"
+    },
+    {
+      "path": "assets/brand/icon/coconenne-c-1024.png",
+      "size": 1024,
+      "bytes": 32750,
+      "sha256": "43589e9f661a2fe13f28772b70ea01b1ac7413a98a57e067a5f750f830ed667b"
+    },
+    {
+      "path": "assets/brand/icon/coconenne-c-dark.svg",
+      "size": null,
+      "bytes": 475,
+      "sha256": "d1aae27a2dbd778b8db83a961fe48543081b2ff938eb447bce30f11e378e5737"
+    },
+    {
+      "path": "assets/brand/icon/coconenne-c-dark-1024.png",
+      "size": 1024,
+      "bytes": 32540,
+      "sha256": "275f536cd5b55b92dd204fb75038fb96e40219b72923dd34622000f3754545b2"
+    },
+    {
+      "path": "assets/brand/icon/coconenne-c-ivory-1024.png",
+      "size": 1024,
+      "bytes": 28045,
+      "sha256": "4683693d2fb52cd20a182dbd991c683e6cf3399b642036fd57b5ef356e84063d"
+    }
+  ]
+}

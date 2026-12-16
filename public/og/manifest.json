@@ -1,0 +1,301 @@
+{
+  "source": "lib/seo/cards.ts",
+  "files": [
+    {
+      "path": "public/og/home-ko.jpg",
+      "width": 1200,
+      "height": 630,
+      "bytes": 70198,
+      "sha256": "1072e2d9dfdb764d429aa9b4ca6b051213f6c40f20c28d8e8341ed1bdec50c12",
+      "cover": null
+    },
+    {
+      "path": "public/og/home-en.jpg",
+      "width": 1200,
+      "height": 630,
+      "bytes": 71365,
+      "sha256": "226647f8fbbdebad1eef8ed795c8a32919397ebe0112abf40bae3ed5f0f0fe5b",
+      "cover": null
+    },
+    {
+      "path": "public/og/home-ja.jpg",
+      "width": 1200,
+      "height": 630,
+      "bytes": 74992,
+      "sha256": "96b358912fd56009926af8894e24f81c153cf838a1854377e3dbc88101ae6d49",
+      "cover": null
+    },
+    {
+      "path": "public/og/bimoji-free.jpg",
+      "width": 1200,
+      "height": 630,
+      "bytes": 83271,
+      "sha256": "f11460ce61ca4a111261281f41e8d8f1040ef567cdcfff701d2e6a37267ea6c7",
+      "cover": null
+    },
+    {
+      "path": "public/og/korean-free.jpg",
+      "width": 1200,
+      "height": 630,
+      "bytes": 107306,
+      "sha256": "4f41c2f31c78172e4e2d861f88891aaae583e0f1963e5b1bdf88275a160e3360",
+      "cover": null
+    },
+    {
+      "path": "public/og/bimoji-series.jpg",
+      "width": 1200,
+      "height": 630,
+      "bytes": 102216,
+      "sha256": "044fe46f05ef2953393795e30ca578947f1bcf15691e6f79c9437d5841f4edca",
+      "cover": null
+    },
+    {
+      "path": "public/og/korean-series.jpg",
+      "width": 1200,
+      "height": 630,
+      "bytes": 89027,
+      "sha256": "d48b37a36a0d7be612a7ec32dadfa1beb82e85aa32955f722b32036d377ee381",
+      "cover": null
+    },
+    {
+      "path": "public/og/bimoji-monthly-01.jpg",
+      "width": 1200,
+      "height": 630,
+      "bytes": 104213,
+      "sha256": "513d40167ac6ce0d9d2e3e140b8f1e2284c88a7e529c6af590db81fc3aa0ccdc",
+      "cover": null
+    },
+    {
+      "path": "public/og/bimoji-monthly-02.jpg",
+      "width": 1200,
+      "height": 630,
+      "bytes": 101512,
+      "sha256": "64cc961c94224d6cb08e3e4c8cb112ac685f7545ab02051e868999c5963373a0",
+      "cover": null
+    },
+    {
+      "path": "public/og/bimoji-monthly-03.jpg",
+      "width": 1200,
+      "height": 630,
+      "bytes": 109143,
+      "sha256": "2a1b5d833af63a300dc204d7712a9d200745c74135561958ccea03d56da1b543",
+      "cover": null
+    },
+    {
+      "path": "public/og/bimoji-monthly-04.jpg",
+      "width": 1200,
+      "height": 630,
+      "bytes": 100853,
+      "sha256": "0ae9aaa5d6c97418482cdfdda3c705a1e3ab45e54ac3ee5f6e46d03e8a3cbb6e",
+      "cover": null
+    },
+    {
+      "path": "public/og/bimoji-monthly-05.jpg",
+      "width": 1200,
+      "height": 630,
+      "bytes": 108389,
+      "sha256": "2a0552ea06c37df36d51e2bc4afb15229dae61cc6ae108bc8a469e6af39305b3",
+      "cover": null
+    },
+    {
+      "path": "public/og/bimoji-monthly-06.jpg",
+      "width": 1200,
+      "height": 630,
+      "bytes": 108942,
+      "sha256": "7bb954b1f4594e7b894145ef62a6be979a8081d84e679d105be93773baa163be",
+      "cover": null
+    },
+    {
+      "path": "public/og/bimoji-monthly-07.jpg",
+      "width": 1200,
+      "height": 630,
+      "bytes": 105141,
+      "sha256": "a729009f476436a3c098b4cadd8c5a4d263cf163ca18c144f87263637ab400c2",
+      "cover": null
+    },
+    {
+      "path": "public/og/bimoji-monthly-08.jpg",
+      "width": 1200,
+      "height": 630,
+      "bytes": 113805,
+      "sha256": "3a5d9f7c601c7f8f6d3163ac03c0a97222ec5f331845853c20b6ee1efc07b448",
+      "cover": null
+    },
+    {
+      "path": "public/og/bimoji-monthly-09.jpg",
+      "width": 1200,
+      "height": 630,
+      "bytes": 93515,
+      "sha256": "a6c07f318cdc6779f32895c05fe115449b4d6ab22a9cb9c0c3cb1a1ee30d8386",
+      "cover": null
+    },
+    {
+      "path": "public/og/bimoji-monthly-10.jpg",
+      "width": 1200,
+      "height": 630,
+      "bytes": 110062,
+      "sha256": "d3942324f951a107fec49da08b110c9229725d1131a35f83a060afdd3b8a04dd",
+      "cover": null
+    },
+    {
+      "path": "public/og/bimoji-monthly-11.jpg",
+      "width": 1200,
+      "height": 630,
+      "bytes": 106480,
+      "sha256": "b2fafe6140bfb53234371a0c3f570d1c8678f5dae16f5c3048bf8fa0d5cc49be",
+      "cover": null
+    },
+    {
+      "path": "public/og/bimoji-monthly-12.jpg",
+      "width": 1200,
+      "height": 630,
+      "bytes": 113918,
+      "sha256": "823e316a53905e98ff7e1121245f74ae27182e0ea9a55d704f45dc1441ef6db1",
+      "cover": null
+    },
+    {
+      "path": "public/og/korean-handwriting-01.jpg",
+      "width": 1200,
+      "height": 630,
+      "bytes": 80434,
+      "sha256": "4e5f4caed9dcd9c1322db5d59a328ebc1e35d0cfd34675b1ad97adec94be769b",
+      "cover": null
+    },
+    {
+      "path": "public/og/korean-handwriting-02.jpg",
+      "width": 1200,
+      "height": 630,
+      "bytes": 91545,
+      "sha256": "6dc3b5220928a7f312412b26270af2c5d653328baa77f4b79c9337bfc20b47e2",
+      "cover": null
+    },
+    {
+      "path": "public/og/korean-handwriting-03.jpg",
+      "width": 1200,
+      "height": 630,
+      "bytes": 92668,
+      "sha256": "55c55e9f071cfd5a03c20366b23f6f7de437dc7577848835b31afded10b17823",
+      "cover": null
+    },
+    {
+      "path": "public/og/korean-handwriting-04.jpg",
+      "width": 1200,
+      "height": 630,
+      "bytes": 100064,
+      "sha256": "fa68463e6c9401152ca72e4b8f720e03a4e6c7e36a89a84abe7a3d9cdc0ec18a",
+      "cover": null
+    },
+    {
+      "path": "public/og/korean-handwriting-05.jpg",
+      "width": 1200,
+      "height": 630,
+      "bytes": 101609,
+      "sha256": "f8830e0b926892ce6e7645f77e3bbebad1a98b3f90f86169ce470bfff7c8243d",
+      "cover": null
+    },
+    {
+      "path": "public/og/korean-handwriting-06.jpg",
+      "width": 1200,
+      "height": 630,
+      "bytes": 98908,
+      "sha256": "5079d8e33961a4320c62f13e7e26e42fcaf9b9c57e7e91996defa1ef7200ed7d",
+      "cover": null
+    },
+    {
+      "path": "public/og/korean-handwriting-07.jpg",
+      "width": 1200,
+      "height": 630,
+      "bytes": 90443,
+      "sha256": "1a9b68b7f06b2c9051c5f4a34713ba71043aee6d05cf400e711c90f593a2ef99",
+      "cover": null
+    },
+    {
+      "path": "public/og/korean-handwriting-08.jpg",
+      "width": 1200,
+      "height": 630,
+      "bytes": 94147,
+      "sha256": "409887de0910d36f44175aa6ae52c244697f233283a53573c4a194c76f8cc50e",
+      "cover": null
+    },
+    {
+      "path": "public/og/korean-handwriting-09.jpg",
+      "width": 1200,
+      "height": 630,
+      "bytes": 94468,
+      "sha256": "186b056936dfe7473e6b29d4b0e321d0d1ccc32255b57573259217e982d243ee",
+      "cover": null
+    },
+    {
+      "path": "public/og/korean-handwriting-10.jpg",
+      "width": 1200,
+      "height": 630,
+      "bytes": 106889,
+      "sha256": "3d6f7488ad1eb0d0c7e37f73c87cdb0c124c24a7cc4e021c20370614da4fa974",
+      "cover": null
+    },
+    {
+      "path": "public/og/korean-handwriting-11.jpg",
+      "width": 1200,
+      "height": 630,
+      "bytes": 108380,
+      "sha256": "74bdaf31ed4290edb3c1731dd2a6608c999353a3e26b33f659735ee1a133691a",
+      "cover": null
+    },
+    {
+      "path": "public/og/korean-handwriting-12.jpg",
+      "width": 1200,
+      "height": 630,
+      "bytes": 96175,
+      "sha256": "b8d850860562cb03bb2593293cb5e853db97d21f5a71c418ead2608c146e4ffc",
+      "cover": null
+    },
+    {
+      "path": "public/og/diaries-ko.jpg",
+      "width": 1200,
+      "height": 630,
+      "bytes": 43100,
+      "sha256": "5acb9095c405604b12088a17638d8bbd6c24e07a68095c0e287d54d7da28fbaa",
+      "cover": null
+    },
+    {
+      "path": "public/og/diaries-en.jpg",
+      "width": 1200,
+      "height": 630,
+      "bytes": 45696,
+      "sha256": "4688b61490f0fe105090ce702433423dbd6ca2883ad231ccbaf4d04b2d92b805",
+      "cover": null
+    },
+    {
+      "path": "public/og/diaries-ja.jpg",
+      "width": 1200,
+      "height": 630,
+      "bytes": 40565,
+      "sha256": "afe20540f30ee372bb77d3f81369f9c5fc7ac5319dc1e1224898a2aabe792910",
+      "cover": null
+    },
+    {
+      "path": "public/og/fumiune-ko.jpg",
+      "width": 1200,
+      "height": 630,
+      "bytes": 30326,
+      "sha256": "9498daf25f64f0cce243cbb8e34b38e237225a9b29761f0338f6f9a36640bf87",
+      "cover": null
+    },
+    {
+      "path": "public/og/fumiune-en.jpg",
+      "width": 1200,
+      "height": 630,
+      "bytes": 32281,
+      "sha256": "b63a24838db106230fa5b166da78d463ad1ceba9fb360b5ec74f7d065a84e872",
+      "cover": null
+    },
+    {
+      "path": "public/og/fumiune-ja.jpg",
+      "width": 1200,
+      "height": 630,
+      "bytes": 29543,
+      "sha256": "3a83ed7e7b2fadbc10c2143c6eb075ff52075a37b31b68a406330e434cb1579f",
+      "cover": null
+    }
+  ]
+}

@@ -85,6 +85,21 @@ export default defineConfig({
       },
       url: 'http://127.0.0.1:3279',
     },
+    // SEO Phase 2 (DEC-087): the local indexing simulation (COCONENNE_SEO_SIMULATE_INDEXING, refused on any Vercel
+    // deployment), production-like otherwise, against the same mock. Shows what pages, robots.txt and sitemaps would say.
+    {
+      command: 'pnpm start --port 3281',
+      env: {
+        COCONENNE_DEMO: '0', SUPABASE_URL: 'http://127.0.0.1:54329', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_mock',
+        SUPABASE_SECRET_KEY: 'sb_secret_mock', COCONENNE_SITE_URL: 'http://127.0.0.1:3281',
+        COCONENNE_FREE_WORKBOOK_URL: 'http://127.0.0.1:54329/free/test-free-workbook.pdf',
+        // TEST ONLY: the English free workbook counts as published (mock Storage addresses; nothing is fetched from them here).
+        COCONENNE_KOREAN_FREE_URL: 'http://127.0.0.1:54329/storage/v1/object/public/free-workbooks/korean-handwriting-en/v1.1/COCONENNE_Korean_Handwriting_00_Free_v1.1.pdf',
+        COCONENNE_KOREAN_FREE_PAGES_URL: 'http://127.0.0.1:54329/storage/v1/object/public/free-workbook-pages/korean-handwriting-en/v1.1/',
+        COCONENNE_SEO_SIMULATE_INDEXING: '1',
+      },
+      url: 'http://127.0.0.1:3281',
+    },
     // Production mode in Umami Hobby (dashboard) mode: real Studio auth against the mock, no reader key.
     // UMAMI_API_URL points at the mock so any accidental API read would be recorded; UMAMI_SCRIPT_URL is
     // deliberately missing to show a "missing" setting. Tracking is off.

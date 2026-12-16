@@ -21,6 +21,7 @@ import { catalogMessages } from '@/lib/i18n/messages/catalog';
 import { currentAvailability, currentLocale } from '@/lib/i18n/server';
 import { issuePreviews, issueUsage } from '@/lib/previews';
 import s from '@/app/site.module.css';
+import { pageMetadata } from '@/lib/seo/metadata';
 
 type Params = { params: Promise<{ slug: string }> };
 
@@ -34,14 +35,17 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { slug } = await params;
   const locale = await currentLocale();
   const issue = findIssue(slug);
-  if (issue && isDefaultLocale(locale)) return { title: issue.title, description: `${issue.shortTitle} · ${issue.theme} · A4 PDF ${issue.pages}쪽, ${issue.days}일 과정. ${issueSummary}`,
-    alternates: { canonical: `/books/${slug}` } };
-  if (issue && !isDefaultLocale(locale)) return { title: bimojiCopy[locale].issueTitle(issue), description: bimojiCopy[locale].summary,
-    alternates: { canonical: localePath(locale, `/books/${slug}`) } };
+  if (issue) {
+    // Primary (Korean storefront) only while its catalog_sale row is published; a failed read counts as unpublished.
+    const page = { kind: 'bimoji-issue' as const, slug, published: (await saleState()).items.has(slug) };
+    if (isDefaultLocale(locale)) return pageMetadata({ page, title: issue.title, card: slug,
+      description: `${issue.shortTitle} · ${issue.theme} · A4 PDF ${issue.pages}쪽, ${issue.days}일 과정. ${issueSummary}` });
+    return pageMetadata({ page, title: bimojiCopy[locale].issueTitle(issue), description: bimojiCopy[locale].summary, card: slug });
+  }
   const korean = await servedKoreanIssue(slug);
   if (korean) {
     const text = koreanSeriesText(locale, korean);
-    return { title: text.title, description: text.description, alternates: { canonical: localePath(locale, `/books/${slug}`) } };
+    return pageMetadata({ page: { kind: 'korean-issue', slug }, title: text.title, description: text.description, card: slug });
   }
   return {};
 }

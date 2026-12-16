@@ -2,12 +2,12 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
 import { KoreanSeriesPage, type FreeDownload } from '@/components/korean-series-page';
-import { koreanFreeAvailable } from '@/lib/delivery/korean-free-workbook';
+import { koreanFreeAccess, koreanFreeAvailable } from '@/lib/delivery/korean-free-workbook';
+import { pageMetadata } from '@/lib/seo/metadata';
 import { koreanFreeInline, koreanFreePages } from '@/lib/i18n/catalog/korean-free-pages';
 import { megabytesIn } from '@/lib/i18n/format';
 import { catalogMessages } from '@/lib/i18n/messages/catalog';
-import { koreanFreeEntry, koreanFreePath, koreanSeriesText } from '@/lib/i18n/catalog/korean-series';
-import { localePath } from '@/lib/i18n/config';
+import { koreanFreeEntry, koreanSeriesText } from '@/lib/i18n/catalog/korean-series';
 import { editionServed } from '@/lib/i18n/editions';
 import { currentAvailability, currentLocale } from '@/lib/i18n/server';
 
@@ -20,7 +20,8 @@ export async function generateMetadata(): Promise<Metadata> {
   if (!(await served())) return {};
   const locale = await currentLocale();
   const text = koreanSeriesText(locale, koreanFreeEntry);
-  return { title: text.title, description: text.description, alternates: { canonical: localePath(locale, koreanFreePath) } };
+  // Primary (English storefront) only while the download is public in Storage; a local review copy never counts.
+  return pageMetadata({ page: { kind: 'korean-free', downloadPublic: koreanFreeAccess().state === 'public' }, title: text.title, description: text.description, card: 'korean-free' });
 }
 
 /**

@@ -2321,7 +2321,7 @@ test('PRODUCT-01: Studio registers products singly and in bulk by category with 
     await expect(page.getByText('TEST ONLY 소개 A')).toBeVisible();
     await expect(page.getByRole('img', { name: '합성 교재 A 표지' })).toHaveAttribute('src', new RegExp(`/storage/v1/object/public/product-covers/products/${a.id}/`));
     await expect(page.getByRole('heading', { name: '계좌이체로 주문' })).toBeVisible();
-    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', `${app}/products/handwriting-000001`);
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://coconenne.net/products/handwriting-000001'); // DEC-087: always the production origin
     await expect(page.getByRole('navigation', { name: '주 메뉴' }).getByRole('link', { name: '손글씨 교재' })).toHaveAttribute('aria-current', 'true');
 
     // Category change keeps the URL: A becomes a diary, still at /products/handwriting-000001, now listed on /diaries.
@@ -4129,7 +4129,7 @@ test('CATALOG-03: categories in Studio settings; /diaries and /products from the
     expect([moved.status(), moved.headers().location]).toEqual([308, '/books/bimoji-monthly-01']);
     expect((await request.get(`${app}/products/diary-000001`)).status()).toBe(404);
     const issueHtml = await (await request.get(`${app}/books/bimoji-monthly-01`)).text();
-    expect(issueHtml).toContain(`<link rel="canonical" href="${app}/books/bimoji-monthly-01"`);
+    expect(issueHtml).toContain('<link rel="canonical" href="https://coconenne.net/books/bimoji-monthly-01"'); // DEC-087
     expect(await (await request.get(`${app}/fonts/fumiune`)).text()).not.toContain('계좌이체로 주문'); // brand page, not a product
 
     // Studio → 설정 → 상품 분류: add, refuse duplicates, archive; codes lock once used.

@@ -105,8 +105,18 @@ test('publication: the proxy hands its fresh answer to the render; a client copy
   const setAt = proxy.indexOf('forwarded.set(forwardedPublicationHeader');
   assert.ok(deleteAt > 0 && setAt > deleteAt);
   assert.match(proxy, /if \(fresh\) forwarded\.set/);
-  // The proxy's matcher covers every page (only static files, the image optimizer and the demo API are excluded).
-  assert.match(proxy, /matcher: \['\/\(\(\?!_next\/static\|_next\/image\|favicon\.ico\|covers\|previews\|api\/demo\)\.\*\)'\]/);
+  // The proxy's matcher covers every page: only static files (the icon, robots.txt and sitemap.xml by exact name; the
+  // /sitemap/, /og/, /covers and /previews folders), the image optimizer and the demo API are excluded (DEC-087).
+  const source = /matcher: \['(.*)'\]/.exec(proxy)?.[1] ?? '';
+  const matcher = source.replaceAll('\\\\', '\\'); // the TypeScript string literal's value
+  assert.equal(matcher, String.raw`/((?!_next/static|_next/image|(?:favicon\.ico|favicon-(?:16|32|48)\.png|icon\.svg|icon-(?:96|192|512)\.png|apple-touch-icon\.png|robots\.txt|sitemap\.xml)$|sitemap/|og/|covers|previews|api/demo).*)`);
+  const proxied = new RegExp(`^${matcher}$`);
+  for (const path of ['/', '/en', '/books', '/login', '/icon-x', '/iconography', '/favicon.ico.html', '/robots.txt/x', '/sitemap.xml2', '/og', '/ogre']) {
+    assert.ok(proxied.test(path), `${path} goes through the proxy`);
+  }
+  for (const path of ['/favicon.ico', '/icon.svg', '/icon-192.png', '/apple-touch-icon.png', '/robots.txt', '/sitemap.xml', '/sitemap/en.xml', '/og/home-en.jpg']) {
+    assert.ok(!proxied.test(path), `${path} is served as a file`);
+  }
 });
 
 test('publication: reads are cached for pages (tag invalidated by Studio) and fresh in the proxy; never with a user session', () => {

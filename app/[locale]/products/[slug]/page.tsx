@@ -36,20 +36,29 @@ type Params = { params: Promise<{ slug: string }> };
 // (public.catalog_sale), so a product registered in Studio needs no code change. Drafts and archived
 // products are not in catalog_sale and give 404. The 12 monthly issues have built-in pages under /books.
 
+import { pageMetadata } from '@/lib/seo/metadata';
+
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { slug } = await params;
   if (isIssueSlug(slug)) return {};
   const sale = await saleState();
   const product = sale.items.get(slug);
   const locale = await currentLocale();
-  if (product && !isDefaultLocale(locale)) {
+  if (!product) return {};
+  // Diaries are the same files in every storefront language (hreflang among published languages); other products
+  // are Korean-storefront pages (lib/seo/policy.ts).
+  const diary = product.category === 'diary';
+  const page = { kind: 'product' as const, slug, shared: diary };
+  const card = diary ? `diaries-${locale}` : `home-${locale}`;
+  const fallback = catalogMessages[locale].diaries.metaDescription;
+  if (!isDefaultLocale(locale)) {
     const words = diaryWordsFor[locale];
     const view = product.series ? diaryOptions(seriesMembers(sale.items.values(), product.series), product, String, words) : null;
-    return { title: view ? `${view.name}${words.separator}${view.colour}` : product.title, alternates: { canonical: localePath(locale, productPath(slug)) } };
+    return pageMetadata({ page, title: view ? `${view.name}${words.separator}${view.colour}` : product.title, description: fallback, card });
   }
   // A grouped diary (DEC-073) is titled by its shared product name and selected colour; others by their own title.
-  const view = product?.series ? diaryOptions(seriesMembers(sale.items.values(), product.series), product) : null;
-  return product ? { title: view ? `${view.name} · ${view.colour}` : product.title, description: product.description ?? undefined, alternates: { canonical: productPath(slug) } } : {};
+  const view = product.series ? diaryOptions(seriesMembers(sale.items.values(), product.series), product) : null;
+  return pageMetadata({ page, title: view ? `${view.name} · ${view.colour}` : product.title, description: product.description || fallback, card });
 }
 
 export default async function ProductPage({ params, searchParams }: Params & { searchParams: Promise<{ error?: string }> }) {

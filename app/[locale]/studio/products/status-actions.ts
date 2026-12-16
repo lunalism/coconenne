@@ -6,6 +6,7 @@
 // trusted from the browser. Answers carry per-product outcomes, so a lost answer can be retried safely: the database
 // reports 'already' for products that changed the first time.
 import { revalidatePath } from 'next/cache';
+import { revalidateCatalog } from '@/lib/seo/catalog';
 import { adminForAction } from '@/lib/auth/session';
 import { errorCode, errorMessage } from '@/lib/commerce/errors';
 
@@ -36,7 +37,7 @@ export async function setProductsStatus(slugs: unknown, status: unknown): Promis
   const { data, error } = await gate.supabase.rpc('studio_set_products_status', { p_slugs: list, p_status: status });
   if (error) return refuse(errorCode(error));
   // The storefront lists and product pages read status; Studio lists too.
-  revalidatePath('/', 'layout');
+  revalidateCatalog();
   return { ok: true, rows: (data ?? []) as StatusOutcome[] };
 }
 

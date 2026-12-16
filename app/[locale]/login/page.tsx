@@ -11,10 +11,11 @@ import { defaultLocale, localePath } from '@/lib/i18n/config';
 import { currentAvailability, currentMessages } from '@/lib/i18n/server';
 import { siteOrigin, supabaseConfig } from '@/lib/supabase/config';
 import s from '@/app/site.module.css';
+import { pageMetadata } from '@/lib/seo/metadata';
 
 export async function generateMetadata(): Promise<Metadata> {
-  const { t } = await currentMessages();
-  return { title: t.login.title };
+  const { locale, t } = await currentMessages();
+  return pageMetadata({ page: { kind: 'login' }, title: t.login.title, description: t.meta.description, card: `home-${locale}` });
 }
 
 export default async function Login({ searchParams }: { searchParams: Promise<{ next?: string; error?: string }> }) {

@@ -1,6 +1,35 @@
 # Handoff
 
-Updated 2026-12-16 (Asia/Seoul), session 57.
+Updated 2026-12-16 (Asia/Seoul), session 58.
+
+## Technical SEO foundation and the official “c.” icon (session 58, DEC-087)
+- **Status:** implemented on `feature/seo-foundation` (worktree `/Volumes/Data/dev/coconenne-seo`, from `origin/main` `9a45790`).
+  - **Owner visual approval, 2026-12-16:** Design A, the adaptive dark-theme `icon.svg`, the ivory Apple Touch Icon, and all 37 social sharing cards.
+  - **Release:** the owner authorized release to production with **indexing OFF**. The commit is released to `main` by fast-forward; the production check is recorded in the release report.
+  - No migration, Supabase, Vercel environment, DNS or Studio change.
+- **Production state for this release (2026-12-16):**
+  - Korean ON, English ON, Japanese OFF.
+  - The English free workbook v1.1 is available.
+  - Search indexing is OFF: `COCONENNE_SEARCH_INDEXING` is not created.
+  - The refund branch (`feature/refund-management`, `3546e4f`) stays separate, and migration 16 is unapplied.
+- **Production state at the start of this session (owner, 2026-12-16):** the English storefront is **public** (Studio → 언어 관리, configuration B). The English free workbook v1.1 is published from Supabase Storage (the PDF and 166 viewer images). Japanese stays OFF. English monthly workbooks are preview-only. Search indexing is off. The session 56 and 57 notes below that say English is OFF describe the state before that publication.
+- **Search indexing stays off.** Every page still says `noindex, nofollow`, and the sitemaps answer 404. robots.txt now exists: it allows public pages so the noindex can be read, and disallows private sections. Turning indexing on is an owner decision; the procedure and rollback are in SEO.md.
+- **What changed:**
+  - **Icon:** Design A “c.” (BRAND_ICONS.md). `/favicon.ico` is a real icon; it used to return the home page as HTML.
+  - **Dark browser themes (owner-approved):** `icon.svg` switches to a light “c.” on dark themes in Chromium. WebKit keeps Design A, and so do the PNG, ICO and home-screen icons.
+  - **SEO policy:** a central module in `lib/seo/` with an explicit equivalence registry, absolute canonical URLs, hreflang among published languages, and a fail-closed indexing switch.
+  - **Metadata:** every public page family takes its metadata from the policy. FUMIUNE and 404 pages have their own titles. Descriptions are one line. Open Graph and X cards use 37 social cards.
+  - **Cache invalidation:** Studio product actions call `revalidateCatalog()`, which also refreshes the sitemap's catalog read.
+  - **Canonical origin:** canonical URLs are now always `https://coconenne.net`, also on previews and local servers. Two older browser tests were updated to match (PRODUCT-01, CATALOG-03).
+- **Visible storefront:** unchanged. The visible text is identical to `main` on 176 page comparisons at 8 widths in 2 engines.
+- **Local review:**
+  - 3307: this branch, indexing off.
+  - 3308: indexing simulation.
+  - 3310: review pages (icon sheet, card gallery, robots/sitemap/head preview).
+  - The mock on 54329 has 55 TEST ONLY diaries, with English published as in production.
+- **Refund branch:** expect conflicts only in `app/[locale]/studio/products/*-actions.ts` (`revalidatePath` → `revalidateCatalog`) and `tests/prototype.spec.ts`. No migration is involved.
+- **Owner decisions:** listed in SEO.md under “Turning indexing on”: the indexable pages, the training-crawler policy, the domain redirects in Vercel, and whether the preview editions can be indexed.
+- **Tests:** typecheck and build pass. Unit 261/261. Chromium full suite 65 passed, 2 skipped by design. WebKit SEO and i18n specs 24 passed, 2 skipped by design. Details in VALIDATION.
 
 ## Language management in Studio and English release preparation (session 56, DEC-086)
 - **Status:** committed on `feature/i18n-foundation` (`949e9bc`) and released to `main` by fast-forward (session 57). Nothing was uploaded to Storage, and no Vercel variable or publication setting changed. English and Japanese stay OFF.

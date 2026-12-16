@@ -10,6 +10,8 @@ Updated 2026-12-11, Asia/Seoul. The repository contains the storefront, the Supa
 | [ADMIN](ADMIN.md) | Operator screens, permissions and reports |
 | [ANALYTICS](ANALYTICS.md) | Graph catalog, metric definitions and event contracts |
 | [ARCHITECTURE](ARCHITECTURE.md) | Stack, routes, trust boundaries and database contracts |
+| [SEO](SEO.md) | Search indexing switch, robots.txt, sitemaps, canonical/hreflang policy, sharing metadata, domains |
+| [BRAND_ICONS](BRAND_ICONS.md) | Official “c.” icon files and social cards, and how to regenerate them |
 | [SUPABASE_SETUP](SUPABASE_SETUP.md) | External Supabase, Google OAuth and Vercel setup steps |
 | [DATA_MODEL](DATA_MODEL.md) | Entities and constraints |
 | [SECURITY_PRIVACY](SECURITY_PRIVACY.md) | Identity, privacy and asset protection; personal data inventory |

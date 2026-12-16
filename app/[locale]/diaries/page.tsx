@@ -20,11 +20,13 @@ import { fill } from '@/lib/i18n/messages';
 import { catalogMessages } from '@/lib/i18n/messages/catalog';
 import { currentLocale } from '@/lib/i18n/server';
 import s from '@/app/site.module.css';
+import { pageMetadata } from '@/lib/seo/metadata';
 
 export async function generateMetadata(): Promise<Metadata> {
   const locale = await currentLocale();
   const c = catalogMessages[locale].diaries;
-  return { title: c.metaTitle, description: c.metaDescription, alternates: { canonical: localePath(locale, '/diaries') } };
+  // Filtered views (?duration=…&colour=…) share this canonical, the unfiltered catalog; only it is in the sitemap.
+  return pageMetadata({ page: { kind: 'diaries' }, title: c.metaTitle, description: c.metaDescription, card: `diaries-${locale}` });
 }
 
 const filterHref = (locale: Locale, filter: DiaryFilter) => {

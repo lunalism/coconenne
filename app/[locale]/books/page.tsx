@@ -16,15 +16,14 @@ import { catalogMessages } from '@/lib/i18n/messages/catalog';
 import { showcase } from '@/lib/i18n/products';
 import { currentAvailability, currentMessages } from '@/lib/i18n/server';
 import s from '@/app/site.module.css';
+import { pageMetadata } from '@/lib/seo/metadata';
 
 export async function generateMetadata(): Promise<Metadata> {
   const { locale } = await currentMessages();
-  if (locale === defaultLocale) return {
-    alternates: { canonical: '/books' },
-    title: fill(catalogMessages[locale].books.metaTitle, { series: seriesTitle }),
-    description: fill(catalogMessages[locale].books.metaDescription, { series: seriesTitle }),
-  };
-  return { alternates: { canonical: localePath(locale, '/books') }, title: catalogMessages[locale].books.metaTitle, description: catalogMessages[locale].books.metaDescription };
+  const c = catalogMessages[locale].books;
+  // Separate subjects per language (lib/seo/policy.ts): no hreflang between /books and /en/books.
+  return pageMetadata({ page: { kind: 'books' }, title: fill(c.metaTitle, { series: seriesTitle }), description: fill(c.metaDescription, { series: seriesTitle }),
+    card: locale === defaultLocale ? 'bimoji-series' : locale === 'en' ? 'korean-series' : `home-${locale}` });
 }
 
 /** Cards of the Korean-explained Japanese workbooks in another storefront language (same products, same links). */

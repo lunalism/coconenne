@@ -13,6 +13,15 @@ const config: NextConfig = {
   async redirects() {
     return [{ source: '/samples', destination: '/free-workbook', permanent: true }];
   },
+  // SEO Phase 2 (DEC-087): the brand icons and social cards change only with a new file set (scripts/brand-assets.mjs);
+  // browsers and crawlers may keep them a day and refresh in the background for a week.
+  async headers() {
+    const cache = [{ key: 'Cache-Control', value: 'public, max-age=86400, stale-while-revalidate=604800' }];
+    return [
+      { source: '/:icon(favicon\\.ico|favicon-16\\.png|favicon-32\\.png|favicon-48\\.png|icon\\.svg|icon-96\\.png|icon-192\\.png|icon-512\\.png|apple-touch-icon\\.png)', headers: cache },
+      { source: '/og/:card*', headers: cache },
+    ];
+  },
   // Storefront locales (i18n Phase 1): proxy.ts rewrites into the app/[locale] tree using the request URL as
   // received, so the local 127.0.0.1 host is not renamed to `localhost` (which made the rewrite look external).
   skipProxyUrlNormalize: true,

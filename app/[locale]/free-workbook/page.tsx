@@ -8,22 +8,22 @@ import { CoverImage, Intro } from '@/components/storefront';
 import { freeWorkbook, megabytes } from '@/lib/catalog';
 import { freeWorkbookUrl } from '@/lib/commerce/sale';
 import { bimojiCopy } from '@/lib/i18n/catalog/bimoji-copy';
-import { isDefaultLocale, localePath, type OtherLocale } from '@/lib/i18n/config';
+import { isDefaultLocale, type OtherLocale } from '@/lib/i18n/config';
 import { editions } from '@/lib/i18n/editions';
 import { fill } from '@/lib/i18n/messages';
 import { catalogMessages } from '@/lib/i18n/messages/catalog';
 import { currentLocale } from '@/lib/i18n/server';
 import { freePreviews, freeUsage } from '@/lib/previews';
 import s from '@/app/site.module.css';
+import { pageMetadata } from '@/lib/seo/metadata';
 
 export async function generateMetadata(): Promise<Metadata> {
   const locale = await currentLocale();
-  if (isDefaultLocale(locale)) return {
-    title: freeWorkbook.title,
-    description: `${freeWorkbook.label} · A4 PDF ${freeWorkbook.pages}쪽. 기본 획부터 히라가나·가타카나, 한자 단어, 문장과 손편지까지 ${freeWorkbook.plan}으로 연습합니다.`,
-  };
+  const page = { kind: 'free' as const };
+  if (isDefaultLocale(locale)) return pageMetadata({ page, title: freeWorkbook.title, card: 'bimoji-free',
+    description: `${freeWorkbook.label} · A4 PDF ${freeWorkbook.pages}쪽. 기본 획부터 히라가나·가타카나, 한자 단어, 문장과 손편지까지 ${freeWorkbook.plan}으로 연습합니다.` });
   const copy = bimojiCopy[locale];
-  return { title: copy.free.title, description: `${copy.free.label} · ${copy.free.plan}`, alternates: { canonical: localePath(locale, '/free-workbook') } };
+  return pageMetadata({ page, title: copy.free.title, description: `${copy.free.label} · ${copy.free.plan}`, card: 'bimoji-free' });
 }
 
 const size = megabytes(freeWorkbook.file.bytes);

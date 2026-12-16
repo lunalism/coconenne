@@ -124,5 +124,9 @@ async function isOperator(client: ReturnType<typeof createServerClient>): Promis
 export const config = {
   // /demo is matched now because it lives in the localized page tree; it still never refreshes the Supabase
   // session (routeRequest marks it session: false), as before.
-  matcher: ['/((?!_next/static|_next/image|favicon.ico|covers|previews|api/demo).*)'],
+  // SEO Phase 2 (DEC-087): the icon files, robots.txt and sitemap.xml (exact names only) and the per-language
+  // sitemaps and social cards (/sitemap/…, /og/…) are served as they are, never rewritten into the localized page tree
+  // (where they would be 404s, or the home page as /favicon.ico was before). Exact names keep every other path, e.g.
+  // /icon-x, going through this proxy, which strips any client copy of the forwarded publication header.
+  matcher: ['/((?!_next/static|_next/image|(?:favicon\\.ico|favicon-(?:16|32|48)\\.png|icon\\.svg|icon-(?:96|192|512)\\.png|apple-touch-icon\\.png|robots\\.txt|sitemap\\.xml)$|sitemap/|og/|covers|previews|api/demo).*)'],
 };
