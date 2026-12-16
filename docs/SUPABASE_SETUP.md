@@ -277,7 +277,12 @@ No existing table, row, policy or function changes. Request and receipt events a
 **If it fails:** if the state file still shows the pre-check values, nothing changed; keep the error text. If it shows mixed values, do not re-run the file; send the output.
 
 ### 1.14 Migration 17 (storefront language publication, Studio → 설정 → 언어 관리, DEC-086)
-**Not applied. Prepared on `feature/i18n-foundation` (session 56); run only with the release of that branch and the owner's go-ahead.**
+**Applied in production 2026-12-16 (owner-run; the agent ran no production SQL).**
+- **State check:** 8/8 schema and privilege checks pass (`true, 3, true, false, true, false, false, true`).
+- **Rows check:** ko published at revision 0; en and ja unpublished at revision 0; every `updated_by` null; 0 language audit events.
+- **Migration 16 (refund) remains unapplied.**
+
+The text below is the runbook as written before applying.
 
 `supabase/migrations/20261227000000_storefront_locales.sql`. It adds:
 - `private.storefront_locales` (locale, published, revision, updated_at, updated_by). Seeded with Korean ON, English OFF and Japanese OFF. No API role can read or write the table. A check and a trigger keep Korean published and undeletable.

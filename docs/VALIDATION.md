@@ -727,3 +727,8 @@ Worktree `feature/i18n-foundation` (upstream `origin/feature/i18n-foundation` at
 - **Result:** accepted.
 
 **Not verified:** a real Supabase project, real Storage buckets, a Vercel deployment (cross-instance data cache invalidation by `updateTag`), real phones.
+
+**Production migration 17 (owner-run, 2026-12-16):**
+- `supabase/checks/storefront_locales_state.sql`: 8/8 pass.
+- `storefront_locales_rows.sql`: ko `published=true`, en and ja `published=false`, all at revision 0, every `updated_by` null, 0 language audit events.
+- The agent ran no production SQL, and migration 16 is not applied.

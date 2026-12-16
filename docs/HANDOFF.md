@@ -1,9 +1,10 @@
 # Handoff
 
-Updated 2026-12-16 (Asia/Seoul), session 56.
+Updated 2026-12-16 (Asia/Seoul), session 57.
 
 ## Language management in Studio and English release preparation (session 56, DEC-086)
-- **Status:** committed and pushed on `feature/i18n-foundation` (not merged into `main`, not released). **Migration 17 is not applied, nothing was uploaded to Storage, and no production setting changed.**
+- **Status:** committed on `feature/i18n-foundation` (`949e9bc`) and released to `main` by fast-forward (session 57). Nothing was uploaded to Storage, and no Vercel variable or publication setting changed. English and Japanese stay OFF.
+- **Migration 17 applied in production by the owner (2026-12-16):** 8/8 schema and privilege checks pass. ko published at revision 0; en and ja unpublished at revision 0; every `updated_by` null; 0 language audit events. Migration 16 (refund) is still unapplied.
 - **Owner acceptance (2026-12-16):** the owner tested Studio → 설정 → 언어 관리 by hand on the local preview (mock Supabase, synthetic operator, disposable TEST ONLY authenticator). They switched English and Japanese on and off independently and accepted the result. Not yet seen on a real Supabase project or a Vercel deployment.
 - **Worktree sync:** the worktree's uncommitted files were byte-identical to the pushed commit (same tree `850e302a…`).
   - It was moved onto the branch with `git reset --mixed 687905c` and the upstream set; no duplicate commit was made.
@@ -39,8 +40,8 @@ Updated 2026-12-16 (Asia/Seoul), session 56.
   1. Decide the order with the refund branch. Refund is not a prerequisite: either branch can go first, and migrations 16 and 17 apply in either order.
      - The Phase 1 notes below list the moved `app/[locale]/` files.
      - This session also touched files the refund branch changes: `lib/admin/paths.ts` and `lib/admin/audit.ts` (new settings tab and audit labels), `app/[locale]/studio/actions.ts`, `tests/support/mock-supabase.mjs`, `tests/prototype.spec.ts` (diary fixture and DIARY-04) and `tests/checkout.test.ts` (settings navigation). Merge these by hand, keeping both sides.
-  2. Apply migration 17 (§1.14: pre-check, apply, post-check).
-  3. Deploy `feature/i18n-foundation`. Korean only until step 5.
+  2. ~~Apply migration 17~~: done by the owner, 2026-12-16, all checks passing (§1.14).
+  3. Deploy `feature/i18n-foundation`: released to `main` in session 57, Korean only until step 5. See VALIDATION for the production check.
   4. With approval, publish the English free workbook (§7.2: buckets, upload, verify, two Vercel variables, redeploy).
   5. In Studio → 언어 관리, switch English ON (configuration B). Japanese stays OFF.
   6. Check: `/en` and the free workbook as a signed-out visitor, the download SHA-256, `/ja` → 404, the Korean storefront unchanged, and the audit row.
