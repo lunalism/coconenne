@@ -3,14 +3,15 @@
 // so node --test can load it.
 //
 // Two independent questions:
-//   publication  Is this language open to everyone? Owner-controlled. Phase 2 has no database: every language
-//                except Korean is unpublished (staticPublicationSource). Phase 4 replaces the source with the
-//                `storefront_locales` table edited in Studio (Settings → Language Management), so publication
-//                changes take effect without a redeploy (docs/DECISIONS.md DEC-084).
+//   publication  Is this language open to everyone? Owner-controlled in Studio → 설정 → 언어 관리, stored in the
+//                database (migration 17, private.storefront_locales, read through public.storefront_locale_publication;
+//                lib/i18n/publication.ts), so changes take effect without a redeploy (DEC-086). Without a configured
+//                Supabase project every language except Korean is unpublished (staticPublicationSource).
 //   preview      May this request see an unpublished language? Granted only server-side:
 //                - deployment preview: COCONENNE_PREVIEW_LOCALES on a non-production deployment (local review);
-//                - operator preview (Phase 4): a Studio operator with an active grant and a verified MFA session,
-//                  decided by the server from the session, never from a query parameter or a client flag.
+//                - operator preview: a Studio operator with an active grant and a verified MFA session
+//                  (public.is_admin()), decided by the server from the session, never from a query parameter,
+//                  a cookie flag or any other client value.
 //
 // Rules: Korean is always public and cannot be disabled. Language publication is independent of product
 // publication, prices, currencies, orders and downloads: disabling a language never changes a product, SKU,
@@ -20,7 +21,7 @@ import { defaultLocale, locales, localeSettings, type Locale } from './config.ts
 /** One language's publication setting (the future `storefront_locales` row). */
 export type LocalePublication = { locale: Locale; published: boolean };
 
-/** Where publication settings come from. Phase 2: static (all unpublished). Phase 4: the database, cached. */
+/** Where publication settings come from: the database (lib/i18n/publication.ts) or static (all unpublished). */
 export type LocalePublicationSource = { name: 'static' | 'database'; load: () => Promise<readonly LocalePublication[]> | readonly LocalePublication[] };
 
 /** Phase 2 source: no language other than Korean is published. */
@@ -30,6 +31,23 @@ export const staticPublicationSource: LocalePublicationSource = {
 };
 
 export type Env = Record<string, string | undefined>;
+
+/**
+ * Publication rows as public.storefront_locale_publication() returns them ([{ locale, published }]). Rows for
+ * languages this application does not know are dropped; anything malformed throws, so the caller falls back to
+ * Korean-only availability rather than trusting a partial answer.
+ */
+export function parsePublication(rows: unknown): LocalePublication[] {
+  if (!Array.isArray(rows)) throw new Error('storefront locale publication: not a list');
+  const out: LocalePublication[] = [];
+  for (const row of rows) {
+    if (!row || typeof row !== 'object') throw new Error('storefront locale publication: malformed row');
+    const { locale, published } = row as { locale?: unknown; published?: unknown };
+    if (typeof locale !== 'string' || typeof published !== 'boolean') throw new Error('storefront locale publication: malformed row');
+    if ((locales as readonly string[]).includes(locale)) out.push({ locale: locale as Locale, published });
+  }
+  return out;
+}
 
 /** Who is asking, as decided on the server. `operator` (Phase 4) is a Studio operator with verified MFA. */
 export type PreviewAccess = { env?: Env; operator?: boolean };
@@ -67,6 +85,29 @@ export function resolveAvailability(publications: readonly LocalePublication[] |
   return { public: pub, served, preview: served.filter((code) => !pub.includes(code)), source: publications === null ? 'fallback' : source };
 }
 
+/**
+ * Internal request header from proxy.ts to the page render: the publication answer the proxy read fresh for this
+ * request (`en,ja` = published non-default languages, empty = none, `fallback` = could not be read). The render then
+ * decides exactly as the proxy did, without waiting for its own cached read to expire. The proxy deletes any copy a
+ * client sends, on every request it handles (every page), before setting its own.
+ */
+export const forwardedPublicationHeader = 'x-coconenne-locale-publication';
+
+export function encodeForwardedPublication(availability: Pick<LocaleAvailability, 'public' | 'source'>): string {
+  return availability.source === 'fallback' ? 'fallback' : availability.public.filter((code) => code !== defaultLocale).join(',');
+}
+
+/** The proxy's answer as a publication source; `fallback` (or anything malformed) fails, which means Korean only. */
+export function forwardedPublicationSource(value: string): LocalePublicationSource {
+  return {
+    name: 'database',
+    load() {
+      if (value === 'fallback' || !/^([a-z]{2,3}(-[A-Za-z0-9]{2,8})?)?(,[a-z]{2,3}(-[A-Za-z0-9]{2,8})?)*$/.test(value)) throw new Error('storefront locale publication unavailable');
+      return parsePublication(value ? value.split(',').map((locale) => ({ locale, published: true })) : []);
+    },
+  };
+}
+
 /** Loads the settings and resolves availability; any failure means Korean-only public availability. */
 export async function loadLocaleAvailability(source: LocalePublicationSource = staticPublicationSource, access: PreviewAccess = {}): Promise<LocaleAvailability> {
   let publications: readonly LocalePublication[] | null = null;
@@ -79,15 +120,28 @@ export async function loadLocaleAvailability(source: LocalePublicationSource = s
 }
 
 /**
- * Synchronous snapshot for code that cannot await (sign-in `next` validation, the logout handler). Exact while the
- * source is static; Phase 4 callers that need the live setting use loadLocaleAvailability.
+ * Synchronous snapshot without the database: Korean plus this deployment's preview languages. Only the default for
+ * pure helpers (safeNextPath); request handlers pass the live list (lib/i18n/publication.ts servedLocalesNow).
  */
 export function servedLocalesSync(env: Env = process.env): Locale[] {
   return resolveAvailability(staticPublicationSource.load() as readonly LocalePublication[], { env }).served;
 }
 
-/** The header shows languages only when there is more than one to choose from. */
-export const switcherLocales = (availability: Pick<LocaleAvailability, 'served'>) => (availability.served.length > 1 ? availability.served : []);
+/**
+ * Languages the header offers, only when there is more than one to choose from: the public languages, this
+ * deployment's preview languages (local review), and the language of the page being shown. A Studio operator's
+ * preview of an unpublished language therefore never adds links to the public pages they browse (the Korean
+ * storefront looks the same to them as to everyone); inside a preview (`/en…` while English is unpublished) the
+ * header offers that language next to the public ones. Previews are opened from Studio → 설정 → 언어 관리.
+ */
+export function switcherLocales(availability: Pick<LocaleAvailability, 'served'> & Partial<Pick<LocaleAvailability, 'public'>>,
+  current?: Locale, env: Env = process.env): Locale[] {
+  const reviewed = deploymentPreviewLocales(env);
+  const shown = availability.public
+    ? availability.served.filter((code) => availability.public!.includes(code) || reviewed.includes(code) || code === current)
+    : availability.served;
+  return shown.length > 1 ? shown : [];
+}
 
 /** Native names in display order (for tests and Studio's future Language Management list). */
 export const localeNames = () => locales.map((code) => ({ code, name: localeSettings[code].nativeName }));

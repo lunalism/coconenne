@@ -20,6 +20,8 @@ const labels: Record<string, string> = {
   payment_account_reordered: '입금 계좌 순서 변경',
   payment_account_deleted: '입금 계좌 삭제',
   seller_settings_updated: '판매자·고객지원 정보 변경',
+  locale_published: '언어 공개',
+  locale_unpublished: '언어 비공개 전환',
   consent_draft_saved: '안내 초안 저장',
   consent_draft_deleted: '안내 초안 삭제',
   consent_activated: '안내 버전 활성화',

@@ -456,9 +456,10 @@ test('I14: English and Japanese catalog pages never scroll sideways on a 320 px 
   }
 });
 
-// ---- English free workbook (Beautiful Korean Handwriting v1.0): local review delivery ----
+// ---- English free workbook (Beautiful Korean Handwriting, owner file v1.1): local review and Storage delivery ----
 
 const reviewFile = process.env.COCONENNE_TEST_KOREAN_FREE_REVIEW === '1'; // set by playwright.config.ts
+const freeV11 = { file: 'COCONENNE_Korean_Handwriting_00_Free_v1.1.pdf', bytes: 11388887, sha256: '76e6b37e29d3a8b3da543faf5d89385f7270dd8992e9ad53aed3903dc70d859f' };
 
 test('I15: English free workbook in local review: homepage → page → all 83 pages → the original PDF without sign-in', async ({ browser }) => {
   test.skip(!reviewFile, 'Set COCONENNE_KOREAN_FREE_REVIEW_FILE and COCONENNE_KOREAN_FREE_REVIEW_PAGES to the owner PDF and its rendered pages.');
@@ -501,10 +502,10 @@ test('I15: English free workbook in local review: homepage → page → all 83 p
   }
   // The download is the original file, byte for byte, without signing in.
   const [download] = await Promise.all([page.waitForEvent('download'), page.locator('[data-free-download]').getByRole('link').click()]);
-  expect(download.suggestedFilename()).toBe('COCONENNE_Korean_Handwriting_00_Free_v1.0.pdf');
+  expect(download.suggestedFilename()).toBe(freeV11.file);
   const saved = readFileSync((await download.path())!);
-  expect(saved.length).toBe(11386888);
-  expect(createHash('sha256').update(saved).digest('hex')).toBe('2d38c1a940fd6225eb6239d9a087f6f1dd8afdf3b5d4f64310f6b8498e45d011');
+  expect(saved.length).toBe(freeV11.bytes);
+  expect(createHash('sha256').update(saved).digest('hex')).toBe(freeV11.sha256);
   expect(saved.subarray(0, 5).toString()).toBe('%PDF-');
   expect((await context.cookies()).filter((cookie) => cookie.name.startsWith('sb-'))).toEqual([]);
   // Japanese: still the planned edition (準備中); the English file is never offered in its place.
@@ -518,9 +519,12 @@ test('I15: English free workbook in local review: homepage → page → all 83 p
 });
 
 test('I16: with review access off, the English free workbook cannot be reached by any URL', async ({ request, page }) => {
-  // 3277 is production-like: no review paths, no previews. Every route answers 404, including the optimizer path.
+  // 3277 is production-like: no review paths, no previews (its published URLs point at Storage, never at these routes).
+  // Every route answers 404, including the optimizer path.
   for (const path of ['/api/free-workbook/korean-handwriting', '/api/free-workbook/korean-handwriting/pages/p01.jpg',
-    '/api/free-workbook/korean-handwriting/pages/t83.jpg', '/COCONENNE_Korean_Handwriting_00_Free_v1.0.pdf', '/.coconenne/review/korean-handwriting-free/pages/p01.jpg']) {
+    '/api/free-workbook/korean-handwriting/pages/t83.jpg', `/${freeV11.file}`, '/COCONENNE_Korean_Handwriting_00_Free_v1.0.pdf',
+    '/.coconenne/review/korean-handwriting-en-free/v1.1/pages/p01.jpg', '/.coconenne/review/korean-handwriting-en-free/v1.1/pages/manifest.json',
+    '/covers/p01.jpg', '/previews/korean-handwriting/p01.jpg']) {
     expect((await request.get(`${korean}${path}`, { maxRedirects: 0 })).status(), path).toBe(404);
   }
   expect((await request.head(`${korean}/api/free-workbook/korean-handwriting`)).status()).toBe(404);
@@ -531,4 +535,247 @@ test('I16: with review access off, the English free workbook cannot be reached b
   await expect(page.locator('[data-sale-status="preview"]')).toContainText('Free download coming soon');
   await expect(page.locator('[data-free-download], a[href^="/api/free-workbook"]')).toHaveCount(0);
   expect((await request.get(`${preview}/api/free-workbook/korean-handwriting`)).status()).toBe(404);
+});
+
+// ---- English free workbook published from public Storage (mock), and Studio → 설정 → 언어 관리 (DEC-086) ----
+
+const control = (body: object) => fetch(`${mock}/__control`, { method: 'POST', body: JSON.stringify(body) });
+const mockState = async () => (await fetch(`${mock}/__state`)).json();
+
+test('I17: Storage delivery: the upload script publishes v1.1 byte for byte; the page links Storage directly; removal takes it down', async ({ browser }) => {
+  test.skip(!reviewFile, 'Needs the owner PDF and its rendered pages (COCONENNE_KOREAN_FREE_REVIEW_FILE / _PAGES).');
+  test.setTimeout(240_000);
+  const { execFileSync } = await import('node:child_process');
+  const { createHash } = await import('node:crypto');
+  const { readFileSync } = await import('node:fs');
+  const { dirname } = await import('node:path');
+  const objectBase = `${mock}/storage/v1/object/public`;
+  const pdfUrl = `${objectBase}/free-workbooks/korean-handwriting-en/v1.1/${freeV11.file}`;
+  const pagesUrl = `${objectBase}/free-workbook-pages/korean-handwriting-en/v1.1/`;
+  const script = (mode: string, flags: string[] = [], key = 'sb_secret_mock') => {
+    try {
+      return { ok: true, out: execFileSync(process.execPath, ['scripts/korean-free-upload.mjs', mode, '--source', dirname(process.env.COCONENNE_TEST_KOREAN_FREE_FILE!),
+        '--pages', process.env.COCONENNE_TEST_KOREAN_FREE_PAGES!, ...flags], { encoding: 'utf8', env: { ...process.env, SUPABASE_URL: mock, SUPABASE_SECRET_KEY: key } }) };
+    } catch (error) {
+      const failed = error as { stdout?: string; stderr?: string };
+      return { ok: false, out: `${failed.stdout ?? ''}${failed.stderr ?? ''}` };
+    }
+  };
+  await control({ locales: 'reset', publicObjects: 'reset' });
+  try {
+    // Unpublished: nothing exists at the public addresses.
+    for (const url of [pdfUrl, `${pagesUrl}p01.jpg`, `${pagesUrl}t83.jpg`]) expect((await fetch(url)).status, url).not.toBe(200);
+    // Plan: local checks only, prints the two settings; nothing uploaded.
+    const plan = script('plan');
+    expect(plan.ok, plan.out).toBe(true);
+    expect(plan.out).toContain('every file matches the catalog and manifest');
+    expect(plan.out).toContain(`COCONENNE_KOREAN_FREE_URL=${pdfUrl}`);
+    expect(plan.out).toContain(`COCONENNE_KOREAN_FREE_PAGES_URL=${pagesUrl}`);
+    expect((await mockState()).publicObjects ?? 0).toBe(0);
+    // Upload needs the explicit publication flag and the secret key.
+    expect(script('upload').out).toContain('--confirm-publication');
+    expect(script('upload', ['--confirm-publication'], 'sb_publishable_mock').out).toContain('must be the secret key');
+    const upload = script('upload', ['--confirm-publication']);
+    expect(upload.ok, upload.out).toBe(true);
+    expect(upload.out).toContain('upload: 167 objects');
+    expect(upload.out).toContain('verify: 167/167 public objects identical to the local files');
+    // Never overwrites a published object.
+    const again = script('upload', ['--confirm-publication']);
+    expect(again.ok).toBe(false);
+    expect(again.out).toMatch(/already exists/);
+
+    // English still unpublished as a storefront language: the page is a 404 even though the files are public.
+    const anon = await browser.newContext({ viewport: { width: 1280, height: 900 }, acceptDownloads: true });
+    const page = await anon.newPage();
+    expect((await page.goto(`${korean}/en/free-workbook/korean-handwriting`))!.status()).toBe(404);
+    // Configuration B (Korean + English): the page links Storage directly; the viewer loads every page from Storage.
+    await control({ locales: { en: true } });
+    const response = await page.goto(`${korean}/en/free-workbook/korean-handwriting`);
+    expect(response!.status()).toBe(200);
+    const link = page.locator('[data-free-download]').getByRole('link');
+    await expect(link).toHaveAttribute('href', `${pdfUrl}?download=${freeV11.file}`);
+    await page.getByRole('button', { name: 'Browse all 83 pages' }).click();
+    const viewer = page.locator('[data-preview-viewer]');
+    await expect(viewer.getByRole('navigation', { name: 'Preview pages' }).getByRole('button')).toHaveCount(83);
+    const stage = viewer.locator('[data-viewer-stage] img');
+    await expect(stage).toHaveAttribute('src', `${pagesUrl}p01.jpg`);
+    await expect.poll(() => stage.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)).toBe(1241);
+    await viewer.getByRole('button', { name: 'Page 83 · Progress' }).click();
+    await expect(stage).toHaveAttribute('src', `${pagesUrl}p83.jpg`);
+    await page.keyboard.press('Escape');
+    const [download] = await Promise.all([page.waitForEvent('download'), link.click()]);
+    expect(download.suggestedFilename()).toBe(freeV11.file);
+    const saved = readFileSync((await download.path())!);
+    expect(saved.length).toBe(freeV11.bytes);
+    expect(createHash('sha256').update(saved).digest('hex')).toBe(freeV11.sha256);
+    // The PDF came from Storage, never through the app.
+    const reads = (await mockState()).publicReads as { path: string; found: boolean }[];
+    expect(reads.some((read) => read.path.endsWith(freeV11.file) && read.found)).toBe(true);
+    expect((await page.request.get(`${korean}/api/free-workbook/korean-handwriting`)).status()).toBe(404);
+    // The homepage offers it; Japanese stays a 404 (not public) and no Japanese edition exists.
+    await page.goto(`${korean}/en`);
+    await expect(page.locator('[data-free-workbook-link]')).toHaveAttribute('href', '/en/free-workbook/korean-handwriting');
+    await expect(langLinks(page)).toHaveText(['한국어', 'English']);
+    expect((await page.goto(`${korean}/ja/free-workbook/korean-handwriting`))!.status()).toBe(404);
+    // Rollback: removal deletes every object of this version; the public addresses stop answering.
+    expect(script('remove').out).toContain('--confirm-removal');
+    const removal = script('remove', ['--confirm-removal']);
+    expect(removal.ok, removal.out).toBe(true);
+    expect(removal.out).toContain('remove: 1/1 objects deleted from free-workbooks');
+    expect(removal.out).toContain('remove: 166/166 objects deleted from free-workbook-pages');
+    for (const url of [pdfUrl, `${pagesUrl}p01.jpg`]) expect((await fetch(url)).status, url).not.toBe(200);
+    await anon.close();
+  } finally {
+    await control({ locales: 'reset', publicObjects: 'reset' });
+  }
+});
+
+/** Signs in with mock Google and completes MFA enrolment as a Studio operator (as tests/prototype.spec.ts operatorPage). */
+async function operator(browser: import('@playwright/test').Browser, app: string) {
+  const { totp } = await import('./support/totp.mjs');
+  const context = await browser.newContext({ baseURL: app, viewport: { width: 1440, height: 900 } });
+  const page = await context.newPage();
+  await page.goto('/login?next=%2Fstudio');
+  await page.getByRole('button', { name: 'Google로 계속하기' }).click();
+  await page.waitForLoadState('networkidle');
+  await control({ grant: { enroll_until: new Date(Date.now() + 30 * 60_000).toISOString(), revoked: false } });
+  await page.goto('/studio');
+  await page.getByLabel('인증 앱 이름').fill('language test');
+  await page.getByRole('button', { name: '인증 앱 등록 시작' }).click();
+  const secret = (await page.getByTestId('totp-secret').innerText()).trim();
+  await page.getByLabel('인증 앱의 6자리 코드').fill(totp(secret));
+  await page.getByRole('button', { name: '등록 확인' }).click();
+  await expect(page).toHaveURL(`${app}/studio`);
+  return { context, page };
+}
+
+test('I18: 언어 관리: MFA operators switch English and Japanese with confirmation; configurations A–D apply at once, audited', async ({ browser }, info) => {
+  test.setTimeout(240_000);
+  await control({ provider: 'google', resetMfa: true, grant: null, withOrder: false, consent: false, products: [], rpc: [], shop: 'reset', locales: 'reset' });
+  const visitor = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const anon = await visitor.newPage();
+  const status = async (path: string) => (await anon.request.get(`${korean}${path}`, { maxRedirects: 0 })).status();
+  /** What a visitor sees: the header selector on the Korean home page, and which language URLs answer (nested too). */
+  const expectConfiguration = async (name: string, languages: string[]) => {
+    await anon.goto(`${korean}/`);
+    if (languages.length === 1) await expect(langLinks(anon), name).toHaveCount(0);
+    else await expect(langLinks(anon), name).toHaveText(languages);
+    await anon.screenshot({ path: info.outputPath(`config-${name}-ko-1440.png`) });
+    for (const [locale, label] of [['en', 'English'], ['ja', '日本語']] as const) {
+      for (const path of [`/${locale}`, `/${locale}/books`, `/${locale}/diaries?duration=12`, `/${locale}/free-workbook/korean-handwriting`]) {
+        expect(await status(path), `${name} ${path}`).toBe(languages.includes(label) ? 200 : 404);
+      }
+      if (languages.includes(label)) {
+        await anon.goto(`${korean}/${locale}`);
+        await expect(langLinks(anon)).toHaveText(languages);
+        await expect(anon.locator('html')).toHaveAttribute('lang', locale);
+        await anon.screenshot({ path: info.outputPath(`config-${name}-${locale}-1440.png`) });
+      }
+    }
+  };
+  try {
+    // Signed out, and a signed-in customer without MFA, never reach the page.
+    expect(await status('/studio/settings/languages')).toBe(307);
+    const { context, page } = await operator(browser, korean);
+    await page.goto('/studio/settings/languages');
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('언어 관리');
+    const row = (locale: string) => page.locator(`[data-language-row="${locale}"]`);
+    await expect(page.locator('[data-language-row]')).toHaveCount(3);
+    await expect(row('ko')).toContainText('한국어');
+    await expect(row('ko')).toContainText('기본 언어 · 항상 공개');
+    await expect(row('ko').getByRole('switch')).toBeDisabled();
+    await expect(row('en')).toContainText('English');
+    await expect(row('en')).toContainText('비공개');
+    await expect(row('en')).toContainText('변경 기록 없음');
+    await expect(row('ja')).toContainText('日本語');
+    await page.screenshot({ path: info.outputPath('studio-languages-A-1440.png'), fullPage: true });
+
+    // A: Korean only — English and Japanese are 404 at every depth. (The Korean header is checked after the first
+    // Studio change: Korean pages use the cached read, which only Studio's change action invalidates; the mock was
+    // reset directly.)
+    for (const path of ['/en', '/en/books', '/en/products/diary-000001', '/ja', '/ja/diaries?duration=12']) expect(await status(path), path).toBe(404);
+    // Operator preview of an unpublished language: served to this session only, never cacheable.
+    const previewResponse = await context.request.get(`${korean}/en/books`, { maxRedirects: 0 });
+    expect(previewResponse.status()).toBe(200);
+    expect(previewResponse.headers()['cache-control']).toBe('private, no-store');
+    await expect(row('en').locator('[data-language-preview="en"]')).toHaveAttribute('href', '/en');
+    expect(await status('/en/books')).toBe(404);
+
+    // The switch only opens a confirmation; cancelling changes nothing.
+    await row('en').getByRole('switch').click({ force: true });
+    const confirm = page.locator('[data-language-confirm="en"]');
+    await expect(confirm).toBeVisible();
+    await expect(confirm).toContainText('모든 방문자에게 공개');
+    await confirm.getByRole('button', { name: '취소' }).click();
+    await expect(confirm).toHaveCount(0);
+    expect((await mockState()).audit.filter((event: { kind: string }) => event.kind.startsWith('locale_'))).toEqual([]);
+    expect(await status('/en')).toBe(404);
+
+    const change = async (locale: 'en' | 'ja', publish: boolean) => {
+      await row(locale).getByRole('switch').click({ force: true });
+      const dialog = page.locator(`[data-language-confirm="${locale}"]`);
+      await dialog.getByRole('button', { name: publish ? '공개로 전환' : '비공개로 전환' }).click();
+      await expect(page.locator('[data-language-outcome="changed"]')).toBeVisible();
+      await expect(row(locale).locator('[data-state]')).toHaveAttribute('data-state', publish ? 'public' : 'private');
+    };
+    // B: Korean + English (the intended first production configuration).
+    await change('en', true);
+    await expect(row('en')).toContainText(/\d{4}\. \d{1,2}\. \d{1,2}\. (오전|오후) \d{1,2}:\d{2} KST/);
+    await expect(page.locator('[data-public-languages]')).toHaveText('한국어 · English');
+    await page.screenshot({ path: info.outputPath('studio-languages-B-1440.png'), fullPage: true });
+    await expectConfiguration('B', ['한국어', 'English']);
+    // D: all three.
+    await change('ja', true);
+    await expectConfiguration('D', ['한국어', 'English', '日本語']);
+    // C: Korean + Japanese.
+    await change('en', false);
+    await expectConfiguration('C', ['한국어', '日本語']);
+    // Back to A.
+    await change('ja', false);
+    await expectConfiguration('A', ['한국어']);
+    // Every change is audited with its before/after and revision, by this operator.
+    const events = (await mockState()).audit.filter((event: { kind: string }) => event.kind.startsWith('locale_'));
+    expect(events.map((event: { kind: string; detail: { locale: string } }) => `${event.kind}:${event.detail.locale}`))
+      .toEqual(['locale_published:en', 'locale_published:ja', 'locale_unpublished:en', 'locale_unpublished:ja']);
+    expect(events.every((event: { actor: string }) => event.actor === events[0].actor)).toBe(true);
+
+    // A change made elsewhere meanwhile is refused (stale revision); nothing changes.
+    await row('en').getByRole('switch').click({ force: true });
+    await control({ locales: { en: true } });
+    await page.locator('[data-language-confirm="en"]').getByRole('button', { name: '공개로 전환' }).click();
+    await expect(page.locator('[data-language-outcome="error"]')).toContainText('다른 화면에서 이 언어의 공개 상태가 먼저 바뀌었습니다');
+    await context.close();
+  } finally {
+    await visitor.close();
+    await control({ locales: 'reset', grant: null, resetMfa: true });
+  }
+});
+
+test('I19: publication read failures mean Korean only; a forged publication header is ignored; product publication is unaffected', async ({ request }) => {
+  await control({ locales: { en: true, ja: true } });
+  let failedBooks: string[] = [];
+  try {
+    expect((await request.get(`${korean}/en`)).status()).toBe(200);
+    for (const mode of ['error', 'missing', 'malformed']) {
+      await control({ localesMode: mode });
+      for (const path of ['/en', '/en/books', '/ja/diaries']) expect((await request.get(`${korean}${path}`, { maxRedirects: 0 })).status(), `${mode} ${path}`).toBe(404);
+      // Korean pages keep working.
+      const books = await request.get(`${korean}/books`);
+      expect(books.status(), mode).toBe(200);
+      failedBooks = [...(await books.text()).matchAll(/href="(\/(?:books|products)\/[^"]+)"/g)].map((match) => match[1]);
+    }
+    await control({ localesMode: 'ok', locales: 'reset' });
+    // A client cannot open a language by sending the proxy's internal header.
+    const forged = await request.get(`${korean}/en`, { headers: { 'x-coconenne-locale-publication': 'en,ja' } });
+    expect(forged.status()).toBe(404);
+    const home = await request.get(`${korean}/`, { headers: { 'x-coconenne-locale-publication': 'en,ja' } });
+    const plain = await request.get(`${korean}/`);
+    expect((await home.text()).includes('hreflang="en"')).toBe((await plain.text()).includes('hreflang="en"'));
+    // Language publication never changes the product catalog: the Korean books list is the same whatever the
+    // publication answer (read failure above, Korean only now).
+    const products = (html: string) => [...html.matchAll(/href="(\/(?:books|products)\/[^"]+)"/g)].map((match) => match[1]);
+    expect(products(await (await request.get(`${korean}/books`)).text())).toEqual(failedBooks);
+  } finally {
+    await control({ localesMode: 'ok', locales: 'reset' });
+  }
 });

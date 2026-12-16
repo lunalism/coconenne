@@ -46,8 +46,9 @@ export const viewport: Viewport = { width: 'device-width', initialScale: 1, view
  */
 export default async function Layout({ children }: { children: React.ReactNode }) {
   const { locale, t } = await currentMessages();
-  // Only languages served to this request appear; with Korean alone the language links are not rendered at all.
-  const enabled = switcherLocales(await currentAvailability());
+  // Public languages (plus local review previews and the previewed page's own language); with Korean alone the
+  // language links are not rendered at all.
+  const enabled = switcherLocales(await currentAvailability(), locale);
   const switcher = enabled.length > 0;
   const klee = kleeOneStylesheet(locale, switcher);
   const analytics = trackingConfig();

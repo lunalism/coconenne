@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { noticeTemplates } from '../lib/commerce/notice-templates.ts';
+import { diaryCoverPath } from './support/diary-fixture.mjs';
 
 /**
  * A page path that renders a server action (from the build's action manifest). A direct action call must be posted to
@@ -3016,16 +3017,19 @@ function seriesEditions(): SeriesEdition[] {
   for (const colour of seriesColours) out.push({ slug: slug(), months: 6, dated: false, from: null, to: null, colour });
   return out;
 }
-// One real diary cover preview per colour (public/covers), so a card's colour is visible in tests and captures.
-const seriesCover: Record<string, string> = {
-  sage: '/covers/diary-1year-dated-2027-sage.jpg', oatmeal: '/covers/diary-6month-undated-oatmeal.jpg', dusty_blue: '/covers/diary-2year-undated-dusty-blue.jpg',
-  rose_beige: '/covers/diary-3year-dated-2027-2029-rose-beige.jpg', aqua_2027: '/covers/diary-5year-dated-2027-2031-aqua-2027.jpg',
+// Each product's own cover (tests/support/diary-fixture.mjs): the exact real cover of its edition and colour where one
+// exists in public/covers, otherwise its own TEST ONLY cover served by the mock. Never a cover of another edition.
+const seriesId = (index: number) => `5e5e5e5e-0000-4000-8000-${String(index + 1).padStart(12, '0')}`;
+/** The `src` a storefront card or page shows for the synthetic product at `index`. */
+const seriesCoverSrc = (e: SeriesEdition, index: number) => {
+  const path = diaryCoverPath(e, seriesId(index));
+  return path.startsWith('/') ? path : `http://127.0.0.1:54329/storage/v1/object/public/product-covers/${path}`;
 };
 const seriesPrice: Record<number, number> = { 6: 5000, 12: 10000, 24: 15000, 36: 20000, 48: 25000, 60: 30000 };
 const seriesProduct = (e: SeriesEdition, index: number, extra: Record<string, unknown> = {}) => ({
-  id: `5e5e5e5e-0000-4000-8000-${String(index + 1).padStart(12, '0')}`, slug: e.slug,
+  id: seriesId(index), slug: e.slug,
   title: `TEST ONLY 다이어리 ${e.months}개월 ${e.dated ? `날짜 있음 ${e.from}-${e.to}` : '날짜 없음'} ${e.colour}`,
-  description: 'TEST ONLY 합성 다이어리 소개', cover_path: seriesCover[e.colour], sort_order: 1000 + index,
+  description: 'TEST ONLY 합성 다이어리 소개', cover_path: diaryCoverPath(e, seriesId(index)), sort_order: 1000 + index,
   price_krw: null, status: 'draft', category: 'diary', duration_months: e.months, dated: e.dated, year_from: e.from, month_from: e.dated ? 1 : null,
   year_to: e.to, month_to: e.dated ? 12 : null, colour: e.colour, issue_year: null, issue_month: null, series: 'coconenne-diary', verified: true,
   asset: { id: `6f6f6f6f-0000-4000-8000-${String(index + 1).padStart(12, '0')}`, object_path: `test/${e.slug}.pdf`, byte_length: 1000, sha256: 'a'.repeat(64) },
@@ -3162,11 +3166,18 @@ test('DIARY-04: diary editions — 11 products from 55 SKUs, colours only within
     await expect(oneYear).toHaveAttribute('href', `/products/${slugOf(12, true, 'oatmeal')}`);
     await expect(oneYear).toHaveAccessibleName('하루를 모으는 다이어리 1년 · 2027 날짜형: 색상 5가지 중 고르기');
     await expect(oneYear.locator('img')).toHaveCount(1); // the preview is not requested before it is wanted
-    await expect(oneYear.locator('img')).toHaveAttribute('src', seriesCover.oatmeal);
+    const coverOf = (months: number, dated: boolean, colour: string) => {
+      const index = editions.findIndex((e) => e.months === months && e.dated === dated && e.colour === colour);
+      return seriesCoverSrc(editions[index], index);
+    };
+    await expect(oneYear.locator('img')).toHaveAttribute('src', coverOf(12, true, 'oatmeal'));
+    // Hover and focus work only once the card's listeners are attached (hydration); wait for that, not for a delay.
+    const previewReady = (card: ReturnType<typeof cardFor>) => expect(card.locator('[data-preview]')).toHaveAttribute('data-preview-ready', 'true');
+    await previewReady(oneYear);
     const box = await oneYear.boundingBox();
     await oneYear.hover();
     await expect(oneYear.locator('img')).toHaveCount(2);
-    await expect(oneYear.locator('img').nth(1)).toHaveAttribute('src', seriesCover.aqua_2027);
+    await expect(oneYear.locator('img').nth(1)).toHaveAttribute('src', coverOf(12, true, 'aqua_2027'));
     await expect(oneYear.locator('[data-preview]')).toHaveAttribute('data-preview', 'on');
     expect(await oneYear.locator('img').nth(1).evaluate((img) => getComputedStyle(img).transitionDuration)).toBe('0.24s');
     await expect(oneYear).toHaveAttribute('href', `/products/${slugOf(12, true, 'oatmeal')}`); // the link never changes
@@ -3177,6 +3188,7 @@ test('DIARY-04: diary editions — 11 products from 55 SKUs, colours only within
     await expect(oneYear.locator('[data-preview]')).toHaveAttribute('data-preview', 'off');
     // Keyboard focus previews too; Enter opens the default SKU (the checkout follows it, not the preview).
     const sixMonths = cardFor('6개월 · 만년형');
+    await previewReady(sixMonths);
     await page.locator('body').click({ position: { x: 1, y: 1 } });
     for (let i = 0; i < 80 && !(await sixMonths.evaluate((a) => a === document.activeElement)); i += 1) await page.keyboard.press('Tab');
     await expect(sixMonths).toBeFocused();
@@ -3198,11 +3210,12 @@ test('DIARY-04: diary editions — 11 products from 55 SKUs, colours only within
     await expect(roseCard).toHaveAttribute('href', `/products/${slugOf(12, true, 'rose_beige')}`);
     await roseCard.hover();
     await expect(roseCard.locator('img')).toHaveCount(1);
-    await expect(roseCard.locator('img')).toHaveAttribute('src', seriesCover.rose_beige);
+    await expect(roseCard.locator('img')).toHaveAttribute('src', coverOf(12, true, 'rose_beige'));
     await expect(roseCard.locator('[data-preview]')).toHaveCount(0);
     // Reduced motion: the preview swaps without a transition.
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/diaries');
+    await previewReady(oneYear);
     await oneYear.hover();
     await expect(oneYear.locator('[data-preview]')).toHaveAttribute('data-preview', 'on');
     expect(await oneYear.locator('img').nth(1).evaluate((img) => getComputedStyle(img).transitionDuration)).toBe('0s');
@@ -3228,6 +3241,7 @@ test('DIARY-04: diary editions — 11 products from 55 SKUs, colours only within
     const cover = await homeCard.locator('img').first().boundingBox();
     expect(cover!.height).toBeLessThanOrEqual(frame!.height);
     expect(cover!.width).toBeLessThanOrEqual(frame!.width);
+    await expect(homeCard.locator('[data-preview]')).toHaveAttribute('data-preview-ready', 'true');
     await homeCard.hover();
     await expect(homeCard.locator('[data-preview]')).toHaveAttribute('data-preview', 'on');
     await expect(homeCard).toHaveAttribute('href', `/products/${slugOf(12, true, 'oatmeal')}`);

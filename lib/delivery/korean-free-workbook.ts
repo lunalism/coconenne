@@ -4,49 +4,86 @@ import { createReadStream, statSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import { koreanFreeEntry } from '@/lib/i18n/catalog/korean-series';
-import { koreanFreeAccessFrom, koreanFreePageFile, type KoreanFreeAccess } from '@/lib/delivery/korean-free-access';
+import { koreanFreeAccessFrom, koreanFreePageFile, manifestMatches, type KoreanFreeAccess, type KoreanFreeFile } from '@/lib/delivery/korean-free-access';
 
-export { koreanFreeAccessFrom, koreanFreePageFile, type KoreanFreeAccess };
+export { koreanFreeAccessFrom, type KoreanFreeAccess };
 
 /**
- * Delivery of Beautiful Korean Handwriting, the English-explained free workbook (owner file v1.0), for local review
- * only. Workbook availability is its own setting, independent of which storefront languages are published.
+ * Delivery of Beautiful Korean Handwriting, the English-explained free workbook (the file the generated catalog names,
+ * v1.1). Workbook availability is its own setting, independent of which storefront languages are published.
  *
- * - The original PDF stays where the owner keeps it; nothing is copied into `public/` or into the repository.
- * - Page images are rendered beforehand (read-only) into a git-ignored folder outside `public/`.
- * - Both are served only through route handlers that check access on every request; with access off they answer
- *   404, so neither a static URL nor the image optimizer can reach the file.
- * - The PDF is served only after its byte size and SHA-256 match the owner catalog; a changed file is refused.
+ * - Published: the PDF and page images live in public Supabase Storage and the page links to them directly, so the
+ *   11.4 MB file never passes through a Vercel Function. Uploading is publication (scripts/korean-free-upload.mjs).
+ * - Local review: the original PDF stays where the owner keeps it; page images are rendered beforehand (read-only)
+ *   into a git-ignored folder outside `public/`. Both are served only through route handlers that check access on
+ *   every request; with access off they answer 404, so neither a static URL nor the image optimizer can reach them.
+ *   The PDF is served only after its size and SHA-256 match the catalog, and the images only when their manifest was
+ *   rendered from that same file (so images of an earlier version are never shown).
  */
+export const koreanFreeFile: KoreanFreeFile = {
+  file: koreanFreeEntry.source.file, version: koreanFreeEntry.source.version, pages: koreanFreeEntry.source.pages,
+  bytes: koreanFreeEntry.source.bytes, sha256: koreanFreeEntry.source.sha256,
+};
+
 export function koreanFreeAccess(): KoreanFreeAccess {
-  return koreanFreeAccessFrom(process.env, process.cwd());
+  return koreanFreeAccessFrom(process.env, process.cwd(), koreanFreeFile);
 }
+
+export const koreanFreePage = (name: string) => koreanFreePageFile(name, koreanFreeFile.pages);
 
 let verified: { key: string; ok: boolean } | null = null;
 
-/** True when the configured file is exactly the catalog's v1.0 (size and SHA-256), cached per path, size and mtime. */
-export async function koreanFreeFileVerified(file: string): Promise<boolean> {
+/** True when the review PDF is exactly the catalog's file (size and SHA-256) and its page images were rendered from
+ * it; cached per path, size and modification time of both. */
+async function reviewVerified(file: string, pages: string): Promise<boolean> {
   let key: string;
+  const manifestPath = join(pages, 'manifest.json');
   try {
     const stat = statSync(file);
-    if (!stat.isFile() || stat.size !== koreanFreeEntry.source.bytes) return false;
-    key = `${file}:${stat.size}:${stat.mtimeMs}`;
+    const manifest = statSync(manifestPath);
+    if (!stat.isFile() || stat.size !== koreanFreeFile.bytes) return false;
+    key = `${file}:${stat.size}:${stat.mtimeMs}:${manifestPath}:${manifest.mtimeMs}`;
   } catch {
     return false;
   }
   if (verified?.key === key) return verified.ok;
   const sha = createHash('sha256').update(await readFile(file)).digest('hex');
-  const ok = sha === koreanFreeEntry.source.sha256;
-  if (!ok) console.error('korean free workbook: SHA-256 does not match the catalog; delivery refused');
+  let manifest: unknown = null;
+  try {
+    manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
+  } catch {
+    manifest = null;
+  }
+  const ok = sha === koreanFreeFile.sha256 && manifestMatches(manifest, koreanFreeFile);
+  if (!ok) console.error('korean free workbook: the review file or its page images do not match the catalog; delivery refused');
   verified = { key, ok };
   return ok;
 }
 
-/** The page is offered (viewer and download) only when access is on and the file is verified. */
-export async function koreanFreeAvailable(): Promise<Extract<KoreanFreeAccess, { state: 'preview' }> | null> {
+/** How the page offers the workbook (null: not available, the page says “coming soon”). */
+export type KoreanFreeDelivery = { kind: 'review' | 'public'; pdf: string; pageBase: string };
+
+/** The routes the review state serves (app/api/free-workbook/korean-handwriting). */
+export const koreanFreeReviewPdf = '/api/free-workbook/korean-handwriting';
+const reviewPages = '/api/free-workbook/korean-handwriting/pages/';
+
+export async function koreanFreeAvailable(): Promise<KoreanFreeDelivery | null> {
+  const access = koreanFreeAccess();
+  if (access.state === 'public') {
+    // Supabase Storage answers with Content-Disposition: attachment and this file name when `download` is given.
+    const pdf = new URL(access.pdf);
+    pdf.searchParams.set('download', koreanFreeFile.file);
+    return { kind: 'public', pdf: pdf.href, pageBase: access.pages };
+  }
+  if (access.state !== 'preview') return null;
+  return (await reviewVerified(access.file, access.pages)) ? { kind: 'review', pdf: koreanFreeReviewPdf, pageBase: reviewPages } : null;
+}
+
+/** The review file and pages folder, only while local review access is on and verified (the gated routes). */
+export async function koreanFreeReview(): Promise<{ file: string; pages: string } | null> {
   const access = koreanFreeAccess();
   if (access.state !== 'preview') return null;
-  return (await koreanFreeFileVerified(access.file)) ? access : null;
+  return (await reviewVerified(access.file, access.pages)) ? { file: access.file, pages: access.pages } : null;
 }
 
 export function readStream(file: string) {

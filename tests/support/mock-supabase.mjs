@@ -8,6 +8,7 @@ import { createHash, generateKeyPairSync, randomUUID, sign } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { base32Secret, verifyTotp } from './totp.mjs';
+import { testCoverFile, testCoverSvg } from './diary-fixture.mjs';
 import { freshShop, handlePublic, handleSession, activePurchaseDoc, noticeDocs, runExpiry, seedShop, storedObject } from './mock-shop.mjs';
 
 const port = Number(process.env.MOCK_SUPABASE_PORT ?? 54329);
@@ -31,7 +32,20 @@ const state = {
   // TEST ONLY Telegram Bot API stand-in (DEC-058): sendMessage calls the app made and the answer mode
   // ('ok' | 'reject' (400) | 'unauthorized' (401) | 'outage' (502) | 'slow' (answers ok after 2.5 s, past the app's test timeout)).
   telegramCalls: [], telegramMode: 'ok',
+  // TEST ONLY storefront language publication (migration 17, DEC-086): rows like private.storefront_locales, the read
+  // mode of public.storefront_locale_publication ('ok' | 'error' (500) | 'missing' (PGRST202, before migration 17) |
+  // 'malformed') and how often it was read (to show which requests read it).
+  locales: null, localesMode: 'ok', localeReads: 0,
+  // TEST ONLY public Storage buckets for free workbooks (supabase/drafts/free_workbook_bucket.sql and
+  // free_workbook_pages_bucket.sql): objects uploaded with the secret key by scripts/korean-free-upload.mjs, served to
+  // anyone at /storage/v1/object/public/<bucket>/<path>. Key `<bucket>/<path>` → { body, type, cacheControl }.
+  publicObjects: new Map(), publicReads: [],
 };
+// Like the bucket settings: which content types each public free bucket accepts, and its per-file limit.
+const publicBuckets = { 'free-workbooks': { types: ['application/pdf'], limit: 26214400 }, 'free-workbook-pages': { types: ['image/jpeg'], limit: 2097152 } };
+const freshLocales = () => new Map([['ko', true], ['en', false], ['ja', false]].map(([locale, published]) =>
+  [locale, { locale, published, revision: 0, updated_at: '2026-12-16T00:00:00.000Z', updated_by: null }]));
+state.locales = freshLocales();
 // TEST ONLY synthetic bot token and chat id the 3277 server is configured with (never real values).
 const TELEGRAM_TEST_TOKEN = '123456789:TEST_ONLY_not_a_real_bot_token_abcdef';
 const TELEGRAM_TEST_CHAT = '100000001';
@@ -181,9 +195,19 @@ createServer(async (request, response) => {
     labels: undefined, approvedAt: undefined, revoked: [...state.revoked.keys()],
     replacement: state.replacement && { ...state.replacement },
     approved: [...state.approved], registered: [...state.registered].map(([session, entry]) => ({ session, factor: entry.factor })),
+    locales: [...state.locales.values()], publicObjects: state.publicObjects.size,
   });
   if (path === '/__control' && request.method === 'POST') {
-    const { resetMfa, deleteFactors, ageThrottle, ageReplacement, shop, ...rest } = JSON.parse(body);
+    const { resetMfa, deleteFactors, ageThrottle, ageReplacement, shop, locales, publicObjects, ...rest } = JSON.parse(body);
+    if (publicObjects === 'reset') { state.publicObjects = new Map(); state.publicReads = []; }
+    // TEST ONLY: 'reset' (Korean only), or { en: true, ja: false } set directly (no operator, no audit: a fixture).
+    if (locales === 'reset') state.locales = freshLocales();
+    else if (locales && typeof locales === 'object') {
+      for (const [locale, published] of Object.entries(locales)) {
+        const row = state.locales.get(locale) ?? { locale, published: false, revision: 0, updated_at: new Date().toISOString(), updated_by: null };
+        state.locales.set(locale, { ...row, published: locale === 'ko' ? true : published === true, revision: row.revision + 1, updated_at: new Date().toISOString() });
+      }
+    }
     // TEST ONLY: end every signed-in session (as an expired login), or expire a batch's run lease.
     if (rest.expireSessions) { for (const session of state.sessions.values()) session.revoked = true; delete rest.expireSessions; }
     if (rest.expireLease) { const b = state.shop.batches.get(rest.expireLease); if (b && b.holder) b.lease_until = new Date(Date.now() - 1000).toISOString(); delete rest.expireLease; }
@@ -364,6 +388,62 @@ createServer(async (request, response) => {
     if (!expires || expires <= Date.now()) return send(response, 400, { message: 'invalid signature' }, { 'Access-Control-Allow-Origin': '*' });
     response.writeHead(200, { 'Content-Type': 'application/pdf', 'Content-Length': pdf.length, 'Access-Control-Allow-Origin': '*' });
     return response.end(pdf);
+  }
+
+  // TEST ONLY product covers of synthetic diaries (tests/support/diary-fixture.mjs): public product-cover objects
+  // products/<id>/test-cover.svg, drawn from that product's own edition and colour; 404 for any other product.
+  {
+    const cover = new RegExp(`^/storage/v1/object/public/product-covers/products/([0-9a-f-]{36})/${testCoverFile.replace('.', '\\.')}$`).exec(path);
+    if (cover && (request.method === 'GET' || request.method === 'HEAD')) {
+      const product = state.shop.shopProducts.find((p) => p.id === cover[1] && p.cover_path === `products/${p.id}/${testCoverFile}`);
+      if (!product) return send(response, 400, { statusCode: '404', error: 'not_found', message: 'Object not found' });
+      response.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-cache', 'Access-Control-Allow-Origin': '*' });
+      return response.end(request.method === 'HEAD' ? undefined : testCoverSvg(product));
+    }
+  }
+
+  // Public free-workbook buckets: upload (secret key only), removal (secret key only) and public reads.
+  {
+    const upload = /^\/storage\/v1\/object\/(free-workbooks|free-workbook-pages)\/(.+)$/.exec(path);
+    if (upload && request.method === 'POST') {
+      if (!/^Bearer sb_secret_mock$/.test(request.headers.authorization ?? '')) return send(response, 403, { statusCode: '403', error: 'Unauthorized', message: 'new row violates row-level security policy' });
+      const [, bucket, key] = upload;
+      const type = String(request.headers['content-type'] ?? '').split(';')[0].trim();
+      if (!publicBuckets[bucket].types.includes(type)) return send(response, 400, { statusCode: '415', error: 'invalid_mime_type', message: `mime type ${type} is not supported` });
+      if (raw.length > publicBuckets[bucket].limit) return send(response, 400, { statusCode: '413', error: 'Payload too large', message: 'The object exceeded the maximum allowed size' });
+      const id = `${bucket}/${decodeURIComponent(key)}`;
+      if (state.publicObjects.has(id) && request.headers['x-upsert'] !== 'true') return send(response, 400, { statusCode: '409', error: 'Duplicate', message: 'The resource already exists' });
+      state.publicObjects.set(id, { body: Buffer.from(raw), type, cacheControl: String(request.headers['cache-control'] ?? '') });
+      return send(response, 200, { Key: id, Id: randomUUID() });
+    }
+    const removal = /^\/storage\/v1\/object\/(free-workbooks|free-workbook-pages)$/.exec(path);
+    if (removal && request.method === 'DELETE') {
+      if (!/^Bearer sb_secret_mock$/.test(request.headers.authorization ?? '')) return send(response, 403, { statusCode: '403', error: 'Unauthorized', message: 'denied' });
+      const { prefixes = [] } = JSON.parse(body || '{}');
+      const removed = prefixes.filter((key) => state.publicObjects.delete(`${removal[1]}/${key}`)).map((name) => ({ name, bucket_id: removal[1] }));
+      return send(response, 200, removed);
+    }
+    const read = /^\/storage\/v1\/object\/public\/(free-workbooks|free-workbook-pages)\/(.+)$/.exec(path);
+    if (read && (request.method === 'GET' || request.method === 'HEAD')) {
+      const object = state.publicObjects.get(`${read[1]}/${decodeURIComponent(read[2])}`);
+      state.publicReads.push({ path, found: !!object });
+      if (!object) return send(response, 400, { statusCode: '404', error: 'not_found', message: 'Object not found' }, { 'Access-Control-Allow-Origin': '*' });
+      const headers = { 'Content-Type': object.type, 'Content-Length': object.body.length, 'Cache-Control': object.cacheControl || 'no-cache', 'Access-Control-Allow-Origin': '*' };
+      const download = url.searchParams.get('download');
+      if (download !== null) headers['Content-Disposition'] = `attachment; filename="${download || read[2].split('/').pop()}"`;
+      response.writeHead(200, headers);
+      return response.end(request.method === 'HEAD' ? undefined : object.body);
+    }
+  }
+
+  // Storefront language publication for everyone (public.storefront_locale_publication(); PostgREST answers GET for a
+  // stable function). The storefront calls it with the publishable key only.
+  if (path === '/rest/v1/rpc/storefront_locale_publication' && ['GET', 'POST'].includes(request.method)) {
+    state.localeReads += 1;
+    if (state.localesMode === 'error') return send(response, 500, { code: 'XX000', message: 'TEST ONLY publication read failure' });
+    if (state.localesMode === 'missing') return send(response, 404, { code: 'PGRST202', message: 'Could not find the function public.storefront_locale_publication without parameters in the schema cache' });
+    if (state.localesMode === 'malformed') return send(response, 200, { en: true });
+    return send(response, 200, [...state.locales.values()].sort((a, b) => a.locale.localeCompare(b.locale)).map(({ locale, published }) => ({ locale, published })));
   }
 
   // Like RLS for anon: published products are readable without a session.
@@ -644,6 +724,33 @@ createServer(async (request, response) => {
       const page = rows.slice(offset, offset + limit);
       const range = page.length ? `${offset}-${offset + page.length - 1}/${rows.length}` : `*/${rows.length}`;
       return send(response, 200, page, { 'Content-Range': range });
+    }
+    // Studio → 설정 → 언어 관리 (migration 17): same contract as public.studio_storefront_locales() and
+    // public.studio_storefront_locale_set(text, boolean, integer); the PGlite/PostgreSQL tests own the SQL.
+    if (path === '/rest/v1/rpc/studio_storefront_locales' || path === '/rest/v1/rpc/studio_storefront_locale_set') {
+      const args = JSON.parse(body || '{}');
+      const name = path.slice('/rest/v1/rpc/'.length);
+      state.rpc.push({ name, args });
+      const fail = (code) => send(response, 400, { code: 'P0001', message: code });
+      if (state.localesMode === 'missing') return send(response, 404, { code: 'PGRST202', message: `Could not find the function public.${name}` });
+      if (!operator) return send(response, 403, { code: '42501', message: 'CN_ADMIN_REQUIRED' });
+      const user = session.user;
+      const by = (row) => row.updated_by && { id: row.updated_by.id, name: row.updated_by.name, email: row.updated_by.email };
+      if (name === 'studio_storefront_locales') {
+        return send(response, 200, [...state.locales.values()].sort((a, b) => a.locale.localeCompare(b.locale))
+          .map((row) => ({ locale: row.locale, published: row.published, revision: row.revision, updated_at: row.updated_at, updated_by: by(row) })));
+      }
+      const { p_locale: locale, p_published: published, p_revision: revision } = args;
+      if (typeof locale !== 'string' || !/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$/.test(locale) || typeof published !== 'boolean' || !Number.isInteger(revision) || revision < 0) return fail('CN_LOCALE_INVALID');
+      if (locale === 'ko') return fail('CN_LOCALE_DEFAULT');
+      const current = state.locales.get(locale) ?? { locale, published: false, revision: 0, updated_at: new Date().toISOString(), updated_by: null };
+      if (revision !== current.revision) return fail('CN_LOCALE_STALE');
+      if (current.published === published) return send(response, 200, { locale, published, revision: current.revision, changed: false });
+      const next = { locale, published, revision: current.revision + 1, updated_at: new Date().toISOString(),
+        updated_by: { id: user.id, name: user.user_metadata?.full_name ?? null, email: user.email ?? null } };
+      state.locales.set(locale, next);
+      audit(user.id, published ? 'locale_published' : 'locale_unpublished', { locale, before: current.published, after: published, revision: next.revision });
+      return send(response, 200, { locale, published, revision: next.revision, changed: true });
     }
     if (path.startsWith('/rest/v1/rpc/')) {
       const args = JSON.parse(body || '{}');

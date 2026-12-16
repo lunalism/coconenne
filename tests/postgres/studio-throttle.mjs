@@ -1,7 +1,7 @@
 // Multi-connection check of the studio MFA attempt limit (public.studio_mfa_attempt), the
 // authenticator replacement (migration 6), bank-transfer checkout (migration 7), operator notifications (migration 8),
 // seller details (migration 9), notices (migration 10), the payment deadline (migration 11), diary series prices (migration 12)
-// and registration batches (migration 13) on a real PostgreSQL server. PGlite has one connection, so tests/database.test.ts cannot show that
+// registration batches (migration 13) and storefront language publication (migration 17) on a real PostgreSQL server. PGlite has one connection, so tests/database.test.ts cannot show that
 // simultaneous attempts from separate connections serialize; this script does.
 //
 // Run ONLY against a disposable local cluster (see docs/VALIDATION.md, "Studio throttle on real
@@ -701,6 +701,45 @@ try {
   assert.equal((await setup.query(`select status from public.products where slug = $1`, [ready[0]])).rows[0].status === 'published', false, 'not published');
   for (const slug of ready.slice(1)) assert.equal(publishRace.find((r) => r.slug === slug).outcome, 'changed', `${slug} published`);
   pass(`L5 bulk status (${CONNECTIONS} simultaneous calls, opposite orders, draft vs archived): no deadlock, ${changed5} real changes audited once each, final states ${[...new Set(finals)].join('/')}; a price removal committed while a publish waited → that product blocked, the others published`);
+
+  // M. Language publication (migration 17): simultaneous changes from one revision; the storefront read meanwhile.
+  step('M');
+  const localeAudits = () => audits('locale_published').then(async (published) => published + await audits('locale_unpublished'));
+  const beforeM = await localeAudits();
+  const toggles = await Promise.allSettled(clients.map((client, i) =>
+    operator(client, bound, 'select public.studio_storefront_locale_set($1, $2, 0) as r', ['en', i % 2 === 0])));
+  const toggleWon = toggles.filter((result) => result.status === 'fulfilled').map((result) => result.value[0].r);
+  const toggleLost = toggles.filter((result) => result.status === 'rejected');
+  // Half the callers ask for the current value (false), which is a no-op that never takes the revision; of the others
+  // exactly one publishes; every remaining caller that wanted a change is refused as stale.
+  const applied = toggleWon.filter((r) => r.changed);
+  assert.equal(applied.length, 1, 'exactly one simultaneous change applies');
+  assert.deepEqual(applied[0], { locale: 'en', published: true, revision: 1, changed: true });
+  assert.ok(toggleLost.every((result) => /CN_LOCALE_STALE/.test(result.reason.message)), 'the rest are stale');
+  assert.ok(toggleWon.filter((r) => !r.changed).every((r) => r.published === false && r.revision === 0), 'no-ops saw the earlier state');
+  const localeRow = (await setup.query(`select published, revision from private.storefront_locales where locale = 'en'`)).rows[0];
+  assert.deepEqual(localeRow, { published: true, revision: 1 });
+  assert.equal(await localeAudits() - beforeM, 1, 'one audit row');
+  // While a change is open (row locked, uncommitted), the public read does not wait and sees the committed state.
+  const lockHolder = clients[0];
+  await lockHolder.query('begin');
+  await lockHolder.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ sub: admin, role: 'authenticated', session_id: bound, aal: 'aal2',
+    amr: [{ method: 'totp', timestamp: 2 }, { method: 'oauth', timestamp: 1 }], app_metadata: { provider: 'google', providers: ['google'] } })]);
+  await lockHolder.query('set local role authenticated');
+  await lockHolder.query(`select public.studio_storefront_locale_set('en', false, 1)`);
+  const publicReader = clients[1];
+  const startedM = Date.now();
+  await publicReader.query('begin');
+  await publicReader.query('set local role anon');
+  const duringM = (await publicReader.query(`select locale, published from public.storefront_locale_publication() order by locale`)).rows;
+  await publicReader.query('commit');
+  const waitedM = Date.now() - startedM;
+  assert.deepEqual(duringM, [{ locale: 'en', published: true }, { locale: 'ja', published: false }, { locale: 'ko', published: true }]);
+  assert.ok(waitedM < 1000, `the public read did not wait for the open change (${waitedM} ms)`);
+  await lockHolder.query('commit');
+  const afterM = (await setup.query(`select locale, published from public.storefront_locale_publication() order by locale`)).rows;
+  assert.deepEqual(afterM.find((row) => row.locale === 'en'), { locale: 'en', published: false });
+  pass(`M language publication: ${CONNECTIONS} simultaneous changes from revision 0 -> 1 applied, ${toggleLost.length} refused CN_LOCALE_STALE, ${toggleWon.length - 1} no-ops; 1 audit row; the public read never waits for an open change (${waitedM} ms)`);
 
   step('done');
   console.log(`PostgreSQL ${version}, default isolation ${isolation}, ${CONNECTIONS} connections`);

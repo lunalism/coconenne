@@ -6,6 +6,8 @@ import { ProductRegistration } from '@/components/studio-bulk-products';
 import { CategoriesView } from '@/components/studio-categories';
 import { SellerSettingsView } from '@/components/studio-seller';
 import { NoticesView } from '@/components/studio-notices';
+import { LanguagesView } from '@/components/studio-languages';
+import { languageRows } from '@/lib/admin/languages';
 import { AuditView, DownloadsView, href, OrdersView, ProductsView, SecurityView, SummaryView } from '@/components/studio-views';
 import { auditKinds } from '@/lib/admin/audit';
 import { studioSections } from '@/lib/admin/paths';
@@ -40,7 +42,7 @@ export default async function DemoStudio({ params, searchParams }: {
   const base = `/demo/studio/${scenario}`;
   // Two-level pages: settings (security, payment accounts) and product registration (single, bulk).
   const pair = section.length === 2 ? `${section[0]}/${section[1]}` : '';
-  const nested: Record<string, string> = { 'settings/security': '보안 설정', 'settings/payment-accounts': '입금 계좌', 'settings/categories': '상품 분류', 'settings/seller': '판매자·고객지원', 'settings/notices': '구매·다운로드 안내', 'products/new': '상품 등록', 'products/bulk': '여러 상품 등록' };
+  const nested: Record<string, string> = { 'settings/security': '보안 설정', 'settings/payment-accounts': '입금 계좌', 'settings/categories': '상품 분류', 'settings/seller': '판매자·고객지원', 'settings/notices': '구매·다운로드 안내', 'settings/languages': '언어 관리', 'products/new': '상품 등록', 'products/bulk': '여러 상품 등록' };
   const settings = pair === 'settings/security';
   // products/<slug>: the product list with that product's drawer open (same URL pattern as /studio, DEC-072).
   const editSlug = section.length === 2 && section[0] === 'products' && !(pair in nested) && isEditSlug(section[1]) ? section[1] : '';
@@ -81,6 +83,13 @@ export default async function DemoStudio({ params, searchParams }: {
   if (active.key === 'settings/payment-accounts') body = <PaymentAccountsView result={fixture.accounts} />;
   if (active.key === 'settings/seller') body = <SellerSettingsView result={fixture.seller} />;
   if (active.key === 'settings/notices') body = <NoticesView result={fixture.notices} />;
+  // Storefront languages (migration 17): populated = English public, changed by a synthetic operator; empty = Korean only.
+  if (active.key === 'settings/languages') body = <LanguagesView result={scenario === 'error' ? { ok: false, code: 'PGRST202' } : { ok: true, rows: languageRows([
+    { locale: 'ko', published: true, revision: 0, updated_at: '2026-12-16T00:00:00Z', updated_by: null },
+    { locale: 'en', published: scenario === 'populated', revision: scenario === 'populated' ? 1 : 0, updated_at: '2026-12-16T06:05:00Z',
+      updated_by: scenario === 'populated' ? { id: '00000000-0000-4000-8000-00000000000a', name: 'Synthetic Operator', email: 'operator@example.test' } : null },
+    { locale: 'ja', published: false, revision: 0, updated_at: '2026-12-16T00:00:00Z', updated_by: null },
+  ]) }} />;
   if (active.key === 'products/bulk' || active.key === 'products/new') {
     const categories = fixture.categories.ok ? fixture.categories.rows : [];
     body = <ProductRegistration mode={active.key === 'products/new' ? 'single' : 'bulk'} categories={categories} disabled />;

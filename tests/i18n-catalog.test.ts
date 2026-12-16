@@ -46,7 +46,7 @@ test('availability: the four public configurations, Korean always first and neve
   assert.deepEqual(resolveAvailability([{ locale: 'ko', published: false }], { env: {} }).public, ['ko']);
 });
 
-test('availability: Phase 2 has no publication source, so English and Japanese are off by default', async () => {
+test('availability: without a database (static source) English and Japanese are off by default', async () => {
   assert.deepEqual((await staticPublicationSource.load()).map((entry) => entry.published), [false, false]);
   const availability = await loadLocaleAvailability(staticPublicationSource, { env: {} });
   assert.deepEqual(availability.public, ['ko']);
@@ -96,7 +96,8 @@ test('availability: an unpublished language is a Korean 404 at every depth; a pu
 
 test('availability: the proxy keeps preview responses out of shared caches', () => {
   const proxy = readFileSync(join(root, 'proxy.ts'), 'utf8');
-  assert.match(proxy, /availability\.preview\.length > 0\) response\.headers\.set\('Cache-Control', 'private, no-store'\)/);
+  assert.match(proxy, /const privateResponse = availability\.preview\.length > 0;/);
+  assert.match(proxy, /if \(privateResponse\) response\.headers\.set\('Cache-Control', 'private, no-store'\)/);
   assert.match(proxy, /enabled: availability\.served/);
 });
 
@@ -126,8 +127,10 @@ test('Korean Handwriting edition: verified catalog facts, its own slugs, no pric
   assert.equal(koreanSeriesSource.length, 13);
   assert.equal(koreanFreeEntry.pages, 83);
   assert.equal(koreanFreeEntry.days, 30);
-  assert.equal(koreanFreeEntry.source.sha256, '2d38c1a940fd6225eb6239d9a087f6f1dd8afdf3b5d4f64310f6b8498e45d011');
-  assert.equal(koreanFreeEntry.source.bytes, 11386888);
+  // v1.1 replaced v1.0 of the free workbook (same 83 pages and bookmarks; contents links and a few re-spaced pages).
+  assert.equal(koreanFreeEntry.source.sha256, '76e6b37e29d3a8b3da543faf5d89385f7270dd8992e9ad53aed3903dc70d859f');
+  assert.equal(koreanFreeEntry.source.bytes, 11388887);
+  assert.equal(koreanFreeEntry.source.file, 'COCONENNE_Korean_Handwriting_00_Free_v1.1.pdf');
   for (const entry of koreanSeriesEntries) {
     assert.equal(entry.slug, koreanIssueSlug(entry.issue!.month));
     assert.equal(findKoreanIssue(entry.slug!), entry);
@@ -210,4 +213,39 @@ test('Korean Handwriting edition: every cover and preview image exists (resized 
   for (const entry of [koreanFreeEntry, ...koreanSeriesEntries]) {
     for (const src of [entry.cover, entry.preview]) assert.ok(existsSync(join(root, 'public', src)), src);
   }
+});
+
+test('diary fixture (TEST ONLY): a product shows a cover only of its own edition and colour; never another edition', async () => {
+  const { diaryCoverFiles, diaryCoverFor, syntheticDiaries, testCoverSvg } = await import('./support/diary-fixture.mjs');
+  const { readdirSync } = await import('node:fs');
+  assert.deepEqual(readdirSync(join(root, 'public/covers')).filter((name: string) => name.startsWith('diary-')).sort(), [...diaryCoverFiles].sort());
+  const products = syntheticDiaries();
+  assert.equal(products.length, 55);
+  for (const product of products) {
+    if (!product.cover_path.startsWith('/covers/')) {
+      // Its own synthetic cover, naming its own edition and colour.
+      assert.equal(product.cover_path, `products/${product.id}/test-cover.svg`, product.slug);
+      const svg = testCoverSvg(product);
+      assert.match(svg, /TEST ONLY/);
+      assert.ok(svg.includes(product.colour) && svg.includes(product.slug), product.slug);
+      assert.ok(svg.includes(product.dated ? `dated ${product.year_from}` : 'undated'), product.slug);
+      continue;
+    }
+    const [, length, period, colour] = /^\/covers\/diary-(\d+year|6month)-(dated-\d{4}(?:-\d{4})?|undated)-([a-z0-9-]+)\.jpg$/.exec(product.cover_path)!;
+    assert.equal(length, product.duration_months === 6 ? '6month' : `${product.duration_months / 12}year`, product.slug);
+    assert.equal(period, product.dated ? `dated-${product.year_from}${product.year_to !== product.year_from ? `-${product.year_to}` : ''}` : 'undated', product.slug);
+    assert.equal(colour, product.colour.replace(/_/g, '-'), product.slug);
+  }
+  // The reported case: the 1-year dated oatmeal diary never shows the 6-month undated oatmeal cover.
+  const oatmeal1y = products.find((p: { duration_months: number; dated: boolean; colour: string }) => p.duration_months === 12 && p.dated && p.colour === 'oatmeal')!;
+  assert.equal(oatmeal1y.cover_path, `products/${oatmeal1y.id}/test-cover.svg`);
+  assert.equal(diaryCoverFor({ months: 12, dated: true, from: 2027, to: 2027, colour: 'sage' }), '/covers/diary-1year-dated-2027-sage.jpg');
+  assert.equal(diaryCoverFor({ months: 12, dated: true, from: 2027, to: 2027, colour: 'oatmeal' }), null);
+  assert.equal(diaryCoverFor({ months: 6, dated: false, from: null, to: null, colour: 'oatmeal' }), '/covers/diary-6month-undated-oatmeal.jpg');
+  assert.equal(products.filter((p: { cover_path: string }) => p.cover_path.startsWith('/covers/')).length, 5);
+  assert.equal(new Set(products.map((p: { cover_path: string }) => p.cover_path)).size, 55);
+  // The browser tests use the same rule (no per-colour borrowing left).
+  const spec = readFileSync(join(root, 'tests/prototype.spec.ts'), 'utf8');
+  assert.doesNotMatch(spec, /seriesCover\[e\.colour\]/);
+  assert.match(spec, /cover_path: diaryCoverPath\(e, seriesId\(index\)\)/);
 });

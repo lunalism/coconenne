@@ -1,7 +1,7 @@
 import { cookies } from 'next/headers';
 import { isSameOrigin, seeOther } from '@/lib/auth/http';
-import { servedLocalesSync } from '@/lib/i18n/availability';
 import { defaultLocale, isLocale, localePath } from '@/lib/i18n/config';
+import { servedLocalesNow } from '@/lib/i18n/publication';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 
 /**
@@ -22,6 +22,6 @@ export async function POST(request: Request) {
   const jar = await cookies();
   for (const { name } of jar.getAll()) if (name.startsWith('sb-')) jar.delete(name);
   const field = await request.formData().then((form) => form.get('locale'), () => null);
-  const locale = isLocale(field) && servedLocalesSync().includes(field) ? field : defaultLocale;
+  const locale = isLocale(field) && (await servedLocalesNow()).includes(field) ? field : defaultLocale;
   return seeOther(localePath(locale, result.error ? '/login?error=signout_incomplete' : '/'));
 }

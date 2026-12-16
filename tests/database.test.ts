@@ -486,6 +486,23 @@ test('Draft SQL: free-workbook bucket is public, PDF-only and sized for the dist
   await db.close();
 });
 
+test('Draft SQL: free-workbook page-image bucket is public, JPEG-only, small per file; the PDF bucket is unchanged', async () => {
+  const { db } = await fixture();
+  const pdfBucket = readFileSync(join(root, 'supabase/drafts/free_workbook_bucket.sql'), 'utf8');
+  const draft = readFileSync(join(root, 'supabase/drafts/free_workbook_pages_bucket.sql'), 'utf8');
+  await db.exec(pdfBucket);
+  await db.exec(draft);
+  await db.exec(draft);
+  const buckets = (await db.query<{ id: string; public: boolean; file_size_limit: string; allowed_mime_types: string[] }>(
+    `select id, public, file_size_limit, allowed_mime_types from storage.buckets where id in ('free-workbooks', 'free-workbook-pages') order by id`)).rows;
+  assert.deepEqual(buckets.map((b) => [b.id, b.public, Number(b.file_size_limit), b.allowed_mime_types]), [
+    ['free-workbook-pages', true, 2097152, ['image/jpeg']],
+    ['free-workbooks', true, 26214400, ['application/pdf']],
+  ]);
+  assert.equal((await db.query<{ public: boolean }>(`select public from storage.buckets where id = 'paid-workbooks'`)).rows[0].public, false);
+  await db.close();
+});
+
 // ---------------------------------------------------------------------------
 // Studio MFA (aal2), enrolment window, throttle and audit (migration 20261213000000)
 // ---------------------------------------------------------------------------
@@ -2845,5 +2862,147 @@ test('DL-ACTIVITY-01: PDF 저장 clicks — own verified attempt and session onl
   assert.equal(Number((await db.query<{ n: number }>(`select count(*)::int as n from public.download_save_events where attempt_id = $1`, [first])).rows[0].n), 50);
   // Still: no new attempt, and the order and attempts are unchanged.
   assert.equal(await snapshot(), before);
+  await db.close();
+});
+
+// ---- Migration 17: storefront language publication (Studio → 설정 → 언어 관리, DEC-086) ----
+
+test('LOCALES-01: migration 17 state check reads the expected values before and after; it needs nothing from migration 16', async () => {
+  const check = readFileSync(join(root, 'supabase/checks/storefront_locales_state.sql'), 'utf8');
+  const rowsCheck = readFileSync(join(root, 'supabase/checks/storefront_locales_rows.sql'), 'utf8');
+  const db = new PGlite();
+  await db.exec(stub);
+  for (const [index, sql] of migrations.entries()) if (migrationFiles[index] < '20261226000000') await db.exec(sql);
+  assert.ok(!migrationFiles.some((name) => name.startsWith('20261226')), 'migration 16 (refund settlement) is not part of this branch');
+  assert.deepEqual((await db.query(check)).rows[0], {
+    locales_table: false, locale_functions: 0, anon_reads_publication: false, anon_sets_locale: false, authenticated_sets_locale: false,
+    service_role_sets_locale: false, api_privileges_on_locales: false, korean_published: null,
+  });
+  for (const [index, sql] of migrations.entries()) if (migrationFiles[index].startsWith('20261227000000')) await db.exec(sql);
+  assert.deepEqual((await db.query(check)).rows[0], {
+    locales_table: true, locale_functions: 3, anon_reads_publication: true, anon_sets_locale: false, authenticated_sets_locale: true,
+    service_role_sets_locale: false, api_privileges_on_locales: false, korean_published: true,
+  });
+  const results = await db.exec(rowsCheck);
+  assert.deepEqual(results[0].rows, [
+    { locale: 'en', published: false, revision: 0, changed_by_operator: false },
+    { locale: 'ja', published: false, revision: 0, changed_by_operator: false },
+    { locale: 'ko', published: true, revision: 0, changed_by_operator: false },
+  ]);
+  assert.deepEqual(results[1].rows, []);
+  await db.close();
+});
+
+test('LOCALES-02: language publication: everyone reads it; only an MFA operator changes it; Korean stays public; stale and invalid changes are refused; every change is audited; nothing else changes', async () => {
+  const { db, as, one, operator, order, verifiedSession } = await fixture();
+  const staff = await operator();
+  const buyer = google(reader);
+  await order(buyer);
+  const untouched = async () => JSON.stringify(await Promise.all([
+    'select * from public.products order by slug', 'select * from public.asset_versions order by id', 'select * from public.consent_documents order by id',
+    'select * from public.consent_records order by id', 'select * from public.orders order by id', 'select * from public.download_attempts order by id',
+  ].map(async (sql) => (await db.query(sql)).rows)));
+  const baseline = await untouched();
+  const publication = async (who: Claims | null) => Object.fromEntries((await as<{ locale: string; published: boolean }>(who, 'select * from public.storefront_locale_publication()'))
+    .map((row) => [row.locale, row.published]));
+  const set = (who: Claims | null, locale: string | null, published: boolean | null, revision: number | null) =>
+    one<{ locale: string; published: boolean; revision: number; changed: boolean }>(who, 'select public.studio_storefront_locale_set($1, $2, $3)', [locale, published, revision]);
+  const audit = async () => (await db.query<{ actor: string; kind: string; detail: Record<string, unknown> }>(
+    `select actor, kind, detail from public.audit_events where kind like 'locale_%' order by id`)).rows;
+
+  // Everyone (anon, customer, operator) reads the same publication state: Korean only at first.
+  for (const who of [null, buyer, staff]) assert.deepEqual(await publication(who), { en: false, ja: false, ko: true });
+  // The table is out of reach for every API role, reading or writing.
+  for (const who of [null, buyer, staff]) await fails(as(who, 'select * from private.storefront_locales'), 'permission denied');
+  await fails(as(staff, `update private.storefront_locales set published = true where locale = 'en'`), 'permission denied');
+  // Studio read and change: anon has no privilege; customers, an aal1 session of the operator and a stranger's aal2 are refused in SQL.
+  await fails(as(null, 'select public.studio_storefront_locales()'), 'permission denied');
+  await fails(set(null, 'en', true, 0), 'permission denied');
+  const strangerFactor = randomUUID();
+  const strangerAal2 = await verifiedSession(other, strangerFactor);
+  for (const who of [buyer, google(admin), strangerAal2]) {
+    await fails(as(who, 'select public.studio_storefront_locales()'), 'CN_ADMIN_REQUIRED');
+    await fails(set(who, 'en', true, 0), 'CN_ADMIN_REQUIRED');
+  }
+  assert.deepEqual(await publication(null), { en: false, ja: false, ko: true });
+  assert.deepEqual(await audit(), []);
+
+  // The operator's view: every row, no change recorded yet.
+  const rows = await one<{ locale: string; published: boolean; revision: number; updated_by: unknown }[]>(staff, 'select public.studio_storefront_locales()');
+  assert.deepEqual(rows.map(({ locale, published, revision, updated_by }) => ({ locale, published, revision, updated_by })), [
+    { locale: 'en', published: false, revision: 0, updated_by: null },
+    { locale: 'ja', published: false, revision: 0, updated_by: null },
+    { locale: 'ko', published: true, revision: 0, updated_by: null },
+  ]);
+
+  // Publish English: public at once for everyone; one audit row with before/after; Japanese untouched.
+  assert.deepEqual(await set(staff, 'en', true, 0), { locale: 'en', published: true, revision: 1, changed: true });
+  for (const who of [null, buyer]) assert.deepEqual(await publication(who), { en: true, ja: false, ko: true });
+  let log = await audit();
+  assert.deepEqual(log, [{ actor: admin, kind: 'locale_published', detail: { locale: 'en', before: false, after: true, revision: 1 } }]);
+  const en = (await one<{ locale: string; updated_by: { id: string; email: string | null; name: string | null } }[]>(staff, 'select public.studio_storefront_locales()'))
+    .find((row) => row.locale === 'en')!;
+  assert.deepEqual(en.updated_by, { id: admin, name: null, email: 'admin@example.test' });
+
+  // The same value again changes nothing and writes no audit row; a stale revision is refused and changes nothing.
+  assert.deepEqual(await set(staff, 'en', true, 1), { locale: 'en', published: true, revision: 1, changed: false });
+  await fails(set(staff, 'en', false, 0), 'CN_LOCALE_STALE');
+  assert.equal((await publication(null)).en, true);
+  assert.equal((await audit()).length, 1);
+  // Japanese independently; then English off again.
+  assert.deepEqual(await set(staff, 'ja', true, 0), { locale: 'ja', published: true, revision: 1, changed: true });
+  assert.deepEqual(await publication(null), { en: true, ja: true, ko: true });
+  assert.deepEqual(await set(staff, 'en', false, 1), { locale: 'en', published: false, revision: 2, changed: true });
+  assert.deepEqual(await publication(null), { en: false, ja: true, ko: true });
+
+  // Korean can be neither unpublished nor changed, through the function or directly (owner SQL).
+  await fails(set(staff, 'ko', false, 0), 'CN_LOCALE_DEFAULT');
+  await fails(set(staff, 'ko', true, 0), 'CN_LOCALE_DEFAULT');
+  await fails(db.query(`update private.storefront_locales set published = false where locale = 'ko'`), 'storefront_locales_default_published');
+  await fails(db.query(`delete from private.storefront_locales where locale = 'ko'`), 'CN_LOCALE_DEFAULT');
+  await fails(db.query(`truncate private.storefront_locales`), 'CN_LOCALE_DEFAULT');
+  assert.equal((await publication(null)).ko, true);
+
+  // Invalid input: refused before anything is written.
+  for (const [locale, published, revision] of [[null, true, 0], ['', true, 0], ['EN', true, 0], ['en_US', true, 0], ['e', true, 0], ['en-', true, 0],
+    ["en'; drop table x; --", true, 0], ['x'.repeat(20), true, 0], ['en', null, 0], ['en', true, null], ['en', true, -1]] as [string | null, boolean | null, number | null][]) {
+    await fails(set(staff, locale, published, revision), 'CN_LOCALE_INVALID');
+  }
+  // A language the application adds later needs no migration: its row appears with the first change (revision 0 = no row yet).
+  assert.deepEqual(await set(staff, 'zh-Hans', true, 0), { locale: 'zh-Hans', published: true, revision: 1, changed: true });
+  assert.deepEqual(await publication(null), { en: false, ja: true, ko: true, 'zh-Hans': true });
+
+  log = await audit();
+  assert.deepEqual(log.map((row) => [row.kind, row.detail.locale, row.detail.before, row.detail.after]), [
+    ['locale_published', 'en', false, true], ['locale_published', 'ja', false, true], ['locale_unpublished', 'en', true, false], ['locale_published', 'zh-Hans', false, true],
+  ]);
+  assert.ok(log.every((row) => row.actor === admin));
+  // Audit rows stay append-only.
+  await fails(db.query(`update public.audit_events set detail = '{}' where kind like 'locale_%'`), 'CN_IMMUTABLE');
+  // Language publication never touched a product, file, notice, consent record, order or download.
+  assert.equal(await untouched(), baseline);
+  // A revoked grant ends the operator's power at once.
+  await db.query(`update public.admin_grants set revoked_at = now() where user_id = $1`, [admin]);
+  await fails(set(staff, 'en', true, 2), 'CN_ADMIN_REQUIRED');
+  await db.close();
+});
+
+test('LOCALES-03: privileges: the publication read is for everyone; the Studio functions only for signed-in callers (checked inside); helpers and the table for nobody', async () => {
+  const { db } = await fixture();
+  const can = async (role: string, fn: string) => (await db.query<{ ok: boolean }>(`select has_function_privilege($1, $2, 'execute') as ok`, [role, fn])).rows[0].ok;
+  for (const role of ['anon', 'authenticated']) assert.equal(await can(role, 'public.storefront_locale_publication()'), true, role);
+  for (const fn of ['public.studio_storefront_locales()', 'public.studio_storefront_locale_set(text, boolean, integer)']) {
+    assert.equal(await can('anon', fn), false, `anon ${fn}`);
+    assert.equal(await can('authenticated', fn), true, `authenticated ${fn}`);
+    assert.equal(await can('service_role', fn), false, `service_role ${fn}`);
+  }
+  for (const fn of ['private.storefront_locale_valid(text)', 'private.storefront_locales_guard()']) {
+    for (const role of ['anon', 'authenticated', 'service_role']) assert.equal(await can(role, fn), false, `${role} ${fn}`);
+  }
+  for (const role of ['anon', 'authenticated', 'service_role']) {
+    for (const p of ['select', 'insert', 'update', 'delete']) {
+      assert.equal((await db.query<{ ok: boolean }>(`select has_table_privilege($1, 'private.storefront_locales', $2) as ok`, [role, p])).rows[0].ok, false, `${role} ${p}`);
+    }
+  }
   await db.close();
 });

@@ -53,6 +53,16 @@ Notifications: queued, attempted, provider_accepted, delivered (only with trustw
 
 ## Purchase and download notices (DEC-060, session 31; migration 10 applied in production 2026-12-12, owner-reported)
 - **Route:** Studio → 설정 → 구매·다운로드 안내 (`/studio/settings/notices`), the fifth settings tab; `requireAdmin` before anything is read, every function re-checks in SQL. Local review copy: `/demo/studio/<populated|empty|error>/settings/notices` (synthetic versions, actions disabled).
+
+**Session 56 (DEC-086), implemented locally, migration 17 not applied:** Studio → 설정 → 언어 관리 (`/studio/settings/languages`).
+- **Rows:** one per storefront language, with native name, 공개 상태, 마지막 변경 (KST), 변경한 운영자, a preview link (new tab) and the 공개 설정 switch.
+- **Changing a language:** the switch only opens a confirmation that states the effect. 공개로 전환 / 비공개로 전환 sends the change with the revision seen, and a change made elsewhere meanwhile is refused.
+- **Korean:** 기본 언어 · 항상 공개, switch disabled.
+- **Access:** `requireAdmin` before anything is read; both functions re-check `require_admin()` in SQL. A previewed unpublished language is visible only to an MFA operator session and never cached.
+- **Audit:** 언어 공개 / 언어 비공개 전환.
+- **Missing migration:** before migration 17 the page explains it, and the site serves Korean only.
+- **Local review copy:** `/demo/studio/<populated|empty|error>/settings/languages` (synthetic rows, switches disabled).
+- **Runbook:** SUPABASE_SETUP §1.14.
 - **Per notice (구매 안내 / 다운로드 안내):** where it is shown, the active version (activation time, consent-record count) or “활성 버전 없음” with its effect (no order form / no downloads), and every version with status (활성 / 초안 / 보관), time, count and text fingerprint.
 - **Drafts:** 새 초안 (version id, title, body) or 이 문구로 새 초안 만들기 from any version; 초안 저장 replaces only a draft and only if its text did not change elsewhere; 초안 삭제 for drafts. Drafts are never shown to customers or acceptable. The side preview renders the exact customer components (order form notice, download notice) with the agreement line.
 - **Ready-made text (DEC-062, session 34):** an empty notice shows **기본 안내문 불러오기** (primary) and **직접 작성**; with versions, 새 초안 / 기본 안내문으로 새 초안; in the editor, 기본 안내문 불러오기 replaces title and body (confirmation if text was edited; empty id → suggested `<kind>-<Seoul date>[-n]`). Nothing is saved or activated by loading. Source: `lib/commerce/notice-templates.ts`.

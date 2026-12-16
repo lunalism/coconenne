@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
 import { KoreanSeriesPage, type FreeDownload } from '@/components/korean-series-page';
 import { koreanFreeAvailable } from '@/lib/delivery/korean-free-workbook';
-import { koreanFreeDownloadUrl, koreanFreeInline, koreanFreePages } from '@/lib/i18n/catalog/korean-free-pages';
+import { koreanFreeInline, koreanFreePages } from '@/lib/i18n/catalog/korean-free-pages';
 import { megabytesIn } from '@/lib/i18n/format';
 import { catalogMessages } from '@/lib/i18n/messages/catalog';
 import { koreanFreeEntry, koreanFreePath, koreanSeriesText } from '@/lib/i18n/catalog/korean-series';
@@ -24,10 +24,10 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 /**
- * Beautiful Korean Handwriting, the English-explained free beginner workbook. The owner's file exists (Base Lang = ENG,
- * v1.0, SHA-256 verified). Public distribution is not approved: only where local review access is on
- * (koreanFreeAvailable, decided per request on the server) does the English page offer the download and every page;
- * otherwise it says the free download is coming soon. Korean and Japanese pages describe the workbook only: the
+ * Beautiful Korean Handwriting, the English-explained free beginner workbook (owner file v1.1, SHA-256 verified by the
+ * catalog generator). Only where it is available (koreanFreeAvailable, decided per request on the server: published in
+ * public Storage, or local review) does the English page offer the download and every page; otherwise it says the free
+ * download is coming soon. Korean and Japanese pages describe the workbook only: the
  * Japanese-explained edition is planned (準備中) and is never replaced by this file.
  */
 export default async function KoreanFreeWorkbook() {
@@ -36,8 +36,8 @@ export default async function KoreanFreeWorkbook() {
   const locale = await currentLocale();
   const available = locale === 'en' ? await koreanFreeAvailable() : null;
   const download: FreeDownload | undefined = available ? {
-    url: koreanFreeDownloadUrl, size: megabytesIn(koreanFreeEntry.source.bytes),
-    pages: koreanFreePages(catalogMessages.en.koreanSeries, koreanSeriesText('en', koreanFreeEntry).title), inline: koreanFreeInline,
+    url: available.pdf, size: megabytesIn(koreanFreeEntry.source.bytes),
+    pages: koreanFreePages(catalogMessages.en.koreanSeries, koreanSeriesText('en', koreanFreeEntry).title, available.pageBase), inline: koreanFreeInline,
   } : undefined;
   return <KoreanSeriesPage locale={locale} entry={koreanFreeEntry} download={download} />;
 }

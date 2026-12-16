@@ -12,8 +12,13 @@ process.env.COCONENNE_TEST_DEMO_DIR = demoDir;
 const koreanFreeReview = { file: process.env.COCONENNE_KOREAN_FREE_REVIEW_FILE ?? '', pages: process.env.COCONENNE_KOREAN_FREE_REVIEW_PAGES ?? '' };
 delete process.env.COCONENNE_KOREAN_FREE_REVIEW_FILE;
 delete process.env.COCONENNE_KOREAN_FREE_REVIEW_PAGES;
-// Workers load this file again without the variables: keep the flag the runner set.
-if (koreanFreeReview.file && koreanFreeReview.pages) process.env.COCONENNE_TEST_KOREAN_FREE_REVIEW = '1';
+// Workers load this file again without the variables: keep the flag (and, for the Storage upload test I17, the two
+// paths under other names that no server reads) the runner set.
+if (koreanFreeReview.file && koreanFreeReview.pages) {
+  process.env.COCONENNE_TEST_KOREAN_FREE_REVIEW = '1';
+  process.env.COCONENNE_TEST_KOREAN_FREE_FILE = koreanFreeReview.file;
+  process.env.COCONENNE_TEST_KOREAN_FREE_PAGES = koreanFreeReview.pages;
+}
 
 // Browser (session 51): headless by default with Playwright's bundled chromium-headless-shell, which is not a macOS app
 // bundle and so never puts Chrome icons in the Dock. PW_CHANNEL=chrome opts into the installed Google Chrome (e.g.
@@ -51,6 +56,10 @@ export default defineConfig({
         SUPABASE_SECRET_KEY: 'sb_secret_mock', COCONENNE_SITE_URL: 'http://127.0.0.1:3277',
         // TEST ONLY: stands in for the public storage URL of the free workbook.
         COCONENNE_FREE_WORKBOOK_URL: 'http://127.0.0.1:54329/free/test-free-workbook.pdf',
+        // TEST ONLY: the English free workbook published in the mock's public Storage (tests/i18n.spec.ts I17; objects
+        // exist only after scripts/korean-free-upload.mjs uploads them there). Production-like: no review paths.
+        COCONENNE_KOREAN_FREE_URL: 'http://127.0.0.1:54329/storage/v1/object/public/free-workbooks/korean-handwriting-en/v1.1/COCONENNE_Korean_Handwriting_00_Free_v1.1.pdf',
+        COCONENNE_KOREAN_FREE_PAGES_URL: 'http://127.0.0.1:54329/storage/v1/object/public/free-workbook-pages/korean-handwriting-en/v1.1/',
         // TEST ONLY: visitor analytics on, against the mock's Umami stand-in (real tracker, local endpoints).
         COCONENNE_ANALYTICS_TRACKING: '1', UMAMI_SCRIPT_URL: 'http://127.0.0.1:54329/umami/script.js', UMAMI_HOST_URL: 'http://127.0.0.1:54329/umami',
         UMAMI_WEBSITE_ID: '4b7d2f1e-1c2b-4a5d-9e8f-0a1b2c3d4e5f', UMAMI_API_URL: 'http://127.0.0.1:54329/umami/v1', UMAMI_API_KEY: 'umami_test_key_0123456789',

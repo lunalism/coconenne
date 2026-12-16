@@ -37,7 +37,7 @@ export const editions = {
   'bimoji-ko': { id: 'bimoji-ko', series: 'bimoji', learning: 'ja', explanation: 'ko', pdfLanguages: ['ja', 'ko'], currency: 'KRW', status: 'sale' },
   /**
    * Beautiful Korean Handwriting + 365 Days of Beautiful Korean Handwriting: Korean handwriting, explained in
-   * English. 13 PDFs in the owner's folder (Base Lang = ENG, v1.0). Not registered as products; no price.
+   * English. 13 PDFs in the owner's folder (Base Lang = ENG: the free workbook v1.1, the 12 monthly issues v1.0). Not registered as products; no price.
    */
   'korean-handwriting-en': { id: 'korean-handwriting-en', series: 'korean-handwriting', learning: 'ko', explanation: 'en', pdfLanguages: ['ko', 'en'], currency: 'KRW', status: 'preview' },
   /** Japanese-explained edition of the Korean series. The owner's Base Lang = JPN folder is empty. */

@@ -1,7 +1,7 @@
 // Localized presentation of the Korean Handwriting series for the English and Japanese storefronts (i18n Phase 1).
 // Product content, kept apart from the interface dictionaries. Pure module (relative imports) for node --test.
 //
-// Facts (titles, months, pages, places) come from the owner's v1.0 English-edition catalog (lib/i18n/editions.ts).
+// Facts (titles, months, pages, places) come from the owner's English-edition catalog (v1.0; the free file is now v1.1) (lib/i18n/editions.ts).
 // Nothing here is a price, a download or a purchase: both editions are shown as not yet available.
 //   en: the English-explained edition (status preview: files exist, not registered or priced)
 //   ja: the Japanese-explained edition (status planned: no files), shown with the English edition's covers and an

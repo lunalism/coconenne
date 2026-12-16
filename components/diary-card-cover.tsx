@@ -8,13 +8,15 @@ import s from '@/app/site.module.css';
  * is not requested until the card is first hovered with a fine pointer or focused from the keyboard, then fades in
  * over the default once loaded (no broken-image flash, no layout shift: both sit in the same A4 frame) and fades out
  * when the pointer or focus leaves. Touch never previews: a tap follows the link. The link and its target are not
- * touched; this is a picture only. Without a preview it renders just the default cover.
+ * touched; this is a picture only. Without a preview it renders just the default cover. `data-preview-ready` is set
+ * once the listeners are attached (after hydration), so a test can wait for real interactivity instead of a delay.
  */
 export function DiaryCardCover({ src, preview, missing = '표지 준비 중' }: { src: string | null; preview: string | null; missing?: string }) {
   const frame = useRef<HTMLSpanElement>(null);
   const [armed, setArmed] = useState(false); // preview image requested
   const [loaded, setLoaded] = useState(false);
   const [active, setActive] = useState(false);
+  const [ready, setReady] = useState(false); // listeners attached
   useEffect(() => {
     const link = frame.current?.closest('a');
     if (!link || !preview) return;
@@ -28,7 +30,9 @@ export function DiaryCardCover({ src, preview, missing = '표지 준비 중' }: 
     link.addEventListener('pointerleave', leave);
     link.addEventListener('focus', focus);
     link.addEventListener('blur', off);
+    setReady(true);
     return () => {
+      setReady(false);
       link.removeEventListener('pointerenter', enter);
       link.removeEventListener('pointerleave', leave);
       link.removeEventListener('focus', focus);
@@ -36,7 +40,8 @@ export function DiaryCardCover({ src, preview, missing = '표지 준비 중' }: 
     };
   }, [preview]);
   if (!src) return <div className={s.coverMissing} role="img" aria-label={missing}>{missing}</div>;
-  return <span ref={frame} className={s.cardCover} data-preview={preview ? (active && loaded ? 'on' : 'off') : undefined}>
+  return <span ref={frame} className={s.cardCover} data-preview={preview ? (active && loaded ? 'on' : 'off') : undefined}
+    data-preview-ready={preview ? String(ready) : undefined}>
     <img className={`${s.coverImage} ${s.productCover}`} src={src} alt="" width={900} height={1273} loading="lazy" decoding="async" />
     {preview && armed && <img className={`${s.coverImage} ${s.productCover} ${s.cardPreview}`} src={preview} alt="" aria-hidden="true"
       width={900} height={1273} decoding="async" onLoad={() => setLoaded(true)} />}

@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { koreanFreeAvailable, koreanFreePageFile, pageImagePath } from '@/lib/delivery/korean-free-workbook';
+import { koreanFreePage, koreanFreeReview, pageImagePath } from '@/lib/delivery/korean-free-workbook';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -8,15 +8,16 @@ const notFound = () => new Response('Not found', { status: 404, headers: { 'Cach
 
 /**
  * One page image (p01.jpg … p83.jpg) or thumbnail (t01.jpg … t83.jpg) of the English-explained free workbook, for the
- * page viewer. Same gate as the PDF: 404 unless review access is on and the PDF is verified. Images are read from the
- * git-ignored review folder, never from `public/`, and are not cached by shared caches.
+ * page viewer (local review only). Same gate as the PDF: 404 unless review access is on, the PDF is verified and the
+ * images' manifest was rendered from that file. Images are read from the git-ignored review folder, never from
+ * `public/`, and are not cached by shared caches. Once published, the viewer loads them from public Storage instead.
  */
 export async function GET(_request: Request, { params }: { params: Promise<{ file: string }> }) {
-  const name = koreanFreePageFile((await params).file);
+  const name = koreanFreePage((await params).file);
   if (!name) return notFound();
-  const access = await koreanFreeAvailable();
-  if (!access) return notFound();
-  const path = pageImagePath(access.pages, name);
+  const review = await koreanFreeReview();
+  if (!review) return notFound();
+  const path = pageImagePath(review.pages, name);
   if (!path) return notFound();
   try {
     const body = await readFile(path);

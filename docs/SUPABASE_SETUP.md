@@ -276,6 +276,39 @@ No existing table, row, policy or function changes. Request and receipt events a
 
 **If it fails:** if the state file still shows the pre-check values, nothing changed; keep the error text. If it shows mixed values, do not re-run the file; send the output.
 
+### 1.14 Migration 17 (storefront language publication, Studio → 설정 → 언어 관리, DEC-086)
+**Not applied. Prepared on `feature/i18n-foundation` (session 56); run only with the release of that branch and the owner's go-ahead.**
+
+`supabase/migrations/20261227000000_storefront_locales.sql`. It adds:
+- `private.storefront_locales` (locale, published, revision, updated_at, updated_by). Seeded with Korean ON, English OFF and Japanese OFF. No API role can read or write the table. A check and a trigger keep Korean published and undeletable.
+- `public.storefront_locale_publication()`: locale and published only, for `anon` and `authenticated`. The storefront reads it with the publishable key over GET.
+- `public.studio_storefront_locales()` and `public.studio_storefront_locale_set(text, boolean, integer)`: for `authenticated` only. Each calls `private.require_admin()` (grant plus registered aal2 MFA), so a signed-in customer is refused in SQL.
+  - A change must name the revision it saw; otherwise `CN_LOCALE_STALE` and nothing changes.
+  - Every change writes one `audit_events` row, `locale_published` or `locale_unpublished`, with locale, before, after and revision.
+  - A language the application adds later needs no migration: its row is created by its first change.
+
+No existing table, row, policy or function changes.
+
+**Independent of migration 16 (refund settlement, `feature/refund-management`, unapplied).** 17 uses only objects from migrations 1–15 (`private.fail`, `private.require_admin`, `public.audit_events`, `auth.users`, `public.profiles`). Verified on a disposable PostgreSQL 17.12 cluster (`tests/postgres/studio-throttle.mjs` step M and an ordering run):
+- 15→16→17, 15→17→16 and 15→17 all apply.
+- The 17 state check is identical in every order, and so is 16's own state.
+
+**Ordering recommendation:**
+- The repository order stays 16 (`20261226…`) then 17 (`20261227…`). Neither file is renumbered.
+- Production applies migrations by hand in the SQL Editor, so 17 may be applied before 16 is released; 16 then still applies unchanged.
+- If anyone uses `supabase db push` instead, a 17-before-16 history needs `--include-all` for 16. Prefer the SQL Editor as with 1–15.
+- Any later localization migration gets a timestamp after both.
+
+**Compatibility with the deployed code (`0daee0f`):** the deployed code calls none of these functions, so applying 17 changes nothing visible. With the i18n release deployed **before** 17, every publication read fails (PGRST202) and the storefront safely serves Korean only, and Studio → 언어 관리 explains that migration 17 is missing. Applying 17 first is therefore not required, but it is the tidier order.
+
+1. **Pre-check (read-only):** `supabase/checks/storefront_locales_state.sql` → `false, 0, false, false, false, false, false, null`.
+2. **Apply:** run the migration file whole, once. If the pre-check showed anything else, stop.
+3. **Check (read-only):** the same file → `true, 3, true, false, true, false, false, true`. Then `supabase/checks/storefront_locales_rows.sql`: three rows, ko true, en false, ja false, all at revision 0 with no `updated_by`, and no language audit events.
+4. **Enable English (first production configuration B), only when the owner decides:** in Studio → 설정 → 언어 관리, switch English on and confirm. Not by SQL: the Studio action records the operator, audits the change and invalidates the storefront cache at once. A change made in SQL reaches `/en` and `/ja` at the next request, but Korean pages can show the old header for up to 60 s.
+5. **Rollback:** switch the language off in Studio; that is immediate and audited. To remove the feature entirely: `drop function public.studio_storefront_locale_set(text, boolean, integer); drop function public.studio_storefront_locales(); drop function public.storefront_locale_publication(); drop table private.storefront_locales; drop function private.storefront_locales_guard(); drop function private.storefront_locale_valid(text);`. The storefront then serves Korean only (read failure = Korean only). Audit rows stay.
+
+**If it fails:** if the state file still shows the pre-check values, nothing changed; keep the error text. If it shows mixed values, do not re-run the file; send the output.
+
 ## 2. Google Cloud OAuth client
 1. Google Cloud Console → **APIs & Services → OAuth consent screen**: user type External, app name `coconenne`, the owner's real support email and privacy policy URL, and scopes `openid`, `email`, `profile` only. Publish the app when ready. Testing mode limits sign-in to listed test users.
 2. **Credentials → Create credentials → OAuth client ID → Web application**:
@@ -365,6 +398,40 @@ The free workbook is not a product. Only with owner approval to publish it:
 2. Upload the distribution copy `Bimoji_Vol01_83p_Free_Optimized.pdf` (20,082,209 bytes, SHA-256 `418e2caf7a9a786eb887dd3dd80633072ada214f1ad46a5937d62a7af6103e3e`), for example as `bimoji-vol01-free-v1.pdf`. Never upload a paid issue here.
 3. Check the public URL: `curl -sI <url>` shows `content-length: 20082209`, and `curl -s <url> | shasum -a 256` matches.
 4. Set `COCONENNE_FREE_WORKBOOK_URL=<url>` in Vercel Production and redeploy. `/free-workbook` then shows a direct download link, and the footer says “무료 교정 워크북 배포 중”. The file never passes through Vercel.
+
+### 7.2 English free workbook (Beautiful Korean Handwriting v1.1; public, no login)
+Not done. Only after the owner approves publishing it; uploading is publication. Independent of language publication (§1.14): the files can be published while English is off, and the page only exists when English is on.
+
+- **Source:** `~/Documents/손글씨/한국어/Base Lang = ENG/COCONENNE_Korean_Handwriting_00_Free_v1.1.pdf`, 11,388,887 bytes, SHA-256 `76e6b37e29d3a8b3da543faf5d89385f7270dd8992e9ad53aed3903dc70d859f`, 83 pages. Never copied into Git or `public/`.
+- **Viewer images:** generated by `node scripts/korean-handwriting.mjs free` into the git-ignored `.coconenne/review/korean-handwriting-en-free/v1.1/pages/`: 83 pages at 1241 px plus 83 thumbnails, about 19 MB, with `manifest.json` recording each image's SHA-256 and the PDF they came from.
+- **Layout in Storage:** one folder per file version, never changed once published.
+  - `free-workbooks/korean-handwriting-en/v1.1/COCONENNE_Korean_Handwriting_00_Free_v1.1.pdf`
+  - `free-workbook-pages/korean-handwriting-en/v1.1/p01.jpg … p83.jpg, t01.jpg … t83.jpg`
+
+Steps:
+1. Run `supabase/drafts/free_workbook_bucket.sql`, if not already done (§7.1). Then run `supabase/drafts/free_workbook_pages_bucket.sql`: a public bucket, JPEG only, 2 MiB per image.
+2. Run `node scripts/korean-free-upload.mjs plan`. It checks every file locally against the catalog and the manifest and prints the two settings. Nothing is uploaded.
+3. Run `SUPABASE_URL=… SUPABASE_SECRET_KEY=… node scripts/korean-free-upload.mjs upload --confirm-publication`. The key is read from the environment only and is never printed or stored.
+   - The script uploads 167 objects (`Cache-Control: max-age=3600`) and never overwrites an existing one.
+   - It then downloads every object anonymously from its public address and compares the SHA-256. It also checks that `?download=` answers as an attachment with the original file name.
+   - If verification fails, do not set the variables. Remove the objects and upload again.
+4. Set `COCONENNE_KOREAN_FREE_URL` (the PDF's public URL) and `COCONENNE_KOREAN_FREE_PAGES_URL` (the `…/v1.1/` folder URL) in Vercel Production, then redeploy.
+   - The app accepts them only if both are https and name the catalog's current file and version. A v1.0 file or folder is refused, and the page says the download is coming soon.
+   - The download link and the viewer then point straight at Storage; no PDF or page image passes through a Vercel Function.
+   - The review routes `/api/free-workbook/korean-handwriting/**` stay 404 in production.
+5. Run `node scripts/korean-free-upload.mjs verify` at any time to re-check the public objects anonymously.
+
+Rollback:
+1. Unset the two variables and redeploy. The page then says “Free download coming soon”.
+2. Run `node scripts/korean-free-upload.mjs remove --confirm-removal` to delete this version's 167 objects.
+3. Browsers and the Storage CDN may keep serving a removed object for up to one hour (`max-age=3600`).
+
+A new file version, for example v1.2, means: regenerate the catalog (`node scripts/korean-handwriting.mjs catalog --catalog <product_catalog.json>`) and the images, upload them into a new `v1.2/` folder, switch both variables, redeploy, then remove v1.1.
+
+**Static promotional images (policy):**
+- **May stay in `public/`:** the cover (page 1, `public/covers/korean-handwriting-en-free.jpg`), the one interior sample (page 5, `public/previews/korean-handwriting/en-free.jpg`), and the 12 monthly covers and page-3 samples. They are promotional single pages, deployed with the site, and visible even while the workbook is unpublished.
+- **Never in `public/`:** the full page set and the PDF. The unit tests refuse any PDF or viewer page image in `public/`.
+- **Pending:** the owner's confirmation of rights to the cover artwork.
 
 ## 8. Logged-out tokens: what is enforced where
 - **Provider (Supabase Auth):** sign-out deletes the session row and revokes its refresh token, but an access token cannot be revoked before `exp` (default 1 hour). The Data API and Storage check only signature and expiry.

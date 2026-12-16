@@ -42,6 +42,14 @@ Logical model below. UUID internal keys; separate opaque customer-facing order n
 
 Migration 11 (DEC-061, applied in production 2026-12-12, owner-reported): `orders.payment_due_at` (UTC, `created_at + 24 h` by trigger), `cancelled_at`, `cancel_reason` (`customer` | `payment_expired` | `no_deposit`; required when cancelled); `public.payment_reviews` (operator-only, immutable: `no_deposit`, `late_deposit_reinstated`, `late_deposit_refund_due`, `late_deposit_refunded` with amount and internal evidence reference); `private.order_expiry_runs` (last scheduler run).
 
+## Storefront language publication (migration 17, DEC-086; not applied)
+- **Table `private.storefront_locales`:** `locale` (primary key, BCP 47-like code), `published`, `revision`, `updated_at` and `updated_by` (references `auth.users`, on delete set null).
+  - Seeded with ko on, en off and ja off. Korean cannot be unpublished or deleted.
+  - No API role has any privilege on the table.
+- **Reads:** `public.storefront_locale_publication()` (locale and published only, for `anon` and `authenticated`), and the Studio reader `public.studio_storefront_locales()`.
+- **Writes:** only `public.studio_storefront_locale_set(locale, published, revision)`. It requires MFA admin, checks the revision for optimistic concurrency, and writes an audit event.
+- **Independence:** product publication, orders, consent, downloads and refunds have no reference to this table. Disabling a language removes no purchase and changes no product.
+
 ## Integrity
 Financial confirmations and refund corrections are append-only ledger events, never history deletion.
 One transaction couples confirmation, entitlement activation, business event and outbox.

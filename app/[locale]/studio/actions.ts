@@ -1,10 +1,12 @@
 'use server';
 
-import { revalidatePath } from 'next/cache';
+import { revalidatePath, updateTag } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { cleanLabel } from '@/lib/admin/labels';
-import { productsReturnUrl, studioBase, studioOrderPath, studioPath, studioPaymentAccountsPath, studioNoticesPath, studioSecurityPath, studioSellerPath } from '@/lib/admin/paths';
+import { productsReturnUrl, studioBase, studioOrderPath, studioPath, studioPaymentAccountsPath, studioNoticesPath, studioSecurityPath, studioSellerPath, studioLanguagesPath } from '@/lib/admin/paths';
+import { languageChangeRequest, languageErrorCode, type LanguageChangeState } from '@/lib/admin/languages';
 import { requireAdmin } from '@/lib/auth/session';
+import { publicationTag } from '@/lib/i18n/publication';
 import { errorCode } from '@/lib/commerce/errors';
 import { isUuid } from '@/lib/commerce/labels';
 import { wonAmount } from '@/lib/commerce/readiness';
@@ -375,3 +377,25 @@ export async function activateNotice(_previous: NoticeActivateState, form: FormD
   return { status: 'activated', id: result.id, retired: result.retired };
 }
 
+/**
+ * Studio → 설정 → 언어 관리 (DEC-086): publish or unpublish one storefront language after the page's explicit
+ * confirmation. Full Studio authorization here and in SQL (public.studio_storefront_locale_set: grant + registered
+ * aal2 session, row lock, revision check, audit row). Korean is refused before the database is called and by the
+ * database itself. On a change, updateTag expires the cached publication read, so every page rendered after this
+ * action sees the new state (the proxy reads it fresh for /en and /ja anyway). Nothing else changes: products,
+ * prices, orders, downloads and libraries are independent of language publication.
+ */
+export async function setLanguagePublication(_previous: LanguageChangeState, form: FormData): Promise<LanguageChangeState> {
+  const { supabase } = await requireAdmin(studioLanguagesPath);
+  const request = languageChangeRequest(form);
+  if (!request.ok) return { status: 'error', code: request.code };
+  const { data, error } = await supabase.rpc('studio_storefront_locale_set', {
+    p_locale: request.locale, p_published: request.published, p_revision: request.revision,
+  });
+  if (error) return { status: 'error', code: languageErrorCode(error), locale: request.locale };
+  const result = data as { published?: unknown; changed?: unknown };
+  const published = result?.published === true;
+  if (result?.changed !== true) return { status: 'unchanged', locale: request.locale, published };
+  updateTag(publicationTag);
+  return { status: 'changed', locale: request.locale, published };
+}

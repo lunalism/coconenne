@@ -4,12 +4,13 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { nextCookie, safeNextPath } from '@/lib/auth/policy';
 import { localeOfPath, localePath } from '@/lib/i18n/config';
+import { servedLocalesNow } from '@/lib/i18n/publication';
 import { authCookieOptions, siteOrigin, supabaseConfig } from '@/lib/supabase/config';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 
 /** Starts Google OAuth (PKCE). Google is the only customer sign-in method. */
 export async function signInWithGoogle(form: FormData) {
-  const next = safeNextPath(form.get('next'));
+  const next = safeNextPath(form.get('next'), '/library', await servedLocalesNow());
   // Problems are shown on the sign-in page in the storefront language of the return path.
   const login = (query: string) => localePath(localeOfPath(next), `/login?${query}`);
   const origin = siteOrigin();

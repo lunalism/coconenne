@@ -671,3 +671,59 @@ Local only. Nothing committed or deployed; no Supabase or production change.
 **Layout:** English homepage and free page, review on and off, plus the open viewer. Chromium and WebKit; 1440, 1280, 1024, 768, 430, 390, 375 and 320 px.
 - No horizontal overflow and no broken image; Pretendard headings.
 - Screenshots: `/private/tmp/claude-501/s/748145829405/scratchpad/shots-enfree/`.
+
+## Language management in Studio and English release preparation (session 56, DEC-086, 2026-12-16)
+Worktree `feature/i18n-foundation` (upstream `origin/feature/i18n-foundation` at `687905c`). Nothing committed, pushed, deployed, applied or uploaded.
+
+**Automated:**
+- `pnpm typecheck` and `pnpm build`: pass.
+- `pnpm test`: 246/246.
+  - New: `tests/i18n-publication.test.ts` covers parsing, configurations A–D, configuration B on production, the operator selector rule, the proxy → render handoff with forged values, cache and tag wiring, and the 언어 관리 rows, request and errors.
+  - `tests/korean-free-workbook.test.ts` covers v1.1 facts, no v1.0 delivery references, the public Storage state, version refusal and the manifest match.
+  - `tests/i18n-catalog.test.ts` covers the diary fixture covers.
+  - `tests/database.test.ts` covers LOCALES-01..03 in PGlite and the page-image bucket draft.
+- `tests/postgres/studio-throttle.mjs` on a disposable PostgreSQL 17.12: ALL PASSED (22 checks). Step M: 25 simultaneous toggles give 1 applied, 22 stale and 2 unchanged, with 1 audit row; the public read never waits for the lock.
+- Migration ordering on the same cluster: 15→16→17, 15→17→16 and 15→17 all apply. The 17 state is `t,3,t,f,t,f,f,t` in each order, and the 16 state is identical with or without 17.
+- `pnpm exec playwright test` (Chromium, with the review variables set): 59 passed, 1 skipped (by design, the part of I16 that needs review access off).
+  - New: I17 (Storage upload, verify, direct links, byte-for-byte download, removal, all through `scripts/korean-free-upload.mjs` against the mock); I18 (Studio 언어 관리 with MFA, confirm and cancel, configurations A→B→D→C→A with nested 404s, operator preview `private, no-store`, audit, stale revision); I19 (read failure, missing function and malformed answer mean Korean only; forged internal header ignored; catalog unchanged).
+  - The first full run failed 7 tests:
+    - 5 were Studio settings pages at 360 px, overflowing 17 px from the sixth tab. Fixed: `.settingsTabs ul` wraps.
+    - DIARY-07: the TEST ONLY diary covers had the A4 ratio. Fixed: 3:4, like the real covers.
+    - DIARY-04: the operator's Korean pages showed the language selector for operator-only previews. Fixed: the selector lists public languages, local-review previews and the current page's language only.
+  - The re-run was green, and DIARY-04 now waits for `data-preview-ready` instead of guessing a delay.
+- WebKit, `tests/i18n.spec.ts`: 18 passed, 1 skipped (same by-design skip). DIARY-04 cannot run in WebKit: its existing operator helper grants a Chromium-only clipboard permission (`clipboard-write`), which is unrelated to this change.
+
+**English free workbook v1.1** (`~/Documents/손글씨/한국어/Base Lang = ENG/COCONENNE_Korean_Handwriting_00_Free_v1.1.pdf`, read only):
+- **File:** 11,388,887 bytes, SHA-256 `76e6b37e29d3a8b3da543faf5d89385f7270dd8992e9ad53aed3903dc70d859f`. 83 A4 pages, not encrypted.
+- **Bookmarks:** the same 20 as v1.0. New in v1.1: 19 internal links on page 2, to pages 3, 5, 7, 14, 19, 22, 28, 34, 40, 44, 48, 54, 60, 64, 68, 72, 75, 78 and 81.
+- **Changes from v1.0** (900 px page comparison): pages 6 (“Common block shapes”), 49, 50, 54, 55, 60, 64, 65, 68 and 69.
+- **Regenerated assets:** `node scripts/korean-handwriting.mjs catalog` changed only the free entry: file, version 1.1, bytes and SHA-256, plus the catalog's “and diary writing” topic wording. `… free` rendered 166 images (19.3 MB) and `manifest.json`, the cover (page 1) and the sample (page 5).
+- **Download checks:** the review download from 3303 and the I15 and I17 downloads are byte-identical to the source. All 83 pages show in the viewer (1241 px).
+- **Source:** the owner's PDF is unchanged (SHA-256 checked before and after rendering).
+
+**English monthly workbooks (v1.0):**
+- All 12 files match the catalog in SHA-256, bytes, pages (95, 86, 95, 92, 95, 92, 95, 95, 92, 95, 92, 95) and month.
+- Image matching: every cover is page 1 (distance about 1.4–2.0, next best at least 44), and every interior sample is page 3 (about 1.4, against at least 2.9). The free sample is page 5.
+- They remain preview-only, with no price, purchase or download.
+
+**Diary cover review finding:** the earlier fixtures gave each colour one real cover, so a 1-year dated diary showed the 6-month undated oatmeal cover. That was a fixture-only fault: in production, each product renders its own `cover_path`, and an edition card uses a member of that same edition. Fixtures now use the exact real cover or a TEST ONLY cover of their own (unit test).
+
+**Layout sweep** (`/private/tmp/claude-501/s/748145829405/scratchpad/s56-sweep.mjs`, 272 page loads):
+- **Scope:**
+  - configurations A–D, set through Studio on the production-like server 3302: the Korean home, `/en` and `/ja` (open or 404 as configured), and 언어 관리 itself;
+  - the English free workbook v1.1 and its viewer on 3303.
+- **Browsers and widths:** Chromium and WebKit; 1440, 1280, 1024, 768, 430, 390, 375 and 320 px.
+- **Result:**
+  - no horizontal overflow;
+  - every selector matches the configuration (none for A);
+  - Pretendard for Korean and English, Klee One for Japanese.
+- **False positive:** the only flagged items are the closed cover-zoom dialogs on the English and Japanese homes, whose images get a `src` only when opened (Phase 1 design).
+- **Screenshots:** `/private/tmp/claude-501/s/748145829405/scratchpad/shots-s56/` (76 files).
+
+**Owner acceptance (manual, 2026-12-16):** the owner tested Studio → 설정 → 언어 관리 hands-on on the local production-like server.
+- **Setup:** port 3302, mock Supabase, the synthetic operator signed in with Google and a disposable TEST ONLY authenticator (normal MFA prompt).
+- **Starting point:** Korean ON, English OFF, Japanese OFF.
+- **What was tested:** switching English and Japanese on and off independently, with the confirmation step, against the storefront.
+- **Result:** accepted.
+
+**Not verified:** a real Supabase project, real Storage buckets, a Vercel deployment (cross-instance data cache invalidation by `updateTag`), real phones.

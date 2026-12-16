@@ -25,19 +25,21 @@ export const studioOrderPath = (id: string) => {
 };
 const orderPathPattern = /^\/studio\/orders\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
 
-/** Studio settings: security (authenticators), payment accounts, product categories, seller/support details and notices. /studio/settings opens security. */
+/** Studio settings: security (authenticators), payment accounts, product categories, seller/support details, notices and storefront languages. /studio/settings opens security. */
 export const studioSettingsPath = `${studioBase}/settings`;
 export const studioSecurityPath = `${studioSettingsPath}/security`;
 export const studioPaymentAccountsPath = `${studioSettingsPath}/payment-accounts`;
 export const studioCategoriesPath = `${studioSettingsPath}/categories`;
 export const studioSellerPath = `${studioSettingsPath}/seller`;
 export const studioNoticesPath = `${studioSettingsPath}/notices`;
+export const studioLanguagesPath = `${studioSettingsPath}/languages`;
 export const studioSettingsPages = [
   { key: 'security', name: '보안' },
   { key: 'payment-accounts', name: '입금 계좌' },
   { key: 'categories', name: '상품 분류' },
   { key: 'seller', name: '판매자·고객지원' },
   { key: 'notices', name: '구매·다운로드 안내' },
+  { key: 'languages', name: '언어 관리' },
 ] as const;
 /** Settings tabs under `base` (/studio or /demo/studio). */
 export const settingsNavFor = (base: string) => studioSettingsPages.map(({ key, name }) => ({ href: `${base}/settings/${key}`, name }));
@@ -58,7 +60,8 @@ export const studioNav = studioNavFor(studioBase);
 /** A studio page to return to after the second-factor step (fixed pages or one order by id); anything else falls back to /studio. */
 export function safeStudioPath(value: unknown): string {
   if (typeof value !== 'string') return studioBase;
-  if (value === studioSecurityPath || value === studioPaymentAccountsPath || value === studioCategoriesPath || value === studioSellerPath || value === studioNoticesPath) return value;
+  if (value === studioSecurityPath || value === studioPaymentAccountsPath || value === studioCategoriesPath || value === studioSellerPath || value === studioNoticesPath
+    || value === studioLanguagesPath) return value;
   if (value === `${studioPath('products')}/new` || value === `${studioPath('products')}/bulk` || value === `${studioPath('products')}/series`) return value;
   // One product's edit route (a slug, never one of the fixed pages above), so a reload or a new login reopens its drawer.
   if (/^\/studio\/products\/[a-z0-9-]{1,63}$/.test(value) && !['new', 'bulk', 'series'].includes(value.slice('/studio/products/'.length))) return value;

@@ -8,7 +8,7 @@ import { safeNextPath } from '@/lib/auth/policy';
 import { getSession } from '@/lib/auth/session';
 import { demoEnabled } from '@/lib/demo/mode';
 import { defaultLocale, localePath } from '@/lib/i18n/config';
-import { currentMessages } from '@/lib/i18n/server';
+import { currentAvailability, currentMessages } from '@/lib/i18n/server';
 import { siteOrigin, supabaseConfig } from '@/lib/supabase/config';
 import s from '@/app/site.module.css';
 
@@ -28,7 +28,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
   };
   const query = await searchParams;
   // Signing in from another language returns to that language's page (same account, same library).
-  const next = safeNextPath(query.next, localePath(locale, '/library'));
+  const next = safeNextPath(query.next, localePath(locale, '/library'), (await currentAvailability()).served);
   if (await getSession()) redirect(next);
   const ready = !!supabaseConfig() && !!siteOrigin();
   const problem = query.error ? problems[query.error] ?? problems.oauth : undefined;

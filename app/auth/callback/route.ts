@@ -2,6 +2,7 @@ import { cookies } from 'next/headers';
 import type { NextRequest } from 'next/server';
 import { seeOther } from '@/lib/auth/http';
 import { localeOfPath, localePath } from '@/lib/i18n/config';
+import { servedLocalesNow } from '@/lib/i18n/publication';
 import { nextCookie, safeNextPath } from '@/lib/auth/policy';
 import { verifiedViewer } from '@/lib/auth/session';
 import { siteOrigin } from '@/lib/supabase/config';
@@ -21,7 +22,7 @@ export async function GET(request: NextRequest) {
   if (!origin || !supabase) return seeOther('/login?error=unconfigured');
   const params = request.nextUrl.searchParams;
   const jar = await cookies();
-  const next = safeNextPath(jar.get(nextCookie)?.value);
+  const next = safeNextPath(jar.get(nextCookie)?.value, '/library', await servedLocalesNow());
   jar.delete({ name: nextCookie, path: '/auth/callback' });
   const login = (query: string) => localePath(localeOfPath(next), `/login?${query}`);
   const code = params.get('code');

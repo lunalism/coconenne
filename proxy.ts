@@ -1,28 +1,63 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
-import { loadLocaleAvailability } from '@/lib/i18n/availability';
-import { localeCookie } from '@/lib/i18n/config';
+import { encodeForwardedPublication, forwardedPublicationHeader, loadLocaleAvailability, resolveAvailability, type LocaleAvailability, type LocalePublication } from '@/lib/i18n/availability';
+import { defaultLocale, isLocale, localeCookie, pathLocale, type Locale } from '@/lib/i18n/config';
+import { publicationSource } from '@/lib/i18n/publication';
 import { routeRequest } from '@/lib/i18n/routing';
 import { authCookieOptions, supabaseConfig } from '@/lib/supabase/config';
 
 /**
  * 1. Locale routing (lib/i18n/routing.ts): existing Korean URLs are served from the internal /ko page tree without
  *    changing the browser URL; /ko/… is redirected to the unprefixed URL; /en and /ja are served only when
- *    public or previewed by this request (lib/i18n/availability.ts), nested paths included. No redirect from Accept-Language or location. Rewrites and redirects are built from `request.url`
- *    as received (next.config.ts sets `skipProxyUrlNormalize`): Next.js would otherwise rename a 127.0.0.1 host to
- *    `localhost`, which a local `next start --hostname 127.0.0.1` then treats as an external origin and proxies back
- *    to itself (the /ko canonical redirect then loops). The rewrite keeps the original query, so client navigation
- *    caches each filtered page under its own search string.
- * 2. Refreshes an expiring Supabase session and writes the rotated cookies, since Server Components cannot set
+ *    public or previewed by this request (lib/i18n/availability.ts), nested paths included. No redirect from
+ *    Accept-Language or location. Rewrites and redirects are built from `request.url` as received (next.config.ts
+ *    sets `skipProxyUrlNormalize`): Next.js would otherwise rename a 127.0.0.1 host to `localhost`, which a local
+ *    `next start --hostname 127.0.0.1` then treats as an external origin and proxies back to itself (the /ko
+ *    canonical redirect then loops). The rewrite keeps the original query, so client navigation caches each filtered
+ *    page under its own search string.
+ * 2. Language publication (DEC-086): only a request that asks for a non-default language (/en…, /ja…, or the home
+ *    page with a saved choice) reads the publication setting, fresh from the database (lib/i18n/publication.ts), so a
+ *    change made in Studio applies at the next request. Korean pages never wait for it. When the language is not
+ *    public and the visitor has a session, the database decides whether this is a Studio operator with verified MFA
+ *    (public.is_admin()); only then is the unpublished language served, as a private, uncached preview. A failed
+ *    read means Korean only.
+ * 3. Refreshes an expiring Supabase session and writes the rotated cookies, since Server Components cannot set
  *    cookies. This is not an authorization layer: pages, server actions and route handlers verify the session
  *    themselves (lib/auth/session.ts) and the database re-checks every mutation.
  */
 export async function proxy(request: NextRequest) {
-  const availability = await loadLocaleAvailability();
-  const decision = routeRequest(request.nextUrl.pathname, {
-    enabled: availability.served,
-    preferred: request.cookies.get(localeCookie)?.value,
+  const settings = supabaseConfig();
+  // Rotated session cookies, collected from every Supabase call below and written onto the final response.
+  const rotated: { name: string; value: string; options: Parameters<NextResponse['cookies']['set']>[2] }[] = [];
+  const rotatedHeaders: Record<string, string> = {};
+  let client: ReturnType<typeof createServerClient> | null = null;
+  const supabase = () => client ??= createServerClient(settings!.url, settings!.publishableKey, {
+    cookieOptions: authCookieOptions(),
+    cookies: {
+      getAll: () => request.cookies.getAll(),
+      setAll(list, headers) {
+        for (const { name, value, options } of list) {
+          request.cookies.set(name, value);
+          rotated.push({ name, value, options });
+        }
+        Object.assign(rotatedHeaders, headers ?? {});
+      },
+    },
   });
+
+  const preferred = request.cookies.get(localeCookie)?.value;
+  const { availability, fresh } = await requestAvailability(request, preferred, settings ? supabase : null);
+  const decision = routeRequest(request.nextUrl.pathname, { enabled: availability.served, preferred });
+  // While this request may see an unpublished language, no response may be stored by a shared cache: a preview
+  // render must never be served to the public, nor a public page shown in place of a preview.
+  const privateResponse = availability.preview.length > 0;
+  const finish = (response: NextResponse) => {
+    for (const { name, value, options } of rotated) response.cookies.set(name, value, options);
+    for (const [key, value] of Object.entries(rotatedHeaders)) response.headers.set(key, value);
+    if (privateResponse) response.headers.set('Cache-Control', 'private, no-store');
+    return response;
+  };
+
   if (decision.kind === 'redirect') {
     // Same origin by construction: only the pathname changes; the query is kept (minus Next's internal `_rsc`
     // marker) and the browser keeps the fragment.
@@ -32,38 +67,58 @@ export async function proxy(request: NextRequest) {
     const response = NextResponse.redirect(target, decision.status);
     // The home redirect follows the visitor's own saved choice: never cache it.
     if (decision.status === 307) response.headers.set('Cache-Control', 'private, no-store');
-    return response;
+    return finish(response);
   }
-  // Internal rewrite target: the same URL (host, query) with the page-tree pathname.
-  const rewrite = decision.kind === 'rewrite' ? new URL(request.url) : null;
-  if (rewrite && decision.kind === 'rewrite') rewrite.pathname = decision.pathname;
-  // Forwarded request headers, rebuilt on each call so cookies refreshed below are included.
-  const respond = () => {
-    const init = { request: { headers: new Headers(request.headers) } };
-    const response = rewrite ? NextResponse.rewrite(rewrite, init) : NextResponse.next(init);
-    // While this request may see an unpublished language, no page may be stored by a shared cache: a preview
-    // render must never be served to the public, nor a public page shown in place of a preview.
-    if (availability.preview.length > 0) response.headers.set('Cache-Control', 'private, no-store');
-    return response;
-  };
+  if (settings && decision.session) await supabase().auth.getClaims();
+  // Internal rewrite target: the same URL (host, query) with the page-tree pathname. The forwarded request headers
+  // are built after every Supabase call above, so refreshed cookies reach the page.
+  // The publication answer read here goes along, so the render decides as this proxy did (never a client's copy).
+  const forwarded = new Headers(request.headers);
+  forwarded.delete(forwardedPublicationHeader);
+  if (fresh) forwarded.set(forwardedPublicationHeader, encodeForwardedPublication(availability));
+  const init = { request: { headers: forwarded } };
+  if (decision.kind === 'rewrite') {
+    const rewrite = new URL(request.url);
+    rewrite.pathname = decision.pathname;
+    return finish(NextResponse.rewrite(rewrite, init));
+  }
+  return finish(NextResponse.next(init));
+}
 
-  const settings = supabaseConfig();
-  if (!settings || !decision.session) return respond();
-  let response = respond();
-  const supabase = createServerClient(settings.url, settings.publishableKey, {
-    cookieOptions: authCookieOptions(),
-    cookies: {
-      getAll: () => request.cookies.getAll(),
-      setAll(list, headers) {
-        for (const { name, value } of list) request.cookies.set(name, value);
-        response = respond();
-        for (const { name, value, options } of list) response.cookies.set(name, value, options);
-        for (const [key, value] of Object.entries(headers ?? {})) response.headers.set(key, value);
-      },
-    },
-  });
-  await supabase.auth.getClaims();
-  return response;
+/** The non-default language this request asks for: its path prefix, or a saved choice on the home page. */
+function requestedLocale(request: NextRequest, preferred: string | undefined): Locale | null {
+  const prefixed = pathLocale(request.nextUrl.pathname);
+  if (prefixed) return prefixed;
+  if (request.nextUrl.pathname === '/' && isLocale(preferred) && preferred !== defaultLocale) return preferred;
+  return null;
+}
+
+const hasSessionCookie = (request: NextRequest) => request.cookies.getAll().some(({ name }) => name.startsWith('sb-') && name.includes('-auth-token'));
+
+async function requestAvailability(request: NextRequest, preferred: string | undefined,
+  supabase: (() => ReturnType<typeof createServerClient>) | null): Promise<{ availability: LocaleAvailability; fresh: boolean }> {
+  const wanted = requestedLocale(request, preferred);
+  // Korean is always public: a Korean page needs no publication read (only this deployment's preview languages,
+  // which decide the private cache header).
+  if (!wanted) return { availability: resolveAvailability([]), fresh: false };
+  const loaded = await loadLocaleAvailability(publicationSource('fresh'));
+  if (loaded.served.includes(wanted) || !supabase || !hasSessionCookie(request)) return { availability: loaded, fresh: true };
+  if (!(await isOperator(supabase()))) return { availability: loaded, fresh: true };
+  // An MFA operator: every configured language, on top of the same publication answer (Korean-only if it failed).
+  const publications: LocalePublication[] | null = loaded.source === 'fallback' ? null : loaded.public.map((locale) => ({ locale, published: true }));
+  return { availability: resolveAvailability(publications, { operator: true }, loaded.source), fresh: true };
+}
+
+/** The database's full Studio check for this session (grant + aal2 + approved, registered factor). Errors mean no. */
+async function isOperator(client: ReturnType<typeof createServerClient>): Promise<boolean> {
+  try {
+    const { data: claims } = await client.auth.getClaims();
+    if (!claims?.claims) return false;
+    const { data, error } = await client.rpc('is_admin');
+    return !error && data === true;
+  } catch {
+    return false;
+  }
 }
 
 export const config = {

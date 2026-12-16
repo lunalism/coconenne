@@ -75,15 +75,29 @@ export async function studioAccess(supabase: Client): Promise<StudioAccess> {
  * aal2-only is_admin(). Any error means false (fail closed). React cache() is per request, so
  * the answer is never shared between users; only the boolean leaves this function.
  */
-export const hasStudioGrant = cache(async (): Promise<boolean> => {
+export const hasStudioGrant = cache(async (): Promise<boolean> => (await viewerStudioAccess())?.granted === true);
+
+/**
+ * The signed-in visitor's own Studio state for this render (one public.studio_access call per request, shared by the
+ * header link and the language preview), or null when signed out or on any error.
+ */
+const viewerStudioAccess = cache(async (): Promise<StudioAccess | null> => {
   const session = await getSession().catch(() => null);
-  if (!session) return false;
+  if (!session) return null;
   try {
-    return (await studioAccess(session.supabase)).granted === true;
+    return await studioAccess(session.supabase);
   } catch {
-    return false;
+    return null;
   }
 });
+
+/**
+ * Operator preview of unpublished storefront languages (DEC-086): true only when the database's full Studio check
+ * passes for this request's verified session (public.is_admin(), reported as studio_access().admin: grant + aal2
+ * session upgraded with an approved factor and registered by the app). Never from a query parameter, cookie flag or
+ * other client value. Any error means false. Pages rendered with it are private (proxy.ts sets no-store).
+ */
+export const operatorPreview = cache(async (): Promise<boolean> => (await viewerStudioAccess())?.admin === true);
 
 /**
  * Operator gate for every /studio page and server action. The database decides
