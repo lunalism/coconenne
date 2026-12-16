@@ -4,7 +4,7 @@ import { Button } from '@mantine/core';
 import { useRouter } from 'next/navigation';
 import { useId, useState } from 'react';
 import { useEditDrawer } from '@/components/studio-drawer';
-import { finishUpload, prepareUpload } from '@/app/studio/products/actions';
+import { finishUpload, prepareUpload } from '@/app/[locale]/studio/products/actions';
 import { uploadFailure } from '@/lib/admin/batch';
 import { coverIssue, pdfIssue } from '@/lib/admin/products';
 import { errorMessage } from '@/lib/commerce/errors';

@@ -1,6 +1,7 @@
 import { cookies } from 'next/headers';
 import type { NextRequest } from 'next/server';
 import { seeOther } from '@/lib/auth/http';
+import { localeOfPath, localePath } from '@/lib/i18n/config';
 import { nextCookie, safeNextPath } from '@/lib/auth/policy';
 import { verifiedViewer } from '@/lib/auth/session';
 import { siteOrigin } from '@/lib/supabase/config';
@@ -12,6 +13,7 @@ import { createSupabaseServerClient } from '@/lib/supabase/server';
  * OAuth session, then redirects only to an allowlisted relative path on the
  * configured site origin. The path comes from the short-lived cn_auth_next
  * cookie, never from the callback URL, so the redirect URL stays exact.
+ * Problems return to the sign-in page in the storefront language of that path.
  */
 export async function GET(request: NextRequest) {
   const origin = siteOrigin();
@@ -21,13 +23,14 @@ export async function GET(request: NextRequest) {
   const jar = await cookies();
   const next = safeNextPath(jar.get(nextCookie)?.value);
   jar.delete({ name: nextCookie, path: '/auth/callback' });
+  const login = (query: string) => localePath(localeOfPath(next), `/login?${query}`);
   const code = params.get('code');
-  if (!code || params.has('error')) return seeOther(`/login?error=oauth&next=${encodeURIComponent(next)}`);
+  if (!code || params.has('error')) return seeOther(login(`error=oauth&next=${encodeURIComponent(next)}`));
   const { error } = await supabase.auth.exchangeCodeForSession(code);
-  if (error) return seeOther(`/login?error=exchange&next=${encodeURIComponent(next)}`);
+  if (error) return seeOther(login(`error=exchange&next=${encodeURIComponent(next)}`));
   if (!await verifiedViewer(supabase)) {
     await supabase.auth.signOut({ scope: 'local' });
-    return seeOther('/login?error=google_only');
+    return seeOther(login('error=google_only'));
   }
   return seeOther(next);
 }

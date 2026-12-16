@@ -1,11 +1,13 @@
 import { Suspense } from 'react';
 import { priceLabel } from '@/components/storefront';
 import { saleState } from '@/lib/commerce/sale';
+import { defaultLocale, type Locale } from '@/lib/i18n/config';
+import { catalogMessages } from '@/lib/i18n/messages/catalog';
 import s from '@/app/site.module.css';
 
-async function Price({ slug }: { slug: string }) {
+async function Price({ slug, locale }: { slug: string; locale: Locale }) {
   const { prices } = await saleState(); // React cache: one products query per request
-  return <>{priceLabel(prices.get(slug))}</>;
+  return <>{priceLabel(prices.get(slug), locale)}</>;
 }
 
 /**
@@ -13,6 +15,6 @@ async function Price({ slug }: { slug: string }) {
  * for the products query (no layout shift: the text stays on its line). Status codes are unaffected:
  * pages decide 404/redirects before any Suspense boundary.
  */
-export function IssuePrice({ slug }: { slug: string }) {
-  return <Suspense fallback={<span className={s.loadingText} data-loading="price">가격 확인 중</span>}><Price slug={slug} /></Suspense>;
+export function IssuePrice({ slug, locale = defaultLocale }: { slug: string; locale?: Locale }) {
+  return <Suspense fallback={<span className={s.loadingText} data-loading="price">{catalogMessages[locale].common.priceLoading}</span>}><Price slug={slug} locale={locale} /></Suspense>;
 }

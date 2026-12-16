@@ -2,6 +2,8 @@
 
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
+import { defaultLocale, type Locale } from '@/lib/i18n/config';
+import { messages } from '@/lib/i18n/messages';
 import s from '@/app/site.module.css';
 
 /** Wait this long before showing anything, so fast (prefetched) navigations never flash. */
@@ -22,7 +24,7 @@ const here = () => `${window.location.pathname}${window.location.search}`;
  * Indeterminate by design: no fake percentage and no completion timers. Respects reduced motion (CSS).
  * Announced once per navigation through a polite status region; skeletons are aria-hidden.
  */
-export function NavigationProgress() {
+export function NavigationProgress({ locale = defaultLocale }: { locale?: Locale }) {
   const pathname = usePathname();
   const search = useSearchParams();
   const [visible, setVisible] = useState(false);
@@ -66,6 +68,6 @@ export function NavigationProgress() {
 
   return <>
     <div className={s.navProgress} data-nav-progress data-visible={visible ? 'true' : undefined} aria-hidden="true"><span /></div>
-    <p className={s.srOnly} role="status" aria-live="polite" data-nav-status>{visible ? '페이지를 불러오는 중입니다.' : ''}</p>
+    <p className={s.srOnly} role="status" aria-live="polite" data-nav-status>{visible ? messages[locale].shell.loading : ''}</p>
   </>;
 }

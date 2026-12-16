@@ -3,22 +3,25 @@
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { nextCookie, safeNextPath } from '@/lib/auth/policy';
+import { localeOfPath, localePath } from '@/lib/i18n/config';
 import { authCookieOptions, siteOrigin, supabaseConfig } from '@/lib/supabase/config';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 
 /** Starts Google OAuth (PKCE). Google is the only customer sign-in method. */
 export async function signInWithGoogle(form: FormData) {
   const next = safeNextPath(form.get('next'));
+  // Problems are shown on the sign-in page in the storefront language of the return path.
+  const login = (query: string) => localePath(localeOfPath(next), `/login?${query}`);
   const origin = siteOrigin();
   const settings = supabaseConfig();
   const supabase = await createSupabaseServerClient();
-  if (!origin || !settings || !supabase) redirect('/login?error=unconfigured');
+  if (!origin || !settings || !supabase) redirect(login('error=unconfigured'));
   // Exact redirect URL (no query): the return path travels in an HttpOnly cookie.
   (await cookies()).set(nextCookie, next, { ...authCookieOptions(), path: '/auth/callback', maxAge: 600 });
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider: 'google',
     options: { redirectTo: new URL('/auth/callback', origin).toString() },
   });
-  if (error || !data.url || new URL(data.url).origin !== settings.url) redirect('/login?error=oauth');
+  if (error || !data.url || new URL(data.url).origin !== settings.url) redirect(login('error=oauth'));
   redirect(data.url);
 }

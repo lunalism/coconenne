@@ -2,7 +2,7 @@
 // A product belongs to a series only when an operator assigned it (products.series). Each member stays its own
 // sellable product: this module only decides how published members are offered together. It receives only
 // public catalog rows (published products), so it never sees drafts, private details or file data.
-import { colourLabel, diaryColours, diaryLineup, durationLabel } from './diary.ts';
+import { diaryColours, diaryLineup, koDiaryWords, type DiaryWords } from './diary.ts';
 import type { SaleItem } from './readiness.ts';
 
 /** Series this site knows how to present. Members of an unknown series code are shown as separate products. */
@@ -39,9 +39,10 @@ export function periodLabel(choice: Choice) {
   return choice.yearTo !== null && choice.yearTo !== choice.yearFrom ? `${choice.yearFrom}–${choice.yearTo}` : `${choice.yearFrom}`;
 }
 /** “2027 날짜형” or “만년형”. */
-export const formatLabel = (choice: Choice) => (choice.dated ? `${periodLabel(choice)} 날짜형` : '만년형');
-/** “하루를 모으는 다이어리 1년 · 2027 날짜형”, “… 1년 · 만년형”. */
-export const editionName = (seriesName: string, choice: Choice) => `${seriesName} ${durationLabel(choice.months)} · ${formatLabel(choice)}`;
+export const formatLabel = (choice: Choice, words: DiaryWords = koDiaryWords) => (choice.dated ? words.datedPeriod(periodLabel(choice)) : words.undated);
+/** “하루를 모으는 다이어리 1년 · 2027 날짜형”, “… 1년 · 만년형”. `series` is the series code. */
+export const editionName = (series: string, choice: Choice, words: DiaryWords = koDiaryWords) =>
+  words.edition(words.series[series] ?? knownSeries[series]?.name ?? series, words.duration(choice.months), formatLabel(choice, words));
 /** One customer-facing product of a series: everything but the colour. */
 export const editionKey = (series: string, choice: Choice) => `${series}|${choice.months}|${formatKey(choice)}`;
 const choiceKey = (choice: Choice) => `${choice.months}|${formatKey(choice)}|${choice.colour}`;
@@ -75,9 +76,9 @@ export function priceRange(items: readonly SaleItem[]): { min: number; max: numb
   const prices = items.filter((item) => item.orderable && item.price !== null).map((item) => item.price as number);
   return prices.length ? { min: Math.min(...prices), max: Math.max(...prices) } : null;
 }
-const priceText = (items: readonly SaleItem[], won: (amount: number) => string) => {
+const priceText = (items: readonly SaleItem[], won: (amount: number) => string, words: DiaryWords = koDiaryWords) => {
   const range = priceRange(items);
-  return !range ? '판매 준비 중' : range.min === range.max ? won(range.min) : `${won(range.min)}–${won(range.max)}`;
+  return !range ? words.notOnSale : range.min === range.max ? won(range.min) : `${won(range.min)}–${won(range.max)}`;
 };
 
 /**
@@ -86,16 +87,16 @@ const priceText = (items: readonly SaleItem[], won: (amount: number) => string) 
  * separate related products (each links to the same colour when that SKU is published, else its first orderable
  * SKU). Duration, date format and record period are never purchase options.
  */
-export function diaryOptions(members: readonly Member[], current: SaleItem, won: (amount: number) => string = String): EditionView | null {
+export function diaryOptions(members: readonly Member[], current: SaleItem, won: (amount: number) => string = String, words: DiaryWords = koDiaryWords): EditionView | null {
   const self = members.find((entry) => entry.item.slug === current.slug);
   const spec = current.series ? knownSeries[current.series] : undefined;
   if (!self || !spec || !current.series) return null;
   const key = editionKey(current.series, self.choice);
   const same = members.filter((entry) => editionKey(current.series!, entry.choice) === key);
   const colours = [...new Set([...spec.colours, ...same.map((entry) => entry.choice.colour)])].map((colour): Option => {
-    if (colour === self.choice.colour) return { key: colour, label: colourLabel(colour), slug: current.slug, current: true, note: null };
+    if (colour === self.choice.colour) return { key: colour, label: words.colour(colour), slug: current.slug, current: true, note: null };
     const hit = same.find((entry) => entry.choice.colour === colour);
-    return { key: colour, label: colourLabel(colour), slug: hit?.item.slug ?? null, current: false, note: hit ? null : '준비 중' };
+    return { key: colour, label: words.colour(colour), slug: hit?.item.slug ?? null, current: false, note: hit ? null : words.colourPreparing };
   });
   const others = new Map<string, Member[]>();
   for (const entry of members) {
@@ -105,9 +106,9 @@ export function diaryOptions(members: readonly Member[], current: SaleItem, won:
   const related = [...others].sort(([, a], [, b]) => a[0].choice.months - b[0].choice.months || Number(b[0].choice.dated) - Number(a[0].choice.dated)
     || formatKey(a[0].choice).localeCompare(formatKey(b[0].choice))).map(([relatedKey, list]): Related => {
     const target = list.find((entry) => entry.choice.colour === self.choice.colour) ?? list.find((entry) => entry.item === defaultMember(list[0].choice, list.map((m) => m.item)))!;
-    return { key: relatedKey, name: editionName(spec.name, list[0].choice), slug: target.item.slug, price: priceText(list.map((entry) => entry.item), won) };
+    return { key: relatedKey, name: editionName(current.series!, list[0].choice, words), slug: target.item.slug, price: priceText(list.map((entry) => entry.item), won, words) };
   });
-  return { name: editionName(spec.name, self.choice), colour: colourLabel(self.choice.colour), colours, related };
+  return { name: editionName(current.series, self.choice, words), colour: words.colour(self.choice.colour), colours, related };
 }
 
 /**
@@ -151,7 +152,7 @@ export type CatalogEntry =
  * Incomplete details, unknown series and two listed SKUs claiming the same choice are never merged: each such
  * product keeps its own card. Everything else stays one card per product, in the original order.
  */
-export function groupCatalog(items: readonly SaleItem[]): CatalogEntry[] {
+export function groupCatalog(items: readonly SaleItem[], words: DiaryWords = koDiaryWords): CatalogEntry[] {
   const choices = new Map(items.map((item) => [item.slug, item.category === 'diary' && item.series && knownSeries[item.series] ? choiceOf(item) : null]));
   const claims = new Map<string, number>();
   for (const item of items) {
@@ -166,7 +167,7 @@ export function groupCatalog(items: readonly SaleItem[]): CatalogEntry[] {
     const key = editionKey(item.series!, choice);
     const entry = seen.get(key);
     if (entry) { entry.members.push(item); continue; }
-    const created = { kind: 'edition' as const, key, name: editionName(knownSeries[item.series!].name, choice), choice, members: [item], representative: item };
+    const created = { kind: 'edition' as const, key, name: editionName(item.series!, choice, words), choice, members: [item], representative: item };
     seen.set(key, created);
     out.push(created);
   }
@@ -175,12 +176,10 @@ export function groupCatalog(items: readonly SaleItem[]): CatalogEntry[] {
 }
 
 /** Card line for an edition: its format and period, and the colours listed (from the public catalog only). */
-export function editionSummary(choice: Choice, members: readonly SaleItem[]) {
+export function editionSummary(choice: Choice, members: readonly SaleItem[], words: DiaryWords = koDiaryWords) {
   const colours = [...new Set(members.map((item) => choiceOf(item)?.colour).filter((colour): colour is string => !!colour))];
-  const period = !choice.dated ? '만년형 · 날짜를 직접 적어 씁니다'
-    : choice.monthFrom && choice.monthTo ? `날짜형 · ${choice.yearFrom}년 ${choice.monthFrom}월–${choice.yearTo === choice.yearFrom ? '' : `${choice.yearTo}년 `}${choice.monthTo}월`
-      : `날짜형 · ${periodLabel(choice)}년`;
-  return `${period} · ${colours.length === 1 ? colourLabel(colours[0]) : `색상 ${colours.length}가지`}`;
+  const period = words.summaryPeriod(choice, choice.dated ? periodLabel(choice) : '');
+  return `${period}${words.separator}${colours.length === 1 ? words.colour(colours[0]) : words.colourCount(colours.length)}`;
 }
 
 /**
@@ -192,20 +191,20 @@ export function editionSummary(choice: Choice, members: readonly SaleItem[]) {
 export type CatalogCard = { key: string; slug: string; title: string; summary: string; price: string; coverPath: string | null; series: boolean;
   colours: number; colourLabel: string | null; preview: { slug: string; coverPath: string } | null };
 export function catalogCards(items: readonly SaleItem[], won: (amount: number) => string, summaryOf: (item: SaleItem) => string,
-  options: { previews?: boolean } = {}): CatalogCard[] {
+  options: { previews?: boolean } = {}, words: DiaryWords = koDiaryWords): CatalogCard[] {
   const previews = options.previews ?? true;
-  return groupCatalog(items).map((entry) => {
+  return groupCatalog(items, words).map((entry) => {
     if (entry.kind === 'item') {
       const { item } = entry;
       return { key: item.slug, slug: item.slug, title: item.title, summary: summaryOf(item), coverPath: item.coverPath, series: false,
-        price: item.orderable && item.price !== null ? won(item.price) : '판매 준비 중', colours: 1, colourLabel: null, preview: null };
+        price: item.orderable && item.price !== null ? won(item.price) : words.notOnSale, colours: 1, colourLabel: null, preview: null };
     }
     const colours = [...new Set(entry.members.map((item) => choiceOf(item)?.colour))];
     const aqua = previews ? entry.members.find((item) => choiceOf(item)?.colour === previewColour) : undefined;
     const shown = entry.representative;
     return { key: `edition:${entry.key}`, slug: shown.slug, title: entry.name, coverPath: shown.coverPath, series: true,
-      summary: editionSummary(entry.choice, entry.members), price: priceText(entry.members, won), colours: colours.length,
-      colourLabel: colours.length === 1 ? colourLabel(colours[0]!) : null,
+      summary: editionSummary(entry.choice, entry.members, words), price: priceText(entry.members, won, words), colours: colours.length,
+      colourLabel: colours.length === 1 ? words.colour(colours[0]!) : null,
       preview: aqua && aqua !== shown && aqua.coverPath && aqua.coverPath !== shown.coverPath ? { slug: aqua.slug, coverPath: aqua.coverPath } : null };
   });
 }

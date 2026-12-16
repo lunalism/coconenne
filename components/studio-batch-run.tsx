@@ -3,8 +3,8 @@
 import { Button } from '@mantine/core';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { batchState, closeBatch, noteBatch, openBatch, verifyRegisteredFile, type BatchItemInput } from '@/app/studio/products/batch-actions';
-import { createProductRow, finishUpload, prepareUpload } from '@/app/studio/products/actions';
+import { batchState, closeBatch, noteBatch, openBatch, verifyRegisteredFile, type BatchItemInput } from '@/app/[locale]/studio/products/batch-actions';
+import { createProductRow, finishUpload, prepareUpload } from '@/app/[locale]/studio/products/actions';
 import {
   counts, csvText, failureAdvice, failureKind, itemDone, remaining, runOutcome, runStateLabel, stepLabel, uploadFailure,
   type BatchStep, type FailureKind, type ItemState, type RunState,

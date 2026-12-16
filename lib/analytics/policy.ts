@@ -2,6 +2,8 @@
 // configuration and node --test. Deny by default: only the public pages listed here are ever counted,
 // only the events listed here are ever sent, and every payload is rebuilt from an allowlist.
 
+import { pathLocale } from '../i18n/config.ts';
+
 type Env = Record<string, string | undefined>;
 
 /** Public pages that may be counted. Everything else (studio, demo, login, auth, library, orders, …) is excluded. */
@@ -16,11 +18,17 @@ const allowedPaths: readonly RegExp[] = [
   /^\/fonts\/fumiune$/,
 ];
 
-/** Normalises a path (no query, no hash, no trailing slash) and returns it only if it may be counted. */
+/**
+ * Normalises a path (no query, no hash, no trailing slash) and returns it only if it may be counted. The same
+ * public pages in another storefront locale (/en/books, /ja) count under their own prefixed path, so locales stay
+ * apart in the reports; the internal /ko prefix is never a public URL (the proxy redirects it) and is not counted.
+ */
 export function countablePath(path: string): string | null {
   if (typeof path !== 'string' || !path.startsWith('/') || path.startsWith('//')) return null;
   const clean = path.split(/[?#]/)[0].replace(/\/+$/, '') || '/';
-  return allowedPaths.some((pattern) => pattern.test(clean)) ? clean : null;
+  const locale = pathLocale(clean);
+  const page = locale ? clean.slice(locale.length + 1) || '/' : clean;
+  return allowedPaths.some((pattern) => pattern.test(page)) ? clean : null;
 }
 
 /** Minimal custom events. A free-PDF event is a button click, never a completed download. */

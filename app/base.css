@@ -1,6 +1,9 @@
-/* Typography tokens. Change --font-ui to switch the interim UI typeface (Pretendard) to FUMIUNE. */
+/* Typography tokens. Change --font-ui to switch the interim UI typeface (Pretendard) to FUMIUNE.
+   Pretendard comes from app/fonts.css (pinned CDN, DEC-083); 'Pretendard Fallback' is metric-matched Arial. */
 :root {
-  --font-ui: var(--font-pretendard, 'Pretendard');
+  --font-ui: 'Pretendard', 'Pretendard Fallback';
+  /* Japanese storefront typeface (Klee One, Google Fonts; loaded only where lib/i18n/fonts.ts says). */
+  --font-klee: 'Klee One';
   /* Pretendard's subset has no kana or kanji: Japanese falls back here before any Korean system font,
      so kanji never take Korean glyph forms. */
   --font-ja: 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic UI', 'Yu Gothic', YuGothic, Meiryo, 'Noto Sans JP', 'Noto Sans CJK JP';
@@ -15,6 +18,7 @@
   --weight-regular: 400;
   --weight-medium: 500;
   --weight-strong: 600;
+  --weight-bold: 700;
 
   /* Colour tokens, shared by every public page (the homepage included). */
   --color-page: #faf9f5;          /* warm ivory page background */
@@ -54,6 +58,18 @@ body {
 }
 body > main { flex: 1 0 auto; }
 :lang(ja) { font-family: var(--font-sans-ja); word-break: normal; line-break: strict; }
+/* Japanese storefront (html lang="ja", i18n Phase 1): Klee One for all customer-facing text, then the Japanese
+   system fonts, then Pretendard for Hangul and Latin it lacks. Text marked Korean or English inside it (the
+   language switcher's 한국어 / English) keeps Pretendard. Korean and English pages are unaffected:
+   their Japanese snippets keep the system Japanese stack above. */
+:root:lang(ja) {
+  --font-sans-ja: var(--font-klee), var(--font-ja), var(--font-ui), var(--font-ko), sans-serif;
+  --font-sans: var(--font-sans-ja);
+}
+/* Korean text, and the header's "English" link, keep Pretendard on Japanese pages. English product names inside
+   Japanese pages stay in Klee One (i18n Phase 2), so headings and titles read as one typeface. */
+:root:lang(ja) :is([lang|="ko"], [lang|="en"][hreflang]):not([data-specimen], [data-specimen] *) { font-family: var(--font-ui), var(--font-ko), var(--font-ja), sans-serif; word-break: keep-all; }
+:root:lang(ja) p { line-height: 1.85; }
 b, strong { font-weight: var(--weight-strong); }
 /* Default keyboard focus ring; components with their own ring (more specific selectors) keep it. */
 :where(a, button, summary, [tabindex]):focus-visible { outline: 2px solid var(--color-focus); outline-offset: 3px; }

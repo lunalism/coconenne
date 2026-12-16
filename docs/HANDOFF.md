@@ -1,6 +1,128 @@
 # Handoff
 
-Updated 2026-12-14 (Asia/Seoul), session 52.
+Updated 2026-12-16 (Asia/Seoul), session 55.
+
+## English free workbook: local review delivery (session 55, DEC-085)
+- **Status:** implemented in the worktree (`feature/i18n-foundation`). Not committed, pushed or deployed. **Public distribution stays off.**
+- **What English visitors get (review only):** `/en` → “Open the free workbook” (and the Free sample link) → `/en/free-workbook/korean-handwriting`:
+  - introduction, language facts;
+  - five pages in place and “Browse all 83 pages” (the existing viewer: thumbnails, arrows, zoom, localized loading and error text);
+  - how to use it and the licence line (quoted from page 2 of the PDF);
+  - download of the complete original PDF without sign-in.
+- **Source:** the owner's file stays at `~/Documents/손글씨/한국어/Base Lang = ENG/COCONENNE_Korean_Handwriting_00_Free_v1.0.pdf`, unchanged. Nothing was copied into `public/` or Git.
+- **How access works** (`lib/delivery/korean-free-access.ts`, `korean-free-workbook.ts`):
+  - **On only when both `COCONENNE_KOREAN_FREE_REVIEW_FILE` (the PDF) and `COCONENNE_KOREAN_FREE_REVIEW_PAGES` (rendered pages) are set.** Both must be absolute paths outside `public/`; the setting is refused on `VERCEL_ENV=production`.
+  - The PDF is served only if its size and SHA-256 match the catalog.
+  - Independent of storefront language publication.
+- **Routes:**
+  - `/api/free-workbook/korean-handwriting` (PDF, attachment);
+  - `/api/free-workbook/korean-handwriting/pages/pNN.jpg` and `tNN.jpg` (page images and thumbnails).
+  - When off, all of them answer 404 and the page says “Free download coming soon”. Responses are `private, no-store` and `noindex`; images skip the optimizer.
+- **Page images:** rendered read-only with PDFKit into the git-ignored `.coconenne/review/korean-handwriting-free/pages/` (83 pages at 1241 px plus 83 thumbnails, 19 MB). To re-render, use the scratch script described in VALIDATION.
+- **Local preview launcher:** `serve-review.sh` (scratchpad) sets both variables for port 3303.
+- **Unchanged:**
+  - Korean free workbook and every Korean page (parity with `main`);
+  - Japanese page (準備中, no download);
+  - paid workbooks, diaries, payment, refunds, Studio.
+- **Before public release (owner decisions and work):**
+  1. Owner approval to distribute.
+  2. Upload the PDF and page images to Supabase Storage (public bucket, like DEC-037) and add a public state that links there. A Vercel Function cannot serve the 11.4 MB PDF in production (4.5 MB response limit unless streamed, and it would cost function time).
+  3. Rights for the cover artwork.
+  4. Privacy notice wording for the free download, if analytics clicks are recorded.
+
+## i18n Phase 2: catalog in English and Japanese, locale availability, Phase 1 refinements (session 54, DEC-084)
+- **Status:** implemented in the same worktree (`/Volumes/Data/dev/coconenne-i18n`, `feature/i18n-foundation`, from `origin/main` `0daee0f`).
+  - **Not committed, pushed or deployed.** The owner approved the Phase 1 desktop design, Option B header, typography and homepage direction; Phase 2 awaits visual review.
+  - `feature/refund-management` (`3546e4f`) untouched. No migration (16 stays unapplied). No Supabase, Storage, product, PDF, hash, order or consent change.
+- **Local preview** (repository Supabase mock with 55 TEST ONLY synthetic diaries, seeded by a scratch script):
+  - `http://127.0.0.1:3303` with English and Japanese previews; `http://127.0.0.1:3302` the same build with previews off (production-like); `http://127.0.0.1:3301` `main` baseline.
+- **Phase 1 refinements:**
+  - Japanese hero breaks only at the phrase: 一文字ずつ、/ 韓国語をもっと身近に。 (dictionary `\u200b` → `.phrase` nowrap spans; ≤650 px a width-based size, 24–36 px). Never a lone に。 (browser test I12 at 430/390/375/320).
+  - "Free, and coming soon." → "Free download coming soon."
+  - **Correction:** the English-explained free workbook **does exist**: `~/Documents/손글씨/한국어/Base Lang = ENG/COCONENNE_Korean_Handwriting_00_Free_v1.0.pdf` (83 pages, 11,386,888 bytes, SHA-256 `2d38c1a9…5d011`, matches the owner's `product_catalog.json`). All 13 English-edition PDFs match the catalog. Session 53's “no English free-workbook file” was wrong. Distribution stays off: no file was copied into the repository or public assets.
+  - English product names inside Japanese pages now stay in Klee One; Korean text and the header's “English” link keep Pretendard.
+- **Phase 2: translated catalog routes** (`translatedRoutes` in `lib/i18n/config.ts`; `*` is one path segment):
+  - `/books`, `/books/<slug>`, `/free-workbook`, `/free-workbook/korean-handwriting`, `/diaries`, `/products/<slug>`, `/fonts/fumiune`, plus home and login.
+  - Still Korean-only notice in English/Japanese: checkout, library, orders (Phase 3).
+  - Korean pages are unchanged: identical text, structure, links, alt text and height to `main` on 10 routes (VALIDATION).
+- **Editions:**
+  - `bimoji-ko` (Japanese handwriting, Korean explanations, on sale): translated pages in English/Japanese with language facts, won price and “Order on the Korean page”. No form, consent or checkout in another language.
+  - `korean-handwriting-en` (Korean handwriting, English explanations): preview pages `/books/korean-handwriting-01…12` and `/free-workbook/korean-handwriting`, built from the owner catalog (titles, page counts, descriptions, daily topics, SHA-256 in `lib/i18n/catalog/korean-series-data.ts`). One interior image each (resized from the asset pack). No price, download or order link. Served only when English or Japanese is served; 404 on a Korean-only deployment.
+  - `korean-handwriting-ja`: planned. Japanese pages say 準備中 and show the English edition as what it is (英語解説版). No Japanese PDF is implied.
+- **Diaries:** the same 55 SKUs. English/Japanese titles, durations, dated/undated, colours, filters, specs, preview captions and alts. Quoted Korean page labels are marked `lang="ko"` with a translation. Every English/Japanese diary page and the list say the PDFs are printed in Korean. Ordering goes to the SKU's Korean page.
+- **Locale availability** (owner requirement, DEC-084): `lib/i18n/availability.ts` is the single interface (publication source + server-side preview access). Phase 2 source is static (English, Japanese off). See DEC-084 for the Phase 4 Studio, database, authorization and cache design.
+- **Diary PDF audit:** all 11 editions “separate localized edition required” (VALIDATION).
+- **Remaining (Phase 3+):**
+  - checkout, library, orders and downloads in English/Japanese; translated notices with their own versions and owner approval;
+  - seller footer and route `error.tsx` files still Korean;
+  - Studio → Settings → Language Management and `storefront_locales` (Phase 4);
+  - English/Japanese diary editions need regenerated PDFs (owner decision);
+  - hreflang/sitemap/indexing still unchanged (noindex).
+- **Refund branch integration:** unchanged from session 53, plus: its pages that render prices or diary names must pass the new `words`/`locale` arguments (`diarySummary`, `editionName(seriesCode, …)`, `catalogCards`, `PreviewGallery labels`); `editionName` now takes the series code, not the name.
+
+## i18n Phase 1: localization foundation, Option B language links, localized homepage (session 53, DEC-083)
+- **Status:** implemented on `feature/i18n-foundation`, in the separate worktree `/Volumes/Data/dev/coconenne-i18n` created from `origin/main` `0daee0f`.
+  - **Not committed, pushed or deployed.** Awaiting the owner's visual approval.
+  - `feature/refund-management` (`3546e4f`) is untouched in `/Volumes/Data/dev/coconenne`; nothing from it was merged or picked.
+  - No migration (16 stays unapplied); no Supabase, Storage, product, PDF, hash, order or consent change.
+- **Preview:**
+  - English and Japanese appear only with `COCONENNE_PREVIEW_LOCALES=en,ja`; this is ignored on Vercel production.
+  - Local owner preview: `http://127.0.0.1:3303/`, `/en`, `/ja`, on the repository Supabase mock.
+  - With the variable unset the Korean site is unchanged: same HTML apart from the font source (VALIDATION).
+- **What exists:** see DEC-083.
+  - Routing (`lib/i18n/config.ts`, `routing.ts`, `proxy.ts` rewrites, `skipProxyUrlNormalize` in `next.config.ts`); pages moved to `app/[locale]/`; unknown paths → `app/[locale]/unavailable/`. A new top-level page section must be added to `koreanSections` (a unit test compares it with `app/[locale]`).
+  - Language links (`components/language-switcher.tsx`, `app/site.module.css`).
+  - Fonts (`app/fonts.css`, `lib/i18n/fonts.ts`, `app/base.css` tokens).
+  - Dictionaries (`lib/i18n/messages/`).
+  - Editions and showcase copy (`lib/i18n/editions.ts`, `products.ts`, `home.ts`).
+  - Shared homepage sections (`components/home/`); localized login and FUMIUNE story.
+  - Korean-only notice (`app/[locale]/korean-only/`); localized not-found.
+- **Intentional Korean changes:**
+  1. Pretendard is loaded from jsDelivr v1.3.9 instead of `next/font/local`. The bytes are identical; a 700 face was added.
+     - Privacy: visitors' browsers now contact `cdn.jsdelivr.net`, which sees IP and user agent. jsDelivr states it does not use cookies or track users, but this should be noted in the privacy notice.
+     - Google Fonts is contacted only on Japanese pages, or for the 日本語 label while previews are on.
+  2. With previews on, the header gains the language row: 87 px desktop and 99 px mobile, instead of 75 px on both.
+  3. Nothing else: body, footer and links are identical (HTML parity in VALIDATION).
+- **Remaining customer routes (not translated; the en/ja URL shows the Korean-only notice):**
+  - books and issue pages, diaries and diary product pages, free workbook, checkout, library, orders and downloads.
+  - The seller footer is kept in Korean (`lang="ko"`) on every locale: its legal text needs an approved translation.
+  - Studio and `/demo` stay Korean only.
+  - Error and loading states: only not-found and the navigation label are localized; route `error.tsx` files are Korean.
+- **Next phases** (architecture report Phases 3–8):
+  - database-backed locale homepage configuration;
+  - `product_translations` and edition metadata;
+  - localized library, order and download screens using the stored snapshots;
+  - translated notices with their own versions and owner approval before any localized purchase flow;
+  - Studio management;
+  - hreflang, sitemap and indexing (indexing is unchanged now: still noindex).
+- **Refund branch integration (when it is released):**
+  - Rebase or merge order: release the refund branch first, then bring this branch onto it. Every `app/<dir>/` file it touches now lives in `app/[locale]/<dir>/`; git rename detection handles most, but check:
+    - `app/orders/[id]/page.tsx`;
+    - `app/studio/**` (order detail and settings pages);
+    - `app/layout.tsx` if it changed;
+    - `@/app/...` imports in its new components (they must become `@/app/[locale]/...`).
+  - `revalidatePath` calls in its server actions must keep Korean paths (Korean URLs are unchanged; internal rewrites need no change), but re-run its browser tests.
+  - Any new Korean customer screen it adds must be added to `koreanOnlySections` if it has a top-level segment.
+  - Its migration 16 comes before any future localization migration.
+  - Its browser tests that call server actions directly must post to the action's own page (see the `actionPage` helper in `tests/prototype.spec.ts`); a call on another page now answers 409 without running.
+- **Owner decisions needed:**
+  1. Visual approval of the header and the three homepages.
+  2. Rights and approval for the Korean Handwriting cover artwork (`public/covers/korean-handwriting-en-*.jpg`, resized from the owner asset pack).
+  3. A Japanese-explained edition (none exists; pages say 準備中). *Corrected in session 54: the English free-workbook file exists; distribution is off pending owner approval.*
+  4. Whether to keep the jsDelivr CDN or go back to self-hosted Pretendard (both work; rollback is one import).
+  5. Translated seller and notice text, and who approves it.
+  6. When English and Japanese go public.
+- **Preview servers left running:**
+  - `127.0.0.1:3303`: previews on (owner review);
+  - `127.0.0.1:3302`: previews off;
+  - `127.0.0.1:3301`: `main` baseline;
+  - mock Supabase `127.0.0.1:54329`.
+  - Started from the scratchpad launcher; not part of the repository.
+- **Checks:** VALIDATION session 53.
+  - `pnpm typecheck` and `pnpm build` pass; `pnpm test` 211/211.
+  - i18n browser tests 8/8 in Chromium and 8/8 in WebKit.
+  - Full browser suite (Chromium): 49/49. Six existing tests failed on the first run; all were caused by the move and are fixed (VALIDATION).
+- **Not verified:** Vercel preview deployment of the routing; a real phone; real Google sign-in on `/en` or `/ja`.
 
 ## Customer order screens: diary colour names kept together, notice versions in words (session 52)
 - **Released 2026-12-14 as `0dd76ae`** (pushed `58050b2..0dd76ae`, normal push). Vercel status for the commit: pending → “success | Deployment has completed”. Production read-only check afterwards (signed out): `/`, `/books`, `/diaries` 200 with no notice ids in the HTML; `/library` and `/checkout/diary-000001` redirect 307 to login. The signed-in checkout, order and library pages were not viewed in production by the agent.

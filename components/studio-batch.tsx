@@ -4,7 +4,7 @@ import { Button, Checkbox } from '@mantine/core';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { publishSelected, type PublishOutcome } from '@/app/studio/products/batch-actions';
+import { publishSelected, type PublishOutcome } from '@/app/[locale]/studio/products/batch-actions';
 import { fileSha256, RunPanel, StateBadge, useBatchRunner, type RunItem } from '@/components/studio-batch-run';
 import { StudioSeries } from '@/components/studio-series';
 import { itemDone, remaining, sameFile, stepLabel, type ItemState } from '@/lib/admin/batch';

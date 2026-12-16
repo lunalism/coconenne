@@ -1,0 +1,122 @@
+import type { Metadata } from 'next';
+import { connection } from 'next/server';
+import { LanguageFacts, Prose } from '@/components/catalog-bits';
+import { FreePdfLink } from '@/components/free-pdf-link';
+import { Ko } from '@/components/ko-text';
+import { PreviewGallery } from '@/components/preview-gallery';
+import { CoverImage, Intro } from '@/components/storefront';
+import { freeWorkbook, megabytes } from '@/lib/catalog';
+import { freeWorkbookUrl } from '@/lib/commerce/sale';
+import { bimojiCopy } from '@/lib/i18n/catalog/bimoji-copy';
+import { isDefaultLocale, localePath, type OtherLocale } from '@/lib/i18n/config';
+import { editions } from '@/lib/i18n/editions';
+import { fill } from '@/lib/i18n/messages';
+import { catalogMessages } from '@/lib/i18n/messages/catalog';
+import { currentLocale } from '@/lib/i18n/server';
+import { freePreviews, freeUsage } from '@/lib/previews';
+import s from '@/app/site.module.css';
+
+export async function generateMetadata(): Promise<Metadata> {
+  const locale = await currentLocale();
+  if (isDefaultLocale(locale)) return {
+    title: freeWorkbook.title,
+    description: `${freeWorkbook.label} · A4 PDF ${freeWorkbook.pages}쪽. 기본 획부터 히라가나·가타카나, 한자 단어, 문장과 손편지까지 ${freeWorkbook.plan}으로 연습합니다.`,
+  };
+  const copy = bimojiCopy[locale];
+  return { title: copy.free.title, description: `${copy.free.label} · ${copy.free.plan}`, alternates: { canonical: localePath(locale, '/free-workbook') } };
+}
+
+const size = megabytes(freeWorkbook.file.bytes);
+
+function DownloadButton({ url, placement, label }: { url: string; placement: 'top' | 'bottom'; label: string }) {
+  return <FreePdfLink url={url} placement={placement}>{label}</FreePdfLink>;
+}
+
+/**
+ * The free workbook downloads straight from storage (never through a Vercel
+ * Function). Until COCONENNE_FREE_WORKBOOK_URL points at the uploaded
+ * distribution copy, the page says delivery is being prepared.
+ *
+ * i18n Phase 2: English and Japanese describe the same free workbook (Japanese handwriting, explained in Korean) and
+ * offer the same file, with its languages stated, so nobody mistakes it for a workbook in their own language.
+ */
+export default async function FreeWorkbook() {
+  await connection(); // read the delivery setting per request
+  const url = freeWorkbookUrl();
+  const locale = await currentLocale();
+  if (!isDefaultLocale(locale)) return <LocalizedFree locale={locale} url={url} />;
+  const c = catalogMessages.ko;
+  const download = fill(c.free.download, { size });
+  return <div className={s.koProse}><Intro label="무료 워크북" title={freeWorkbook.title}>
+      {freeWorkbook.label}. <Ko text={url ? '로그인 없이 무료로 받을 수 있습니다.' : '로그인 없이 무료로 받을 수 있도록 배포를 준비하고 있습니다.'} />
+    </Intro>
+    <div className={s.split}><div className={s.visual}><CoverImage src={freeWorkbook.cover} alt={freeWorkbook.coverAlt} sizes="(max-width: 650px) 76vw, 330px" priority /></div>
+      <div className={s.stack}>
+        <section className={s.card}><h2>워크북 구성</h2>
+          <div className={s.facts}>
+            <p>A4 PDF · {freeWorkbook.pages}쪽 · {size}</p>
+            <p>{freeWorkbook.plan} · 견본 → 따라쓰기 → 혼자 쓰기</p>
+            <p className={s.meta}>표지 제목 <span lang="ja">{freeWorkbook.printedTitle}</span></p>
+          </div>
+          <ul className={s.topics}>{freeWorkbook.topics.map((topic) => <li key={topic}>{topic}</li>)}</ul>
+        </section>
+        {url ? <section className={s.card}><h2>무료로 받기</h2>
+          <p className={s.meta}><Ko text="로그인 없이 바로 받을 수 있습니다." /></p>
+          <div className={s.inline} style={{ marginTop: 16 }}><DownloadButton url={url} placement="top" label={download} /></div>
+        </section> : <section className={s.note} aria-labelledby="free-status"><h3 id="free-status">배포 준비 중</h3>
+          <p><Ko text="파일 배포를 준비하고 있습니다. 준비가 끝나면 이 페이지에서 바로 받을 수 있습니다." /></p></section>}
+      </div>
+    </div>
+    <section className={s.section} aria-labelledby="free-preview"><div className={s.sectionHead}><h2 id="free-preview">워크북 미리 보기</h2></div>
+      <p className={s.lede}><Ko text={`실제 워크북에서 고른 ${freePreviews.length}쪽입니다. 페이지를 누르면 크게 볼 수 있습니다.`} /></p>
+      <PreviewGallery items={freePreviews} label="무료 워크북 미리 보기" koText labels={c.gallery} />
+    </section>
+    <section className={s.section} aria-labelledby="free-usage"><div className={s.sectionHead}><h2 id="free-usage">이렇게 사용하세요</h2></div>
+      <ol className={s.usage}>{freeUsage.map((line) => <li key={line}><Ko text={line} /></li>)}</ol>
+    </section>
+    <section className={s.ctaBand} aria-labelledby="free-cta"><div><h2 id="free-cta">오늘 한 장부터 시작해 보세요</h2>
+      <p><Ko text={url ? `A4 PDF ${freeWorkbook.pages}쪽 · ${size} · 로그인 없이 무료` : '배포 준비 중입니다. 준비가 끝나면 여기에서 바로 받을 수 있습니다.'} /></p></div>
+      {url && <DownloadButton url={url} placement="bottom" label={download} />}
+    </section>
+  </div>;
+}
+
+function LocalizedFree({ locale, url }: { locale: OtherLocale; url: string | null }) {
+  const copy = bimojiCopy[locale];
+  const c = catalogMessages[locale];
+  const edition = editions['bimoji-ko'];
+  const download = fill(c.free.download, { size });
+  return <Prose locale={locale}>
+    <div data-edition={edition.id} data-edition-status={edition.status} data-product-page="free-workbook">
+      <Intro label={c.free.eyebrow} title={copy.free.title}>{copy.free.label}. {url ? c.free.ready : c.free.preparing}</Intro>
+      <div className={s.split}><div className={s.visual}><CoverImage src={freeWorkbook.cover} alt={copy.free.coverAlt} sizes="(max-width: 650px) 76vw, 330px" priority /></div>
+        <div className={s.stack}>
+          <section className={s.card}><h2>{c.free.contents}</h2>
+            <div className={s.facts}>
+              <p>{fill(c.free.pdfFacts, { pages: freeWorkbook.pages, size })}</p>
+              <p>{copy.free.plan} · {copy.free.steps}</p>
+              <p className={s.meta}>{c.issue.printedTitle} <span lang="ja">{freeWorkbook.printedTitle}</span></p>
+            </div>
+            <ul className={s.topics}>{copy.free.topics.map((topic) => <li key={topic}>{topic}</li>)}</ul>
+          </section>
+          <LanguageFacts locale={locale} learning={edition.learning} explanation={edition.explanation} pdf={edition.pdfLanguages} />
+          {url ? <section className={s.card}><h2>{c.free.getTitle}</h2>
+            <p className={s.meta}>{c.free.getText}</p>
+            <div className={s.inline} style={{ marginTop: 16 }}><DownloadButton url={url} placement="top" label={download} /></div>
+          </section> : <section className={s.note} aria-labelledby="free-status"><h3 id="free-status">{c.free.statusTitle}</h3><p>{c.free.statusText}</p></section>}
+        </div>
+      </div>
+      <section className={s.section} aria-labelledby="free-preview"><div className={s.sectionHead}><h2 id="free-preview">{c.free.preview}</h2></div>
+        <p className={s.lede}>{fill(c.free.previewLede, { count: copy.freePreviews.length })}</p>
+        <PreviewGallery items={copy.freePreviews} label={c.free.preview} labels={c.gallery} />
+      </section>
+      <section className={s.section} aria-labelledby="free-usage"><div className={s.sectionHead}><h2 id="free-usage">{c.common.usage}</h2></div>
+        <ol className={s.usage}>{copy.freeUsage.map((line) => <li key={line}>{line}</li>)}</ol>
+      </section>
+      <section className={s.ctaBand} aria-labelledby="free-cta"><div><h2 id="free-cta">{c.free.ctaTitle}</h2>
+        <p>{url ? fill(c.free.ctaReady, { pages: freeWorkbook.pages, size }) : c.free.ctaPreparing}</p></div>
+        {url && <DownloadButton url={url} placement="bottom" label={download} />}
+      </section>
+    </div>
+  </Prose>;
+}

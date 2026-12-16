@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { Button, Checkbox, NativeSelect, Select, Textarea, TextInput } from '@mantine/core';
 import { useRouter } from 'next/navigation';
 import { memo, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
-import { createProductRow } from '@/app/studio/products/actions';
+import { createProductRow } from '@/app/[locale]/studio/products/actions';
 import { CopyButton } from '@/components/copy-button';
 import { fileSha256, recordOf, RunPanel, useBatchRunner, type RunItem } from '@/components/studio-batch-run';
 import { uploadProductFile } from '@/components/studio-upload';

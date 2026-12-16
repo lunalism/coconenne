@@ -3,7 +3,7 @@
 import { Button, Checkbox, TextInput } from '@mantine/core';
 import { useRouter } from 'next/navigation';
 import { useMemo, useState, useTransition } from 'react';
-import { applySeriesPrices, setSeriesMembers, type SeriesResult } from '@/app/studio/products/actions';
+import { applySeriesPrices, setSeriesMembers, type SeriesResult } from '@/app/[locale]/studio/products/actions';
 import { approvedDiaryPrices, choiceText, parsePriceTable, pricePreview, reviewSeries, type StudioDiary } from '@/lib/admin/series';
 import { won } from '@/lib/catalog';
 import { durationLabel } from '@/lib/commerce/diary';

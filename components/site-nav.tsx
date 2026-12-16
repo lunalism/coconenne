@@ -4,14 +4,18 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useNavSection } from '@/components/nav-section';
+import { defaultLocale, localePath, stripLocale, type Locale } from '@/lib/i18n/config';
+import { messages, type Messages } from '@/lib/i18n/messages';
 import s from '@/app/site.module.css';
 
-const links = [
-  { href: '/free-workbook', label: '무료 체험' },
-  { href: '/books', label: '손글씨 교재' },
-  { href: '/diaries', label: '다이어리' },
-  { href: '/fonts/fumiune', label: '폰트' },
-  { href: '/library', label: '내 서재', library: true },
+type NavLabels = Messages['shell']['nav'];
+
+const links = (labels: NavLabels, freeHref: string) => [
+  { href: freeHref, label: labels.freeWorkbook },
+  { href: '/books', label: labels.books },
+  { href: '/diaries', label: labels.diaries },
+  { href: '/fonts/fumiune', label: labels.fonts },
+  { href: '/library', label: labels.library, library: true },
 ] as const;
 
 /**
@@ -23,8 +27,12 @@ const links = [
  * server passes one (MainNav, active grant). Nothing is passed otherwise, so other visitors' pages carry
  * no trace of it; the destination still authorizes and requires MFA on its own.
  */
-export function SiteNav({ operator }: { operator?: { href: string; label: string } }) {
-  const pathname = usePathname();
+/** freeHref: the free workbook this storefront features (locale-independent path; default the Korean free workbook). */
+export function SiteNav({ operator, locale = defaultLocale, freeHref = '/free-workbook' }: { operator?: { href: string; label: string }; locale?: Locale; freeHref?: string }) {
+  const shell = messages[locale].shell;
+  // Locale-independent path (/en/books → /books; also the internal /ko prefix a server render may see), so the
+  // server and browser agree and the current-page logic is the same in every language.
+  const pathname = stripLocale(usePathname());
   const section = useNavSection(pathname);
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLElement>(null);
@@ -49,13 +57,14 @@ export function SiteNav({ operator }: { operator?: { href: string; label: string
   // is aria-current="page"; a page inside a section (an issue under /books) marks the section "true".
   // A database product page (/products/<slug>) names its catalog with <NavSection>.
   const current = (href: string) => pathname === href ? 'page' : pathname.startsWith(`${href}/`) || section === href ? 'true' : undefined;
-  return <nav ref={root} className={s.nav} aria-label="주 메뉴">
+  return <nav ref={root} className={s.nav} aria-label={shell.navLabel}>
     <button ref={toggle} type="button" className={s.menuToggle} aria-expanded={open} aria-controls={listId} onClick={() => setOpen(!open)}>
-      <span aria-hidden className={s.menuIcon} />메뉴
+      {/* English and Japanese wrap the label so the narrowest phones can show the icon alone (label still read out). */}
+      <span aria-hidden className={s.menuIcon} />{locale === defaultLocale ? shell.menu : <span className={s.menuLabel}>{shell.menu}</span>}
     </button>
     <ul id={listId} className={s.navList} data-open={open || undefined}>
-      {[...links, ...(operator ? [operator] : [])].map((link) => <li key={link.href}>
-        <Link href={link.href} className={'library' in link ? s.libraryLink : undefined} aria-current={current(link.href)}
+      {[...links(shell.nav, freeHref), ...(operator ? [operator] : [])].map((link) => <li key={link.href}>
+        <Link href={localePath(locale, link.href)} className={'library' in link ? s.libraryLink : undefined} aria-current={current(link.href)}
           onClick={() => setOpen(false)}>
           {link.label}{'library' in link && <span aria-hidden>↗</span>}
         </Link>

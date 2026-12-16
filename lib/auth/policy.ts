@@ -1,5 +1,7 @@
 // Pure authentication policy helpers. No Next.js or Supabase imports so they
 // can be unit-tested directly with node --test.
+import { servedLocalesSync } from '../i18n/availability.ts';
+import { pathLocale, type Locale } from '../i18n/config.ts';
 
 /** Paths a successful sign-in may return to. Everything else falls back. */
 // /studio is the operator console (DEC-043); the old /admin location is not a return target.
@@ -9,9 +11,11 @@ const returnPrefixes = ['/library', '/orders/', '/studio', '/books/', '/checkout
 /**
  * Accept only same-origin relative paths from an allowlist. Rejects absolute
  * and protocol-relative URLs, backslashes, control characters and anything
- * that would resolve outside the site origin.
+ * that would resolve outside the site origin. The same paths under an enabled
+ * storefront locale prefix (/en/library, /ja/orders/…) are accepted as they are;
+ * the prefix only chooses the interface language of the page signed in to.
  */
-export function safeNextPath(value: unknown, fallback = '/library'): string {
+export function safeNextPath(value: unknown, fallback = '/library', enabled: readonly Locale[] = servedLocalesSync()): string {
   if (typeof value !== 'string' || value.length === 0 || value.length > 200) return fallback;
   if (!value.startsWith('/') || value.startsWith('//') || /[\\\u0000-\u001f\u007f]/.test(value)) return fallback;
   let parsed: URL;
@@ -22,9 +26,12 @@ export function safeNextPath(value: unknown, fallback = '/library'): string {
   }
   if (parsed.origin !== 'https://coconenne.invalid') return fallback;
   const path = parsed.pathname + parsed.search;
+  const locale = pathLocale(parsed.pathname);
+  if (locale && !enabled.includes(locale)) return fallback;
+  const inner = locale ? path.slice(locale.length + 1) : path;
   const allowed = returnPrefixes.some((prefix) => prefix.endsWith('/')
-    ? path.startsWith(prefix)
-    : path === prefix || path.startsWith(`${prefix}/`) || path.startsWith(`${prefix}?`));
+    ? inner.startsWith(prefix)
+    : inner === prefix || inner.startsWith(`${prefix}/`) || inner.startsWith(`${prefix}?`));
   return allowed ? path : fallback;
 }
 

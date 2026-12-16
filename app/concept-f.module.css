@@ -73,7 +73,34 @@
 .preparing { padding: 18px 20px; border: 1px solid var(--color-border); color: var(--color-muted); font-size: 15px; }
 .preparing a { color: var(--color-text); border-bottom: 1px solid; }
 
+/* English and Japanese previews (i18n Phase 1). */
+.sectionNote { color: var(--color-muted); font-size: 15px; margin: -12px 0 25px; max-width: 40rem; }
+/* A cover that belongs to another edition carries a visible label over its lower edge. */
+.labelledCover { position: relative; display: inline-flex; height: 100%; max-width: 100%; justify-content: center; }
+.coverLabel {
+  position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); white-space: nowrap;
+  padding: 3px 9px; font-size: 12px; line-height: 1.5; background: rgb(250 249 245 / 94%); color: var(--color-text);
+  border: 1px solid var(--color-border);
+}
+.coverDialog { border: 0; padding: 22px; max-width: min(520px, 92vw); max-height: 92dvh; background: var(--color-page); color: var(--color-text); }
+.coverDialog::backdrop { background: rgb(24 27 24 / 55%); }
+.coverDialog figure { margin: 0; }
+.coverDialog img { display: block; width: 100%; height: auto; max-height: calc(92dvh - 150px); object-fit: contain; background: var(--color-surface); }
+.coverDialog figcaption { margin: 12px 0 14px; font-size: 14px; color: var(--color-muted); line-height: 1.6; }
+.coverDialog form .button { width: 100%; min-height: 44px; padding: 10px 18px; }
+/* Japanese storefront (Klee One): slightly larger interface text and roomier lines, no negative tracking. */
+:global(:root:lang(ja)) .home h1, :global(:root:lang(ja)) .home h2 { letter-spacing: 0; }
+:global(:root:lang(ja)) .home p { line-height: 1.85; }
+:global(:root:lang(ja)) .button, :global(:root:lang(ja)) .small, :global(:root:lang(ja)) .eyebrow,
+:global(:root:lang(ja)) .textLink, :global(:root:lang(ja)) .flow { font-size: 15px; font-weight: var(--weight-strong); }
+:global(:root:lang(ja)) .flow b { font-weight: var(--weight-strong); }
+:global(:root:lang(ja)) .panel p, :global(:root:lang(ja)) .product p { font-size: 16px; }
+
+/* Japanese hero (i18n Phase 2): a line wraps only between its phrases (U+200B in the dictionary), never leaving に。 alone. */
+.phrase { white-space: nowrap; }
 @media (max-width: 650px) {
+  /* The second line (11 characters) stays on one line down to about 360 px; below that it wraps between phrases. */
+  :global(:root:lang(ja)) .balance h1 { font-size: clamp(24px, calc((100vw - 38px) / 11.4), 36px); letter-spacing: 0; }
   .balance { display: block; padding: 32px var(--page-inset) 25px; }
   .balance h1 { font-size: 36px; letter-spacing: -0.03em; }
   .balance p { margin-top: 20px; }

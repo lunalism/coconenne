@@ -2,7 +2,7 @@
 
 import { Button, Radio, TextInput } from '@mantine/core';
 import { useActionState } from 'react';
-import { startEnrollment, verifyCode, type EnrollState, type VerifyState } from '@/app/studio/mfa/actions';
+import { startEnrollment, verifyCode, type EnrollState, type VerifyState } from '@/app/[locale]/studio/mfa/actions';
 import { LABEL_MAX } from '@/lib/admin/labels';
 import s from '@/app/site.module.css';
 

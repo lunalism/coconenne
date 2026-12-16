@@ -3,6 +3,21 @@ import { dirname, join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { noticeTemplates } from '../lib/commerce/notice-templates.ts';
 
+/**
+ * A page path that renders a server action (from the build's action manifest). A direct action call must be posted to
+ * such a page: with the storefront under the dynamic app/[locale] root, Next.js cannot forward a call made on an
+ * unrelated page to the action's own page, and answers 409 without running it (i18n Phase 1).
+ */
+function actionPage(workers: Record<string, unknown>) {
+  const paths = Object.keys(workers)
+    .map((worker) => worker.replace(/^app\/\[locale\]/, '').replace(/\/page$/, '').replace(/\/\[\[\.\.\.[^\]]+\]\]/g, '') || '/')
+    .filter((path) => !path.startsWith('/demo'));
+  // Prefer a page without parameters; otherwise fill each [param] with a synthetic id (only the route must match).
+  const path = paths.find((candidate) => !candidate.includes('[')) ?? paths[0]?.replace(/\[[^\]]+\]/g, '5d6c9a43-8c7b-4a7f-9d3c-0d1e2f3a4b5c');
+  if (!path) throw new Error(`no page renders this action: ${Object.keys(workers).join(', ')}`);
+  return path;
+}
+
 /** Every cover <img> on the page decoded (served through next/image) and keeps the A4 ratio. */
 async function expectCoversLoaded(page: import('@playwright/test').Page) {
   const covers = page.locator('img[src*="covers"]');
@@ -525,14 +540,18 @@ test('STUDIO-UI: /studio needs grant + app-verified TOTP (aal2); enrolment windo
   };
   // Server actions answer a POST with their id on any route; call each studio action directly.
   const manifest = JSON.parse(readFileSync(join(process.cwd(), '.next/server/server-reference-manifest.json'), 'utf8')) as
-    { node: Record<string, { filename: string; exportedName: string }> };
+    { node: Record<string, { filename: string; exportedName: string; workers: Record<string, unknown> }> };
   const actionId = (file: string, name: string) => Object.entries(manifest.node).find(([, entry]) => entry.filename === file && entry.exportedName === name)![0];
   // React's reply encoding: part "0" is the argument list, "$K1" points at the FormData whose fields are prefixed "1_".
   // Leading arguments stand in for .bind() values, which a caller controls entirely.
-  const callAction = (page: Page, id: string, fields: Record<string, string>, leading: unknown[] = []) => page.request.post('/library', {
-    headers: { 'Next-Action': id, Origin: app }, maxRedirects: 0,
-    multipart: { 0: JSON.stringify([...leading, '$K1']), ...Object.fromEntries(Object.entries(fields).map(([key, value]) => [`1_${key}`, value])) },
-  });
+  const callAction = async (page: Page, id: string, fields: Record<string, string>, leading: unknown[] = []) => {
+    const response = await page.request.post(actionPage(manifest.node[id].workers), {
+      headers: { 'Next-Action': id, Origin: app }, maxRedirects: 0,
+      multipart: { 0: JSON.stringify([...leading, '$K1']), ...Object.fromEntries(Object.entries(fields).map(([key, value]) => [`1_${key}`, value])) },
+    });
+    expect(response.headers()['x-nextjs-action-not-found'], 'the action ran').toBeUndefined();
+    return response;
+  };
   const accessChecks = async () => (await mockState()).rpc.filter((call: { name: string }) => call.name === 'studio_access').length;
   // /studio/mfa uses the login page's centred frame: block ≤ 440 px, centred heading and description,
   // left-aligned form, full-width submit, no sideways overflow and natural vertical scrolling.
@@ -580,19 +599,19 @@ test('STUDIO-UI: /studio needs grant + app-verified TOTP (aal2); enrolment windo
   // Direct calls to studio actions at aal1 change nothing: no operator RPC is even attempted.
   for (const [name, args] of [['confirmPayment', ['5d6c9a43-8c7b-4a7f-9d3c-0d1e2f3a4b5c']], ['setProductStatus', ['bimoji-monthly-01', 'published']],
     ['renameFactor', ['5d6c9a43-8c7b-4a7f-9d3c-0d1e2f3a4b5c']]] as const) {
-    const response = await callAction(page, actionId('app/studio/actions.ts', name), { evidence: 'forged', matched: 'on', amount: '1', label: 'forged' }, [...args]);
+    const response = await callAction(page, actionId('app/[locale]/studio/actions.ts', name), { evidence: 'forged', matched: 'on', amount: '1', label: 'forged' }, [...args]);
     expect(response.status(), name).toBeLessThan(500);
   }
   // Prices, payment accounts and product registration: refused before any operator RPC as well.
-  for (const [file, name, args] of [['app/studio/actions.ts', 'setProductPrice', ['bimoji-monthly-01']], ['app/studio/actions.ts', 'savePaymentAccount', [null]],
-    ['app/studio/actions.ts', 'setPaymentAccountStatus', ['5d6c9a43-8c7b-4a7f-9d3c-0d1e2f3a4b5c', 'active']], ['app/studio/products/actions.ts', 'saveCategory', [null]]] as const) {
+  for (const [file, name, args] of [['app/[locale]/studio/actions.ts', 'setProductPrice', ['bimoji-monthly-01']], ['app/[locale]/studio/actions.ts', 'savePaymentAccount', [null]],
+    ['app/[locale]/studio/actions.ts', 'setPaymentAccountStatus', ['5d6c9a43-8c7b-4a7f-9d3c-0d1e2f3a4b5c', 'active']], ['app/[locale]/studio/products/actions.ts', 'saveCategory', [null]]] as const) {
     const response = await callAction(page, actionId(file, name), { price: '1', bank: 'forged', number: '000000', holder: 'forged', title: 'forged', code: 'forged', name: 'forged', kind: 'workbook' }, [...args]);
     expect(response.status(), name).toBeLessThan(500);
   }
   // Enrolment cannot be started outside the window, even by calling the action directly. The action
   // does run (it asks the database for this user's state) and then refuses.
   const before = await accessChecks();
-  await callAction(page, actionId('app/studio/mfa/actions.ts', 'startEnrollment'), {}, [{}]);
+  await callAction(page, actionId('app/[locale]/studio/mfa/actions.ts', 'startEnrollment'), {}, [{}]);
   expect(await accessChecks()).toBeGreaterThan(before);
   let recorded = await mockState();
   for (const name of ['confirm_payment', 'set_product_status', 'studio_mfa_register', 'studio_factor_rename', 'studio_set_product_price',
@@ -5225,23 +5244,27 @@ test('STUDIO-LIST-01: product list — canonical URLs and the edit route, contex
     issue_month: null, series: null, target_language: null, explanation_language: null, ...extra });
   await control({ shop: { addProducts: [...diaries, workbook(1, { target_language: 'ja', explanation_language: 'ko', issue_month: 2 }), workbook(2, {})] } });
   const manifest = JSON.parse(readFileSync(join(process.cwd(), '.next/server/server-reference-manifest.json'), 'utf8')) as
-    { node: Record<string, { filename: string; exportedName: string }> };
+    { node: Record<string, { filename: string; exportedName: string; workers: Record<string, unknown> }> };
   const actionId = (file: string, name: string) => Object.entries(manifest.node).find(([, entry]) => entry.filename === file && entry.exportedName === name)![0];
-  const callAction = (page: Page, file: string, name: string, args: unknown[], origin = app) => page.request.post('/studio/products', {
-    headers: { 'Next-Action': actionId(file, name), Origin: origin }, maxRedirects: 0, multipart: { 0: JSON.stringify([...args, '$K1']), '1_title': 'forged' },
-  });
+  const callAction = async (page: Page, file: string, name: string, args: unknown[], origin = app) => {
+    const response = await page.request.post(actionPage(manifest.node[actionId(file, name)].workers), {
+      headers: { 'Next-Action': actionId(file, name), Origin: origin }, maxRedirects: 0, multipart: { 0: JSON.stringify([...args, '$K1']), '1_title': 'forged' },
+    });
+    expect(response.headers()['x-nextjs-action-not-found'], `${name} ran`).toBeUndefined();
+    return response;
+  };
   // Every product mutation reachable from Studio, called directly with tampered, mixed target lists.
   const mutations: [string, string, unknown[]][] = [
-    ['app/studio/products/status-actions.ts', 'setProductsStatus', [['diary-000001', 'missing-product', 'bimoji-monthly-01'], 'archived']],
-    ['app/studio/products/status-actions.ts', 'setProductsLanguage', [['handwriting-000002', 'diary-000002'], 'target', 'en']],
-    ['app/studio/products/batch-actions.ts', 'publishSelected', [['diary-000002', 'diary-000003']]],
-    ['app/studio/products/batch-actions.ts', 'openBatch', ['5d6c9a43-8c7b-4a7f-9d3c-0d1e2f3a4b5c', 'forged', [], '5d6c9a43-8c7b-4a7f-9d3c-0d1e2f3a4b5d']],
-    ['app/studio/products/batch-actions.ts', 'batchState', ['5d6c9a43-8c7b-4a7f-9d3c-0d1e2f3a4b5c']],
-    ['app/studio/products/actions.ts', 'setSeriesMembers', ['coconenne-diary', ['diary-000002'], []]],
-    ['app/studio/products/actions.ts', 'applySeriesPrices', ['coconenne-diary', { 12: 1 }, {}]],
-    ['app/studio/products/actions.ts', 'updateProduct', ['diary-000002']],
-    ['app/studio/actions.ts', 'setProductStatus', ['diary-000002', 'published']],
-    ['app/studio/actions.ts', 'setProductPrice', ['diary-000002']],
+    ['app/[locale]/studio/products/status-actions.ts', 'setProductsStatus', [['diary-000001', 'missing-product', 'bimoji-monthly-01'], 'archived']],
+    ['app/[locale]/studio/products/status-actions.ts', 'setProductsLanguage', [['handwriting-000002', 'diary-000002'], 'target', 'en']],
+    ['app/[locale]/studio/products/batch-actions.ts', 'publishSelected', [['diary-000002', 'diary-000003']]],
+    ['app/[locale]/studio/products/batch-actions.ts', 'openBatch', ['5d6c9a43-8c7b-4a7f-9d3c-0d1e2f3a4b5c', 'forged', [], '5d6c9a43-8c7b-4a7f-9d3c-0d1e2f3a4b5d']],
+    ['app/[locale]/studio/products/batch-actions.ts', 'batchState', ['5d6c9a43-8c7b-4a7f-9d3c-0d1e2f3a4b5c']],
+    ['app/[locale]/studio/products/actions.ts', 'setSeriesMembers', ['coconenne-diary', ['diary-000002'], []]],
+    ['app/[locale]/studio/products/actions.ts', 'applySeriesPrices', ['coconenne-diary', { 12: 1 }, {}]],
+    ['app/[locale]/studio/products/actions.ts', 'updateProduct', ['diary-000002']],
+    ['app/[locale]/studio/actions.ts', 'setProductStatus', ['diary-000002', 'published']],
+    ['app/[locale]/studio/actions.ts', 'setProductPrice', ['diary-000002']],
   ];
   const writes = ['studio_set_products_status', 'studio_set_product_language', 'studio_publish_products', 'studio_import_open', 'studio_import_state',
     'studio_set_series', 'studio_series_prices', 'studio_update_product', 'set_product_status', 'studio_set_product_price'];
@@ -5282,7 +5305,7 @@ test('STUDIO-LIST-01: product list — canonical URLs and the edit route, contex
   const { context, page } = await operatorPage(browser, app, '/studio/products');
   try {
     // A forged Origin: Next.js refuses the server action before it runs; nothing changes.
-    const forged = await callAction(page, 'app/studio/products/status-actions.ts', 'setProductsStatus', [['diary-000002'], 'archived'], 'https://evil.example');
+    const forged = await callAction(page, 'app/[locale]/studio/products/status-actions.ts', 'setProductsStatus', [['diary-000002'], 'archived'], 'https://evil.example');
     expect(forged.status()).toBeGreaterThanOrEqual(400);
     expect((await product('diary-000002')).status).toBe('draft');
     expect(await attempted()).toEqual([]);

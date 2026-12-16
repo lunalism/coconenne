@@ -1,5 +1,7 @@
 import Link from 'next/link';
 import { getSession } from '@/lib/auth/session';
+import { defaultLocale, localePath, type Locale } from '@/lib/i18n/config';
+import { messages } from '@/lib/i18n/messages';
 import s from '@/app/site.module.css';
 
 /**
@@ -9,11 +11,15 @@ import s from '@/app/site.module.css';
  * (Auth outage), the footer falls back to the sign-in link instead of failing
  * the page. Demo sign-in lives only under /demo and /login on loopback hosts.
  */
-export async function FooterAuth() {
+export async function FooterAuth({ locale = defaultLocale }: { locale?: Locale }) {
+  const shell = messages[locale].shell;
   const session = await getSession().catch(() => null);
-  if (!session) return <div className={s.footerAuth}><Link href="/login">로그인</Link></div>;
+  if (!session) return <div className={s.footerAuth}><Link href={localePath(locale, '/login')}>{shell.login}</Link></div>;
   return <div className={s.footerAuth}>
-    <Link href="/library">내 서재</Link>
-    <form method="post" action="/auth/logout"><button type="submit" className={s.linkButton}>로그아웃</button></form>
+    <Link href={localePath(locale, '/library')}>{shell.nav.library}</Link>
+    <form method="post" action="/auth/logout">
+      {locale !== defaultLocale && <input type="hidden" name="locale" value={locale} />}
+      <button type="submit" className={s.linkButton}>{shell.logout}</button>
+    </form>
   </div>;
 }

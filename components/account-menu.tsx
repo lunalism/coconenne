@@ -1,6 +1,8 @@
 'use client';
 
 import { Avatar, Menu, UnstyledButton } from '@mantine/core';
+import { defaultLocale, type Locale } from '@/lib/i18n/config';
+import { fill, messages } from '@/lib/i18n/messages';
 import s from '@/app/site.module.css';
 
 /**
@@ -9,12 +11,13 @@ import s from '@/app/site.module.css';
  * Mantine Menu gives the button aria-haspopup/aria-expanded, arrow-key and
  * Escape handling, and returns focus to the button when it closes.
  */
-export function AccountMenu({ name, email }: { name: string | null; email: string | null }) {
-  const label = name ?? email ?? '회원';
+export function AccountMenu({ name, email, locale = defaultLocale }: { name: string | null; email: string | null; locale?: Locale }) {
+  const shell = messages[locale].shell;
+  const label = name ?? email ?? shell.member;
   const initial = Array.from(label.trim())[0]?.toUpperCase() ?? '?';
   return <Menu position="bottom-end" width={240} shadow="md" withinPortal>
     <Menu.Target>
-      <UnstyledButton className={s.accountButton} aria-label={`계정 메뉴: ${label}`}>
+      <UnstyledButton className={s.accountButton} aria-label={fill(shell.accountMenu, { name: label })}>
         <Avatar alt="" size={34} radius="xl" color="fern">{initial}</Avatar>
       </UnstyledButton>
     </Menu.Target>
@@ -25,7 +28,8 @@ export function AccountMenu({ name, email }: { name: string | null; email: strin
       </div>
       <Menu.Divider />
       <form method="post" action="/auth/logout">
-        <Menu.Item component="button" type="submit">로그아웃</Menu.Item>
+        {locale !== defaultLocale && <input type="hidden" name="locale" value={locale} />}
+        <Menu.Item component="button" type="submit">{shell.logout}</Menu.Item>
       </form>
     </Menu.Dropdown>
   </Menu>;

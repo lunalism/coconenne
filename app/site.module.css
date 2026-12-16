@@ -30,6 +30,63 @@
 .accountName { font-size: 0.92rem; font-weight: var(--weight-strong); line-height: 1.4; }
 .accountEmail { color: var(--color-muted); font-size: 0.82rem; line-height: 1.4; overflow-wrap: anywhere; }
 .libraryLink span { margin-left: 3px; color: var(--color-accent); }
+/* Language links inside the header (approved header Option B, i18n Phase 1). Rendered only when more than one
+   storefront language is enabled; otherwise the header markup and layout above are exactly as before.
+   Wide: the links sit at the upper right above the navigation, right edge on the login/profile control's edge,
+   wordmark centred across both rows. Narrow (≤ 920 px): the links take their own row above wordmark and menu. */
+.headerInner[data-langs] {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: 36px 50px; gap: 0 18px;
+  align-items: center; min-height: 0;
+}
+.headerInner[data-langs] > .brand { grid-row: 1 / 3; grid-column: 1; }
+.headerInner[data-langs] > .langs { grid-row: 1; grid-column: 2; justify-self: end; align-self: stretch; }
+.headerInner[data-langs] > .headerEnd { grid-row: 2; grid-column: 2; justify-self: end; padding-bottom: 6px; }
+/* A wrapper that only carries an attribute (lang) and takes no part in layout. */
+.contents { display: contents; }
+.langs ul { list-style: none; margin: 0; padding: 0; display: flex; height: 100%; }
+.langs li { display: flex; }
+.langs a {
+  position: relative; display: inline-flex; align-items: center; padding: 0 15px; min-width: 44px; justify-content: center;
+  font-size: 14px; line-height: 1; font-weight: var(--weight-regular); color: #565d52; text-decoration: none; white-space: nowrap;
+}
+.langs li:last-child a { padding-right: 0; }
+.langs li + li a::before { content: ''; position: absolute; left: 0; top: 50%; width: 1px; height: 11px; margin-top: -5.5px; background: #cccec3; }
+/* Each label in its own typeface: Pretendard for 한국어 and English, Klee One for 日本語, on every page. */
+/* The span is named too: base.css gives every :lang(ja) element the page's Japanese stack directly. */
+.langs a:lang(ko), .langs a:lang(en) { font-family: var(--font-ui), var(--font-ko), sans-serif; }
+.langs a:lang(ja), .langs a:lang(ja) span { font-family: var(--font-klee), var(--font-ja), sans-serif; }
+.langs a:hover { color: var(--color-accent); background: rgb(56 90 42 / 3%); }
+.langs a[aria-current] { color: var(--color-accent); font-weight: var(--weight-strong); }
+.langs a[aria-current] span { text-decoration: underline 2px; text-underline-offset: 7px; }
+.langs a:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }
+/* Japanese storefront (Klee One has a smaller face and only 400/600): navigation a size up, in SemiBold. */
+:global(:root:lang(ja)) .nav a, :global(:root:lang(ja)) .libraryLink, :global(:root:lang(ja)) .loginLink,
+:global(:root:lang(ja)) .menuToggle { font-size: 15px; font-weight: var(--weight-strong); }
+@media (max-width: 920px) {
+  .headerInner[data-langs] { grid-template-rows: 44px 54px; }
+  .headerInner[data-langs] > .langs { grid-column: 1 / -1; }
+  .headerInner[data-langs] > .brand { grid-row: 2; }
+  .headerInner[data-langs] > .headerEnd { grid-row: 2; padding-bottom: 0; }
+}
+/* Header with language links: sign-in and menu labels never wrap. Japanese labels are the widest, so up to 420 px
+   the Japanese menu button shows its icon only (the label stays for screen readers). */
+@media (max-width: 720px) {
+  .headerInner[data-langs] .loginLink, .headerInner[data-langs] .menuToggle { white-space: nowrap; }
+}
+@media (max-width: 420px) {
+  :global(:root:lang(ja)) .headerInner[data-langs] .menuToggle { min-width: 40px; justify-content: center; padding-inline: 10px; }
+  :global(:root:lang(ja)) .headerInner[data-langs] .menuLabel { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+/* Narrow phones: English and Japanese labels are wider than Korean, so the controls next to the wordmark
+   tighten (header with language links only; the production Korean header is unchanged). */
+@media (max-width: 380px) {
+  .headerInner[data-langs] { column-gap: 8px; }
+  .headerInner[data-langs] .headerEnd { gap: 6px; }
+  .headerInner[data-langs] .loginLink, .headerInner[data-langs] .menuToggle { padding-inline: 8px; gap: 6px; }
+  :global(:root:lang(ja)) .headerInner[data-langs] .loginLink, :global(:root:lang(ja)) .headerInner[data-langs] .menuToggle { font-size: 13px; }
+  .headerInner[data-langs] .menuToggle { min-width: 40px; justify-content: center; }
+  .menuLabel { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
 .skip { position: absolute; top: 0; z-index: 10; background: white; padding: 12px; transform: translateY(-115%); }
 .skip:focus { transform: translateY(0); }
 .intro { padding: clamp(40px, 7vw, 92px) 0 36px; }
@@ -244,6 +301,10 @@ body:has([data-concept="f"]) .footer .sellerFooter p, body:has([data-concept="f"
 /* Size from the stage, not from the loaded file (srcset density would change it): the whole A4 page (1241×1754) fits. */
 .viewerStage img { display: block; flex: none; width: min(100cqw, 100cqh * var(--page-w, 1241) / var(--page-h, 1754)); height: auto; background: #fff; box-shadow: 0 1px 4px rgb(0 0 0 / 18%); }
 .viewerStage[data-zoomed] { display: block; overflow: auto; }
+/* Whole-workbook viewer (English free workbook): loading and error text over the page area. */
+.viewerStage:has(.viewerStatus) { position: relative; }
+.viewerStatus { position: absolute; inset: auto 16px 16px; margin: 0; padding: 8px 12px; background: rgb(255 255 255 / 92%); color: #3c4237; font-size: 0.9rem; text-align: center; }
+.browseAll { margin-top: 18px; }
 /* Zoom: fill the stage width (at least 900 px), scroll to read. */
 .viewerStage[data-zoomed] img { width: max(100cqw, 900px); margin-inline: auto; }
 @media (max-width: 700px) {
@@ -1248,6 +1309,12 @@ a.swatchOption:hover .swatchDot { box-shadow: 0 0 0 2px #fffefb, 0 0 0 3px #9aa4
    only when it would otherwise overflow (break-word; unlike `anywhere`, it does not shrink min-content widths).
    .keep spans (components/ko-text.tsx) hold colour names, dates, page labels and verb + auxiliary pairs together. */
 .koProse { display: contents; word-break: keep-all; overflow-wrap: break-word; text-wrap: pretty; } /* pretty: no one-word last lines (“… / 줄.”) */
+/* English and Japanese catalog pages (i18n Phase 2): the language's own line breaking (Japanese: strict, per base.css). */
+.localeProse { display: contents; overflow-wrap: break-word; text-wrap: pretty; }
+/* Language facts card: what is taught, the explanation language and the PDF's languages. */
+.langFacts dl { margin: 0; }
+.topicList { columns: 2 16rem; column-gap: 32px; margin: 0; padding-left: 1.2em; }
+.topicList li { break-inside: avoid; margin-bottom: 4px; }
 .keep { white-space: nowrap; }
 /* Diary preview introduction: facts, then the action sentence on its own line (same muted lede style). */
 .previewLede { display: grid; gap: 4px; max-width: 46rem; color: var(--color-muted); }
@@ -1295,3 +1362,12 @@ a.swatchOption:hover .swatchDot { box-shadow: 0 0 0 2px #fffefb, 0 0 0 3px #9aa4
 .activitySource { display: inline-block; margin-left: 4px; padding: 0 6px; border: 1px dashed #b9bcae; border-radius: 4px; font-size: 0.72rem; color: var(--color-muted); }
 .activitySource[data-server] { border-style: solid; border-color: #9fb592; color: #3f5a33; background: #eef2e8; }
 .studio .table time { font-variant-numeric: tabular-nums; }
+/* i18n Phase 2: a series heading inside a catalog section. */
+.subhead { margin: 20px 0 12px; font-size: 1.05rem; font-weight: var(--weight-strong); }
+/* i18n Phase 2: the free-workbook line of an edition section, apart from the cover grid around it. */
+.editionFree { margin-block: 12px 22px; }
+/* i18n Phase 2: a language note above page content (file language, planned edition) keeps a gap below it. */
+.languageNote { margin-bottom: 24px; }
+/* Korean Handwriting preview pages: one interior page, whole. */
+.singlePreview { margin: 0; max-width: 420px; display: grid; gap: 8px; }
+.singlePreview img { width: 100%; height: auto; border: 1px solid #e3e5dc; background: #fff; }

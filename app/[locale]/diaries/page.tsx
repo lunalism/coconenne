@@ -1,0 +1,139 @@
+import type { Metadata } from 'next';
+import Image from 'next/image';
+import Link from 'next/link';
+import { FreeFirst, Prose, Txt } from '@/components/catalog-bits';
+import { DiaryGuide } from '@/components/diary-guide';
+import { FilterPanel } from '@/components/filter-panel';
+import { Ko } from '@/components/ko-text';
+import { ResetIcon } from '@/components/reset-icon';
+import { Intro, ProductGrid } from '@/components/storefront';
+import { freeWorkbook } from '@/lib/catalog';
+import { diaryCovers } from '@/lib/commerce/diary';
+import { coverUrl, diaryFilterOptions, extraProducts, matchesDiary, parseDiaryFilter, type DiaryFilter } from '@/lib/commerce/readiness';
+import { groupCatalog } from '@/lib/commerce/diary-series';
+import { saleState } from '@/lib/commerce/sale';
+import { supabaseConfig } from '@/lib/supabase/config';
+import { diaryWordsFor } from '@/lib/i18n/catalog/diary-words';
+import { isDefaultLocale, localePath, type Locale } from '@/lib/i18n/config';
+import { diaryWords as homeDiaryWords } from '@/lib/i18n/home';
+import { fill } from '@/lib/i18n/messages';
+import { catalogMessages } from '@/lib/i18n/messages/catalog';
+import { currentLocale } from '@/lib/i18n/server';
+import s from '@/app/site.module.css';
+
+export async function generateMetadata(): Promise<Metadata> {
+  const locale = await currentLocale();
+  const c = catalogMessages[locale].diaries;
+  return { title: c.metaTitle, description: c.metaDescription, alternates: { canonical: localePath(locale, '/diaries') } };
+}
+
+const filterHref = (locale: Locale, filter: DiaryFilter) => {
+  const params = new URLSearchParams();
+  if (filter.duration !== null) params.set('duration', String(filter.duration));
+  if (filter.format) params.set('format', filter.format);
+  if (filter.year !== null) params.set('year', String(filter.year));
+  if (filter.colour) params.set('colour', filter.colour);
+  const query = params.toString();
+  return localePath(locale, query ? `/diaries?${query}` : '/diaries');
+};
+
+/**
+ * Filters built only from the diaries actually listed: duration, format, year covered, colour. Plain links: the URL is the
+ * only filter state, so history, sharing and reloads restore it. One model (groups, applied chips, counts) is rendered
+ * twice — a sticky sidebar on wide screens and the FilterPanel disclosure on phones and narrow tablets (DEC-081); the
+ * one not in use is display:none, so neither is ever a hidden focus target. A selection the list no longer offers stays
+ * applied and is named (“지금 없음”), never dropped. The same filter query works in every storefront language.
+ */
+function DiaryCatalog({ all, filter, items, base, locale }: {
+  all: Parameters<typeof diaryFilterOptions>[0]; filter: DiaryFilter; items: Parameters<typeof diaryFilterOptions>[0]; base: string | undefined; locale: Locale;
+}) {
+  const t = catalogMessages[locale].diaries;
+  const words = diaryWordsFor[locale];
+  const options = diaryFilterOptions(all);
+  const count = groupCatalog(items, words).length;
+  const href = (next: DiaryFilter) => filterHref(locale, next);
+  const chip = (label: string, next: DiaryFilter, current: boolean) =>
+    <li key={label}><Link href={href(next)} aria-current={current ? 'true' : undefined} scroll={false}>{label}</Link></li>;
+  const group = (name: string, choices: React.ReactNode[]) =>
+    <div className={s.filterGroup} key={name}><p className={s.filterLabel} aria-hidden="true">{name}</p><ul className={s.filterChips} aria-label={name}>{choices}</ul></div>;
+  const hasOptions = options.durations.length + options.formats.length + options.years.length + options.colours.length > 0;
+  const formatName = (format: 'dated' | 'undated') => (format === 'dated' ? words.dated : words.undated);
+  const applied = [
+    filter.duration !== null && { label: words.duration(filter.duration), clear: { ...filter, duration: null }, missing: !options.durations.includes(filter.duration) },
+    filter.format && { label: formatName(filter.format), clear: { ...filter, format: '' as const }, missing: !options.formats.includes(filter.format) },
+    filter.year !== null && { label: words.year(filter.year), clear: { ...filter, year: null }, missing: !options.years.includes(filter.year) },
+    filter.colour && { label: words.colour(filter.colour), clear: { ...filter, colour: '' }, missing: !options.colours.some((c) => c.toLowerCase() === filter.colour.toLowerCase()) },
+  ].filter(Boolean) as { label: string; clear: DiaryFilter; missing: boolean }[];
+  const groups = <>
+    {options.durations.length > 0 && group(t.groupDuration, [chip(t.all, { ...filter, duration: null }, filter.duration === null),
+      ...options.durations.map((months) => chip(words.duration(months), { ...filter, duration: months }, filter.duration === months))])}
+    {options.formats.length > 0 && group(t.groupFormat, [chip(t.all, { ...filter, format: '' }, filter.format === ''),
+      ...options.formats.map((format) => chip(formatName(format), { ...filter, format }, filter.format === format))])}
+    {options.years.length > 0 && group(t.groupYear, [chip(t.all, { ...filter, year: null }, filter.year === null),
+      ...options.years.map((year) => chip(words.year(year), { ...filter, year }, filter.year === year))])}
+    {options.colours.length > 0 && group(t.groupColour, [chip(t.all, { ...filter, colour: '' }, filter.colour === ''),
+      ...options.colours.map((colour) => chip(words.colour(colour), { ...filter, colour }, filter.colour.toLowerCase() === colour.toLowerCase()))])}
+  </>;
+  const chips = applied.length > 0 && <ul className={s.appliedChips} aria-label={t.applied}>
+    {applied.map((item) => <li key={item.label} data-missing={item.missing || undefined}>
+      <span>{item.label}{item.missing && <span className={s.meta}>{words.separator}{t.missing}</span>}</span>
+      <Link href={href(item.clear)} scroll={false} aria-label={fill(t.remove, { label: item.label })}>✕</Link></li>)}
+  </ul>;
+  const reset = filterHref(locale, { duration: null, format: '', year: null, colour: '' });
+  return <div className={hasOptions ? s.catalogLayout : undefined} data-diary-catalog>
+    {hasOptions && <aside className={s.catalogSide} aria-labelledby="diary-filter-title">
+      <h2 id="diary-filter-title" className={s.catalogSideTitle}>{t.filter}</h2>
+      <nav aria-label={t.filterNav}>{groups}</nav>
+    </aside>}
+    <div className={s.catalogMain}>
+      {hasOptions && <div className={s.filterMobile}>
+        <FilterPanel applied={applied.length} count={count} clearHref={reset} resultsId="diary-results"
+          labels={{ filter: t.filter, appliedCount: t.appliedCount, results: t.results, showResults: t.showResults, reset: t.reset, navMobile: t.filterNavMobile }}>{groups}</FilterPanel>
+      </div>}
+      <div className={s.catalogHead}>
+        <p id="diary-results" tabIndex={-1} className={s.catalogCount} role="status">{fill(t.count, { count })}</p>
+        {chips}
+        {applied.length > 0 && <Link href={reset} scroll={false} className={s.filterReset} data-filter-reset><ResetIcon />{t.reset}</Link>}
+      </div>
+      {applied.some((item) => item.missing) && <p className={s.meta} role="status">{t.missingNote}</p>}
+      {items.length === 0 ? <p className={s.note} role="status">{t.empty} <Link href={reset}>{t.emptyLink}</Link></p>
+        : <div className={s.catalogResults}><ProductGrid items={items} locale={locale} previews={!filter.colour} covers={new Map(items.map((item) => [item.slug, coverUrl(item.coverPath, base)]))} /></div>}
+    </div>
+  </div>;
+}
+
+/**
+ * Diary PDFs: published products of the diary category, from the database only (DEC-053, DEC-054, DEC-067).
+ * i18n Phase 2: the same products and filters in every language; English and Japanese say that the diary pages are
+ * printed in Korean (diary audit, VALIDATION session 54).
+ */
+export default async function Diaries({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const locale = await currentLocale();
+  const t = catalogMessages[locale];
+  const sale = await saleState();
+  const all = extraProducts(sale.items, 'diary');
+  const filter = parseDiaryFilter(await searchParams);
+  const items = all.filter((item) => matchesDiary(item, filter));
+  const base = supabaseConfig()?.url;
+  const korean = isDefaultLocale(locale);
+  const alts = korean ? diaryCovers.map((cover) => cover.alt) : homeDiaryWords[locale].coverAlts;
+  return <Prose locale={locale}><Intro label={t.diaries.eyebrow} title={t.diaries.title}>
+      <Txt locale={locale} text={t.diaries.lede} />
+    </Intro>
+    {!korean && <p className={`${s.note} ${s.languageNote}`} data-file-language="ko">{t.diaries.fileLanguage}</p>}
+    {!sale.known ? <p className={s.note} role="status">{t.diaries.unknown}</p>
+      : all.length === 0 ? <div className={`${s.card} ${s.diaryPreparing}`}>
+          <div className={s.diaryCovers} aria-label={t.diaries.coversLabel} role="group">{diaryCovers.map((cover, index) =>
+            <Image key={cover.src} className={s.coverImage} src={cover.src} alt={alts[index]} width={900} height={1200} sizes="(max-width: 650px) 30vw, 150px" />)}</div>
+          <div><h2>{t.diaries.preparingTitle}</h2><p>{t.diaries.preparingText}</p></div>
+        </div>
+      : <DiaryCatalog all={all} filter={filter} items={items} base={base} locale={locale} />}
+    <section className={s.section} aria-labelledby="diary-choose"><div className={s.sectionHead}><h2 id="diary-choose">{t.diaries.howTo}</h2></div>
+      <DiaryGuide locale={locale} />
+      <p className={s.meta}><Txt locale={locale} text={t.diaries.seriesNote} /></p>
+    </section>
+    {korean ? <section className={s.section}><div className={s.sectionHead}><h2>{t.common.tryFirst}</h2></div>
+      <p><span className={s.keep}><Link href="/free-workbook">{freeWorkbook.title}</Link> ·</span> <Ko text={`${freeWorkbook.label} (${freeWorkbook.pages}쪽)`} /></p>
+    </section> : <FreeFirst locale={locale} heading="tryFirst" />}
+  </Prose>;
+}

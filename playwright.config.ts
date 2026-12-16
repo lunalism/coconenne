@@ -7,6 +7,14 @@ const demoDir = process.env.COCONENNE_TEST_DEMO_DIR ?? mkdtempSync(join(tmpdir()
 
 process.env.COCONENNE_TEST_DEMO_DIR = demoDir;
 
+// English free workbook local review (tests/i18n.spec.ts I15): taken out of the inherited environment so that only
+// the 3279 preview server receives it; every other server keeps review access off. The test reads the flag below.
+const koreanFreeReview = { file: process.env.COCONENNE_KOREAN_FREE_REVIEW_FILE ?? '', pages: process.env.COCONENNE_KOREAN_FREE_REVIEW_PAGES ?? '' };
+delete process.env.COCONENNE_KOREAN_FREE_REVIEW_FILE;
+delete process.env.COCONENNE_KOREAN_FREE_REVIEW_PAGES;
+// Workers load this file again without the variables: keep the flag the runner set.
+if (koreanFreeReview.file && koreanFreeReview.pages) process.env.COCONENNE_TEST_KOREAN_FREE_REVIEW = '1';
+
 // Browser (session 51): headless by default with Playwright's bundled chromium-headless-shell, which is not a macOS app
 // bundle and so never puts Chrome icons in the Dock. PW_CHANNEL=chrome opts into the installed Google Chrome (e.g.
 // with PW_HEADED=1 for a visible run). Tests never attach to or close the owner's own Chrome.
@@ -52,6 +60,21 @@ export default defineConfig({
         COCONENNE_TELEGRAM_TEST_API: 'http://127.0.0.1:54329/telegram', COCONENNE_TELEGRAM_TEST_TIMEOUT_MS: '1000',
       },
       url: 'http://127.0.0.1:3277',
+    },
+    // i18n Phase 1 preview: English and Japanese enabled (COCONENNE_PREVIEW_LOCALES), against the same mock.
+    {
+      command: 'pnpm start --port 3279',
+      env: {
+        COCONENNE_DEMO: '0', SUPABASE_URL: 'http://127.0.0.1:54329', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_mock',
+        SUPABASE_SECRET_KEY: 'sb_secret_mock', COCONENNE_SITE_URL: 'http://127.0.0.1:3279',
+        COCONENNE_FREE_WORKBOOK_URL: 'http://127.0.0.1:54329/free/test-free-workbook.pdf',
+        COCONENNE_PREVIEW_LOCALES: 'en,ja',
+        // Local review of the English free workbook (tests/i18n.spec.ts I15): only when the developer's environment
+        // names the owner's PDF and its rendered pages (never in the repository). Unset means off, and I15 is skipped.
+        COCONENNE_KOREAN_FREE_REVIEW_FILE: koreanFreeReview.file,
+        COCONENNE_KOREAN_FREE_REVIEW_PAGES: koreanFreeReview.pages,
+      },
+      url: 'http://127.0.0.1:3279',
     },
     // Production mode in Umami Hobby (dashboard) mode: real Studio auth against the mock, no reader key.
     // UMAMI_API_URL points at the mock so any accidental API read would be recorded; UMAMI_SCRIPT_URL is

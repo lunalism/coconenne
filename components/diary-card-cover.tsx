@@ -10,7 +10,7 @@ import s from '@/app/site.module.css';
  * when the pointer or focus leaves. Touch never previews: a tap follows the link. The link and its target are not
  * touched; this is a picture only. Without a preview it renders just the default cover.
  */
-export function DiaryCardCover({ src, preview }: { src: string | null; preview: string | null }) {
+export function DiaryCardCover({ src, preview, missing = '표지 준비 중' }: { src: string | null; preview: string | null; missing?: string }) {
   const frame = useRef<HTMLSpanElement>(null);
   const [armed, setArmed] = useState(false); // preview image requested
   const [loaded, setLoaded] = useState(false);
@@ -35,7 +35,7 @@ export function DiaryCardCover({ src, preview }: { src: string | null; preview: 
       link.removeEventListener('blur', off);
     };
   }, [preview]);
-  if (!src) return <div className={s.coverMissing} role="img" aria-label="표지 준비 중">표지 준비 중</div>;
+  if (!src) return <div className={s.coverMissing} role="img" aria-label={missing}>{missing}</div>;
   return <span ref={frame} className={s.cardCover} data-preview={preview ? (active && loaded ? 'on' : 'off') : undefined}>
     <img className={`${s.coverImage} ${s.productCover}`} src={src} alt="" width={900} height={1273} loading="lazy" decoding="async" />
     {preview && armed && <img className={`${s.coverImage} ${s.productCover} ${s.cardPreview}`} src={preview} alt="" aria-hidden="true"

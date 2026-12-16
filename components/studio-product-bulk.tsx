@@ -14,7 +14,7 @@
 import { Button, NativeSelect } from '@mantine/core';
 import { useRouter } from 'next/navigation';
 import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
-import { setProductsLanguage, setProductsStatus, type LanguageOutcome, type StatusOutcome } from '@/app/studio/products/status-actions';
+import { setProductsLanguage, setProductsStatus, type LanguageOutcome, type StatusOutcome } from '@/app/[locale]/studio/products/status-actions';
 import { rememberDrawerOrigin } from '@/components/studio-drawer';
 import { errorMessage } from '@/lib/commerce/errors';
 import { ro } from '@/lib/korean';

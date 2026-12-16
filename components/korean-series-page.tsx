@@ -1,0 +1,96 @@
+import Image from 'next/image';
+import Link from 'next/link';
+import { LanguageFacts, Prose } from '@/components/catalog-bits';
+import { FreePdfLink } from '@/components/free-pdf-link';
+import { PreviewGallery } from '@/components/preview-gallery';
+import { CoverImage, Intro } from '@/components/storefront';
+import { koreanFreeEntry, koreanFreePath, koreanMonthName, koreanSeriesEntries, koreanSeriesText, type KoreanSeriesEntry } from '@/lib/i18n/catalog/korean-series';
+import { localePath, type Locale } from '@/lib/i18n/config';
+import { editions } from '@/lib/i18n/editions';
+import { fill } from '@/lib/i18n/messages';
+import { catalogMessages } from '@/lib/i18n/messages/catalog';
+import { showcase } from '@/lib/i18n/products';
+import type { Preview } from '@/lib/previews';
+import s from '@/app/site.module.css';
+
+/**
+ * Preview page of one Korean Handwriting, English-explained issue or its free beginner workbook (i18n Phase 2).
+ * The edition's status is 'preview': the owner's files exist, but it has no product row, price, file delivery or
+ * order. The page says so where a price or download would be, and offers neither. Served only while one of the
+ * edition's storefront languages is served (editionServed); the caller decides that before rendering.
+ * Facts come from the owner's verified catalog (lib/i18n/catalog/korean-series-data.ts).
+ */
+/**
+ * `download`: the English free workbook is available for download (local review; lib/delivery/korean-free-workbook.ts
+ * decided it on the server). The page then works like the Korean free workbook page: download without sign-in, every
+ * page in the viewer, how to use it. Without it, nothing is offered.
+ */
+export type FreeDownload = { url: string; size: string; pages: Preview[]; inline: readonly number[] };
+
+export function KoreanSeriesPage({ locale, entry, download }: { locale: Locale; entry: KoreanSeriesEntry; download?: FreeDownload }) {
+  const c = catalogMessages[locale];
+  const text = koreanSeriesText(locale, entry);
+  const edition = editions['korean-handwriting-en'];
+  const free = entry.issue === null;
+  const place = entry.issue ? (locale === 'ko' ? entry.issue.place : showcase[locale].place[entry.issue.place]) : null;
+  return <Prose locale={locale}>
+    <div data-edition={edition.id} data-edition-status={edition.status} data-product-page={entry.slug ?? 'korean-handwriting-free'}>
+      <Intro label={free ? c.koreanSeries.freeEyebrow : c.koreanSeries.eyebrow} title={text.title} titleLang={locale === text.titleLang ? undefined : text.titleLang}>
+        {text.month ? `${text.month} · ${place}` : download ? c.koreanSeries.availableIntro : c.koreanSeries.status}
+      </Intro>
+      {locale === 'ja' && <p className={`${s.note} ${s.languageNote}`} data-planned-note>{c.koreanSeries.plannedNote}</p>}
+      <div className={s.split}>
+        <div className={s.visual}><CoverImage src={entry.cover} alt={fill(c.product.coverAlt, { title: text.title })} sizes="(max-width: 650px) 76vw, 330px" priority /></div>
+        <div className={s.stack}>
+          <section className={s.card} aria-labelledby="korean-contents"><h2 id="korean-contents">{c.koreanSeries.contents}</h2>
+            <p>{text.description}</p>
+            <div className={s.facts}>
+              <p>{fill(c.koreanSeries.facts, { pages: entry.pages })}</p>
+              <p>{fill(c.koreanSeries.lessons, { days: entry.days })}</p>
+            </div>
+          </section>
+          <LanguageFacts locale={locale} learning={edition.learning} explanation={edition.explanation} pdf={edition.pdfLanguages} />
+          {download ? <section className={s.card} aria-labelledby="korean-download" data-free-download>
+            <h2 id="korean-download">{c.koreanSeries.downloadTitle}</h2>
+            <p className={s.meta}>{fill(c.koreanSeries.downloadText, { pages: entry.pages })}</p>
+            <div className={s.inline} style={{ marginTop: 16 }}><FreePdfLink url={download.url} placement="top">{fill(c.koreanSeries.download, { size: download.size })}</FreePdfLink></div>
+          </section> : <section className={s.note} aria-labelledby="korean-status" data-sale-status="preview" role="status">
+            <h3 id="korean-status">{free ? c.koreanSeries.freeStatusTitle : c.koreanSeries.statusTitle}</h3>
+            <p>{free ? c.koreanSeries.freeStatusText : c.koreanSeries.statusText}</p>
+          </section>}
+        </div>
+      </div>
+      {download ? <>
+        <section className={s.section} aria-labelledby="korean-pages"><div className={s.sectionHead}><h2 id="korean-pages">{c.koreanSeries.browseTitle}</h2></div>
+          <p className={s.lede}>{fill(c.koreanSeries.browseLede, { pages: entry.pages })}</p>
+          <PreviewGallery items={download.pages} label={c.koreanSeries.browseTitle} labels={c.gallery}
+            whole={{ inline: download.inline, browse: fill(c.koreanSeries.browseAll, { pages: entry.pages }) }} />
+        </section>
+        <section className={s.section} aria-labelledby="korean-usage"><div className={s.sectionHead}><h2 id="korean-usage">{c.koreanSeries.usageTitle}</h2></div>
+          <ol className={s.usage}>{c.koreanSeries.usage.map((line) => <li key={line}>{line}</li>)}</ol>
+          <p className={s.meta}>{c.koreanSeries.licence}</p>
+        </section>
+      </> : <section className={s.section} aria-labelledby="korean-preview"><div className={s.sectionHead}><h2 id="korean-preview">{c.koreanSeries.preview}</h2></div>
+        <figure className={s.singlePreview}>
+          <Image src={entry.preview} alt={fill(c.koreanSeries.previewAlt, { title: text.title })} width={900} height={1273} sizes="(max-width: 700px) 92vw, 420px" />
+          <figcaption className={s.meta}>{c.koreanSeries.previewCaption}</figcaption>
+        </figure>
+      </section>}
+      <section className={s.section} aria-labelledby="korean-topics"><div className={s.sectionHead}><h2 id="korean-topics">{free ? c.koreanSeries.topicsFree : c.koreanSeries.topics}</h2></div>
+        <ol className={s.topicList} lang="en">{text.topics.map((topic, index) => <li key={`${index}-${topic}`}>{topic}</li>)}</ol>
+      </section>
+      <section className={s.section} aria-labelledby="korean-series"><div className={s.sectionHead}><h2 id="korean-series">{c.koreanSeries.series}</h2></div>
+        <ul className={s.relatedList}>
+          {!free && <li><Link href={localePath(locale, koreanFreePath)} lang={text.titleLang}>{koreanSeriesText(locale, koreanFreeEntry).title}</Link></li>}
+          {koreanSeriesEntries.map((other) => <li key={other.slug}>{other.slug === entry.slug
+            ? <span aria-current="page">{koreanMonthName(locale, other.issue!.month)}</span>
+            : <Link href={localePath(locale, `/books/${other.slug}`)}>{koreanMonthName(locale, other.issue!.month)}</Link>}</li>)}
+        </ul>
+      </section>
+      {download && <section className={s.ctaBand} aria-labelledby="korean-cta"><div><h2 id="korean-cta">{c.koreanSeries.ctaTitle}</h2>
+        <p>{fill(c.koreanSeries.ctaText, { pages: entry.pages, size: download.size })}</p></div>
+        <FreePdfLink url={download.url} placement="bottom">{fill(c.koreanSeries.download, { size: download.size })}</FreePdfLink>
+      </section>}
+    </div>
+  </Prose>;
+}

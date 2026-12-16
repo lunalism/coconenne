@@ -486,3 +486,188 @@ Local only: nothing committed or deployed. Migration 15 is prepared but not appl
     - the downloaded PDF opens and matches the selected diary.
   - That order is an owner test with no actual bank transfer; its records stay as they are.
   - **Still to verify:** post-release save-click tracking, Safari and real phones.
+
+## i18n Phase 1: locale routing, Option B language links, fonts, localized homepage (session 53, DEC-083, 2026-12-16)
+Local only, on the `feature/i18n-foundation` worktree from `origin/main` `0daee0f`. No migration, no production or Supabase operation. All servers below ran against the repository's Supabase mock.
+- **Unit (`tests/i18n.test.ts`, 16 tests):**
+  - enabled locales (previews refused when `VERCEL_ENV=production`);
+  - path helpers and switch targets (query, fragment);
+  - every proxy decision: `/ko` 308, the double-slash case, route handlers untouched, Korean-only sections, Studio and demo unavailable, disabled locales and unknown sections (static `unavailable` segment), the saved-choice redirect only on `/`;
+  - `koreanSections` equals the directories of `app/[locale]`; every rewrite target is an internal page-tree path;
+  - `safeNextPath` with locale prefixes; analytics paths;
+  - dictionaries: same keys, no empty strings, matching `{placeholders}`, no Hangul in English or Japanese interface text;
+  - edition fields, `canSell`, the 英語解説版の見本 label rule, no price or download words for unavailable editions, Seoul-time month order;
+  - Pretendard URLs in `app/fonts.css` equal `lib/i18n/fonts.ts`; the Klee stylesheet is requested only where needed.
+- **Browser (`tests/i18n.spec.ts`, I01–I08):** passed in **Chromium 8/8 and WebKit 8/8**. It uses a new Playwright server on 3279 with `COCONENNE_PREVIEW_LOCALES=en,ja`, plus the existing 3277.
+  - Routing: html `lang`; 404s, including `/admin` and `/en/zzz` whose 404 pages never contain “studio”.
+  - Korean-only notice instead of checkout.
+  - Switching keeps `?duration=12&format=dated#list`; cookie persistence; explicit URL wins; no Accept-Language redirect.
+  - Header: placement, semantics, typefaces, keyboard focus. At 430, 390, 375 and 320 px: no overlap, clipping or sideways scroll, 44 px targets.
+  - One Google session across ko/en/ja, with sign-out back to `/ja`.
+  - Unavailable editions: no links, prices or downloads; labelled samples.
+  - Fonts: production Korean makes requests only to `cdn.jsdelivr.net`. With CDN and Google blocked, every page renders on the fallback stack with no overflow.
+  - Korean without previews: header 75 px, nav, h1 and links unchanged.
+- **Korean regression (HTML parity):** `main` and the branch were built side by side: baseline on 3301, previews off on 3302, previews on on 3303.
+  - Pages compared: home, books, an issue, diaries (filtered), free workbook, FUMIUNE, login.
+  - Previews off: header, main, footer and title are identical. The one exception is the login server-action id, which changes with every build.
+  - Previews on: only the header differs (the language links).
+- **Screenshots** (`scripts`: scratch `shots.mjs`; not committed):
+  - Coverage: Chromium and WebKit at 1440, 1280, 1024, 768, 430, 390, 375 and 320 px. Three locales, plus `main` Korean.
+  - Header crops and full pages; maximum horizontal overflow 0.
+  - Smallest gap between the wordmark and the header controls: 9 px (`main` Korean at 320 px, unchanged); branch locales ≥ 12 px. Sign-in and menu buttons on one line at every width (control row ≤ 44 px).
+  - A first pass found the Japanese menu label wrapping to two lines at 390 px (メ / ニュー). Fixed: no wrapping, and an icon-only Japanese menu button at 420 px and below. I04 now asserts single-line controls.
+- **Fonts:**
+  - Pretendard v1.3.9 woff2-subset on jsDelivr, SHA-256:
+    - Regular `01dd73155fdfab7ce9b25224523e85a96927e21aef97f21957d41f1bfa7e3878`
+    - Medium `6f4e897a59138903ae64e814df059790cf0e0ff73b8595810145aee23204469f`
+    - SemiBold `4247dc5e260b92640c2cbd0e75091154647b71e1d5884116655e2903468c54cc`
+    - All three byte-identical to `assets/fonts/pretendard/`. Bold (700) is new and is not used by current Korean text.
+  - jsDelivr serves `Access-Control-Allow-Origin: *` with immutable one-year caching.
+  - Klee One (Google Fonts, weights 400 and 600, 124 weight-400 unicode-range faces): every kana, kanji and full-width character in `/ja`, `/ja/login`, `/ja/fonts/fumiune` and `/ja/books` lies inside the declared ranges, so no glyph falls back. The `text=日本語` subset is 1,624 bytes.
+  - Loaded faces: Pretendard 400/500/600 on every locale; Klee One on `/ja`; the Klee subset on ko/en only while the language links show.
+  - No CSP header exists in the repository or Vercel configuration, so nothing blocks the two hosts. If a CSP is added later it must allow `font-src cdn.jsdelivr.net fonts.gstatic.com` and `style-src fonts.googleapis.com`.
+- **Existing suites:**
+  - `pnpm typecheck` and `pnpm build` pass; `pnpm test` 211/211 (195 existing + 16 new).
+  - Full `pnpm test:browser` (Chromium): 49/49 (41 existing + 8 new).
+  - The first full run failed 6 existing tests; each was a real effect of the move, fixed in code or test:
+    - AUTH-01: the catch-all 404 printed sibling section names, including “studio”. Fixed with the static `unavailable` segment.
+    - DIARY-03 and STUDIO-REVIEW: filter links kept the previous results. Cause: the config rewrites' empty rendered query. Fixed with the proxy rewrite.
+    - PRODUCT-03: passed after the routing fix; it was not changed.
+    - STUDIO-UI and STUDIO-LIST-01: action files moved to `app/[locale]/studio/…`. Direct calls are now posted to the action's own page and assert the action ran, so the `< 500` checks cannot pass without it.
+  - The same failing tests passed on `main` `0daee0f` (baseline worktree) on the same date, so the failures were not date-related.
+- **Not verified:**
+  - a real device or real Google sign-in;
+  - Vercel preview behaviour of the proxy rewrite with `skipProxyUrlNormalize` (local `next start` only);
+  - the owner's own visual review.
+
+## i18n Phase 2: catalog localization and locale availability (session 54, DEC-084, 2026-12-16)
+Local only, worktree `/Volumes/Data/dev/coconenne-i18n` (`feature/i18n-foundation`). Not committed or deployed. No production or Supabase operation.
+
+**Automated results (final build):**
+- `pnpm typecheck`: clean. `pnpm build`: success.
+- `pnpm test`: 224/224. New: `tests/i18n-catalog.test.ts`, covering:
+  - the four publication configurations (Korean only, +English, +Japanese, all), with the header hidden when Korean is alone;
+  - Korean never disabled; load failure → Korean only; previews never on Vercel production and never from a URL;
+  - nested routes of an unpublished locale → Korean 404; preview responses `private, no-store`;
+  - edition serving per configuration; language facts; Korean Handwriting facts and assets;
+  - Korean diary wording unchanged, English/Japanese diary wording; same cards and links per language; `priceIn`;
+  - catalog copy complete for every issue, the free workbook and every diary preview group.
+- Updated `tests/i18n.test.ts`: availability API, `translatedRoutes`/`isTranslatedPath`, and catalog dictionaries in the completeness/placeholder/no-Hangul check.
+- `pnpm exec playwright test`: 55/55 (Chromium); `tests/i18n.spec.ts` 14/14 also in WebKit. New:
+  - I09: every catalog route in English and Japanese: `lang`, no form/checkout/download (the one allowed file link is the already public Korean-explained free workbook), no unmarked Hangul, language facts, preview status, verified page count, ordering only on the Korean page, 準備中 for the Japanese edition.
+  - I10: switching keeps filters, fragment, product order and the exact SKU; never a sibling edition.
+  - I11: gallery opens from the keyboard, labels in the page language, Escape closes, focus returns.
+  - I12: Japanese hero lines at 430/390/375/320 are exactly 一文字ずつ、/ 韓国語をもっと身近に。, no overflow.
+  - I13: `private` cache headers on a preview deployment; every preview page 404 on a Korean-only deployment.
+  - I14: no sideways scrolling at 320 px on any English/Japanese catalog page.
+  - I02 and I06 updated for translated catalog pages.
+
+**Korean parity with `main`** (3301 vs this branch with previews off, 3302; 1280 px, Chromium): identical visible text, title, element structure (tags, labels, links, alt) and page height on `/`, `/books`, `/books/bimoji-monthly-03`, `/free-workbook`, `/diaries`, `/diaries?duration=24&format=dated&colour=sage`, `/products/diary-000003`, `/products/diary-000037`, `/fonts/fumiune`, `/login`. Only difference: an unknown address shows the site-styled 404 (Phase 1) instead of Next's default.
+
+**Layout sweep:** Chromium and WebKit; 1440, 1280, 1024, 768, 430, 390, 375 and 320 px; Korean, English and Japanese; 9 catalog pages each (400 page loads).
+- No horizontal overflow, no missing image, no failed status.
+- Korean and English headings in Pretendard; Japanese in Klee One.
+- Fixed during the sweep:
+  - English/Japanese title links were wrapped in `nowrap` (overflow up to 128 px at 320);
+  - the Japanese download button label was too long at 375 and 320 px;
+  - English/Japanese language notes had no gap below them.
+- Screenshots: `/private/tmp/claude-501/s/748145829405/scratchpad/shots-phase2/` (Chromium full pages and WebKit viewports at 1440 and 390, plus 320 px for home, diary and preview pages).
+
+**Untranslated text check:** on 26 English/Japanese pages, Hangul appears only inside elements marked `lang="ko"` (quoted diary labels, the seller footer, the 한국어 link).
+
+**Dictionary coverage:**
+
+| Dictionary | Korean | English | Japanese | Hangul in English/Japanese |
+|---|---|---|---|---|
+| Shell | 100 | 99 | 100 | 0 |
+| Catalog | 150 | 150 | 150 | 0 |
+
+Every key is present in all three languages. English has 99 shell strings because its hero lead is written as one line where Korean uses two.
+
+Product copy:
+- workbook copy (`bimoji-copy`): 548 strings;
+- diary copy (`diary-copy`): 1,041 strings;
+- Korean Handwriting entries from the owner catalog (English), with templated Japanese descriptions.
+
+**English-edition source files** (read-only): `~/Documents/손글씨/한국어/Base Lang = ENG/`. All 13 PDFs match `product_catalog.json` in byte size and SHA-256.
+- Free workbook: 83 pages, 11,386,888 bytes, `2d38c1a940fd6225eb6239d9a087f6f1dd8afdf3b5d4f64310f6b8498e45d011`.
+- `Base Lang = JPN` is empty.
+- Nothing was copied into the repository; only resized covers and one resized interior page per workbook (`public/previews/korean-handwriting/`, 900×1273 JPEG) from the asset pack.
+
+**Diary PDF language audit** (read-only, Apple PDFKit text layer plus rendered pages; no PDF changed). Full report: `/private/tmp/claude-501/s/748145829405/scratchpad/diary-audit/REPORT.md`.
+
+| Edition | Pages | Hangul per file | Classification |
+|---|---|---|---|
+| 6 months undated | 197 | 8,978 | Separate localized edition required |
+| 1 year dated 2027 | 382 | 17,118 | Separate localized edition required |
+| 1 year undated | 389 | 17,116 | Separate localized edition required |
+| 2 years dated 2027–2028 | 383 | 31,056 | Separate localized edition required |
+| 2 years undated | 389 | 28,657 | Separate localized edition required |
+| 3 years dated 2027–2029 | 383 | 42,398 | Separate localized edition required |
+| 3 years undated | 389 | 38,330 | Separate localized edition required |
+| 4 years dated 2027–2030 | 383 | 47,900 | Separate localized edition required |
+| 4 years undated | 389 | 42,049 | Separate localized edition required |
+| 5 years dated 2027–2031 | 383 | 39,893 | Separate localized edition required |
+| 5 years undated | 389 | 32,009 | Separate localized edition required |
+
+- Korean appears on every page of all 55 PDFs:
+  - cover labels;
+  - usage guide;
+  - month indexes;
+  - daily labels 오늘의 기록 / 오늘의 한 장 / 이날을 기억할 한마디;
+  - dated headers such as `2027년 1월 1일 금요일`;
+  - navigation 목차 / 이달 / 이전 / 다음;
+  - closing page;
+  - licence notice;
+  - bookmarks and metadata.
+- No Korean holidays.
+- Colours share their text; aqua_2027 differs only in decorative English lines.
+- The PDFs use NanumGothic, which has no Japanese glyphs.
+- Each edition has 62–74 distinct Korean line templates, about 40 of them shared by all editions.
+- Site diary covers and previews also contain Korean.
+- Unable to verify: whether a generator for these PDFs exists.
+
+**Not verified:**
+- Vercel preview deployment;
+- real phones;
+- real Google sign-in on `/en` or `/ja`;
+- native-speaker review of the English and Japanese copy.
+
+## English free workbook: local review delivery (session 55, DEC-085, 2026-12-16)
+Local only. Nothing committed or deployed; no Supabase or production change.
+
+**Source PDF (read-only):** `~/Documents/손글씨/한국어/Base Lang = ENG/COCONENNE_Korean_Handwriting_00_Free_v1.0.pdf`.
+- Size and hash: 11,386,888 bytes; SHA-256 `2d38c1a940fd6225eb6239d9a087f6f1dd8afdf3b5d4f64310f6b8498e45d011`, matching the owner catalog.
+- Structure: 83 pages, all A4 (595×842 pt), not encrypted. Metadata title “COCONENNE · Korean Handwriting · Free”.
+- Navigation: 20 bookmarks (How to use this workbook p2 … Progress p81), no link annotations, no text layer (text is drawn as artwork).
+- The hash and modification date are unchanged after rendering and testing.
+
+**Rendering:**
+- All 83 pages were rendered with Apple PDFKit (scratch `render.swift`) at 1241×1755 JPEG, plus 240 px thumbnails, into the git-ignored `.coconenne/review/korean-handwriting-free/pages/`.
+- Every page was reviewed in a contact sheet and in the viewer; all render completely.
+
+**Web delivery suitability:** 11.4 MB. Fine through the local route. Production needs Storage, as with the Korean free workbook (DEC-037).
+
+**Download:** anonymous `curl` and a Playwright download without cookies.
+- `200 application/pdf`, `Content-Disposition: attachment; filename="COCONENNE_Korean_Handwriting_00_Free_v1.0.pdf"`, `Cache-Control: private, no-store`, `X-Robots-Tag: noindex`.
+- 11,386,888 bytes and the same SHA-256; `cmp` shows it byte-identical to the original. It opens in PDFKit with 83 pages and 20 bookmarks.
+- No Supabase session cookie is set.
+
+**Access off:** the Korean-only server (3302) and an English/Japanese preview server without review paths (3306).
+- `/api/free-workbook/korean-handwriting`, its HEAD, `pages/p01.jpg` and `t83.jpg`, the file name at the site root and the `.coconenne` path all answer 404.
+- The image optimizer answers 400.
+- The English page shows “Free download coming soon” and no file link.
+- Malformed page names (`p00`, `p84`, `..%2Fp01.jpg`, `x.pdf`) answer 404 even with access on.
+
+**Tests:**
+- `pnpm typecheck` clean; `pnpm build` passes.
+- `pnpm test` 229/229; new: `tests/korean-free-workbook.test.ts`.
+- `tests/i18n.spec.ts` with review on: 15 passed (I15 runs in full; part of I16 is skipped by design) in both Chromium and WebKit. With review off: I15 skipped, I16 passed.
+  - I15: homepage → page → 5 inline pages → viewer with 83 thumbnails, arrows and thumbnail jump → every page image a JPEG → download SHA-256 → Japanese still 準備中 → Korean free page intact.
+- Full `pnpm exec playwright test` (Chromium): 55 passed, 1 skipped (I15, no review variables), 1 failed: DIARY-04.
+  - DIARY-04 fails intermittently on its reduced-motion hover check (1 of 4 runs here). It fails the same way on the `main` baseline `0daee0f` (1 of 6 runs): the test hovers before the card has hydrated. Not changed by this work.
+- Korean parity with `main`: identical on the same 10 routes as session 54.
+
+**Layout:** English homepage and free page, review on and off, plus the open viewer. Chromium and WebKit; 1440, 1280, 1024, 768, 430, 390, 375 and 320 px.
+- No horizontal overflow and no broken image; Pretendard headings.
+- Screenshots: `/private/tmp/claude-501/s/748145829405/scratchpad/shots-enfree/`.

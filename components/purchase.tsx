@@ -1,4 +1,4 @@
-import { placeOrder } from '@/app/orders/actions';
+import { placeOrder } from '@/app/[locale]/orders/actions';
 import { CheckoutForm } from '@/components/checkout-form';
 import { ActionLink } from '@/components/action-link';
 import { SellerDetails, SupportContact } from '@/components/seller-info';

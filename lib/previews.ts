@@ -22,6 +22,10 @@ export type Preview = {
   height?: number;
   /** Which colour this page shows when an edition comes in several (diaries, DEC-075). */
   colourNote?: string;
+  /** A smaller image for the viewer's thumbnail rail (defaults to src). */
+  thumb?: string;
+  /** Served by a gated route handler, not from public/: skip the image optimizer (it would cache the file). */
+  unoptimized?: boolean;
   exactColour?: boolean;
 };
 

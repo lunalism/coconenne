@@ -8,6 +8,7 @@ import { freeWorkbook, issues, issuesFromThisMonth, isIssueSlug } from '../lib/c
 import { freeWorkbookUrlFrom } from '../lib/delivery/free-workbook.ts';
 import { allPreviewSources, freePreviews, issuePreviews } from '../lib/previews.ts';
 import { diaryCovers } from '../lib/commerce/diary.ts';
+import { koreanFreeWorkbook, koreanIssues } from '../lib/i18n/editions.ts';
 
 const root = join(import.meta.dirname, '..');
 
@@ -75,8 +76,10 @@ test('Previews: 4–6 free pages and 3–4 pages per issue, each a whole page th
 test('Catalog: covers and interior previews are the only product files in public assets', () => {
   assert.deepEqual(readdirSync(join(root, 'public')).sort(), ['covers', 'previews']);
   const files = readdirSync(join(root, 'public/covers')).sort();
-  // Diary covers (DEC-067): page 1 of five local diary files, as images only.
-  assert.deepEqual(files, [...issues.map((issue) => issue.cover), freeWorkbook.cover, ...diaryCovers.map((cover) => cover.src)].map((path) => path.slice('/covers/'.length)).sort());
+  // Diary covers (DEC-067): page 1 of five local diary files, as images only. Korean Handwriting covers (i18n
+  // Phase 1): the owner's v1.0 English-edition cover images, resized; their PDFs are not in the repository.
+  assert.deepEqual(files, [...issues.map((issue) => issue.cover), freeWorkbook.cover, ...diaryCovers.map((cover) => cover.src),
+    ...koreanIssues.map((issue) => issue.cover), koreanFreeWorkbook.cover].map((path) => path.slice('/covers/'.length)).sort());
   for (const file of files) {
     const bytes = readFileSync(join(root, 'public/covers', file));
     assert.equal(bytes.subarray(0, 3).toString('hex'), 'ffd8ff', `${file} is a JPEG`);

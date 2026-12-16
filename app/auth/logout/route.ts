@@ -1,5 +1,7 @@
 import { cookies } from 'next/headers';
 import { isSameOrigin, seeOther } from '@/lib/auth/http';
+import { servedLocalesSync } from '@/lib/i18n/availability';
+import { defaultLocale, isLocale, localePath } from '@/lib/i18n/config';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 
 /**
@@ -8,7 +10,8 @@ import { createSupabaseServerClient } from '@/lib/supabase/server';
  * auth.sessions row; the database then refuses the old access token
  * (public.session_is_active). Cookies are cleared even if the Auth server
  * cannot be reached, in which case the visitor is told the server-side
- * session may survive until it expires.
+ * session may survive until it expires. The form's optional `locale` field
+ * (an enabled storefront locale) only picks the language of the page shown next.
  */
 export async function POST(request: Request) {
   if (!isSameOrigin(request)) {
@@ -18,5 +21,7 @@ export async function POST(request: Request) {
   const result = supabase ? await supabase.auth.signOut({ scope: 'local' }).catch((error: unknown) => ({ error })) : { error: null };
   const jar = await cookies();
   for (const { name } of jar.getAll()) if (name.startsWith('sb-')) jar.delete(name);
-  return seeOther(result.error ? '/login?error=signout_incomplete' : '/');
+  const field = await request.formData().then((form) => form.get('locale'), () => null);
+  const locale = isLocale(field) && servedLocalesSync().includes(field) ? field : defaultLocale;
+  return seeOther(localePath(locale, result.error ? '/login?error=signout_incomplete' : '/'));
 }

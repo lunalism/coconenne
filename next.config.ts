@@ -13,6 +13,9 @@ const config: NextConfig = {
   async redirects() {
     return [{ source: '/samples', destination: '/free-workbook', permanent: true }];
   },
+  // Storefront locales (i18n Phase 1): proxy.ts rewrites into the app/[locale] tree using the request URL as
+  // received, so the local 127.0.0.1 host is not renamed to `localhost` (which made the rewrite look external).
+  skipProxyUrlNormalize: true,
 };
 
 export default config;

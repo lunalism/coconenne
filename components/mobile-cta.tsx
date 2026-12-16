@@ -3,6 +3,8 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
+import { defaultLocale, localePath, type Locale } from '@/lib/i18n/config';
+import { messages } from '@/lib/i18n/messages';
 import s from '@/app/site.module.css';
 
 /** Space kept clear above the bar, matching the scroll padding in app/base.css. */
@@ -18,7 +20,7 @@ const GAP_PX = 12;
  * Past them it returns as the way back to the books. Hidden means `visibility: hidden` (out of the tab order and
  * the accessibility tree) while keeping its place in the layout. It starts hidden: the page opens on the hero.
  */
-export function MobileCta() {
+export function MobileCta({ locale = defaultLocale }: { locale?: Locale }) {
   const pathname = usePathname();
   const bar = useRef<HTMLDivElement>(null);
   const [hidden, setHidden] = useState(true);
@@ -63,5 +65,5 @@ export function MobileCta() {
       if (frame) cancelAnimationFrame(frame);
     };
   }, [pathname]);
-  return <div ref={bar} className={s.mobileBar} data-hidden={hidden || undefined}><Link href="/#books">손글씨 교재 둘러보기</Link></div>;
+  return <div ref={bar} className={s.mobileBar} data-hidden={hidden || undefined}><Link href={localePath(locale, '/#books')}>{messages[locale].shell.mobileCta}</Link></div>;
 }
