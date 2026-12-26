@@ -1,4 +1,4 @@
-import { About } from '@/components/portfolio/about';
+import { AboutPage as Page } from '@/components/portfolio/about-page';
 import { currentLocale } from '@/lib/i18n/server';
 import { portfolio } from '@/lib/portfolio/copy';
 import { ids, person, webPage } from '@/lib/seo/jsonld';
@@ -15,6 +15,6 @@ export default async function AboutPage() {
   const locale = await currentLocale(), [name, description] = portfolio[locale].meta.about;
   return <div className={s.root} data-portfolio>
     <StructuredData page={{ kind: 'about' }} nodes={({ canonical, language }) => [webPage({ type: 'ProfilePage', canonical, name, description, language, mainEntity: ids.chris }), person()]} />
-    <About locale={locale} page />
+    <Page locale={locale} />
   </div>;
 }

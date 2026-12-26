@@ -1,6 +1,30 @@
 # Handoff
 
-Updated 2026-12-26 (Asia/Seoul), session 62 (session 61 is on `feature/english-workbook-commerce`).
+Updated 2026-12-27 (Asia/Seoul), session 64 (sessions 61 and 63 are on `feature/english-workbook-commerce`).
+
+## Preview corrections, four projects, About as a portfolio (session 64, DEC-091)
+- **Status:** same branch and worktree as session 62; pushed for the Vercel **Preview** only. Not merged, not in production. No migration, Supabase, Storage, Vercel setting, DNS, indexing, language publication or payment change.
+- **Owner's report:** no language selector, and available products shown as not ready. Read from the code and the public production site; the Vercel project settings themselves were not opened.
+  | What the Preview shows | Cause |
+  |---|---|
+  | No language selector, `/en` 404 | Languages are published in the database. Without `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` only Korean is served (fail closed, intended). |
+  | Diaries “not ready” | Same two variables. In production 55 diary products are on sale. |
+  | Japanese handwriting free workbook “not ready” | `COCONENNE_FREE_WORKBOOK_URL`. Downloadable in production. |
+  | Korean handwriting free workbook “not ready” | `COCONENNE_KOREAN_FREE_URL` and `COCONENNE_KOREAN_FREE_PAGES_URL` (both, and the version in them must match the catalog). |
+  | Monthly Japanese handwriting workbooks “not on sale” | **True:** they are not on sale in production either (price or verification missing in Studio). |
+  | English monthly workbooks | **Not released:** the commerce work is uncommitted in `/Volumes/Data/dev/coconenne-ewc`; no price exists. |
+- **Fixed here:** the homepage called a product “not ready” even when the catalog could not be read; it now says that availability could not be checked. The diary panel shows its live sale state. Preview deployments carry a line naming the missing variables (`lib/preview-settings.ts`, names only; never in production).
+- **To connect the Preview (owner, Vercel → Settings → Environment Variables, scope Preview, then redeploy):** copy the five variables above. **Leave out** `SUPABASE_SECRET_KEY`, `COCONENNE_SITE_URL`, `TELEGRAM_*` and the analytics variables: without the site URL sign-in is off, so nobody can place an order against the production database from a Preview. The Preview then reads the public catalog with the publishable key, exactly as a signed-out visitor does.
+- **Made with Mellow:** the finished film was left out because a number plate is readable in it and the Tokyo Tower shot and music are undecided. The still that stood in its place looked like a broken player, so the whole section is now absent until a film is published (`lib/portfolio/film.ts`). `components/portfolio/mellow/film-player.tsx` is the reusable player (play, pause, resume, replay, seek, keyboard, poster only before play, silent). Local review: start the app with `COCONENNE_FILM_REVIEW=http://127.0.0.1:8392/_review/mellow-film-01` while the prototype server runs; refused on Vercel. A compilation of the two published clips was not made: it would not be a Mellow export and repeats the hero.
+- **Projects:** ON THE FRAME (movable playhead), FUMIUNE, EOHANG (a pixel aquarium on one canvas, no library, paused off screen and under reduced motion) and UInela (four native controls in two looks). EOHANG and UInela are “in planning”; both visuals are labelled as concepts. EOHANG has no approved fish artwork yet, so the guppies were drawn for this page.
+- **About:** `lib/portfolio/about-copy.ts`, `components/portfolio/about-page.tsx`. Employers, titles and years come from the owner's résumé, limited to the three employers the owner named. Inquiries use the support address saved in Studio.
+- **Fonts:** Pretendard now comes as the official variable “dynamic subset” (92 slices) instead of three whole weights. Figures in VALIDATION, session 64.
+- **Integration plan, checked by a three-way trial merge (working copies, nothing written):**
+  - `feature/english-workbook-commerce` (uncommitted: 71 changed and 63 new files). Real conflicts: `app/[locale]/page.tsx`, `components/korean-series-page.tsx`, `lib/i18n/messages/en.ts` and three docs. Removed here but edited there: `components/home/*`, `app/concept-f.module.css`; port their orderable/price logic into `components/portfolio/shelf.tsx`. Merges cleanly: books page, `site.module.css`, `lib/i18n/config.ts`, i18n and prototype tests. Missing here until then: issue pages with four samples and lesson lists, English order and library pages, edition-specific free links.
+  - Database: no new migration; needs migration 14 and the reviewed registration drafts, then price, PDF, verification and publication per issue in Studio. The KRW 7,900 in the mock is a test price.
+  - `feature/refund-management`: conflicts in `app/site.module.css`, `tests/database.test.ts`, `tests/postgres/studio-throttle.mjs` and four docs. Not merged in this session.
+  - Order: commit the English commerce work on its own branch, release it, then refund management, then rebase this branch.
+- **Owner decisions open:** a film without the plate; public use of the name UInela (its own strategy report says trademark clearance is unfinished); LinkedIn and Instagram links; a portrait; more travel photographs; the years of the 2026 entries; legal pages; native-speaker review.
 
 ## Creator portfolio homepage and Mellow page: Vercel Preview (session 62, DEC-090)
 - **Status:** on `feature/portfolio-home-mellow-preview` (worktree `/Volumes/Data/dev/coconenne-portfolio`, from `origin/main` `af4dc89`). The owner approved a commit, a branch push and a Vercel **Preview** for review on real hosting and a physical iPhone. **Not approved for production; not merged.** No migration, Supabase, Storage, Vercel setting, DNS, indexing or payment change.

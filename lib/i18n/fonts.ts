@@ -1,10 +1,11 @@
 // Storefront font delivery (i18n Phase 1, DEC-083). Pure module: URLs are shared by the root layout and tests.
 //
 // - Korean and English: Pretendard 1.3.9 (SIL OFL 1.1) from its official distribution CDN (jsDelivr, the URL family
-//   in the Pretendard README), pinned to v1.3.9. app/fonts.css declares only weights 400/500/600/700 from the
-//   "woff2-subset" build (Latin + 2,780 common Hangul syllables); the 400/500/600 files are byte-identical to the
-//   local copies in assets/fonts/pretendard (SHA-256 recorded in docs/VALIDATION.md), which stay in the repository
-//   as the rollback path (lib/typography.ts).
+//   in the Pretendard README), pinned to v1.3.9. app/fonts.css declares the variable “dynamic subset”: 92
+//   unicode-range slices, one file for all weights, so a page downloads only the slices its text uses (about 0.4 MB
+//   on the homepage instead of three whole weights at 0.8 MB). The slice with Latin letters, figures and punctuation
+//   is preloaded because every page needs it. The static files in assets/fonts/pretendard stay in the repository as
+//   the rollback path (lib/typography.ts).
 // - Japanese: Klee One (SIL OFL 1.1) from Google Fonts, weights 400 and 600. Google serves it in unicode-range
 //   slices, so a page downloads only the slices it uses. Pages in other languages that show the language switcher
 //   load a three-glyph subset (text=日本語, weight 400) for the 日本語 label only.
@@ -12,13 +13,11 @@
 import type { Locale } from './config.ts';
 
 export const pretendardVersion = '1.3.9';
-export const pretendardBase = `https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v${pretendardVersion}/packages/pretendard/dist/web/static/woff2-subset`;
-export const pretendardFiles = {
-  400: `${pretendardBase}/Pretendard-Regular.subset.woff2`,
-  500: `${pretendardBase}/Pretendard-Medium.subset.woff2`,
-  600: `${pretendardBase}/Pretendard-SemiBold.subset.woff2`,
-  700: `${pretendardBase}/Pretendard-Bold.subset.woff2`,
-} as const;
+export const pretendardBase = `https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v${pretendardVersion}/packages/pretendard/dist/web/variable/woff2-dynamic-subset`;
+export const pretendardSlices = 92;
+export const pretendardSlice = (n: number) => `${pretendardBase}/PretendardVariable.subset.${n}.woff2`;
+/** Latin, figures and common punctuation. */
+export const pretendardPreload = pretendardSlice(91);
 
 export const googleFontsCss = 'https://fonts.googleapis.com';
 export const googleFontsFiles = 'https://fonts.gstatic.com';

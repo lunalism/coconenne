@@ -9,7 +9,10 @@ import { messages } from '../lib/i18n/messages/index.ts';
 import { journalVisible, publishedArticles } from '../lib/journal.ts';
 import { files, footage, pictures } from '../lib/portfolio/assets.ts';
 import { portfolio } from '../lib/portfolio/copy.ts';
+import { about } from '../lib/portfolio/about-copy.ts';
+import { completedFilm } from '../lib/portfolio/film.ts';
 import { captionColors, mellow, tracks } from '../lib/portfolio/mellow-copy.ts';
+import { previewGaps } from '../lib/preview-settings.ts';
 import { navCurrent } from '../lib/portfolio/nav.ts';
 
 const dir = join(import.meta.dirname, '../public/portfolio');
@@ -68,14 +71,36 @@ test('PORT-05 the Journal stays invisible until an article is published', () => 
 test('PORT-06 copy: complete in every language, only the announced projects, no source file names', () => {
   assert.equal(tracks.length, 10); assert.equal(captionColors.length, 8);
   for (const locale of locales) {
-    const page = mellow[locale], text = JSON.stringify([portfolio[locale], page, messages[locale].shell]);
+    const page = mellow[locale], text = JSON.stringify([portfolio[locale], page, about[locale], messages[locale].shell]);
     assert.equal(page.lab.steps.length, 6); assert.equal(page.lab.alts.length, 6); assert.equal(page.lab.tabs.length, 6);
     assert.equal(page.lab.ui.colors.length, captionColors.length); assert.equal(page.lab.media.length, 6);
     assert.equal(page.reel.names.length, 3); assert.equal(page.reel.alts.length, 3);
     assert.equal(portfolio[locale].shelf.order.length, 3);
     // Only the announced projects have an entry.
-    assert.deepEqual(Object.keys(portfolio[locale].projects.items).sort(), ['fumiune', 'mellow', 'otf']);
+    assert.deepEqual(Object.keys(portfolio[locale].projects.items).sort(), ['eohang', 'fumiune', 'mellow', 'otf', 'uinela']);
     assert.doesNotMatch(text, /IMG_\d|\.mov\b/i);
+    const me = about[locale];
+    assert.deepEqual([me.journey.stops.length, me.work.items.length, me.build.steps.length, me.tools.groups.length, me.beyond.topics.length], [8, 8, 6, 7, 6]);
+    assert.doesNotMatch(JSON.stringify(me), /@|\+82|linkedin/i); // inquiries use the address saved in Studio
   }
   assert.equal(mellow.ko.cta.title, '오늘의 몇 초부터.');
+});
+
+test('PORT-07 no film is published; the local review film is refused on every Vercel deployment and for any other host', () => {
+  const base = 'http://127.0.0.1:8392/_review/film';
+  assert.equal(completedFilm({}), null);
+  assert.equal(completedFilm({ COCONENNE_FILM_REVIEW: base })?.video[540], `${base}-540.mp4`);
+  for (const env of [{ VERCEL: '1' }, { VERCEL_ENV: 'preview' }, { VERCEL_ENV: 'production' }]) assert.equal(completedFilm({ COCONENNE_FILM_REVIEW: base, ...env }), null);
+  for (const other of ['https://example.com/film', 'http://127.0.0.1.example.com/film', 'http://localhost@example.com/film', 'file:///film']) assert.equal(completedFilm({ COCONENNE_FILM_REVIEW: other }), null, other);
+});
+
+test('PORT-08 a Preview deployment names the settings it lacks, never values; production and local say nothing', () => {
+  assert.deepEqual(previewGaps({}, false), []);
+  assert.deepEqual(previewGaps({ VERCEL_ENV: 'production' }, false), []);
+  assert.equal(previewGaps({ VERCEL_ENV: 'preview' }, false).length, 3);
+  const set = { VERCEL_ENV: 'preview', SUPABASE_URL: 'https://a.example', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_secretish', COCONENNE_FREE_WORKBOOK_URL: 'https://a.example/f.pdf' };
+  assert.deepEqual(previewGaps(set, true), []);
+  const half = previewGaps({ ...set, SUPABASE_URL: '' }, true);
+  assert.deepEqual(half.map((gap) => gap.names[0]), ['SUPABASE_URL']);
+  assert.ok(!JSON.stringify(half).includes('secretish'));
 });

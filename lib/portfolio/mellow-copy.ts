@@ -106,8 +106,8 @@ export const mellow = {
       text: '몇 초의 순간들이 모여,\n하나의 이야기가 됩니다.',
       facts: '3 clips. 15 seconds. One memory.',
       parts: [ 'Kamakura', 'Enoden', 'Tokyo' ],
-      note: 'Mellow에서 직접 편집하고 저장한 영상의 첫 장면입니다. 영상은 공개 준비를 마친 뒤 이 자리에 올립니다.',
-      alt: 'KAMAKURA 자막이 있는 바닷가 도로. Mellow로 만든 15초 영상의 한 장면'
+      note: '이 영상은 Mellow에서 직접 편집하고 저장했습니다. 웹에서는 소리 없이 재생됩니다.',
+      alt: 'Mellow로 만든 여행 영상', play: '영상 재생', pause: '일시정지', resume: '이어서 보기', again: '처음부터', seek: '재생 위치', failed: '영상을 불러오지 못했습니다.'
     },
     story: {
       title: '여행에서 시작된 작은 아이디어.',
@@ -263,8 +263,8 @@ export const mellow = {
       text: 'A few little moments,\none story to remember.',
       facts: '3 clips. 15 seconds. One memory.',
       parts: [ 'Kamakura', 'Enoden', 'Tokyo' ],
-      note: 'The opening of a video edited and saved in Mellow. The video itself will be added here once it is ready to publish.',
-      alt: 'A coastal road with the caption KAMAKURA, from a 15-second video made in Mellow'
+      note: 'Edited and saved in Mellow. It plays without sound here.',
+      alt: 'A travel video made in Mellow', play: 'Play the video', pause: 'Pause', resume: 'Keep watching', again: 'From the start', seek: 'Playback position', failed: 'The video did not load.'
     },
     story: {
       title: 'A small idea that began on a trip.',
@@ -407,8 +407,8 @@ export const mellow = {
       text: '小さな瞬間が集まって、\nひとつの物語になります。',
       facts: '3 clips. 15 seconds. One memory.',
       parts: [ 'Kamakura', 'Enoden', 'Tokyo' ],
-      note: 'Mellowで編集して保存した動画の最初の場面です。動画は公開の準備ができてから、ここに載せます。',
-      alt: 'KAMAKURAの字幕が入った海沿いの道。Mellowでつくった15秒の動画の一場面'
+      note: 'この動画はMellowで編集して保存しました。ここでは音なしで再生されます。',
+      alt: 'Mellowでつくった旅の動画', play: '動画を再生', pause: '一時停止', resume: '続きを見る', again: '最初から', seek: '再生位置', failed: '動画を読み込めませんでした。'
     },
     story: {
       title: '旅から始まった、\u200b小さなアイデア。',

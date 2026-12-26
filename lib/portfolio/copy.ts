@@ -8,7 +8,7 @@ export const portfolio = {
     meta: {
       home: [ 'coconenne. — Chris가 만드는 앱과 글자, 기록의 도구', 'iPhone 브이로그 앱 Mellow, 손글씨 교재와 디지털 다이어리, 서체 FUMIUNE까지. Chris가 직접 기획하고 만드는 coconenne입니다.' ],
       projects: [ '프로젝트', 'Chris가 만든 앱과 서체, 그리고 지금 만들고 있는 것들.' ],
-      about: [ 'Chris 소개', 'coconenne를 만드는 Chris를 소개합니다.' ]
+      about: [ 'Chris 소개', 'IT 엔지니어로 일해 온 길과 하는 일, 만드는 방식, 쓰는 도구. coconenne를 만드는 Chris를 소개합니다.' ]
     },
     statement: '일상의 작은 순간을 발견하고, 그것을 기록하는 도구를 만듭니다.',
     hero: {
@@ -38,10 +38,16 @@ export const portfolio = {
     projects: {
       title: '지금 만들고 있는 것들.',
       titleAll: '프로젝트',
-      text: '영상 편집부터 글자 하나의 모양까지, 관심 있는 것들을 직접 만들어 보고 있습니다.',
+      text: '영상 편집기부터 글자, 작은 픽셀 어항과 개발 도구까지. 직접 사용하고 싶은 것들을 하나씩 만들고 있습니다.',
       all: '프로젝트 모두 보기',
       released: '출시',
       dev: '개발 중',
+      planning: '기획 중',
+      playhead: '재생 위치 움직이기',
+      notApp: '픽셀 그림으로 그려 본 콘셉트',
+      notKit: '브라우저에서 만져 보는 콘셉트',
+      tank: { feed: '어항에 먹이 주기', hint: '누르면 먹이가 떨어져요', pause: '멈추기', move: '움직이기' },
+      kit: { framework: '프레임워크', theme: '다크 모드', light: '라이트', dark: '다크', save: '저장', saved: '저장됨', alerts: '알림', volume: '음량', period: '기간', periods: [ '일', '주', '월' ], code: '코드로 쓰면' },
       concept: '편집 과정을 나타낸 개념 그림',
       draft: '실제 개발 시안, 확정 전',
       draftSa: 'FUMIUNE로 그린 글자 ‘사’의 이전 시안과 지금 시안',
@@ -49,9 +55,11 @@ export const portfolio = {
       before: '이전',
       now: '지금',
       items: {
-        mellow: { name: 'Mellow', platform: 'iPhone 앱', text: '몇 초씩 찍은 장면을 모아 만드는 브이로그.' },
-        otf: { name: 'ON THE FRAME', platform: 'macOS 앱', text: '영상과 소리, 자막을 한 타임라인에서 엮는 Mac용 영상 편집기.' },
-        fumiune: { name: 'FUMIUNE', platform: '서체', text: '한국어와 영어, 일본어를 한 벌에 담으려는 서체. 지금은 한글을 한 글자씩 그리고 있습니다.' }
+        mellow: { name: 'Mellow', platform: '브이로그 앱 · iPhone', text: '몇 초씩 찍은 장면을 모아 만드는 브이로그.' },
+        otf: { name: 'ON THE FRAME', platform: '영상 편집기 · macOS', text: '영상과 소리, 자막을 한 타임라인에서 엮는 Mac용 영상 편집기.' },
+        fumiune: { name: 'FUMIUNE', platform: '다국어 서체', text: '한국어와 영어, 일본어를 한 벌에 담으려는 서체. 지금은 한글을 한 글자씩 그리고 있습니다.' },
+        eohang: { name: 'EOHANG', local: '어항', platform: '픽셀 아트 어항 · iPhone, iPad', text: '까만 화면에 물고기가 헤엄치는 작은 어항. 먹이를 주고, 가만히 바라보며 쉬는 앱으로 그리고 있습니다.' },
+        uinela: { name: 'UInela', platform: 'UI 컴포넌트 · React, SwiftUI', text: '버튼과 스위치처럼 앱마다 다시 만들게 되는 부품을, 웹과 Apple 앱에서 함께 쓰도록 모으려고 합니다.' }
       }
     },
     shelf: {
@@ -59,7 +67,7 @@ export const portfolio = {
       text: 'Chris가 coconenne에서 직접 만드는 손글씨 교재와 디지털 다이어리입니다.',
       all: '교재와 다이어리 모두 보기',
       order: [ 'bimojiFree', 'koreanFree', 'monthly' ],
-      status: { free: '무료 PDF, 로그인 없이 받기', freeSoon: '무료 배포 준비 중', onSale: '판매 중', soon: '판매 준비 중' },
+      status: { free: '무료 PDF, 로그인 없이 받기', freeSoon: '무료 배포 준비 중', onSale: '판매 중', soon: '판매 준비 중', unknown: '판매 상태를 확인하지 못했습니다' },
       bimojiFree: { name: '하루 한 장, 일본어 손글씨 교정', meta: '일본어 연습 · 한국어 해설', alt: '무료 교재 大人の美文字練習帳 표지' },
       koreanFree: { name: 'Beautiful Korean Handwriting', nameLang: 'en', meta: '한국어 연습 · 영어 해설', alt: '무료 교재 Beautiful Korean Handwriting 표지' },
       monthly: { name: '365일 일본어 바른 글씨 습관', meta: '일본어 연습 · 한국어 해설 · 월간 12권' },
@@ -81,7 +89,7 @@ export const portfolio = {
     meta: {
       home: [ 'coconenne. — Apps, letters and diaries made by Chris', 'Mellow, a vlog app for iPhone. Handwriting workbooks, digital diaries and the FUMIUNE typeface. All designed and made by Chris.' ],
       projects: [ 'Projects', 'Apps and typefaces by Chris, finished and in progress.' ],
-      about: [ 'About Chris', 'Meet Chris, the maker of coconenne.' ]
+      about: [ 'About Chris', 'Meet Chris, the maker of coconenne: the road from IT engineering to apps, a typeface and workbooks.' ]
     },
     statement: 'I notice the small moments in a day, and make tools for keeping them.',
     hero: {
@@ -117,10 +125,16 @@ export const portfolio = {
     projects: {
       title: 'What I’m making now.',
       titleAll: 'Projects',
-      text: 'From editing video to the shape of a single letter, I’m making the things I’m curious about.',
+      text: 'A video editor, a typeface, a small pixel aquarium, a set of interface parts. One at a time, I’m making the things I want to use.',
       all: 'See all projects',
       released: 'Released',
       dev: 'In development',
+      planning: 'In planning',
+      playhead: 'Move the playhead',
+      notApp: 'A concept in pixels, not the app',
+      notKit: 'A concept to try in the browser',
+      tank: { feed: 'Feed the fish', hint: 'Press to drop some food', pause: 'Pause', move: 'Move' },
+      kit: { framework: 'Framework', theme: 'Dark mode', light: 'Light', dark: 'Dark', save: 'Save', saved: 'Saved', alerts: 'Alerts', volume: 'Volume', period: 'Period', periods: [ 'Day', 'Week', 'Month' ], code: 'Written as code' },
       concept: 'Concept drawing of editing, not the app',
       draft: 'Actual working draft, not final',
       draftSa: 'Earlier and current drafts of the Hangul letter 사 for FUMIUNE',
@@ -128,9 +142,11 @@ export const portfolio = {
       before: 'Earlier',
       now: 'Now',
       items: {
-        mellow: { name: 'Mellow', platform: 'iPhone app', text: 'Short vlogs, gathered a few seconds at a time.' },
-        otf: { name: 'ON THE FRAME', platform: 'macOS app', text: 'A Mac video editor that brings footage, sound and subtitles together on one timeline.' },
-        fumiune: { name: 'FUMIUNE', platform: 'Typeface', text: 'A typeface meant to hold Korean, English and Japanese in one family. The Hangul is being drawn now, one letter at a time.' }
+        mellow: { name: 'Mellow', platform: 'Vlog app · iPhone', text: 'Short vlogs, gathered a few seconds at a time.' },
+        otf: { name: 'ON THE FRAME', platform: 'Video editor · macOS', text: 'A Mac video editor that brings footage, sound and subtitles together on one timeline.' },
+        fumiune: { name: 'FUMIUNE', platform: 'Multilingual typeface', text: 'A typeface meant to hold Korean, English and Japanese in one family. The Hangul is being drawn now, one letter at a time.' },
+        eohang: { name: 'EOHANG', local: '어항', platform: 'Pixel aquarium · iPhone, iPad', text: 'A small dark tank with pixel fish in it. The name is Korean for “fish tank”. Feed them, watch them, take a breath.' },
+        uinela: { name: 'UInela', platform: 'UI components · React, SwiftUI', text: 'Buttons, switches and the other parts every app ends up making again, gathered for the web and for Apple apps.' }
       }
     },
     shelf: {
@@ -138,7 +154,7 @@ export const portfolio = {
       text: 'Handwriting workbooks and digital diaries, made by Chris at coconenne.',
       all: 'See all books and diaries',
       order: [ 'koreanFree', 'monthly', 'bimojiFree' ],
-      status: { free: 'Free PDF, no sign-in', freeSoon: 'Free download coming soon', onSale: 'On sale', soon: 'Coming soon' },
+      status: { free: 'Free PDF, no sign-in', freeSoon: 'Free download coming soon', onSale: 'On sale', soon: 'Coming soon', unknown: 'Availability could not be checked' },
       bimojiFree: { name: 'Japanese handwriting, a page a day', meta: 'Practice Japanese · explained in Korean', alt: 'Cover of the Japanese handwriting workbook 大人の美文字練習帳' },
       koreanFree: { name: 'Beautiful Korean Handwriting', meta: 'Practice Korean · explained in English', alt: 'Cover of Beautiful Korean Handwriting' },
       monthly: { name: '365 Days of Beautiful Korean Handwriting', meta: 'Practice Korean · explained in English · 12 monthly issues' },
@@ -164,7 +180,7 @@ export const portfolio = {
     meta: {
       home: [ 'coconenne. — Chrisがつくるアプリと文字、記録の道具', 'iPhoneのVlogアプリMellow、手書き練習帳、デジタルダイアリー、書体FUMIUNE。Chrisが企画から制作まで手がけるcoconenneです。' ],
       projects: [ 'プロジェクト', 'Chrisがつくったアプリと書体、そしていま制作中のもの。' ],
-      about: [ 'Chrisについて', 'coconenneをつくるChrisの紹介です。' ]
+      about: [ 'Chrisについて', 'ITエンジニアとしての歩み、していること、つくり方、使っている道具。coconenneをつくるChrisの紹介です。' ]
     },
     statement: '日々の小さな瞬間を見つけて、\u200bそれを残すための道具をつくっています。',
     hero: {
@@ -194,10 +210,16 @@ export const portfolio = {
     projects: {
       title: 'いま、\u200bつくっているもの。',
       titleAll: 'プロジェクト',
-      text: '動画の編集から、文字ひとつの形まで。気になるものを、自分の手でつくっています。',
+      text: '動画編集アプリから文字、小さなドット絵の水槽、開発の道具まで。自分が使いたいものを、ひとつずつつくっています。',
       all: 'すべてのプロジェクト',
       released: '公開中',
       dev: '開発中',
+      planning: '企画中',
+      playhead: '再生位置を動かす',
+      notApp: 'ドット絵で描いたコンセプト',
+      notKit: 'ブラウザで触れるコンセプト',
+      tank: { feed: '水槽にえさをあげる', hint: '押すとえさが落ちます', pause: '止める', move: '動かす' },
+      kit: { framework: 'フレームワーク', theme: 'ダークモード', light: 'ライト', dark: 'ダーク', save: '保存', saved: '保存済み', alerts: '通知', volume: '音量', period: '期間', periods: [ '日', '週', '月' ], code: 'コードで書くと' },
       concept: '編集の様子を表したイメージ図',
       draft: '実際の制作中の試作（未確定）',
       draftSa: 'FUMIUNEのハングル「사」の以前の試作といまの試作',
@@ -205,9 +227,11 @@ export const portfolio = {
       before: '以前',
       now: 'いま',
       items: {
-        mellow: { name: 'Mellow', platform: 'iPhoneアプリ', text: '数秒ずつ撮った場面を集めてつくるVlog。' },
-        otf: { name: 'ON THE FRAME', platform: 'macOSアプリ', text: '動画と音、字幕をひとつのタイムラインで組み合わせる、Mac用の動画編集アプリ。' },
-        fumiune: { name: 'FUMIUNE', platform: '書体', text: '韓国語、英語、日本語をひとつに収めることを目指す書体。いまはハングルを一文字ずつ描いています。' }
+        mellow: { name: 'Mellow', platform: 'Vlogアプリ · iPhone', text: '数秒ずつ撮った場面を集めてつくるVlog。' },
+        otf: { name: 'ON THE FRAME', platform: '動画編集 · macOS', text: '動画と音、字幕をひとつのタイムラインで組み合わせる、Mac用の動画編集アプリ。' },
+        fumiune: { name: 'FUMIUNE', platform: '多言語書体', text: '韓国語、英語、日本語をひとつに収めることを目指す書体。いまはハングルを一文字ずつ描いています。' },
+        eohang: { name: 'EOHANG', local: '어항', platform: 'ドット絵の水槽 · iPhone、iPad', text: '黒い画面を魚が泳ぐ、小さな水槽。名前は韓国語で「金魚鉢」。えさをあげて、ただ眺めて休むためのアプリを考えています。' },
+        uinela: { name: 'UInela', platform: 'UIコンポーネント · React、SwiftUI', text: 'ボタンやスイッチなど、アプリのたびにつくり直す部品を、WebでもAppleのアプリでも使えるようにまとめるつもりです。' }
       }
     },
     shelf: {
@@ -215,7 +239,7 @@ export const portfolio = {
       text: 'Chrisがcoconenneでつくる、手書き練習帳とデジタルダイアリーです。',
       all: '教材とダイアリーを見る',
       order: [ 'koreanFree', 'monthly', 'bimojiFree' ],
-      status: { free: '無料PDF、ログイン不要', freeSoon: '無料配布の準備中', onSale: '販売中', soon: '日本語解説版は準備中' },
+      status: { free: '無料PDF、ログイン不要', freeSoon: '無料配布の準備中', onSale: '販売中', soon: '日本語解説版は準備中', unknown: '販売状況を確認できませんでした' },
       bimojiFree: { name: '大人の美文字練習帳', meta: '日本語の練習 · 韓国語解説', alt: '無料練習帳「大人の美文字練習帳」の表紙' },
       koreanFree: { name: 'はじめての韓国語手書き練習帳', meta: '韓国語の練習 · 日本語解説', sample: '英語解説版の見本', alt: '英語解説版の無料練習帳の表紙（見本）' },
       monthly: { name: '韓国語の手書き練習帳 月刊12冊', meta: '韓国語の練習 · 日本語解説', sample: '英語解説版の見本' },

@@ -56,7 +56,7 @@ test('PF-02: homepage: app screens by button and arrow key, photographs, the let
   await expect.poll(() => screen.getAttribute('src')).not.toBe(first);
   await page.keyboard.press('ArrowRight');
   await expect(demo.getByRole('button', { name: '음악', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  const slider = page.getByRole('slider');
+  const slider = page.locator('[data-project="fumiune"]').getByRole('slider');
   const cut = () => page.locator('[data-project="fumiune"] [style*="--cut"]').evaluate((element) => (element as HTMLElement).style.getPropertyValue('--cut'));
   expect(await cut()).toBe('100%');
   await slider.focus();
@@ -205,4 +205,65 @@ test('PF-07: links and files: the App Store address, the QR code, unfinished leg
   const part = await request.get(`${app}${file}`, { headers: { Range: 'bytes=0-1023' } });
   expect([part.status(), part.headers()['content-type'], part.headers()['content-length']]).toEqual([206, 'video/mp4', '1024']);
   expect(part.headers()['cache-control']).toContain('immutable');
+});
+
+test('PF-08: four projects two by two: the timeline, the aquarium and the controls answer by mouse and keyboard', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(app);
+  const cards = page.locator('[data-project]');
+  expect(await cards.evaluateAll((list) => list.map((card) => card.getAttribute('data-project')))).toEqual(['otf', 'fumiune', 'eohang', 'uinela']);
+  const boxes = await cards.evaluateAll((list) => list.map((card) => { const { x, y, width } = card.getBoundingClientRect(); return [x, y, width].map(Math.round); }));
+  expect(boxes[0][1]).toBe(boxes[1][1]); expect(boxes[2][1]).toBe(boxes[3][1]); expect(boxes[0][0]).toBe(boxes[2][0]);
+  expect(new Set(boxes.map(([, , width]) => width)).size).toBe(1);
+  const playhead = page.locator('[data-project="otf"]').getByRole('slider');
+  await playhead.focus(); await page.keyboard.press('ArrowRight');
+  await expect(playhead).toHaveValue('23');
+  // Reduced motion: still water until someone feeds the fish or presses “움직이기”.
+  const tank = page.locator('[data-project="eohang"]'), canvas = tank.locator('canvas');
+  await tank.scrollIntoViewIfNeeded();
+  const picture = () => canvas.evaluate((element: HTMLCanvasElement) => element.toDataURL());
+  await expect(tank.getByRole('button', { name: '움직이기' })).toBeVisible();
+  const still = await picture();
+  await page.waitForTimeout(400);
+  expect(await picture()).toBe(still);
+  await tank.getByRole('button', { name: '어항에 먹이 주기' }).focus(); await page.keyboard.press('Enter');
+  await expect(tank.getByRole('button', { name: '멈추기' })).toBeVisible();
+  await expect.poll(picture).not.toBe(still);
+  await tank.getByRole('button', { name: '멈추기' }).click();
+  await expect(tank.getByRole('button', { name: '움직이기' })).toBeVisible();
+  await expect(tank).toContainText('기획 중');
+  const kit = page.locator('[data-kit]'), code = kit.locator('code');
+  // The card stays centred in its picture at every width, whatever the code line holds.
+  for (const width of [320, 600, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    const [left, right] = await kit.evaluate((element) => { const a = element.getBoundingClientRect(), b = element.parentElement!.getBoundingClientRect(); return [a.left - b.left, b.right - a.right]; });
+    expect(Math.abs(left - right), String(width)).toBeLessThan(1.5);
+  }
+  await kit.getByRole('switch', { name: '알림' }).click();
+  await expect(code).toHaveText('<Toggle label="알림" isOn={false} />');
+  await kit.getByRole('radio', { name: 'React' }).focus(); await page.keyboard.press('ArrowRight');
+  await expect(kit).toHaveAttribute('data-look', 'SwiftUI');
+  await kit.getByRole('slider', { name: '음량' }).fill('30');
+  await expect(code).toHaveText('Slider(value: $volume) // 0.3');
+  await kit.getByRole('button', { name: '다크 모드' }).click();
+  await expect(kit).toHaveAttribute('data-dark', 'true');
+  await kit.getByRole('button', { name: '저장' }).click();
+  await expect(kit.getByRole('button', { name: '저장됨' })).toBeVisible();
+});
+
+test('PF-09: About: the journey opens one stop at a time from the keyboard; no résumé contact details; no film section without a film', async ({ page }) => {
+  await page.goto(`${app}/about`);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Hi, I’m Chris.');
+  const stops = page.locator('main details');
+  await expect(stops).toHaveCount(8);
+  await stops.nth(3).locator('summary').focus(); await page.keyboard.press('Enter');
+  await expect(stops.nth(3)).toHaveAttribute('open', '');
+  await expect(stops.nth(7)).not.toHaveAttribute('open', '');
+  await expect(page.locator('main')).not.toContainText(/010-|\+82|gmail/);
+  await page.goto(`${app}/projects`);
+  await expect(page.locator('[data-project]').first()).toHaveAttribute('data-project', 'mellow');
+  await expect(page.locator('[data-project]')).toHaveCount(5);
+  await page.goto(`${app}/apps/mellow`);
+  await expect(page.locator('#made, [data-film]')).toHaveCount(0);
 });

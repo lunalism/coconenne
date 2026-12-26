@@ -1332,3 +1332,8 @@ a.swatchOption:hover .swatchDot { box-shadow: 0 0 0 2px #fffefb, 0 0 0 3px #9aa4
 /* Korean Handwriting preview pages: one interior page, whole. */
 .singlePreview { margin: 0; max-width: 420px; display: grid; gap: 8px; }
 .singlePreview img { width: 100%; height: auto; border: 1px solid #e3e5dc; background: #fff; }
+/* Owner-facing line on Vercel Preview deployments (components/preview-notice.tsx). */
+.previewNotice { background: #fff3d6; color: #4d3b10; font-size: 14px; line-height: 1.6; padding: 10px max(16px, calc((100vw - 1240px) / 2)); overflow-wrap: anywhere; }
+.previewNotice summary { cursor: pointer; }
+.previewNotice ul { margin: 8px 0 4px; padding-left: 18px; }
+.previewNotice code { font-size: 13px; }

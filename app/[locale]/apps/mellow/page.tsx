@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { Fragment } from 'react';
 import { Img } from '@/components/portfolio/img';
 import { Lab } from '@/components/portfolio/mellow/lab';
+import { FilmPlayer } from '@/components/portfolio/mellow/film-player';
 import { Reel } from '@/components/portfolio/mellow/reel';
 import { Phrases } from '@/components/portfolio/phrases';
 import { StoreBadge } from '@/components/portfolio/store-badge';
@@ -9,6 +10,7 @@ import { localePath } from '@/lib/i18n/config';
 import { currentLocale } from '@/lib/i18n/server';
 import { appScreens, files, footage, pictures } from '@/lib/portfolio/assets';
 import { portfolio } from '@/lib/portfolio/copy';
+import { completedFilm } from '@/lib/portfolio/film';
 import { mellow, mellowLinks } from '@/lib/portfolio/mellow-copy';
 import { entityId, faqPage, mellowApp, person, webPage } from '@/lib/seo/jsonld';
 import { pageMetadata } from '@/lib/seo/metadata';
@@ -30,7 +32,7 @@ const photos = ['kamakura', 'tokyo', 'kasukabe'] as const;
 /** Mellow, Chris's iPhone app: what it is, a try in the browser, the story, the facts (DEC-090). */
 export default async function MellowPage() {
   const locale = await currentLocale(), m = mellow[locale], t = portfolio[locale], [title, description] = m.meta;
-  const { store } = t.hero, app = appScreens(locale);
+  const { store } = t.hero, app = appScreens(locale), film = completedFilm(process.env);
   // The save step has no screen of its own: it is the app's final review screen.
   const screens = m.lab.alts.map((alt, i) => ({ picture: app[Math.min(i, app.length - 1)], alt }));
   return <div className={s.root} data-portfolio>
@@ -50,11 +52,11 @@ export default async function MellowPage() {
       </div>
     </section>
     <Lab copy={m.lab} status={{ loading: m.reel.loading, failed: m.reel.failed }} store={store} screens={screens} media={[...scenes, ...takes].map((source, i) => ({ ...source, seconds: seconds[i % 3] }))} />
-    <section className={s.madeWith} aria-labelledby="made"><div className={`${s.wrap} ${s.madeOne}`}>
-      <div className={s.film}><div className={s.filmView}><Img picture={pictures['made-with-mellow']} alt={m.film.alt} sizes="(max-width: 900px) 80vw, 400px" /></div></div>
+    {film && <section className={s.madeWith} aria-labelledby="made"><div className={`${s.wrap} ${s.madeOne}`}>
+      <div className={s.film}><FilmPlayer film={film} text={m.film} /></div>
       <div className={s.filmText}><h2 id="made" lang="en">{m.film.title}</h2><p className={s.filmLead}>{lines(m.film.text)}</p>
         <p className={s.filmFacts} lang="en">{m.film.facts}<br />{m.film.parts.join(' · ')}</p><p className={s.filmNote}>{m.film.note}</p></div>
-    </div></section>
+    </div></section>}
     <section className={s.mStory} aria-labelledby="story"><div className={s.wrap}>
       <div className={s.storyText}><h2 id="story"><Phrases text={m.story.title} /></h2>{m.story.text.map((text) => <p key={text}>{lines(text)}</p>)}<p className={s.sign}><Link href={localePath(locale, '/about')} lang="en">{m.story.sign}</Link></p></div>
       <div className={s.prints}>{photos.map((name) => <figure key={name}><Img picture={pictures[name]} alt={t.photoAlt[name]} sizes="(max-width: 900px) 62vw, 420px" /><figcaption lang="en">{t.places[name]}</figcaption></figure>)}</div>

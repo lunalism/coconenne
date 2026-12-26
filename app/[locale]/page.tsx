@@ -6,7 +6,7 @@ import { Img } from '@/components/portfolio/img';
 import { Phrases } from '@/components/portfolio/phrases';
 import { Shelf } from '@/components/portfolio/shelf';
 import { StoreBadge } from '@/components/portfolio/store-badge';
-import { Works } from '@/components/portfolio/works';
+import { inProgress, Works } from '@/components/portfolio/works';
 import { localePath } from '@/lib/i18n/config';
 import { currentLocale } from '@/lib/i18n/server';
 import { appScreens, pictures } from '@/lib/portfolio/assets';
@@ -45,7 +45,7 @@ export default async function Home() {
     </section>
     <section className={`${s.wrap} ${s.section}`} aria-labelledby="projects">
       <div className={s.sectionHead}><h2 id="projects"><Phrases text={t.projects.title} /></h2><p>{t.projects.text}<br /><Link className={s.link} href={to('/projects')}>{t.projects.all}</Link></p></div>
-      <Works locale={locale} show={['otf', 'fumiune']} />
+      <Works locale={locale} show={inProgress} />
     </section>
     <section className={`${s.wrap} ${s.section}`} aria-labelledby="shelf">
       <div className={s.sectionHead}><h2 id="shelf"><Phrases text={t.shelf.title} /></h2><p>{t.shelf.text}<br /><Link className={s.link} href={to('/books')}>{t.shelf.all}</Link></p></div>

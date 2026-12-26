@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { Suspense } from 'react';
 import { HeaderAuth } from '@/components/header-auth';
 import { LanguageSwitcher } from '@/components/language-switcher';
+import { PreviewNotice } from '@/components/preview-notice';
 import { NavigationProgress } from '@/components/navigation-progress';
 import { SiteFooter } from '@/components/site-footer';
 import { VisitorTracker } from '@/components/visitor-tracker';
@@ -14,7 +15,7 @@ import { trackingConfig } from '@/lib/analytics/server';
 import { MainNav } from '@/components/site-nav-server';
 import { switcherLocales } from '@/lib/i18n/availability';
 import { localePath, localeSettings } from '@/lib/i18n/config';
-import { googleFontsCss, googleFontsFiles, kleeOneStylesheet, pretendardFiles } from '@/lib/i18n/fonts';
+import { googleFontsCss, googleFontsFiles, kleeOneStylesheet, pretendardPreload } from '@/lib/i18n/fonts';
 import { currentAvailability, currentMessages } from '@/lib/i18n/server';
 import { iconLinks } from '@/lib/brand/icons';
 import { canonicalOrigin } from '@/lib/seo/policy';
@@ -58,8 +59,7 @@ export default async function Layout({ children }: { children: React.ReactNode }
       <ColorSchemeScript forceColorScheme="light" />
       {/* Fonts (lib/i18n/fonts.ts, DEC-083): Pretendard from its pinned CDN, Klee One from Google Fonts. */}
       <link rel="preconnect" href="https://cdn.jsdelivr.net" crossOrigin="anonymous" />
-      {[pretendardFiles[400], pretendardFiles[500], pretendardFiles[600]].map((href) =>
-        <link key={href} rel="preload" href={href} as="font" type="font/woff2" crossOrigin="anonymous" />)}
+      <link rel="preload" href={pretendardPreload} as="font" type="font/woff2" crossOrigin="anonymous" />
       {klee && <>
         <link rel="preconnect" href={googleFontsCss} />
         <link rel="preconnect" href={googleFontsFiles} crossOrigin="anonymous" />
@@ -80,6 +80,7 @@ export default async function Layout({ children }: { children: React.ReactNode }
             <HeaderAuth locale={locale} />
           </div>
         </header>
+        <PreviewNotice />
         <main id="main" tabIndex={-1} className={s.shell}>{children}</main>
         <SiteFooter locale={locale} />
       </MantineProvider>

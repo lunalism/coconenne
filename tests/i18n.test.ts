@@ -14,7 +14,7 @@ import {
   switchLocaleHref, translatedRoutes,
 } from '../lib/i18n/config.ts';
 import { canSell, editionCovers, editions, featuredEdition, koreanIssues, koreanIssuesFromThisMonth } from '../lib/i18n/editions.ts';
-import { kleeOneStylesheet, pretendardFiles } from '../lib/i18n/fonts.ts';
+import { kleeOneStylesheet, pretendardPreload, pretendardSlice, pretendardSlices } from '../lib/i18n/fonts.ts';
 import { diaryWords } from '../lib/i18n/home.ts';
 import { fill, messages } from '../lib/i18n/messages/index.ts';
 import { catalogMessages } from '../lib/i18n/messages/catalog.ts';
@@ -238,11 +238,10 @@ test('i18n editions: Korean Handwriting issues follow the owner catalog and the 
 
 test('i18n fonts: pinned Pretendard CDN files match app/fonts.css; Klee One loads only where needed', () => {
   const css = readFileSync(join(root, 'app/fonts.css'), 'utf8');
-  for (const [weight, url] of Object.entries(pretendardFiles)) {
-    assert.match(url, /^https:\/\/cdn\.jsdelivr\.net\/gh\/orioncactus\/pretendard@v1\.3\.9\//);
-    assert.ok(css.includes(`font-weight: ${weight}; font-display: swap;\n  src: url('${url}')`), `weight ${weight}`);
-  }
-  assert.equal((css.match(/font-family: 'Pretendard';/g) ?? []).length, 4);
+  assert.match(pretendardPreload, /^https:\/\/cdn\.jsdelivr\.net\/gh\/orioncactus\/pretendard@v1\.3\.9\//);
+  for (let n = 0; n < pretendardSlices; n += 1) assert.ok(css.includes(`font-weight: 45 920; font-display: swap; src: url('${pretendardSlice(n)}') format('woff2'); unicode-range: U+`), `slice ${n}`);
+  assert.equal((css.match(/font-family: 'Pretendard';/g) ?? []).length, pretendardSlices);
+  assert.match(css.split('\n').find((line) => line.includes(pretendardPreload))!, /U\+20-22/); // the preloaded slice has the Latin text
   assert.match(css, /'Pretendard Fallback'; src: local\('Arial'\)/);
   assert.equal(kleeOneStylesheet('ja', true), 'https://fonts.googleapis.com/css2?family=Klee+One:wght@400;600&display=swap');
   assert.equal(kleeOneStylesheet('ko', true), 'https://fonts.googleapis.com/css2?family=Klee+One:wght@400&text=%E6%97%A5%E6%9C%AC%E8%AA%9E&display=swap');

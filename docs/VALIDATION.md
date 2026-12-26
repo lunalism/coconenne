@@ -12,6 +12,17 @@ Application build/tests/browser layout/transaction races/provider delivery/real 
 Local clone synchronization: blocked by session filesystem write permissions.
 Legal compliance not certified; final terms/current requirements to be verified at launch.
 
+## 2026-12-27 Preview corrections, four projects, About (session 64, DEC-091)
+Local production build before the commit; Preview results are in the release report.
+- **`git diff --check`, typecheck, production build:** pass. The repository has no lint script.
+- **Unit:** 286/286 (new PORT-07 film rules, PORT-08 Preview notice).
+- **Browser tests:** Chromium, every spec file; I15 and I17 skipped by design. Google Chrome: portfolio spec with real playback. WebKit: portfolio, images, i18n and SEO specs. New PF-08 (four projects by mouse and keyboard, reduced motion, centred card at four widths) and PF-09 (About, film section absent).
+  - Failed first, then passed: T01 (its expected shelf text changed on purpose); DIARY-04, an existing bug where a card already under the mouse never previews, fixed with the same lines as `feature/english-workbook-commerce`; PF-04 in Google Chrome once while four suites ran together, then 3 of 3 alone.
+  - After the last one-line layout fix only the portfolio spec was run again (Chromium and WebKit).
+- **Film player, by script with the owner's local derivatives, Google Chrome and WebKit:** no request before play, 540p chosen, frames decoded, pause holds, resume, seek, natural end, replay, pause off screen, silent.
+- **First load, local lab (Google Chrome, not real users):** homepage 736 KB at 1440 px (about 1,253 KB in session 62), 798 KB at 390 px; Mellow 853 and 738 KB; About 715 and 751 KB; English homepage 554 and 617 KB. Fonts on the Korean homepage 337 KB instead of about 811 KB; the stylesheet grew from 67 to 82 KB. LCP 224–460 ms, CLS 0.
+- **Not verified:** the Preview pages themselves (sign-in protected), the Vercel project's variables, physical phones, native-speaker review.
+
 ## 2026-12-26 Creator portfolio and Mellow page (session 62, DEC-090)
 Local production build before the commit; Preview results are in the release report.
 - **`git diff --check`, typecheck, production build:** pass. The repository has no lint script.

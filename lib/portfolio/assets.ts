@@ -368,20 +368,6 @@ const table = {
       "360": "/portfolio/scene-enoden-take-360.73e8e1e1.webp",
       "540": "/portfolio/scene-enoden-take-540.86f1d765.webp"
     }
-  },
-  "made-with-mellow": {
-    "width": 720,
-    "height": 1280,
-    "avif": {
-      "360": "/portfolio/made-with-mellow-360.1552e756.avif",
-      "540": "/portfolio/made-with-mellow-540.bbc2c81d.avif",
-      "720": "/portfolio/made-with-mellow-720.169d3e82.avif"
-    },
-    "webp": {
-      "360": "/portfolio/made-with-mellow-360.c63a35e7.webp",
-      "540": "/portfolio/made-with-mellow-540.5a90089e.webp",
-      "720": "/portfolio/made-with-mellow-720.361b05ff.webp"
-    }
   }
 } satisfies Record<string, Picture>;
 export type PictureName = keyof typeof table;

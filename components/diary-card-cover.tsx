@@ -30,6 +30,8 @@ export function DiaryCardCover({ src, preview, missing = '표지 준비 중' }: 
     link.addEventListener('pointerleave', leave);
     link.addEventListener('focus', focus);
     link.addEventListener('blur', off);
+    // A mouse already resting on the card when the listeners attach sends no new pointerenter.
+    if (fine.matches && link.matches(':hover')) on();
     setReady(true);
     return () => {
       setReady(false);
@@ -44,6 +46,8 @@ export function DiaryCardCover({ src, preview, missing = '표지 준비 중' }: 
     data-preview-ready={preview ? String(ready) : undefined}>
     <img className={`${s.coverImage} ${s.productCover}`} src={src} alt="" width={900} height={1273} loading="lazy" decoding="async" />
     {preview && armed && <img className={`${s.coverImage} ${s.productCover} ${s.cardPreview}`} src={preview} alt="" aria-hidden="true"
-      width={900} height={1273} decoding="async" onLoad={() => setLoaded(true)} />}
+      width={900} height={1273} decoding="async" onLoad={() => setLoaded(true)}
+      // A cached image can finish before React attaches onLoad; count it as loaded when it mounts complete.
+      ref={(img) => { if (img?.complete && img.naturalWidth > 0) setLoaded(true); }} />}
   </span>;
 }

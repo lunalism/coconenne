@@ -169,7 +169,9 @@ async function expectTypography(page: import('@playwright/test').Page) {
       japanese: [...document.querySelectorAll('main [lang="ja"]')].filter((node) => !node.closest('[data-specimen]')).map((node) => getComputedStyle(node).fontFamily),
     };
   });
-  expect(fonts.loaded).toEqual(['400', '500', '600']);
+  // Slices of the variable font: some are loaded, and never the whole set.
+  expect(fonts.loaded.length).toBeGreaterThan(3);
+  expect(fonts.loaded.length).toBeLessThan(60);
   for (const value of [fonts.body, fonts.heading]) expect(value).toMatch(/^pretendard, "pretendard Fallback", "Hiragino Sans"/i);
   expect(fonts.header).toMatch(/^Georgia/);
   expect(fonts.footer).toMatch(/^Georgia/);
@@ -193,7 +195,8 @@ test('T01: storefront, real catalog, free workbook and FUMIUNE work on desktop a
     await expect(page.locator('main')).toBeFocused();
     await expectSignedOutHeader(page, width);
     const monthly = page.locator('[data-shelf="monthly"]');
-    await expect(monthly).toContainText('판매 준비 중');
+    // This server has no Supabase settings: the shelf must not call the workbooks unfinished.
+    await expect(monthly).toContainText('판매 상태를 확인하지 못했습니다');
     await expect(monthly).not.toContainText('₩');
     await page.locator('[data-shelf="bimojiFree"]').click();
     await expect(page).toHaveURL(/\/free-workbook$/);
