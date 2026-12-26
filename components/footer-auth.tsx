@@ -5,7 +5,7 @@ import { messages } from '@/lib/i18n/messages';
 import s from '@/app/site.module.css';
 
 /**
- * Footer account links that follow the visitor's real Supabase session
+ * Footer account link (sign in or sign out; the library is in the store list) that follows the visitor's real Supabase session
  * (same verified check as protected pages). Display only: /library and the
  * admin routes authorize again on their own. If the session cannot be checked
  * (Auth outage), the footer falls back to the sign-in link instead of failing
@@ -16,7 +16,6 @@ export async function FooterAuth({ locale = defaultLocale }: { locale?: Locale }
   const session = await getSession().catch(() => null);
   if (!session) return <div className={s.footerAuth}><Link href={localePath(locale, '/login')}>{shell.login}</Link></div>;
   return <div className={s.footerAuth}>
-    <Link href={localePath(locale, '/library')}>{shell.nav.library}</Link>
     <form method="post" action="/auth/logout">
       {locale !== defaultLocale && <input type="hidden" name="locale" value={locale} />}
       <button type="submit" className={s.linkButton}>{shell.logout}</button>

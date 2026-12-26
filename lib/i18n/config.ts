@@ -30,6 +30,8 @@ export const isLocale = (value: unknown): value is Locale => typeof value === 's
  */
 export const translatedRoutes: readonly string[] = [
   '/', '/login', '/fonts/fumiune',
+  // The creator portfolio (DEC-090).
+  '/apps/mellow', '/projects', '/about',
   // i18n Phase 2: the catalog.
   '/books', '/books/*', '/free-workbook', '/free-workbook/korean-handwriting', '/diaries', '/products/*',
 ];
@@ -61,7 +63,7 @@ export const unavailableSegment = 'unavailable';
  * payload, which would print section names such as the Studio's on every 404 (AUTH-01). Add new sections here.
  */
 export const koreanSections: readonly string[] = [
-  'books', 'checkout', 'demo', 'diaries', 'fonts', 'free-workbook', 'library', 'login', 'orders', 'products', 'studio',
+  'about', 'apps', 'books', 'checkout', 'demo', 'diaries', 'fonts', 'free-workbook', 'library', 'login', 'orders', 'products', 'projects', 'studio',
 ];
 
 /** Explicit language choice (set only by the language switcher). Not security relevant. */

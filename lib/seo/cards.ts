@@ -2,11 +2,13 @@
 // Pure data module (relative .ts imports): the generator and lib/seo/metadata.ts read the same list.
 //
 // Every word on a card is copy the storefront already shows (page titles, meta titles, approved labels); every
-// image is a published cover from public/covers. No price, rating, review, sales claim, slogan, interior page or
+// image is a published cover from public/covers or a genuine Mellow screen from public/portfolio. No price, rating, review, sales claim, slogan, interior page or
 // customer information ever goes on a card.
 import { freeWorkbook, issues, seriesTitle } from '../catalog.ts';
 import type { Locale } from '../i18n/config.ts';
 import { koreanSeriesSource } from '../i18n/catalog/korean-series-data.ts';
+import { appScreens } from '../portfolio/assets.ts';
+import { mellow } from '../portfolio/mellow-copy.ts';
 
 export type Card = {
   name: string;
@@ -19,6 +21,8 @@ export type Card = {
   note?: string;
   /** Published covers (public paths), drawn on the right; none → the “c.” mark. */
   covers: readonly string[];
+  /** Mellow app screens (public paths): beside the covers, or alone on the Mellow card. */
+  screens?: readonly string[];
   /** Text alternative for og:image:alt / twitter:image:alt. */
   alt: string;
 };
@@ -26,15 +30,18 @@ export type Card = {
 const pad = (n: number) => String(n).padStart(2, '0');
 const enIssue = (month: number) => koreanSeriesSource.find((entry) => entry.code.startsWith(`${pad(month)}_`))!;
 const enFree = koreanSeriesSource.find((entry) => entry.code === '00_Free')!;
+const screen = (locale: Locale, index: number) => Object.values(appScreens(locale)[index].webp).at(-1)!;
 const diaryCovers = ['/covers/diary-1year-dated-2027-sage.jpg', '/covers/diary-3year-dated-2027-2029-rose-beige.jpg', '/covers/diary-5year-dated-2027-2031-aqua-2027.jpg'];
 
 export const cardList: readonly Card[] = [
-  { name: 'home-ko', locale: 'ko', eyebrow: '손으로 쓰는 시간', title: ['쓰는 즐거움.', '한 장에서, 한 권으로.'], note: '일본어 손글씨 교재와 기록하는 디지털 다이어리.',
-    covers: [freeWorkbook.cover, issues[0].cover, diaryCovers[0]], alt: 'coconenne: 무료 일본어 손글씨 워크북, 월간 교재, 디지털 다이어리 표지' },
-  { name: 'home-en', locale: 'en', eyebrow: 'Time to write by hand', title: ['Discover Korea,', 'one page at a time.'], note: 'Korean handwriting workbooks that follow the seasons in Korea',
-    covers: ['/covers/korean-handwriting-en-free.jpg', '/covers/korean-handwriting-en-01.jpg', diaryCovers[0]], alt: 'coconenne: covers of the free Korean handwriting workbook, a monthly workbook and a digital diary' },
-  { name: 'home-ja', locale: 'ja', eyebrow: '手で書く時間', title: ['一文字ずつ、', '韓国語を', 'もっと身近に。'], note: 'ハングルの基本から、季節を感じる言葉まで。',
-    covers: ['/covers/korean-handwriting-en-free.jpg', diaryCovers[0]], alt: 'coconenne：韓国語の手書き練習帳とデジタルダイアリーの表紙' },
+  { name: 'home-ko', locale: 'ko', eyebrow: 'Made by Chris', title: ['앱과 글자,', '기록의 도구'], note: 'iPhone 앱 Mellow, 손글씨 교재, 디지털 다이어리, 서체 FUMIUNE',
+    covers: [freeWorkbook.cover, diaryCovers[0]], screens: [screen('ko', 4)], alt: 'coconenne: iPhone 앱 Mellow 화면, 일본어 손글씨 워크북과 디지털 다이어리 표지' },
+  { name: 'home-en', locale: 'en', eyebrow: 'Made by Chris', title: ['Apps, letters', 'and diaries'], note: 'Mellow for iPhone, handwriting workbooks, digital diaries and FUMIUNE',
+    covers: ['/covers/korean-handwriting-en-free.jpg', diaryCovers[0]], screens: [screen('en', 4)], alt: 'coconenne: a Mellow screen and the covers of a Korean handwriting workbook and a digital diary' },
+  { name: 'home-ja', locale: 'ja', eyebrow: 'Made by Chris', title: ['アプリと文字、', '記録の道具'], note: 'iPhoneアプリMellow、手書き練習帳、デジタルダイアリー、書体FUMIUNE',
+    covers: ['/covers/korean-handwriting-en-free.jpg', diaryCovers[0]], screens: [screen('ja', 4)], alt: 'coconenne：Mellowの画面と、韓国語の手書き練習帳、デジタルダイアリーの表紙' },
+  ...(['ko', 'en', 'ja'] as const).map((locale): Card => ({ name: `mellow-${locale}`, locale, eyebrow: mellow[locale].label, title: locale === 'ja' ? mellow.ja.line.split(/(?<=、)\u200b?/) : [mellow[locale].line], covers: [],
+    screens: [screen(locale, 1), screen(locale, 4)], alt: { ko: 'Mellow의 편집 화면과 최종 확인 화면', en: 'Mellow screens: editing clips and saving the finished video', ja: 'Mellowの編集画面と最終確認画面' }[locale] })),
   { name: 'bimoji-free', locale: 'ko', eyebrow: `무료 워크북 · A4 PDF ${freeWorkbook.pages}쪽`, title: ['하루 한 장,', '일본어 손글씨 교정'], note: freeWorkbook.plan,
     covers: [freeWorkbook.cover], alt: `${freeWorkbook.title} 표지 (표지 제목 ${freeWorkbook.printedTitle})` },
   { name: 'korean-free', locale: 'en', eyebrow: `Free workbook · A4 PDF · ${enFree.pages} pages`, title: ['Beautiful Korean', 'Handwriting'], note: '30-Day Beginner Workbook · explained in English',

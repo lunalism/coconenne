@@ -79,7 +79,10 @@ test('SEO-B2: indexing off (production today): noindex everywhere, robots.txt re
 
 test('SEO-B3: canonical, Open Graph and X cards in raw HTML: absolute production URLs, one line descriptions, own titles', async ({ request }) => {
   const expectations: [string, string, string, string][] = [
-    ['/', 'https://coconenne.net', 'coconenne · 손으로 쓰는 시간', '/og/home-ko.jpg'],
+    ['/', 'https://coconenne.net', 'coconenne. — Chris가 만드는 앱과 글자, 기록의 도구', '/og/home-ko.jpg'],
+    ['/apps/mellow', 'https://coconenne.net/apps/mellow', '', '/og/mellow-ko.jpg'],
+    ['/projects', 'https://coconenne.net/projects', '프로젝트 · coconenne', '/og/home-ko.jpg'],
+    ['/about', 'https://coconenne.net/about', 'Chris 소개 · coconenne', '/og/home-ko.jpg'],
     ['/books', 'https://coconenne.net/books', '365일 일본어 바른 글씨 습관 · 월간 교재 · coconenne', '/og/bimoji-series.jpg'],
     ['/books/bimoji-monthly-01', 'https://coconenne.net/books/bimoji-monthly-01', '365일 일본어 바른 글씨 습관 — 1월호 · coconenne', '/og/bimoji-monthly-01.jpg'],
     ['/free-workbook', 'https://coconenne.net/free-workbook', '일본어 손글씨 교정 무료 PDF | 83쪽·30일 연습장 · coconenne', '/og/bimoji-free.jpg'],
@@ -91,7 +94,7 @@ test('SEO-B3: canonical, Open Graph and X cards in raw HTML: absolute production
     const page = await head(request, `${off}${path}`);
     expect(page.canonical, path).toEqual([canonical]);
     if (title) expect(page.title, path).toBe(title);
-    expect(page.title, path).not.toBe(path === '/' ? '' : 'coconenne · 손으로 쓰는 시간');
+    expect(page.title, path).not.toBe(path === '/' ? '' : 'coconenne. — Chris가 만드는 앱과 글자, 기록의 도구');
     expect(page.description, path).toBeTruthy();
     expect(page.description, path).not.toMatch(/\n|\s{2}/);
     expect(page.og('url'), path).toEqual([canonical]);
@@ -133,7 +136,7 @@ test('SEO-B4: 404s and protected routes: right status, noindex, never the home p
 test('SEO-B5: the same content without JavaScript: titles, headings and metadata are server-rendered', async ({ browser, request }) => {
   const context = await browser.newContext({ javaScriptEnabled: false });
   const page = await context.newPage();
-  for (const path of ['/', '/free-workbook', '/diaries', '/fonts/fumiune']) {
+  for (const path of ['/', '/apps/mellow', '/projects', '/about', '/free-workbook', '/diaries', '/fonts/fumiune']) {
     await page.goto(`${off}${path}`);
     const raw = await head(request, `${off}${path}`);
     await expect(page, path).toHaveTitle(raw.title!);
@@ -228,7 +231,7 @@ test('SEO-B6: simulated indexing: Studio language changes update hreflang and si
     const enUrls = await sitemapLocs('/sitemap/en.xml') as string[];
     // Products come from the catalog read cached up to 5 minutes (shared by every server of this build); the fixture
     // product is changed through the mock, not Studio, so only the product URL shape is fixed here.
-    expect(enUrls.filter((url) => !url.includes('/products/'))).toEqual(['/en', '/en/books', '/en/free-workbook/korean-handwriting', '/en/diaries', '/en/fonts/fumiune']
+    expect(enUrls.filter((url) => !url.includes('/products/'))).toEqual(['/en', '/en/apps/mellow', '/en/projects', '/en/about', '/en/books', '/en/free-workbook/korean-handwriting', '/en/diaries', '/en/fonts/fumiune']
       .map((path) => `https://coconenne.net${path}`));
     expect(enUrls.filter((url) => url.includes('/products/')).every((url) => /^https:\/\/coconenne\.net\/en\/products\/diary-\d{6}$/.test(url))).toBe(true);
     const koUrls = await sitemapLocs('/sitemap/ko.xml') as string[];

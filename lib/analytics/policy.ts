@@ -16,6 +16,9 @@ const allowedPaths: readonly RegExp[] = [
   /^\/products\/[a-z][a-z0-9]{1,19}-\d{6,}$/,
   /^\/free-workbook$/,
   /^\/fonts\/fumiune$/,
+  /^\/apps\/mellow$/,
+  /^\/projects$/,
+  /^\/about$/,
 ];
 
 /**

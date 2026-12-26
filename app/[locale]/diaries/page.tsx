@@ -6,6 +6,7 @@ import { DiaryGuide } from '@/components/diary-guide';
 import { FilterPanel } from '@/components/filter-panel';
 import { Ko } from '@/components/ko-text';
 import { ResetIcon } from '@/components/reset-icon';
+import { StoreTabs } from '@/components/store-tabs';
 import { Intro, ProductGrid } from '@/components/storefront';
 import { freeWorkbook } from '@/lib/catalog';
 import { diaryCovers } from '@/lib/commerce/diary';
@@ -129,7 +130,7 @@ export default async function Diaries({ searchParams }: { searchParams: Promise<
   const data = <StructuredData page={{ kind: 'diaries' }} nodes={({ canonical, language }) =>
     [webPage({ type: 'CollectionPage', canonical, name: t.diaries.title, description: t.diaries.metaDescription, language, ...(cards.length ? { mainEntity: `${canonical}#items` } : {}) }),
       ...(cards.length ? [itemList(canonical, cards)] : [])]} />;
-  return <Prose locale={locale}>{data}<Intro label={t.diaries.eyebrow} title={t.diaries.title}>
+  return <Prose locale={locale}>{data}<StoreTabs locale={locale} now="diaries" /><Intro label={t.diaries.eyebrow} title={t.diaries.title}>
       <Txt locale={locale} text={t.diaries.lede} />
     </Intro>
     {!korean && <p className={`${s.note} ${s.languageNote}`} data-file-language="ko">{t.diaries.fileLanguage}</p>}

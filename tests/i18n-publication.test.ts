@@ -109,7 +109,7 @@ test('publication: the proxy hands its fresh answer to the render; a client copy
   // /sitemap/, /og/, /covers and /previews folders), the image optimizer and the demo API are excluded (DEC-087).
   const source = /matcher: \['(.*)'\]/.exec(proxy)?.[1] ?? '';
   const matcher = source.replaceAll('\\\\', '\\'); // the TypeScript string literal's value
-  assert.equal(matcher, String.raw`/((?!_next/static|_next/image|(?:favicon\.ico|favicon-(?:16|32|48)\.png|icon\.svg|icon-(?:96|192|512)\.png|apple-touch-icon\.png|robots\.txt|sitemap\.xml)$|sitemap/|og/|covers|previews|api/demo).*)`);
+  assert.equal(matcher, String.raw`/((?!_next/static|_next/image|(?:favicon\.ico|favicon-(?:16|32|48)\.png|icon\.svg|icon-(?:96|192|512)\.png|apple-touch-icon\.png|robots\.txt|sitemap\.xml)$|sitemap/|og/|covers|previews|portfolio/|api/demo).*)`);
   const proxied = new RegExp(`^${matcher}$`);
   for (const path of ['/', '/en', '/books', '/login', '/icon-x', '/iconography', '/favicon.ico.html', '/robots.txt/x', '/sitemap.xml2', '/og', '/ogre']) {
     assert.ok(proxied.test(path), `${path} goes through the proxy`);

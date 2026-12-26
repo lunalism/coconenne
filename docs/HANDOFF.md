@@ -1,6 +1,22 @@
 # Handoff
 
-Updated 2026-12-16 (Asia/Seoul), session 60.
+Updated 2026-12-26 (Asia/Seoul), session 62 (session 61 is on `feature/english-workbook-commerce`).
+
+## Creator portfolio homepage and Mellow page: Vercel Preview (session 62, DEC-090)
+- **Status:** on `feature/portfolio-home-mellow-preview` (worktree `/Volumes/Data/dev/coconenne-portfolio`, from `origin/main` `af4dc89`). The owner approved a commit, a branch push and a Vercel **Preview** for review on real hosting and a physical iPhone. **Not approved for production; not merged.** No migration, Supabase, Storage, Vercel setting, DNS, indexing or payment change.
+- **What changed:**
+  - **Homepage:** creator introduction inside the Mellow hero, projects (ON THE FRAME, FUMIUNE), workbooks and diaries, about Chris. The variant F homepage components are removed.
+  - **New pages:** `/apps/mellow`, `/projects`, `/about`, in Korean, English and Japanese under the same publication rules as every translated page.
+  - **Menu:** Mellow, projects, books and diaries (one entry with tabs), about; languages, library and sign-in at the end; a menu panel up to 1100 px. The footer has Explore, Store, Information and Elsewhere groups; terms, privacy and refund are named as not ready and are not links.
+  - **Journal:** `lib/journal.ts` holds only the visibility rule. Nothing is published, so there is no menu entry, section, route or sitemap line. The layouts and Studio editing come with their storage design.
+- **Media:** only optimized, metadata-free derivatives in `public/portfolio` (content-hashed, `immutable`). Some footage waits for the owner's publication decisions; the page uses a photograph or a still in its place and says so where it matters. All video files are silent.
+- **Known environment limits:** a deployment without the Supabase settings serves Korean only (fail closed), so `/en` answers 404 there. That is the existing publication rule, not a fault of this branch.
+- **Integration with the other branches (not merged here):**
+  - `feature/english-workbook-commerce` edits files this branch rewrites or removes: `app/[locale]/page.tsx`, `app/concept-f.module.css`, `components/home/*` (removed here), `app/site.module.css`, the books, diaries and free workbook pages, `lib/i18n/{config,products}.ts`, `lib/i18n/messages/en.ts`, and the i18n, catalog and prototype tests. Its homepage changes need to be redone in `components/portfolio/shelf.tsx`. Unused homepage fields in `lib/i18n/products.ts` are left in place to keep that merge small. It also uses the number DEC-089.
+  - `feature/refund-management` overlaps in `app/site.module.css`, `tests/prototype.spec.ts`, the docs and the Studio and order pages' shared styles. Migration 16 stays there.
+  - Planned order: English commerce, refund management, then this branch, rebased.
+- **Owner decisions open:** footage publication, legal pages, music rights, native-speaker review of the English and Japanese copy.
+- **Tests:** VALIDATION, session 62.
 
 ## Phase 3 refinement: usage policy, two existing bugs, structured data review (session 60, DEC-088)
 - **Status:** on `feature/structured-data-aeo` (sessions 59–60). **Owner visual acceptance, 2026-12-16:** the Phase 3 implementation and refinements, including the free workbook guides and questions and the approved usage policy. **Release:** authorized for production with search indexing **OFF**; committed, pushed and fast-forwarded to `main` (the production check is in the release report). No migration, Supabase, Storage, Vercel, DNS or Studio change; no PDF changed.

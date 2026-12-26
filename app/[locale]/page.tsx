@@ -1,29 +1,56 @@
-import { KoreanHome } from '@/components/home/korean-home';
-import { ShowcaseHome } from '@/components/home/showcase-home';
-import { koreanFreeAvailable } from '@/lib/delivery/korean-free-workbook';
-import { currentLocale, currentMessages } from '@/lib/i18n/server';
+import { Fragment } from 'react';
+import Link from 'next/link';
+import { About } from '@/components/portfolio/about';
+import { HomeDemo } from '@/components/portfolio/home-demo';
+import { Img } from '@/components/portfolio/img';
+import { Phrases } from '@/components/portfolio/phrases';
+import { Shelf } from '@/components/portfolio/shelf';
+import { StoreBadge } from '@/components/portfolio/store-badge';
+import { Works } from '@/components/portfolio/works';
+import { localePath } from '@/lib/i18n/config';
+import { currentLocale } from '@/lib/i18n/server';
+import { appScreens, pictures } from '@/lib/portfolio/assets';
+import { portfolio } from '@/lib/portfolio/copy';
+import { ids, mellowApp, person, webPage } from '@/lib/seo/jsonld';
 import { pageMetadata } from '@/lib/seo/metadata';
-import { ids, webPage } from '@/lib/seo/jsonld';
 import { StructuredData } from '@/lib/seo/structured-data';
+import s from '@/app/portfolio.module.css';
 
 export const dynamic = 'force-dynamic';
 
-/** Home page search and sharing metadata: the dictionary's site title and description (unchanged copy). */
 export async function generateMetadata() {
-  const { locale, t } = await currentMessages();
-  return pageMetadata({ page: { kind: 'home' }, title: t.meta.title, absoluteTitle: true, description: t.meta.description, card: `home-${locale}` });
+  const locale = await currentLocale(), [title, description] = portfolio[locale].meta.home;
+  return pageMetadata({ page: { kind: 'home' }, title, absoluteTitle: true, description, card: `home-${locale}` });
 }
 
-/**
- * Homepage. One concept F structure (components/home/sections.tsx) for every storefront language, each with its
- * own content: Korean features Japanese handwriting workbooks explained in Korean; English and Japanese feature the
- * Korean Handwriting series explained in their language (i18n Phase 1, previews only).
- */
+const photos = ['kamakura', 'tokyo', 'kasukabe'] as const;
+
+/** Homepage (DEC-090): Mellow first, then what is being made, the workbooks and diaries, and Chris. */
 export default async function Home() {
-  const { locale, t } = await currentMessages();
-  // SEO Phase 3 (DEC-088): the one Organization and WebSite, and this home page.
-  const data = <StructuredData page={{ kind: 'home' }} home nodes={({ canonical, language }) =>
-    [webPage({ canonical, name: t.meta.title, description: t.meta.description, language, about: ids.organization })]} />;
-  if (locale === 'ko') return <>{data}<KoreanHome /></>;
-  return <>{data}<ShowcaseHome locale={locale} freeAvailable={locale === 'en' && (await koreanFreeAvailable()) !== null} /></>;
+  const locale = await currentLocale(), t = portfolio[locale], [title, description] = t.meta.home;
+  const to = (href: string) => localePath(locale, href);
+  return <div className={s.root} data-portfolio>
+    <StructuredData page={{ kind: 'home' }} home nodes={({ canonical, language }) =>
+      [webPage({ canonical, name: title, description, language, about: ids.organization }), person(), mellowApp()]} />
+    <section className={`${s.wrap} ${s.hero}`} aria-labelledby="mellow">
+      <div className={s.withIntro}>
+        <h1 className={s.statement}><Phrases text={t.statement} /></h1>
+        <p className={s.label}>{t.hero.label} · {t.hero.platform}</p>
+        <h2 className={s.heroName} id="mellow" lang="en">Mellow</h2>
+        <p className={s.heroLine}><Phrases text={t.hero.line} /></p><p className={s.heroText}>{t.hero.text}</p>
+        <div className={s.heroActions}><StoreBadge locale={locale} /><Link className={s.link} href={to('/apps/mellow')}>{t.hero.more}</Link></div>
+        <div className={s.made}><Img picture={pictures['mellow-icon']} sizes="40px" eager /><p><Link href={to('/about')} lang="en">{t.hero.by}</Link>{t.hero.langs.map(([lang, name]) => <Fragment key={lang}> · <span lang={lang}>{name}</span></Fragment>)}</p></div>
+      </div>
+      <HomeDemo text={t.demo} screens={appScreens(locale)} photos={photos.map((name) => ({ picture: pictures[name], place: t.places[name], alt: t.photoAlt[name] }))} />
+    </section>
+    <section className={`${s.wrap} ${s.section}`} aria-labelledby="projects">
+      <div className={s.sectionHead}><h2 id="projects"><Phrases text={t.projects.title} /></h2><p>{t.projects.text}<br /><Link className={s.link} href={to('/projects')}>{t.projects.all}</Link></p></div>
+      <Works locale={locale} show={['otf', 'fumiune']} />
+    </section>
+    <section className={`${s.wrap} ${s.section}`} aria-labelledby="shelf">
+      <div className={s.sectionHead}><h2 id="shelf"><Phrases text={t.shelf.title} /></h2><p>{t.shelf.text}<br /><Link className={s.link} href={to('/books')}>{t.shelf.all}</Link></p></div>
+      <Shelf locale={locale} />
+    </section>
+    <About locale={locale} />
+  </div>;
 }

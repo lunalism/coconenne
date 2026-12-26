@@ -12,6 +12,16 @@ Application build/tests/browser layout/transaction races/provider delivery/real 
 Local clone synchronization: blocked by session filesystem write permissions.
 Legal compliance not certified; final terms/current requirements to be verified at launch.
 
+## 2026-12-26 Creator portfolio and Mellow page (session 62, DEC-090)
+Local production build before the commit; Preview results are in the release report.
+- **`git diff --check`, typecheck, production build:** pass. The repository has no lint script.
+- **Unit:** 284/284, including `tests/portfolio.test.ts` (PORT-01…06: asset manifest, silent and metadata-free media, copy in every language, menu and Journal rules).
+- **Browser tests:** Chromium, every spec file passes; I15 and I17 skipped by design (they need the owner's local files). Google Chrome (H.264): `tests/portfolio.spec.ts` passes with real playback. WebKit: portfolio, images and i18n specs pass. Tests of the removed homepage were rewritten for the new one; the catalog hover preview is now checked on `/diaries`.
+- **`tests/portfolio.spec.ts`:** four pages in three languages at nine widths without sideways scrolling, every picture decoded, one badge, no Journal trace, noindex; playback, pause and natural end; the demonstration with record, order, trim, caption, undo and reset; no camera request and nothing sent; phones; no scripts; reduced motion; partial video requests (206).
+- **Found and fixed:** the Japanese header was wider than 320–375 px screens; the library link appeared twice in the footer; with Korean only, two shelf cards sat side by side on phones and squeezed the covers; the older letter never loaded until the slider moved.
+- **Environment note:** DIARY-03 expects an English system locale (colour names are sorted with the server's default locale). With `LANG=ko_KR.UTF-8` the order differs, also before this change.
+- **Not verified:** physical phones; native-speaker review; production.
+
 ## 2026-12-16 SEO Phase 3 refinement (session 60, DEC-088)
 Local only on `feature/structured-data-aeo`; not committed or deployed. Indexing off throughout.
 - **`git diff --check`, typecheck, production build:** pass.

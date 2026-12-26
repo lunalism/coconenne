@@ -5,24 +5,48 @@
       "path": "public/og/home-ko.jpg",
       "width": 1200,
       "height": 630,
-      "bytes": 70198,
-      "sha256": "1072e2d9dfdb764d429aa9b4ca6b051213f6c40f20c28d8e8341ed1bdec50c12",
+      "bytes": 69934,
+      "sha256": "6a184b583b36e58ccd78c27af5b9beb08363cda786263a27eb6dcaa65de8f5a2",
       "cover": null
     },
     {
       "path": "public/og/home-en.jpg",
       "width": 1200,
       "height": 630,
-      "bytes": 71365,
-      "sha256": "226647f8fbbdebad1eef8ed795c8a32919397ebe0112abf40bae3ed5f0f0fe5b",
+      "bytes": 79263,
+      "sha256": "97736695cb0aa79f1156cc17b7bd8f7518b3e733e1dcf5e04bbbafb7e7743dfa",
       "cover": null
     },
     {
       "path": "public/og/home-ja.jpg",
       "width": 1200,
       "height": 630,
-      "bytes": 74992,
-      "sha256": "96b358912fd56009926af8894e24f81c153cf838a1854377e3dbc88101ae6d49",
+      "bytes": 78492,
+      "sha256": "72a2d7182349bc893c227f5c0efd5425e133f9c88190f113978b2cd435f49ebc",
+      "cover": null
+    },
+    {
+      "path": "public/og/mellow-ko.jpg",
+      "width": 1200,
+      "height": 630,
+      "bytes": 73609,
+      "sha256": "48c4d9799f9e5c11e7db5ae11ac18e63279a3f7e4f68ef390229defa212e5b3a",
+      "cover": null
+    },
+    {
+      "path": "public/og/mellow-en.jpg",
+      "width": 1200,
+      "height": 630,
+      "bytes": 76409,
+      "sha256": "3d83a347d1b934a0404e87c9b03fce43876d49fb125c8aa1faf184415255f8f8",
+      "cover": null
+    },
+    {
+      "path": "public/og/mellow-ja.jpg",
+      "width": 1200,
+      "height": 630,
+      "bytes": 77588,
+      "sha256": "d0bc1e53aad42cc8fa8becb57d8019921180ea33591062b27d25259f12f741c6",
       "cover": null
     },
     {

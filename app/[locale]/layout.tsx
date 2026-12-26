@@ -5,18 +5,15 @@ import { ColorSchemeScript, MantineProvider, mantineHtmlProps } from '@mantine/c
 import type { Metadata, Viewport } from 'next';
 import Link from 'next/link';
 import { Suspense } from 'react';
-import { FooterAuth } from '@/components/footer-auth';
-import { FooterStatus } from '@/components/footer-status';
-import { SellerFooter } from '@/components/seller-footer';
 import { HeaderAuth } from '@/components/header-auth';
 import { LanguageSwitcher } from '@/components/language-switcher';
-import { MobileCta } from '@/components/mobile-cta';
 import { NavigationProgress } from '@/components/navigation-progress';
+import { SiteFooter } from '@/components/site-footer';
 import { VisitorTracker } from '@/components/visitor-tracker';
 import { trackingConfig } from '@/lib/analytics/server';
 import { MainNav } from '@/components/site-nav-server';
 import { switcherLocales } from '@/lib/i18n/availability';
-import { defaultLocale, localePath, localeSettings } from '@/lib/i18n/config';
+import { localePath, localeSettings } from '@/lib/i18n/config';
 import { googleFontsCss, googleFontsFiles, kleeOneStylesheet, pretendardFiles } from '@/lib/i18n/fonts';
 import { currentAvailability, currentMessages } from '@/lib/i18n/server';
 import { iconLinks } from '@/lib/brand/icons';
@@ -77,35 +74,14 @@ export default async function Layout({ children }: { children: React.ReactNode }
         {analytics && <VisitorTracker config={analytics} />}
         <a className={s.skip} href="#main">{t.shell.skip}</a>
         <header className={s.header}>
-          <div className={s.headerInner} data-langs={switcher || undefined}>
+          <div className={s.headerInner}>
             <Link className={s.brand} href={home}>coconenne<span className={s.brandDot}>.</span></Link>
-            {switcher && <LanguageSwitcher current={locale} enabled={enabled} label={t.shell.languages} />}
-            <div className={s.headerEnd}>
-              <MainNav locale={locale} />
-              <HeaderAuth locale={locale} />
-            </div>
+            <MainNav locale={locale}>{switcher && <LanguageSwitcher current={locale} enabled={enabled} label={t.shell.languages} />}</MainNav>
+            <HeaderAuth locale={locale} />
           </div>
         </header>
         <main id="main" tabIndex={-1} className={s.shell}>{children}</main>
-        {/* data-cta-clear-bottom: the phone homepage CTA bar steps aside while footer content is in its strip. */}
-        <footer className={s.footer} data-cta-clear-bottom>
-          <div>
-            <Link className={s.brand} href={home}>coconenne<span className={s.brandDot}>.</span></Link>
-            <p className={s.homeOnly}>{t.shell.footerTagline}</p>
-          </div>
-          {/* The availability line describes the Korean storefront's products; other languages leave it out. */}
-          {locale === defaultLocale && <FooterStatus className={s.innerFooterNote} />}
-          <div>
-            <div className={s.homeOnly}><Link href={localePath(locale, '/#about')}>{t.shell.footerAbout}</Link> · <Link href={localePath(locale, '/books')}>{t.shell.footerBooks}</Link></div>
-            {locale === defaultLocale && <FooterStatus className={s.homeOnly} />}
-            <FooterAuth locale={locale} />
-          </div>
-          {/* Seller and support details saved in Studio (migration 9); absent when unavailable. Korean in every
-              storefront language until a reviewed translation of the legal identification exists. */}
-          {locale === defaultLocale ? <SellerFooter /> : <div lang="ko" className={s.contents}><SellerFooter /></div>}
-        </footer>
-        <div className={s.placeholderFooter}>{t.shell.placeholderNote}</div>
-        <MobileCta locale={locale} />
+        <SiteFooter locale={locale} />
       </MantineProvider>
     </body>
   </html>;

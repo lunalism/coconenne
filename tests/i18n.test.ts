@@ -15,7 +15,7 @@ import {
 } from '../lib/i18n/config.ts';
 import { canSell, editionCovers, editions, featuredEdition, koreanIssues, koreanIssuesFromThisMonth } from '../lib/i18n/editions.ts';
 import { kleeOneStylesheet, pretendardFiles } from '../lib/i18n/fonts.ts';
-import { diaryWords, stories } from '../lib/i18n/home.ts';
+import { diaryWords } from '../lib/i18n/home.ts';
 import { fill, messages } from '../lib/i18n/messages/index.ts';
 import { catalogMessages } from '../lib/i18n/messages/catalog.ts';
 import { showcase, showcaseCovers } from '../lib/i18n/products.ts';
@@ -191,8 +191,7 @@ test('i18n dictionaries: every key filled in every language, placeholders match 
   assert.equal(fill(messages.en.shell.accountMenu, { name: 'Mina' }), 'Account menu: Mina');
 });
 
-test('i18n homepage content: stories and diary words exist for every locale', () => {
-  for (const locale of both) assert.equal(stories[locale].length, 3);
+test('i18n diary words exist for English and Japanese', () => {
   for (const locale of ['en', 'ja'] as const) {
     assert.equal(diaryWords[locale].coverAlts.length, 5);
     assert.deepEqual(Object.keys(diaryWords[locale].colours).sort(), ['aqua_2027', 'dusty_blue', 'oatmeal', 'rose_beige', 'sage']);

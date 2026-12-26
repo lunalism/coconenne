@@ -20,6 +20,8 @@ const config: NextConfig = {
     return [
       { source: '/:icon(favicon\\.ico|favicon-16\\.png|favicon-32\\.png|favicon-48\\.png|icon\\.svg|icon-96\\.png|icon-192\\.png|icon-512\\.png|apple-touch-icon\\.png)', headers: cache },
       { source: '/og/:card*', headers: cache },
+      // Portfolio pictures and footage carry a content hash in their names (lib/portfolio/assets.ts): never changed in place.
+      { source: '/portfolio/:file*', headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }] },
     ];
   },
   // Storefront locales (i18n Phase 1): proxy.ts rewrites into the app/[locale] tree using the request URL as

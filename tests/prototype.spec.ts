@@ -27,10 +27,10 @@ async function expectCoversLoaded(page: import('@playwright/test').Page) {
     await cover.scrollIntoViewIfNeeded();
     await expect.poll(() => cover.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
     const [ratio, natural, src] = await cover.evaluate((img: HTMLImageElement) =>
-      [img.getBoundingClientRect().height / img.getBoundingClientRect().width, img.naturalHeight / img.naturalWidth, img.currentSrc] as const);
+      [img.offsetHeight / img.offsetWidth, /* the box itself: homepage covers may lean */ img.naturalHeight / img.naturalWidth, `${img.currentSrc} ${img.offsetWidth}x${img.offsetHeight} ${location.pathname} ${innerWidth}`] as const);
     // Workbook covers are A4 (1273/900); diary covers (DEC-067) are 3:4 (1200/900). Either way uncropped and undistorted.
     expect(Math.abs(natural - (/diary-/.test(src) ? 1200 / 900 : 1273 / 900))).toBeLessThan(0.02);
-    expect(Math.abs(ratio - natural)).toBeLessThan(0.02);
+    expect(Math.abs(ratio - natural), src).toBeLessThan(0.02);
   }
 }
 
@@ -93,14 +93,15 @@ async function clickNav(page: import('@playwright/test').Page, name: string) {
   await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('link', { name, exact: true }).click();
 }
 
-/** Signed-out header: 무료 체험 → 손글씨 교재 → 폰트 → 내 서재, then a labelled 로그인; compact menu on narrow screens. */
+/** Signed-out header (DEC-090): independent pages, then 내 서재 and a labelled 로그인; compact menu up to 1100 px. */
 async function expectSignedOutHeader(page: import('@playwright/test').Page, width: number) {
   const header = page.locator('header');
   const nav = header.getByRole('navigation', { name: '주 메뉴' });
   const names = await nav.locator('a').evaluateAll((links) => links.map((link) => link.textContent!.replace('↗', '').trim()));
-  expect(names).toEqual(['무료 체험', '손글씨 교재', '다이어리', '폰트', '내 서재']);
+  expect(names).toEqual(['Mellow', '프로젝트', '교재와 다이어리', '소개', '내 서재']);
+  // Independent pages only, and no Journal entry while no article is published.
+  expect(await nav.locator('a').evaluateAll((links) => links.map((link) => link.getAttribute('href')))).toEqual(['/apps/mellow', '/projects', '/books', '/about', '/library']);
   // The links may be collapsed behind 메뉴 on narrow screens: read them regardless of visibility.
-  await expect(nav.getByRole('link', { name: '폰트', exact: true, includeHidden: true })).toHaveAttribute('href', '/fonts/fumiune');
   await expect(nav.getByRole('link', { name: /^내 서재/, includeHidden: true })).toHaveAttribute('href', '/library');
   const login = header.getByRole('link', { name: '로그인', exact: true });
   await expect(login).toBeVisible();
@@ -108,24 +109,24 @@ async function expectSignedOutHeader(page: import('@playwright/test').Page, widt
   expect(await nav.getByRole('link', { name: /^내 서재/, includeHidden: true }).evaluate((library, after) => !!(library.compareDocumentPosition(after as Node) & Node.DOCUMENT_POSITION_FOLLOWING), await login.elementHandle())).toBe(true);
   await expect(header.getByRole('button', { name: /^계정 메뉴/ })).toHaveCount(0);
   const toggle = header.getByRole('button', { name: '메뉴', exact: true });
-  if (width > 720) {
+  if (width > 1100) {
     await expect(toggle).toBeHidden();
     const [library, signIn] = [await nav.getByRole('link', { name: '내 서재', exact: true }).boundingBox(), await login.boundingBox()];
     expect(signIn!.x).toBeGreaterThan(library!.x + library!.width);
     return;
   }
   // Compact menu: keyboard opens it, Escape closes it and returns focus; text keeps its size and nothing overflows.
-  await expect(nav.getByRole('link', { name: '무료 체험', exact: true })).toBeHidden();
+  await expect(nav.getByRole('link', { name: 'Mellow', exact: true })).toBeHidden();
   await toggle.focus();
   await page.keyboard.press('Enter');
   await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-  for (const name of ['무료 체험', '손글씨 교재', '다이어리', '폰트', '내 서재']) await expect(nav.getByRole('link', { name, exact: true })).toBeInViewport();
-  expect(await nav.getByRole('link', { name: '손글씨 교재', exact: true }).evaluate((link) => parseFloat(getComputedStyle(link).fontSize))).toBeGreaterThanOrEqual(16);
+  for (const name of ['Mellow', '프로젝트', '교재와 다이어리', '소개', '내 서재']) await expect(nav.getByRole('link', { name, exact: true })).toBeInViewport();
+  expect(await nav.getByRole('link', { name: '교재와 다이어리', exact: true }).evaluate((link) => parseFloat(getComputedStyle(link).fontSize))).toBeGreaterThanOrEqual(16);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
   await page.keyboard.press('Escape');
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
   await expect(toggle).toBeFocused();
-  await expect(nav.getByRole('link', { name: '무료 체험', exact: true })).toBeHidden();
+  await expect(nav.getByRole('link', { name: 'Mellow', exact: true })).toBeHidden();
 }
 
 /**
@@ -181,7 +182,7 @@ test('T01: storefront, real catalog, free workbook and FUMIUNE work on desktop a
   for (const width of [1440, 360]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto('/');
-    await expect(page.getByRole('heading', { level: 1 })).toContainText('쓰는 즐거움');
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('일상의 작은 순간을 발견하고');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     await expectCoversLoaded(page);
     await expectTypography(page);
@@ -191,15 +192,16 @@ test('T01: storefront, real catalog, free workbook and FUMIUNE work on desktop a
     await page.keyboard.press('Enter');
     await expect(page.locator('main')).toBeFocused();
     await expectSignedOutHeader(page, width);
-    await expect(page.locator('#books')).toContainText('판매 준비 중');
-    await expect(page.locator('#books')).not.toContainText('₩');
-    await page.getByRole('link', { name: /^\d{1,2}월호 살펴보기$/ }).click();
-    await expect(page).toHaveURL(/\/books\/bimoji-monthly-\d{2}$/);
-    await page.goto('/');
-    await page.getByRole('link', { name: '무료 워크북 살펴보기', exact: true }).click();
+    const monthly = page.locator('[data-shelf="monthly"]');
+    await expect(monthly).toContainText('판매 준비 중');
+    await expect(monthly).not.toContainText('₩');
+    await page.locator('[data-shelf="bimojiFree"]').click();
     await expect(page).toHaveURL(/\/free-workbook$/);
     await page.goto('/');
-    await page.locator('#books').getByRole('link', { name: '12권 모두 보기', exact: true }).click();
+    await page.locator('main').getByRole('link', { name: '다이어리 고르기', exact: true }).click();
+    await expect(page).toHaveURL(/\/diaries$/);
+    await page.goto('/');
+    await monthly.click();
     await expect(page).toHaveURL(/\/books$/);
     await expect(page.locator('main').getByRole('link', { name: /월호/ })).toHaveCount(12);
     await expectCoversLoaded(page);
@@ -217,7 +219,9 @@ test('T01: storefront, real catalog, free workbook and FUMIUNE work on desktop a
     await expectTypography(page);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     await page.screenshot({ path: info.outputPath(`issue-${width}.png`), fullPage: true });
-    await clickNav(page, '무료 체험');
+    // The free workbook, workbooks and diaries share one menu entry with tabs inside.
+    await clickNav(page, '교재와 다이어리');
+    await page.locator('main').getByRole('navigation', { name: '교재와 다이어리' }).getByRole('link', { name: '무료 교재', exact: true }).click();
     await expect(page.getByRole('heading', { name: '하루 한 장, 일본어 손글씨 교정', level: 1 })).toBeVisible();
     await expect(page).toHaveTitle('하루 한 장, 일본어 손글씨 교정 · coconenne');
     await expect(page.getByText('A4 PDF · 83쪽 · 20.1 MB')).toBeVisible();
@@ -236,7 +240,8 @@ test('T01: storefront, real catalog, free workbook and FUMIUNE work on desktop a
       await page.evaluate(() => document.fonts.ready);
       expect(await page.evaluate(() => document.documentElement.scrollWidth), `${month}월호 at ${width}px`).toBe(width);
     }
-    await clickNav(page, '폰트');
+    await clickNav(page, '프로젝트');
+    await page.locator('[data-project="fumiune"]').getByRole('link', { name: 'FUMIUNE' }).click();
     await expect(page.getByRole('heading', { name: '개발 현황' })).toBeVisible();
   }
   // The free workbook moved from /samples (DEC-040): old links get a permanent redirect, query kept.
@@ -249,7 +254,7 @@ test('T01: storefront, real catalog, free workbook and FUMIUNE work on desktop a
   await expect(page).toHaveURL(/\/free-workbook$/);
   await expect(page.getByRole('heading', { name: '하루 한 장, 일본어 손글씨 교정', level: 1 })).toBeVisible();
   await page.goto('/books');
-  await expect(page.getByRole('navigation', { name: '주 메뉴' }).getByRole('link', { name: '무료 체험', exact: true, includeHidden: true })).toHaveAttribute('href', '/free-workbook');
+  await expect(page.locator('main').getByRole('navigation', { name: '교재와 다이어리' }).getByRole('link', { name: '무료 교재', exact: true })).toHaveAttribute('href', '/free-workbook');
   expect((await page.goto('/books/spring'))?.status()).toBe(404);
   expect((await page.goto('/api/sample'))?.status()).toBe(404);
   // The synthetic seasonal catalog exists only under /demo.
@@ -513,7 +518,7 @@ test('AUTH-01/T18: Google OAuth PKCE flow, HttpOnly session, admin grant and rev
   await expect(page).toHaveURL(`${app}/login?next=%2Flibrary`);
   await page.setViewportSize({ width: 1280, height: 720 });
 
-  // The footer sign-out works from the F homepage too.
+  // The footer sign-out works from the homepage too.
   await page.getByRole('button', { name: 'Google로 계속하기' }).click();
   await expect(page).toHaveURL(`${app}/library`);
   await page.goto('/');
@@ -1267,13 +1272,6 @@ test('UI-04: footer stays at the bottom of short pages and follows long ones, wi
       await page.evaluate(() => document.fonts.ready);
       const short = await expectPageFrame(page, `${path} at ${viewport.width}×${viewport.height}`);
       seen[short ? 'short' : 'long']++;
-      if (path === '/' && viewport.width <= 650) {
-        // Phone homepage: at the end of the page the sticky CTA sits below the footer and notice, not over them.
-        await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-        const [bar, notice] = await Promise.all([page.locator('div[class*="mobileBar"]').boundingBox(), page.locator('div[class*="placeholderFooter"]').boundingBox()]);
-        expect(bar!.y).toBeGreaterThanOrEqual(notice!.y + notice!.height - 1);
-        expect(bar!.y + bar!.height).toBeLessThanOrEqual(viewport.height + 1);
-      }
     }
   }
   // Both cases were exercised: /login and /fonts/fumiune are short at most sizes, the catalog pages are long.
@@ -1288,11 +1286,14 @@ test('UI-05: one palette and one header on every public route; current route, ho
   // Route → the nav link (or 로그인) that should be current, and its aria-current value.
   const routes: Array<[string, string | null, string | null]> = [
     ['/', null, null],
-    ['/free-workbook', '무료 체험', 'page'],
-    ['/books', '손글씨 교재', 'page'],
-    ['/books/bimoji-monthly-12', '손글씨 교재', 'true'],
-    ['/diaries', '다이어리', 'page'],
-    ['/fonts/fumiune', '폰트', 'page'],
+    ['/apps/mellow', 'Mellow', 'page'],
+    ['/projects', '프로젝트', 'page'],
+    ['/about', '소개', 'page'],
+    ['/free-workbook', '교재와 다이어리', 'true'],
+    ['/books', '교재와 다이어리', 'page'],
+    ['/books/bimoji-monthly-12', '교재와 다이어리', 'true'],
+    ['/diaries', '교재와 다이어리', 'true'],
+    ['/fonts/fumiune', '프로젝트', 'true'],
     ['/login?next=%2Flibrary', '로그인', 'page'],
   ];
   const headerOf = () => page.evaluate(() => {
@@ -1306,8 +1307,8 @@ test('UI-05: one palette and one header on every public route; current route, ho
       container: box(inner), brand: [css(brand).fontSize, css(brand).fontFamily, box(brand)[0]],
       nav: [...header.querySelectorAll('nav a')].map((a) => `${css(a).fontSize} ${css(a).fontWeight}`),
       navGap: css(header.querySelector('nav ul')).columnGap,
-      library: [css(library).borderBottomWidth, css(library).textDecorationLine, css(library).boxShadow],
-      current: [...header.querySelectorAll('[aria-current]')].map((a) => `${a.textContent?.replace('↗', '').trim()}=${a.getAttribute('aria-current')}`),
+      library: [css(library).borderBottomWidth === '0px' || css(library).borderBottomColor === 'rgba(0, 0, 0, 0)', css(library).textDecorationLine, css(library).boxShadow],
+      current: [...header.querySelectorAll('[aria-current]:not([hreflang])')].map((a) => `${a.textContent?.replace('↗', '').trim()}=${a.getAttribute('aria-current')}`),
       footer: [css(document.querySelector('footer')).borderTopColor, box(document.querySelector('footer')!)],
     };
   });
@@ -1320,7 +1321,7 @@ test('UI-05: one palette and one header on every public route; current route, ho
       expect(header.page, path).toEqual(['rgb(250, 249, 245)', 'rgb(36, 39, 31)', 'rgb(250, 249, 245)']);
       expect(header.header[1], path).toBe('1px solid rgb(222, 222, 211)');
       // 내 서재 has no permanent underline or border; only the current route gets the bar.
-      expect(header.library, path).toEqual(['0px', 'none', 'none']);
+      expect(header.library, path).toEqual([true, 'none', 'none']);
       expect(header.current, path).toEqual(label ? [`${label}=${value}`] : []);
       const { current, ...shared } = header;
       if (!reference) reference = header;
@@ -1330,42 +1331,35 @@ test('UI-05: one palette and one header on every public route; current route, ho
         // Homepage content lines up with the header container.
         const [contentLeft, brandLeft] = await page.evaluate(() => [document.querySelector('main h1')!.getBoundingClientRect().left, document.querySelector('header a[href="/"]')!.getBoundingClientRect().left].map(Math.round));
         expect(Math.abs(contentLeft - brandLeft)).toBeLessThanOrEqual(1);
-        // Feature panels keep their green and neutral fills.
-        expect(await page.locator('article').evaluateAll((panels) => panels.slice(0, 2).map((p) => getComputedStyle(p).backgroundColor))).toEqual(['rgb(237, 242, 233)', 'rgb(242, 241, 236)']);
       }
       await page.screenshot({ path: info.outputPath(`route${path.replace(/[/?=%]+/g, '-')}-${viewport.width}.png`) });
     }
   }
 
-  // Desktop states on an issue page: current (bar, no outline), hover (underline), keyboard focus (outline ring).
+  // Desktop states on an issue page: current (green with a bar), hover (green, no bar), keyboard focus (outline ring).
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/books/bimoji-monthly-12');
   const nav = page.getByRole('navigation', { name: '주 메뉴' });
-  const style = (name: string) => nav.getByRole('link', { name }).evaluate((a) => { const c = getComputedStyle(a); return { color: c.color, bar: c.boxShadow, line: c.textDecorationLine, outline: c.outlineStyle }; });
-  const current = await style('손글씨 교재');
-  expect(current).toMatchObject({ color: 'rgb(56, 90, 42)', line: 'none', outline: 'none' });
-  expect(current.bar).toContain('inset');
-  await nav.getByRole('link', { name: '폰트' }).hover();
-  expect(await style('폰트')).toMatchObject({ line: 'underline', bar: 'none', outline: 'none' });
+  const style = (name: string) => nav.getByRole('link', { name }).evaluate((a) => { const c = getComputedStyle(a); return { color: c.color, bar: c.borderBottomWidth !== '0px' && c.borderBottomColor !== 'rgba(0, 0, 0, 0)', line: c.textDecorationLine, outline: c.outlineStyle }; });
+  expect(await style('교재와 다이어리')).toMatchObject({ color: 'rgb(56, 90, 42)', line: 'none', outline: 'none', bar: true });
+  await nav.getByRole('link', { name: '프로젝트' }).hover();
+  await expect.poll(() => style('프로젝트')).toMatchObject({ color: 'rgb(56, 90, 42)', line: 'none', bar: false, outline: 'none' });
   await page.mouse.move(0, 400);
   await page.locator('body').click({ position: { x: 5, y: 400 } });
   await page.keyboard.press('Tab');
   let guard = 0;
-  while (!(await page.evaluate(() => document.activeElement?.textContent?.trim() === '무료 체험')) && guard++ < 10) await page.keyboard.press('Tab');
-  const focused = await style('무료 체험');
-  expect(focused).toMatchObject({ outline: 'solid', bar: 'none', line: 'none' });
+  while (!(await page.evaluate(() => document.activeElement?.textContent?.trim() === '프로젝트')) && guard++ < 10) await page.keyboard.press('Tab');
+  expect(await style('프로젝트')).toMatchObject({ outline: 'solid', bar: false, line: 'none' });
   await page.screenshot({ path: info.outputPath('states-focus-1440.png'), clip: { x: 700, y: 0, width: 740, height: 80 } });
   // Focus on the current link shows both: the ring for focus, the bar for the route.
   await page.keyboard.press('Tab');
-  const both = await style('손글씨 교재');
-  expect(both.outline).toBe('solid');
-  expect(both.bar).toContain('inset');
+  expect(await style('교재와 다이어리')).toMatchObject({ outline: 'solid', bar: true });
 
-  // Phone: the open menu shows the current route as a left bar; 로그인 is current on /login only.
+  // Phone: the open menu shows the current route in green; 로그인 is current on /login only.
   await page.setViewportSize({ width: 360, height: 740 });
   await page.goto('/books/bimoji-monthly-12');
   await page.getByRole('button', { name: '메뉴', exact: true }).click();
-  expect(await style('손글씨 교재')).toMatchObject({ color: 'rgb(56, 90, 42)', bar: expect.stringContaining('3px 0px 0px 0px inset') });
+  expect(await style('교재와 다이어리')).toMatchObject({ color: 'rgb(56, 90, 42)' });
   await page.screenshot({ path: info.outputPath('menu-open-360.png') });
   await context.close();
 });
@@ -1677,15 +1671,15 @@ test('NAV-01: navigation feedback — delayed bar, rapid clicks, query-only, bac
   await expect(bar).toHaveCount(1);
   await expect(bar).toHaveAttribute('aria-hidden', 'true');
   // Fast navigation (no added delay): the bar never appears.
-  await nav.getByRole('link', { name: '무료 체험' }).click();
-  await expect(page).toHaveURL(/\/free-workbook$/);
+  await nav.getByRole('link', { name: '프로젝트' }).click();
+  await expect(page).toHaveURL(/\/projects$/);
   await page.waitForTimeout(400);
   expect(await shown()).toBe(0);
 
   // Slow navigation: nothing for the first ~180 ms, then the bar and one polite announcement; both clear on arrival.
   delay = 1500;
   const t0 = await clickAt();
-  await nav.getByRole('link', { name: '손글씨 교재' }).click();
+  await nav.getByRole('link', { name: '교재와 다이어리' }).click();
   await page.waitForTimeout(100);
   await expect(bar).not.toHaveAttribute('data-visible');
   await expect(bar).toHaveAttribute('data-visible', 'true');
@@ -1698,32 +1692,32 @@ test('NAV-01: navigation feedback — delayed bar, rapid clicks, query-only, bac
 
   // Rapid successive clicks: the newest navigation wins, the bar shows once and clears.
   const before = await shown();
-  await nav.getByRole('link', { name: '무료 체험' }).click();
-  await nav.getByRole('link', { name: '폰트' }).click();
-  await nav.getByRole('link', { name: '손글씨 교재' }).click(); // back to the page still shown: cancels the pending one
-  await nav.getByRole('link', { name: '무료 체험' }).click();
-  await expect(page).toHaveURL(/\/free-workbook$/);
+  await nav.getByRole('link', { name: '프로젝트' }).click();
+  await nav.getByRole('link', { name: '소개' }).click();
+  await nav.getByRole('link', { name: '교재와 다이어리' }).click(); // back to the page still shown: cancels the pending one
+  await nav.getByRole('link', { name: '프로젝트' }).click();
+  await expect(page).toHaveURL(/\/projects$/);
   await expect(bar).not.toHaveAttribute('data-visible');
   expect(await shown()).toBeLessThanOrEqual(before + 1);
 
   // Back / forward (traverse): ends hidden on the right page.
   await page.goBack();
-  await expect(page).not.toHaveURL(/\/free-workbook$/);
+  await expect(page).not.toHaveURL(/\/projects$/);
   await expect(bar).not.toHaveAttribute('data-visible');
   await page.goForward();
-  await expect(page).toHaveURL(/\/free-workbook$/);
+  await expect(page).toHaveURL(/\/projects$/);
   await expect(bar).not.toHaveAttribute('data-visible');
 
   // Failed client navigation: Next falls back to a full page load; no stuck bar afterwards.
   failNext = true;
-  await nav.getByRole('link', { name: '손글씨 교재' }).click();
+  await nav.getByRole('link', { name: '교재와 다이어리' }).click();
   await expect(page).toHaveURL(/\/books$/);
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   await expect(bar).not.toHaveAttribute('data-visible');
 
   // Modifier-click opens a new tab: no in-page navigation and no bar.
   delay = 0;
-  const [popup] = await Promise.all([context.waitForEvent('page'), nav.getByRole('link', { name: '폰트' }).click({ modifiers: [process.platform === 'darwin' ? 'Meta' : 'Control'] })]);
+  const [popup] = await Promise.all([context.waitForEvent('page'), nav.getByRole('link', { name: '소개' }).click({ modifiers: [process.platform === 'darwin' ? 'Meta' : 'Control'] })]);
   await popup.close();
   await expect(page).toHaveURL(/\/books$/);
   await page.waitForTimeout(300);
@@ -1789,7 +1783,7 @@ test('ANALYTICS-01: Umami collection — public pages only, stripped payloads, P
   await page.waitForTimeout(500);
   expect(scripts).toEqual([]);
   // The first public page loads the tracker and sends one pageview: path only.
-  await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('link', { name: '손글씨 교재' }).click();
+  await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('link', { name: '교재와 다이어리' }).click();
   await expect(page).toHaveURL(`${app}/books`);
   await expect.poll(async () => (await sends()).length).toBe(1);
   expect(scripts[0]).toBe('/umami/script.js');
@@ -1797,24 +1791,27 @@ test('ANALYTICS-01: Umami collection — public pages only, stripped payloads, P
   await page.goto('/books/bimoji-monthly-03?email=reader%40example.test&order=CN-261211-TEST0001#token=eyJabc.def.ghi');
   await expect.poll(async () => (await sends()).length).toBe(2);
   // Client navigation between public pages counts each page once.
-  await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('link', { name: '무료 체험' }).click();
-  await expect(page).toHaveURL(`${app}/free-workbook`);
+  await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('link', { name: '교재와 다이어리' }).click();
+  await expect(page).toHaveURL(`${app}/books`);
   await expect.poll(async () => (await sends()).length).toBe(3);
+  await page.locator('main').getByRole('link', { name: '무료 교재', exact: true }).click();
+  await expect(page).toHaveURL(`${app}/free-workbook`);
+  await expect.poll(async () => (await sends()).length).toBe(4);
   // The free PDF button is recorded as a click (the browser then leaves for the file).
   await page.route('**/free/test-free-workbook.pdf', (route) => route.fulfill({ status: 204 })); // stay on the page
   await page.getByRole('link', { name: /무료 워크북 PDF 받기/ }).first().click();
   await expect.poll(async () => (await sends()).filter((send) => send.payload.name).length).toBe(1);
   // Private pages after a public one: nothing is sent (login, auth, library, orders, studio, demo).
   await page.goto('/free-workbook');
-  await expect.poll(async () => (await sends()).length).toBe(5);
+  await expect.poll(async () => (await sends()).length).toBe(6);
   for (const path of ['/login', '/library', '/orders/5d6c9a43-8c7b-4a7f-9d3c-0d1e2f3a4b5c', '/studio', '/studio/analytics', '/demo/studio/populated', '/auth/callback']) {
     await page.goto(path).catch(() => {});
   }
   await page.waitForTimeout(800);
   const all = await sends();
-  expect(all).toHaveLength(5);
+  expect(all).toHaveLength(6);
   const urls = all.map((send) => send.payload.url);
-  expect(urls).toEqual([`${app}/books`, `${app}/books/bimoji-monthly-03`, `${app}/free-workbook`, `${app}/free-workbook`, `${app}/free-workbook`]);
+  expect(urls).toEqual([`${app}/books`, `${app}/books/bimoji-monthly-03`, `${app}/books`, `${app}/free-workbook`, `${app}/free-workbook`, `${app}/free-workbook`]);
   // Client-side moves carry no referrer (the tracker's own value would be stale); the click names the page it happened on.
   expect(all[2].payload.referrer).toBeUndefined();
   const click = all.find((send) => send.payload.name)!;
@@ -1828,8 +1825,8 @@ test('ANALYTICS-01: Umami collection — public pages only, stripped payloads, P
   for (const leak of ['reader', 'example.test', 'CN-261211', 'eyJ', 'token', 'library', 'login', 'studio', 'orders', '?', '#']) expect(serialized, leak).not.toContain(leak);
   // An external referrer on arrival is reduced to its origin (no path or search terms).
   await page.goto('/fonts/fumiune', { referer: 'https://www.google.com/search?q=reader%40example.test' });
-  await expect.poll(async () => (await sends()).length).toBe(6);
-  expect((await sends())[5].payload).toMatchObject({ url: `${app}/fonts/fumiune`, referrer: 'https://www.google.com' });
+  await expect.poll(async () => (await sends()).length).toBe(7);
+  expect((await sends())[6].payload).toMatchObject({ url: `${app}/fonts/fumiune`, referrer: 'https://www.google.com' });
   await context.close();
 
   // Studio reading needs full Studio authorization: a signed-in customer without a grant gets 403, and no Umami call is made.
@@ -1957,8 +1954,8 @@ test('NAV-03: 스튜디오 header link only for an active operator grant (before
   const control = (body: object) => fetch(`${mock}/__control`, { method: 'POST', body: JSON.stringify(body) });
   await control({ provider: 'google', resetMfa: true, grant: null, withOrder: false, consent: false, products: [], rpc: [], shop: 'reset', accessError: false });
   const nav = (page: Page) => page.getByRole('navigation', { name: '주 메뉴' });
-  const order = async (page: Page) => nav(page).locator('ul > li > a').evaluateAll((links) => links.map((a) => a.textContent!.replace('↗', '').trim()));
-  const publicOrder = ['무료 체험', '손글씨 교재', '다이어리', '폰트', '내 서재'];
+  const order = async (page: Page) => nav(page).locator('ul > li > a:not([hreflang])').evaluateAll((links) => links.map((a) => a.textContent!.replace('↗', '').trim()));
+  const publicOrder = ['Mellow', '프로젝트', '교재와 다이어리', '소개', '내 서재'];
   try {
     // Signed out: no link, and the public order is unchanged.
     const anon = await browser.newContext({ baseURL: app });
@@ -2011,7 +2008,7 @@ test('NAV-03: 스튜디오 header link only for an active operator grant (before
     await expect(nav(page).getByRole('link', { name: '스튜디오' })).toHaveAttribute('aria-current', 'true');
     await page.goto('/books');
     await expect(nav(page).getByRole('link', { name: '스튜디오' })).toBeVisible();
-    await expect(nav(page).getByRole('link', { name: '손글씨 교재' })).toHaveAttribute('aria-current', 'page');
+    await expect(nav(page).getByRole('link', { name: '교재와 다이어리' })).toHaveAttribute('aria-current', 'page');
     await page.screenshot({ path: info.outputPath('nav-studio-1440.png') });
 
     // Mobile: inside the 메뉴 panel, after 내 서재, no sideways overflow.
@@ -2322,7 +2319,7 @@ test('PRODUCT-01: Studio registers products singly and in bulk by category with 
     await expect(page.getByRole('img', { name: '합성 교재 A 표지' })).toHaveAttribute('src', new RegExp(`/storage/v1/object/public/product-covers/products/${a.id}/`));
     await expect(page.getByRole('heading', { name: '계좌이체로 주문' })).toBeVisible();
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://coconenne.net/products/handwriting-000001'); // DEC-087: always the production origin
-    await expect(page.getByRole('navigation', { name: '주 메뉴' }).getByRole('link', { name: '손글씨 교재' })).toHaveAttribute('aria-current', 'true');
+    await expect(page.getByRole('navigation', { name: '주 메뉴' }).getByRole('link', { name: '교재와 다이어리' })).toHaveAttribute('aria-current', 'true');
 
     // Category change keeps the URL: A becomes a diary, still at /products/handwriting-000001, now listed on /diaries.
     await page.goto('/studio/products?category=handwriting');
@@ -2336,7 +2333,7 @@ test('PRODUCT-01: Studio registers products singly and in bulk by category with 
     await page.goto('/diaries');
     await expect(page.getByRole('link', { name: /합성 교재 A/ })).toHaveAttribute('href', '/products/handwriting-000001');
     await page.goto('/products/handwriting-000001');
-    await expect(page.getByRole('navigation', { name: '주 메뉴' }).getByRole('link', { name: '다이어리' })).toHaveAttribute('aria-current', 'true');
+    await expect(page.getByRole('navigation', { name: '주 메뉴' }).getByRole('link', { name: '교재와 다이어리' })).toHaveAttribute('aria-current', 'true');
     // Font products cannot be published in this release.
     await page.goto('/studio/products');
     const rowB = page.getByRole('row').filter({ hasText: '합성 다이어리 B' });
@@ -3115,8 +3112,6 @@ test('DIARY-04: diary editions — 11 products from 55 SKUs, colours only within
     expect(listing).not.toContain('diary-000002');
     expect(listing).not.toContain('날짜 있음 2027-2027 sage'); // no draft title
     expect(listing).not.toContain('날짜 없음 sage');
-    await page.goto('/');
-    await expect(page.locator('section#diaries').getByRole('link', { name: '하루를 모으는 다이어리 1년 · 2027 날짜형: 아쿠아 2027 보기' })).toHaveAttribute('href', '/products/diary-000001');
     await page.goto('/products/diary-000001');
     await expect(page.getByRole('heading', { name: '색상', exact: true })).toBeVisible();
     await expect(page.locator('legend')).toHaveText(['색상']); // no duration or date-format option
@@ -3232,19 +3227,19 @@ test('DIARY-04: diary editions — 11 products from 55 SKUs, colours only within
     await phone.goBack();
     await expect(phone.getByRole('link', { name: /^하루를 모으는 다이어리 1년 · 2027 날짜형: / }).locator('img')).toHaveCount(1); // never previewed
     await touch.close();
-    // The homepage uses the same cards and defaults.
-    await page.goto('/');
-    await expect(page.locator('section#diaries').getByRole('link', { name: '하루를 모으는 다이어리 1년 · 2027 날짜형: 색상 5가지 중 고르기' })).toHaveAttribute('href', `/products/${slugOf(12, true, 'oatmeal')}`);
-    const homeCard = page.locator('section#diaries article').first().getByRole('link').first();
+    // The catalog cards keep the same defaults and hover preview.
+    await page.goto('/diaries');
+    await expect(page.locator('main').getByRole('link', { name: '하루를 모으는 다이어리 1년 · 2027 날짜형: 색상 5가지 중 고르기' })).toHaveAttribute('href', `/products/${slugOf(12, true, 'oatmeal')}`);
+    const defaultCard = page.locator('main').getByRole('link', { name: '하루를 모으는 다이어리 1년 · 2027 날짜형: 색상 5가지 중 고르기' });
     // The cover stays inside its frame (the preview wrapper must not let it grow to its natural size).
-    const frame = await homeCard.locator('div').first().boundingBox();
-    const cover = await homeCard.locator('img').first().boundingBox();
+    const frame = await defaultCard.locator('div').first().boundingBox();
+    const cover = await defaultCard.locator('img').first().boundingBox();
     expect(cover!.height).toBeLessThanOrEqual(frame!.height);
     expect(cover!.width).toBeLessThanOrEqual(frame!.width);
-    await expect(homeCard.locator('[data-preview]')).toHaveAttribute('data-preview-ready', 'true');
-    await homeCard.hover();
-    await expect(homeCard.locator('[data-preview]')).toHaveAttribute('data-preview', 'on');
-    await expect(homeCard).toHaveAttribute('href', `/products/${slugOf(12, true, 'oatmeal')}`);
+    await expect(defaultCard.locator('[data-preview]')).toHaveAttribute('data-preview-ready', 'true');
+    await defaultCard.hover();
+    await expect(defaultCard.locator('[data-preview]')).toHaveAttribute('data-preview', 'on');
+    await expect(defaultCard).toHaveAttribute('href', `/products/${slugOf(12, true, 'oatmeal')}`);
 
     // Exact SKU URL selects that exact edition and colour (shareable); colours stay inside it; other editions are related products.
     await page.goto(`/products/${slugOf(36, false, 'oatmeal')}`);
@@ -4186,7 +4181,7 @@ test('CATALOG-03: categories in Studio settings; /diaries and /products from the
       await page.setViewportSize(viewport);
       await page.goto('/diaries');
       await expect(page.getByRole('link', { name: /합성 다이어리 2027/ })).toContainText('₩3,000');
-      await expect(page.getByRole('navigation', { name: '주 메뉴' }).getByRole('link', { name: '다이어리', includeHidden: true })).toHaveAttribute('aria-current', 'page');
+      await expect(page.getByRole('navigation', { name: '주 메뉴' }).getByRole('link', { name: '교재와 다이어리', includeHidden: true })).toHaveAttribute('aria-current', 'true');
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
       await page.screenshot({ path: info.outputPath(`diaries-${viewport.width}.png`), fullPage: true });
       await page.goto('/products/diary-000001');
@@ -5085,7 +5080,7 @@ test('NOTICE-02: ready-made notices — loaded into the editor only (no save or 
   }
 });
 
-test('DIARY-03: homepage diary section, /diaries duration filter and diary wording from the database (local mock)', async ({ browser }, info) => {
+test('DIARY-03: homepage diary block, /diaries duration filter and diary wording from the database (local mock)', async ({ browser }, info) => {
   test.setTimeout(120_000);
   const mock = 'http://127.0.0.1:54329';
   const control = (body: object) => fetch(`${mock}/__control`, { method: 'POST', body: JSON.stringify(body) });
@@ -5095,31 +5090,24 @@ test('DIARY-03: homepage diary section, /diaries duration filter and diary wordi
   const page = await context.newPage();
   const noOverflow = async (width: number) => expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   try {
-    // No published diary: an honest preparation state, the guide and five example covers; nothing purchasable.
+    // Homepage: the diary block shows the five covers of the series and links to the catalog; nothing purchasable (DEC-090).
     await page.goto('/');
-    const section = page.locator('section#diaries');
-    await expect(section.getByRole('heading', { name: '하루를 모으는 다이어리', level: 2 })).toBeVisible();
-    await expect(section.getByRole('status')).toContainText('다이어리는 판매 준비 중입니다');
-    await expect(section.getByRole('link', { name: '다이어리 보기' })).toHaveAttribute('href', '/diaries');
-    const covers = section.getByRole('group', { name: '다이어리 표지 예시' }).getByRole('img');
+    const heading = page.getByRole('heading', { name: '하루를 모으는 다이어리', level: 3 });
+    await expect(heading).toBeVisible();
+    const covers = page.locator('main img[src*="covers%2Fdiary-"], main img[src*="/covers/diary-"]');
     await expect(covers).toHaveCount(5);
+    for (const cover of await covers.all()) await cover.scrollIntoViewIfNeeded();
     await expect.poll(() => covers.evaluateAll((list) => list.every((img) => (img as HTMLImageElement).complete && (img as HTMLImageElement).naturalWidth > 0))).toBe(true);
-    const durations = section.getByRole('list', { name: '기간' }).getByRole('link');
-    await expect(durations).toHaveText(['6개월만년형', '1년날짜형 · 만년형', '2년날짜형 · 만년형', '3년날짜형 · 만년형', '4년날짜형 · 만년형', '5년날짜형 · 만년형']);
-    await expect(durations.first()).toHaveAttribute('href', '/diaries?duration=6');
-    await expect(section.getByRole('list', { name: '색상' }).getByRole('listitem')).toHaveText(['세이지', '오트밀', '더스티 블루', '로즈 베이지', '아쿠아 2027']);
-    await expect(section).not.toContainText('₩');
-    await expect(section.locator('a[href^="/products/"]')).toHaveCount(0);
-    // The workbook entry points stay: free workbook, the monthly section and its catalog link.
-    await expect(page.getByRole('link', { name: '무료 워크북 살펴보기' })).toHaveAttribute('href', '/free-workbook');
-    await expect(page.getByRole('link', { name: '12권 모두 보기' })).toHaveAttribute('href', '/books');
-    // The page size is stated only in the series note of the static introduction (DEC-067).
-    await expect(section).toContainText('준비 중인 coconenne 다이어리 시리즈(6개월~5년, 55종)는 600×800pt 페이지의 PDF');
+    // Three covers, then two.
+    const rows = await covers.evaluateAll((list) => list.map((img) => Math.round(img.getBoundingClientRect().top + scrollY)));
+    expect([...new Set(rows)].map((top) => rows.filter((row) => row === top).length)).toEqual([3, 2]);
+    await expect(page.getByRole('link', { name: '다이어리 고르기' })).toHaveAttribute('href', '/diaries');
+    await expect(page.locator('main')).not.toContainText('₩');
+    await expect(page.locator('main a[href^="/products/"]')).toHaveCount(0);
     for (const width of [1440, 360]) {
       await page.setViewportSize({ width, height: width === 360 ? 740 : 900 });
       await page.goto('/');
       await noOverflow(width);
-      await page.screenshot({ path: info.outputPath(`home-diaries-empty-${width}.png`), fullPage: true });
     }
     await page.goto('/diaries');
     await expect(page.getByRole('heading', { name: '판매 준비 중' })).toBeVisible();
@@ -5139,27 +5127,6 @@ test('DIARY-03: homepage diary section, /diaries duration filter and diary wordi
         sort_order: 12, price_krw: 2000, duration_months: 18, dated: false, year_from: null, year_to: null, colour: '라벤더', asset: { ...asset, id: '2c2c2c2c-0000-4000-8000-00000000c903' } },
     ] } });
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/');
-    const cards = section.getByRole('article');
-    await expect(cards).toHaveCount(3);
-    await expect(section.getByRole('status')).toHaveCount(0);
-    await expect(cards.nth(0)).toContainText('1년 · 2027 날짜형 · 세이지');
-    await expect(cards.nth(0)).toContainText('디지털 다이어리 · PDF · ₩3,000');
-    for (const index of [0, 1, 2]) await expect(cards.nth(index)).not.toContainText('600×800'); // never per product, even for matching details
-    await expect(cards.nth(1)).toContainText('6개월 · 만년형 · 오트밀');
-    await expect(cards.nth(1)).toContainText('판매 준비 중');
-    await expect(cards.nth(2)).toContainText('디지털 다이어리 · PDF · 판매 준비 중'); // no cover: not orderable, so no price
-    await expect(cards.nth(2)).not.toContainText('600×800');
-    for (const width of [1440, 360]) {
-      await page.setViewportSize({ width, height: width === 360 ? 740 : 900 });
-      await page.goto('/');
-      await noOverflow(width);
-      const shown = section.getByRole('article').locator('img');
-      for (const img of await shown.all()) await img.scrollIntoViewIfNeeded(); // covers are lazy-loaded
-      await expect.poll(() => shown.evaluateAll((list) => list.every((img) => (img as HTMLImageElement).complete && (img as HTMLImageElement).naturalWidth > 0))).toBe(true);
-      await page.screenshot({ path: info.outputPath(`home-diaries-published-${width}.png`), fullPage: true });
-    }
-
     // /diaries: duration filter built from the listed diaries; colours by name.
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/diaries');

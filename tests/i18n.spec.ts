@@ -1,7 +1,7 @@
 // i18n Phase 1–2 browser checks: locale routing, the Option B language links, persistence, html lang, sessions across
 // languages, unavailable editions, fonts and the unchanged Korean storefront. Servers: 3279 (English and Japanese
 // previews on, mock Supabase), 3277 (previews off: production-like Korean), 3276 (no Supabase).
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 const preview = 'http://127.0.0.1:3279';
 const korean = 'http://127.0.0.1:3277';
@@ -93,7 +93,7 @@ test('I03: language links keep the page, product, filters and fragment, and reme
   await context.close();
 });
 
-test('I04: Option B header: placement, semantics, native typefaces, keyboard and narrow screens', async ({ page, browserName }) => {
+test('I04: header languages: placement, semantics, native typefaces, keyboard and narrow screens', async ({ page, browserName }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`${preview}/en`);
   const nav = page.getByRole('navigation', { name: 'Language' });
@@ -110,13 +110,13 @@ test('I04: Option B header: placement, semantics, native typefaces, keyboard and
     const box = (element: Element | null) => element!.getBoundingClientRect();
     const spans = [...document.querySelectorAll('header nav a[hreflang] span')];
     const signIn = box(document.querySelector('header a[href="/en/login"]'));
-    const languages = box(document.querySelector('header nav:has(a[hreflang])'));
-    const mainNav = box(document.querySelector('header nav:not(:has(a[hreflang]))'));
+    const languages = box(document.querySelector('header nav nav:has(a[hreflang])'));
+    const library = box(document.querySelector('header a[href="/en/library"]'));
     return {
       fonts: spans.map((span) => getComputedStyle(span).fontFamily.split(',')[0].replace(/"/g, '')),
       weights: spans.map((span) => getComputedStyle(span).fontWeight),
       colour: getComputedStyle(spans[1]).color, underline: getComputedStyle(spans[1]).textDecorationLine,
-      rightEdge: Math.abs(languages.right - signIn.right), above: languages.bottom <= mainNav.top,
+      inOrder: languages.right <= library.left && library.right <= signIn.left,
       klee: [...document.fonts].some((face) => face.family.replace(/"/g, '') === 'Klee One' && face.status === 'loaded'),
     };
   });
@@ -124,30 +124,32 @@ test('I04: Option B header: placement, semantics, native typefaces, keyboard and
   expect(facts.weights).toEqual(['400', '600', '400']);
   expect(facts.colour).toBe('rgb(56, 90, 42)');
   expect(facts.underline).toBe('underline');
-  expect(facts.rightEdge).toBeLessThanOrEqual(1);
-  expect(facts.above).toBe(true);
+  expect(facts.inOrder).toBe(true);
   expect(facts.klee).toBe(true);
-  // Keyboard: the language links are in the tab order right after the skip link and the wordmark (WebKit, like
+  // Keyboard: the language links follow the menu links in the tab order (WebKit, like
   // Safari by default, does not Tab to links; there the links are focused directly). Focus shows the outline ring.
   if (browserName === 'webkit') await links.first().focus();
-  else for (let press = 0; press < 3; press += 1) await page.keyboard.press('Tab');
+  else for (let press = 0; press < 12 && !(await links.first().evaluate((link) => link === document.activeElement)); press += 1) await page.keyboard.press('Tab');
   await expect(links.first()).toBeFocused();
   expect(await links.first().evaluate((link) => getComputedStyle(link).outlineStyle)).toBe('solid');
-  // Narrow phones: all three stay visible above the wordmark row, 44 px tall, nothing overlaps or scrolls sideways.
-  for (const width of [430, 390, 375, 320]) for (const path of ['/', '/en', '/ja']) {
+  // Up to 1100 px the languages open with the menu: all three visible there, 44 px tall, nothing overlaps or scrolls sideways.
+  for (const width of [1024, 430, 390, 375, 320]) for (const path of ['/', '/en', '/ja']) {
     await page.setViewportSize({ width, height: 800 });
     await page.goto(`${preview}${path}`);
     await page.evaluate(() => document.fonts.ready);
+    await expect(langLinks(page).first()).toBeHidden();
+    await page.locator('header button[aria-controls]').click();
+    await expect(langLinks(page).first()).toBeVisible();
     const layout = await page.evaluate(() => {
       const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
       const brand = box('header a[href]:not([hreflang])');
-      const end = document.querySelector('header nav:not(:has(a[hreflang]))')!.parentElement!.getBoundingClientRect();
-      const languages = box('header nav:has(a[hreflang])');
+      const controls = [...document.querySelectorAll('header a[href*="login"], header button[aria-controls]')].map((node) => node.getBoundingClientRect());
+      const languages = box('header nav nav:has(a[hreflang])');
       return {
         overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
-        gap: end.left - brand.right, above: languages.bottom <= brand.top,
-        // Sign-in and menu buttons stay on one line (a wrapped label makes them taller than the 40 px row).
-        controls: [...document.querySelectorAll('header a[href*="login"], header button[aria-controls]')].map((node) => node.getBoundingClientRect().height),
+        gap: Math.min(...controls.map((rect) => rect.left)) - brand.right, below: languages.top >= brand.bottom,
+        // Sign-in and menu buttons stay on one line (a wrapped label makes them taller than the 44 px row).
+        controls: controls.map((rect) => rect.height),
         heights: [...document.querySelectorAll('header nav a[hreflang]')].map((link) => link.getBoundingClientRect().height),
         clipped: [...document.querySelectorAll('header nav a[hreflang]')].some((link) => link.getBoundingClientRect().left < 0 || link.getBoundingClientRect().right > innerWidth),
       };
@@ -155,9 +157,9 @@ test('I04: Option B header: placement, semantics, native typefaces, keyboard and
     const label = `${path} @ ${width}`;
     expect(layout.overflow, label).toBe(false);
     expect(layout.gap, label).toBeGreaterThanOrEqual(0);
-    expect(layout.above, label).toBe(true);
+    expect(layout.below, label).toBe(true);
     expect(layout.clipped, label).toBe(false);
-    for (const height of layout.controls) expect(height, label).toBeLessThanOrEqual(42);
+    for (const height of layout.controls) expect(height, label).toBeLessThanOrEqual(46);
     for (const height of layout.heights) expect(height, label).toBeGreaterThanOrEqual(44);
   }
 });
@@ -183,38 +185,24 @@ test('I05: one Google account across languages; sign-in and sign-out return to t
   await context.close();
 });
 
-test('I06: English and Japanese homepages feature their own edition and never sell an unavailable one', async ({ page }) => {
+test('I06: the English and Japanese homepages: own copy, own shelf, no price, no edition sold that does not exist', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`${preview}/en`);
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Discover Korea,one page at a time.');
-  const books = page.locator('#books');
-  await expect(books.getByRole('heading', { level: 2 })).toHaveText('Which month will you write?');
-  // Only links to this edition's own preview pages and the workbook list: no checkout or download link.
-  for (const href of await books.locator('a').evaluateAll((links) => links.map((link) => link.getAttribute('href')))) {
-    expect(href).toMatch(/^\/en\/books(\/korean-handwriting-\d\d)?$/);
-  }
-  for (const section of ['#books', '#about + section']) await expect(page.locator(section)).not.toContainText(/₩|원|Buy|Add to cart|Download/);
-  await expect(books.getByText(/Coming soon/).first()).toBeVisible();
-  await books.getByRole('button', { name: /View cover/ }).first().click();
-  const dialog = page.getByRole('dialog');
-  await expect(dialog).toBeVisible();
-  await expect(dialog.locator('img')).toHaveAttribute('src', /\/covers\/korean-handwriting-en-\d\d\.jpg$/);
-  await page.keyboard.press('Escape');
-  await expect(dialog).toBeHidden();
-  // Diaries are shared products whose pages are printed in Korean: said so where they are introduced.
-  await expect(page.locator('[data-file-language="ko"]')).toContainText('printed in Korean');
-  await expect(page.locator('[data-file-language="ko"]').getByRole('link', { name: 'diaries page' })).toHaveAttribute('href', '/en/diaries');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('I notice the small moments in a day, and make tools for keeping them.');
+  await expect(page.locator('main')).not.toContainText(/₩|원|Buy|Add to cart/);
+  // Hangul only where it is marked as Korean (the app's language names, a letter).
+  expect(await page.locator('main *').evaluateAll((all) => all.filter((element) => !element.closest('[lang|="ko"]') && [...element.childNodes].some((node) => node.nodeType === 3 && /[가-힣]/.test(node.textContent!))).map((element) => element.textContent))).toEqual([]);
+  for (const href of await page.locator('main a[href^="/"]').evaluateAll((links) => links.map((link) => link.getAttribute('href')))) expect(href).toMatch(/^\/en(\/|$)/);
+  await expect(page.locator('[data-shelf="koreanFree"]')).toHaveAttribute('href', '/en/free-workbook/korean-handwriting');
 
   await page.goto(`${preview}/ja`);
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('一文字ずつ、韓国語をもっと身近に。');
-  // No Japanese edition exists: every cover shown is labelled as a sample of the English edition.
-  const covers = page.locator('#books [class*="productArt"] img, [class*="panelArt"] img');
-  expect(await covers.count()).toBeGreaterThan(3);
-  await expect(page.locator('[class*="coverLabel"]')).toHaveCount(await covers.count());
-  for (const label of await page.locator('[class*="coverLabel"]').allTextContents()) expect(label).toBe('英語解説版の見本');
-  // The planned edition has no page of its own: its cards link nowhere (never to the English edition instead).
-  for (const href of await page.locator('#books a').evaluateAll((links) => links.map((link) => link.getAttribute('href')))) expect(href).toBe('/ja/books');
-  await expect(page.locator('#books')).not.toContainText(/\d+ページ/);
+  await expect(page.locator('main')).not.toContainText(/₩|円|購入/);
+  for (const href of await page.locator('main a[href^="/"]').evaluateAll((links) => links.map((link) => link.getAttribute('href')))) expect(href).toMatch(/^\/ja(\/|$)/);
+  // No Japanese edition exists yet: the English edition's cover is labelled as a sample and leads to the catalog.
+  const sample = page.locator('[data-shelf="koreanFree"]');
+  await expect(sample).toHaveAttribute('href', '/ja/books');
+  await expect(sample).toContainText('準備中');
+  await expect(sample).toContainText('英語');
 });
 
 test('I07: fonts load from the pinned CDN and Google Fonts only where needed, and the page survives without them', async ({ browser }) => {
@@ -257,17 +245,16 @@ test('I08: the Korean storefront without previews keeps its header, homepage and
   await page.goto(`${korean}/`);
   await expect(page.locator('html')).toHaveAttribute('lang', 'ko');
   await expect(page.locator('header nav a[hreflang]')).toHaveCount(0);
-  await expect(page.locator('header [data-langs]')).toHaveCount(0);
-  expect(Math.round((await page.locator('header').boundingBox())!.height)).toBe(75);
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('쓰는 즐거움.한 장에서, 한 권으로.');
-  await expect(page.getByRole('navigation', { name: '주 메뉴' }).getByRole('link')).toHaveText(['무료 체험', '손글씨 교재', '다이어리', '폰트', '내 서재↗']);
-  await expect(page.locator('#books a[href^="/books/bimoji-monthly-"]').first()).toBeVisible();
-  await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('link', { name: '손글씨 교재' }).click();
+  expect(Math.round((await page.locator('header').boundingBox())!.height)).toBe(85);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('일상의 작은 순간을 발견하고, 그것을 기록하는 도구를 만듭니다.');
+  await expect(page.getByRole('navigation', { name: '주 메뉴' }).getByRole('link')).toHaveText(['Mellow', '프로젝트', '교재와 다이어리', '소개', '내 서재']);
+  await expect(page.locator('[data-shelf="monthly"]')).toHaveAttribute('href', '/books');
+  await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('link', { name: '교재와 다이어리' }).click();
   await expect(page).toHaveURL(`${korean}/books`);
   await expect(page.locator('html')).toHaveAttribute('lang', 'ko');
   // With previews on, the Korean page differs only by the language links in the header.
   await page.goto(`${preview}/`);
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('쓰는 즐거움.한 장에서, 한 권으로.');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('일상의 작은 순간을 발견하고, 그것을 기록하는 도구를 만듭니다.');
   await expect(langLinks(page)).toHaveCount(3);
 });
 
@@ -406,27 +393,24 @@ test('I11: the preview gallery opens, labelled in the page language, and closes 
   await expect(opener).toBeFocused();
 });
 
-test('I12: Japanese hero wraps at the phrase, never leaving に。 alone, at every phone width', async ({ page }) => {
+/** The text of a heading, line by line as it is shown. */
+const linesOf = (heading: Locator) => heading.evaluate((element) => {
+  const range = document.createRange(), lines = new Map<number, string>();
+  const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) for (let i = 0; i < node.textContent!.length; i += 1) {
+    range.setStart(node, i); range.setEnd(node, i + 1);
+    const rect = range.getClientRects()[0];
+    if (rect?.width) { const top = Math.round(rect.bottom / 8); lines.set(top, (lines.get(top) ?? '') + node.textContent![i]); }
+  }
+  return [...lines.values()];
+});
+
+test('I12: Japanese headings on the homepage wrap at phrases on every phone width', async ({ page }) => {
   for (const width of [430, 390, 375, 320]) {
     await page.setViewportSize({ width, height: 800 });
     await page.goto(`${preview}/ja`);
     await page.evaluate(() => document.fonts.ready);
-    const lines = await page.locator('h1').evaluate((heading) => {
-      const range = document.createRange();
-      const tops = new Map<number, string>();
-      const walker = document.createTreeWalker(heading, NodeFilter.SHOW_TEXT);
-      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-        for (let i = 0; i < node.textContent!.length; i += 1) {
-          range.setStart(node, i); range.setEnd(node, i + 1);
-          const rect = range.getClientRects()[0];
-          if (!rect) continue;
-          const top = Math.round(rect.top / 4);
-          tops.set(top, (tops.get(top) ?? '') + node.textContent![i]);
-        }
-      }
-      return [...tops.values()].map((line) => line.replace(/​/g, ''));
-    });
-    expect(lines, String(width)).toEqual(['一文字ずつ、', '韓国語をもっと身近に。']);
+    for (const heading of await page.locator('main h2').all()) expect((await linesOf(heading)).every((line) => line.length > 2), `${width}: ${(await linesOf(heading)).join(' / ')}`).toBe(true);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
   }
 });
@@ -468,10 +452,10 @@ test('I15: English free workbook in local review: homepage → page → all 83 p
   const { readFileSync } = await import('node:fs');
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, acceptDownloads: true });
   const page = await context.newPage();
-  // Homepage panel and the Free sample link both open the English-explained free workbook.
+  // The homepage's workbook card opens the English-explained free workbook.
   await page.goto(`${preview}/en`);
-  await expect(page.getByRole('navigation', { name: 'Main menu' }).getByRole('link', { name: 'Free sample' })).toHaveAttribute('href', '/en/free-workbook/korean-handwriting');
-  await page.locator('[data-free-workbook-link]').click();
+  await expect(page.getByRole('navigation', { name: 'Main menu' }).getByRole('link', { name: 'Books & Diaries' })).toHaveAttribute('href', '/en/books');
+  await page.locator('[data-shelf="koreanFree"]').click();
   await expect(page).toHaveURL(`${preview}/en/free-workbook/korean-handwriting`);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Beautiful Korean Handwriting — 30-Day Beginner Workbook');
   await expect(page.locator('[data-language-facts]')).toHaveAttribute('data-language-facts', 'ko|en|ko,en');

@@ -163,8 +163,8 @@ test('SEO-08 sitemap candidates: published products only, the right pages per la
   const context = contextFor(['en']);
   const ko = sitemapUrls('ko', pages, context).map((url) => url.loc);
   const en = sitemapUrls('en', pages, context).map((url) => url.loc);
-  assert.deepEqual(ko, ['/', '/books', '/free-workbook', '/diaries', '/fonts/fumiune', '/books/bimoji-monthly-01', '/products/diary-000003'].map(absoluteUrl));
-  assert.deepEqual(en, ['/en', '/en/books', '/en/free-workbook/korean-handwriting', '/en/diaries', '/en/fonts/fumiune', '/en/products/diary-000003'].map(absoluteUrl));
+  assert.deepEqual(ko, ['/', '/apps/mellow', '/projects', '/about', '/books', '/free-workbook', '/diaries', '/fonts/fumiune', '/books/bimoji-monthly-01', '/products/diary-000003'].map(absoluteUrl));
+  assert.deepEqual(en, ['/en', '/en/apps/mellow', '/en/projects', '/en/about', '/en/books', '/en/free-workbook/korean-handwriting', '/en/diaries', '/en/fonts/fumiune', '/en/products/diary-000003'].map(absoluteUrl));
   for (const loc of [...ko, ...en]) assert.ok(!loc.includes('?') && !loc.includes('#'), loc);
   // The English free workbook is listed only while its download is public.
   const withoutDownload = candidatePages(catalog, { issueSlugs: [], koreanFreePublic: false });
@@ -350,6 +350,7 @@ test('SEO-15 social cards: 1200×630 JPEGs from published covers, alt text, no p
     assert.ok(file.length >= 5_000 && file.length < 300_000, `${card.name} size ${file.length}`);
     assert.ok(card.alt.length > 10, card.name);
     for (const cover of card.covers) { assert.match(cover, /^\/covers\/[a-z0-9-]+\.jpg$/); assert.ok(existsSync(join(root, 'public', cover)), cover); }
+    for (const screen of card.screens ?? []) { assert.match(screen, /^\/portfolio\/mellow-(ko|en|ja)-[1-5]-660\.[0-9a-f]{8}\.webp$/); assert.ok(existsSync(join(root, 'public', screen)), screen); }
     const words = [card.eyebrow, ...card.title, card.note ?? '', card.alt].join(' ');
     assert.ok(!/[₩$¥€]|\d+\s*원|price|가격|価格|★|☆|review|리뷰|rating|best ?seller|sale|할인|@|order|주문/i.test(words), `${card.name}: ${words}`);
   }

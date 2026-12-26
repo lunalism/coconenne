@@ -1,5 +1,5 @@
-// Cover images and narrow-screen layout found in the SEO Phase 3 review (session 60): the English homepage's cover
-// dialogs render no <img> until opened; all 12 English monthly covers load with the right month; Korean diary cards
+// Cover images and narrow-screen layout found in the SEO Phase 3 review (session 60): the English homepage has no
+// <img> without an address; all 12 English monthly covers load with the right month; Korean diary cards
 // fit 320 px. 3277: production-like, against the mock.
 import { expect, test, type Page } from '@playwright/test';
 
@@ -24,12 +24,12 @@ async function loadAll(page: Page) {
 test.beforeAll(async () => { await control({ locales: { en: true } }); });
 test.afterAll(async () => { await control({ locales: 'reset' }); });
 
-test('IMG-01: /en has no src-less <img>; every rendered image loads; a cover dialog shows its own month', async ({ page }) => {
+test('IMG-01: /en has no src-less <img>; every rendered image loads', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const requested = new Map<string, number>();
   page.on('response', (response) => { if (/\/covers\/korean-handwriting-en-/.test(response.url())) requested.set(response.url(), response.status()); });
   await page.goto(`${app}/en`);
-  // Before any dialog opens: no image without an address anywhere in the document.
+  // No image without an address anywhere in the document.
   expect((await images(page)).filter((img) => !img.src)).toEqual([]);
   await loadAll(page);
   for (const img of (await images(page)).filter((img) => img.rendered)) {
@@ -37,23 +37,6 @@ test('IMG-01: /en has no src-less <img>; every rendered image loads; a cover dia
     expect(img.height, img.alt || img.src!).toBeGreaterThan(0);
   }
   for (const status of requested.values()) expect(status).toBe(200);
-  // Each “View cover” opens its own month's cover: the alt names the month, the file is that month's.
-  const buttons = page.locator('#books').getByRole('button', { name: /View cover/ });
-  const count = await buttons.count();
-  expect(count).toBeGreaterThan(0);
-  for (let i = 0; i < count; i++) {
-    await buttons.nth(i).click();
-    const cover = page.getByRole('dialog').locator('img');
-    await expect(cover).toHaveAttribute('src', /\/covers\/korean-handwriting-en-(\d\d)\.jpg$/);
-    const src = (await cover.getAttribute('src'))!;
-    const alt = (await cover.getAttribute('alt'))!;
-    expect(alt, src).toContain(months[Number(/-(\d\d)\.jpg$/.exec(src)![1]) - 1]);
-    await expect.poll(() => cover.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
-    // The reserved shape matches the cover: no jump when it arrives.
-    expect(await cover.evaluate((img: HTMLImageElement) => Math.abs(img.naturalWidth / img.naturalHeight - 900 / 1273))).toBeLessThan(0.01);
-    await page.keyboard.press('Escape');
-    await expect(page.getByRole('dialog')).toBeHidden();
-  }
 });
 
 test('IMG-02: all 12 English monthly covers load on /en/books, each with its own month', async ({ page }) => {

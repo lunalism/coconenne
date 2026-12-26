@@ -11,7 +11,10 @@
 //   workbook (its identity, not the storefront language), one WebPage per canonical URL.
 // - Serialized with every “<”, “>”, “&” and line separator escaped, so text from the database can never end the
 //   script element (serializeJsonLd).
+import { pictures, type Picture } from '../portfolio/assets.ts';
 import { absoluteUrl, canonicalOrigin } from './policy.ts';
+
+const largest = (picture: Picture) => Object.values(picture.webp).at(-1)!;
 
 export type Node = { [key: string]: Json | undefined };
 type Json = string | number | boolean | null | Json[] | { [key: string]: Json | undefined };
@@ -20,6 +23,7 @@ export const ids = {
   organization: `${canonicalOrigin}/#organization`,
   website: `${canonicalOrigin}/#website`,
   logo: `${canonicalOrigin}/#logo`,
+  chris: `${canonicalOrigin}/about#chris`,
 } as const;
 
 /** @id of the WebPage at a canonical URL. */
@@ -28,7 +32,7 @@ export const pageId = (canonical: string) => `${canonical}#webpage`;
  * @id of a product or workbook: the path of its own public landing page, the same from every language (Korean
  * products and workbooks: the unprefixed page; the English-explained editions: their /en page).
  */
-export const entityId = (path: string, kind: 'workbook' | 'product' | 'typeface') => `${absoluteUrl(path)}#${kind}`;
+export const entityId = (path: string, kind: 'workbook' | 'product' | 'typeface' | 'app') => `${absoluteUrl(path)}#${kind}`;
 export const faqId = (canonical: string) => `${canonical}#faq`;
 export const listId = (canonical: string) => `${canonical}#items`;
 
@@ -53,7 +57,7 @@ export function website({ languages }: { languages: readonly string[] }): Node {
   return { '@type': 'WebSite', '@id': ids.website, name: 'coconenne', url: `${canonicalOrigin}/`, inLanguage: [...languages], publisher: ref(ids.organization) };
 }
 
-export type PageType = 'WebPage' | 'ItemPage' | 'CollectionPage';
+export type PageType = 'WebPage' | 'ItemPage' | 'CollectionPage' | 'ProfilePage';
 
 export function webPage({ type = 'WebPage', canonical, name, description, language: inLanguage, mainEntity, about }: {
   type?: PageType; canonical: string; name: string; description: string; language: string; mainEntity?: string; about?: string;
@@ -140,6 +144,26 @@ export function product(facts: ProductFacts): Node {
 /** The typeface in development: a creative work with its stated status, no download, no release date. */
 export function typeface({ path, name, description, status }: { path: string; name: string; description: string; status: string }): Node {
   return { '@type': 'CreativeWork', '@id': entityId(path, 'typeface'), name, description: oneLine(description), creativeWorkStatus: status, creator: ref(ids.organization) };
+}
+
+/** Chris, the public name of coconenne's maker (never the legal name; that stays in the seller details). */
+export function person(): Node {
+  return { '@type': 'Person', '@id': ids.chris, name: 'Chris', url: absoluteUrl('/about'), worksFor: ref(ids.organization) };
+}
+
+/**
+ * Mellow on the App Store. Only facts the page states; no rating or review. `screens`: the app screens shown on the page
+ * (Mellow page only, where the price is stated too); elsewhere the node just names the app.
+ */
+export function mellowApp({ screens }: { screens?: readonly Picture[] } = {}): Node {
+  return {
+    '@type': 'MobileApplication', '@id': entityId('/apps/mellow', 'app'), name: 'Mellow', alternateName: 'Mellow: Everyday Vlog', url: absoluteUrl('/apps/mellow'),
+    operatingSystem: 'iOS 18.0 or later', applicationCategory: 'MultimediaApplication', creator: ref(ids.chris), publisher: ref(ids.organization),
+    ...(screens ? {
+      softwareVersion: '1.0', availableOnDevice: 'iPhone', inLanguage: ['ko', 'en', 'ja'], installUrl: 'https://apps.apple.com/app/id6851109478',
+      image: absoluteUrl(largest(pictures['mellow-icon'])), screenshot: screens.map((screen) => absoluteUrl(largest(screen))), offers: { '@type': 'Offer', price: 0, priceCurrency: 'USD' },
+    } : {}),
+  };
 }
 
 /** The items a catalog page shows, in order. */

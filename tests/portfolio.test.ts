@@ -1,0 +1,81 @@
+// Creator portfolio (DEC-090): published assets, menu logic, Journal visibility, copy.
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import test from 'node:test';
+import { locales } from '../lib/i18n/config.ts';
+import { messages } from '../lib/i18n/messages/index.ts';
+import { journalVisible, publishedArticles } from '../lib/journal.ts';
+import { files, footage, pictures } from '../lib/portfolio/assets.ts';
+import { portfolio } from '../lib/portfolio/copy.ts';
+import { captionColors, mellow, tracks } from '../lib/portfolio/mellow-copy.ts';
+import { navCurrent } from '../lib/portfolio/nav.ts';
+
+const dir = join(import.meta.dirname, '../public/portfolio');
+const names = readdirSync(dir).sort();
+const listed = [
+  ...Object.values(pictures).flatMap((picture) => [...Object.values(picture.avif), ...Object.values(picture.webp)]),
+  ...footage.flatMap((scene) => [...Object.values(scene.video), ...Object.values(scene.takeVideo)]), ...Object.values(files),
+].map((url) => url.replace('/portfolio/', ''));
+
+test('PORT-01 public/portfolio holds exactly the listed files, each named by its own content', () => {
+  assert.deepEqual(names, [...new Set(listed)].sort());
+  for (const name of names) {
+    const hash = createHash('sha256').update(readFileSync(join(dir, name))).digest('hex').slice(0, 8);
+    assert.match(name, /^[a-z0-9-]+\.[0-9a-f]{8}\.(avif|webp|mp4|svg)$/);
+    assert.equal(name.split('.')[1], hash, name);
+  }
+});
+
+test('PORT-02 no published picture or video carries EXIF, location or sound', () => {
+  let total = 0;
+  for (const name of names) {
+    const data = readFileSync(join(dir, name)), text = data.toString('latin1');
+    total += data.length;
+    assert.ok(data.length < 1_500_000, `${name}: ${data.length} bytes`);
+    assert.doesNotMatch(text, /Exif\0\0|<x:xmpmeta|com\.apple\.quicktime|\xa9xyz|GPSLatitude/, name);
+    if (name.endsWith('.webp')) assert.doesNotMatch(text.slice(0, 64), /EXIF|XMP /, name);
+    if (name.endsWith('.mp4')) {
+      assert.ok(!text.includes('mp4a') && !text.includes('soun'), `${name} has an audio track`);
+      assert.ok(text.indexOf('moov') < text.indexOf('mdat'), `${name}: starts before it is complete`);
+    }
+  }
+  assert.ok(total < 12_000_000, String(total));
+});
+
+test('PORT-03 the finished film and the third scene are not published as video', () => {
+  assert.equal(footage.length, 2);
+  assert.deepEqual(names.filter((name) => name.endsWith('.mp4')).filter((name) => !/^scene-(kamakura|enoden)(-take)?-\d+\./.test(name)), []);
+});
+
+test('PORT-04 menu: one entry per section, store catalogs together, no anchors', () => {
+  assert.equal(navCurrent('/apps/mellow', '/apps/mellow'), 'page');
+  assert.equal(navCurrent('/books', '/books'), 'page');
+  for (const path of ['/books/bimoji-monthly-01', '/diaries', '/free-workbook', '/free-workbook/korean-handwriting']) assert.equal(navCurrent('/books', path), 'true', path);
+  assert.equal(navCurrent('/books', '/products/diary-000003', '/diaries'), 'true');
+  assert.equal(navCurrent('/books', '/products/diary-000003'), undefined);
+  assert.equal(navCurrent('/projects', '/fonts/fumiune'), 'true');
+  assert.equal(navCurrent('/about', '/'), undefined);
+  assert.equal(navCurrent('/books', '/booksellers'), undefined);
+});
+
+test('PORT-05 the Journal stays invisible until an article is published', () => {
+  assert.equal(publishedArticles.length, 0);
+  assert.equal(journalVisible(), false);
+});
+
+test('PORT-06 copy: complete in every language, only the announced projects, no source file names', () => {
+  assert.equal(tracks.length, 10); assert.equal(captionColors.length, 8);
+  for (const locale of locales) {
+    const page = mellow[locale], text = JSON.stringify([portfolio[locale], page, messages[locale].shell]);
+    assert.equal(page.lab.steps.length, 6); assert.equal(page.lab.alts.length, 6); assert.equal(page.lab.tabs.length, 6);
+    assert.equal(page.lab.ui.colors.length, captionColors.length); assert.equal(page.lab.media.length, 6);
+    assert.equal(page.reel.names.length, 3); assert.equal(page.reel.alts.length, 3);
+    assert.equal(portfolio[locale].shelf.order.length, 3);
+    // Only the announced projects have an entry.
+    assert.deepEqual(Object.keys(portfolio[locale].projects.items).sort(), ['fumiune', 'mellow', 'otf']);
+    assert.doesNotMatch(text, /IMG_\d|\.mov\b/i);
+  }
+  assert.equal(mellow.ko.cta.title, '오늘의 몇 초부터.');
+});

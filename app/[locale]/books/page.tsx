@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { StoreTabs } from '@/components/store-tabs';
 import { IssueGrid, Intro, ProductGrid, type IssueCard } from '@/components/storefront';
 import { Prose } from '@/components/catalog-bits';
 import { coverUrl, extraProducts } from '@/lib/commerce/readiness';
@@ -63,6 +64,7 @@ export default async function Books() {
   const extraEntries = extras.map((item) => ({ url: absoluteUrl(localePath(locale, productPath(item.slug))), name: item.title }));
   if (isDefaultLocale(locale)) {
     return <div className={s.koProse}>{catalogData([...issues.map((issue) => ({ url: absoluteUrl(`/books/${issue.slug}`), name: issue.title })), ...extraEntries], seriesTitle)}
+      <StoreTabs locale={locale} now="books" />
       <Intro label={c.books.eyebrow} title={seriesTitle}>
         <Ko text={c.books.lede} />
       </Intro>
@@ -84,6 +86,7 @@ export default async function Books() {
   ];
   return <Prose locale={locale}>
     {catalogData(entries, showcase[locale].seriesTitle)}
+    <StoreTabs locale={locale} now="books" />
     <Intro label={c.books.eyebrow} title={showcase[locale].seriesTitle}>{c.books.lede}</Intro>
     {locale === 'ja' && <section className={`${s.note} ${s.languageNote}`} aria-labelledby="planned-edition" data-edition="korean-handwriting-ja" data-edition-status="planned">
       <h3 id="planned-edition">{c.books.plannedTitle}</h3>

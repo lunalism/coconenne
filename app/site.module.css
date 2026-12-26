@@ -1,21 +1,25 @@
-.shell, .footer, .headerInner {
+.shell {
   width: min(var(--page-max), 100% - 2 * var(--page-gutter));
   margin-inline: auto;
 }
-/* One header on every route: same height, container, wordmark, spacing, colours and border. */
+/* Portfolio pages (DEC-090) are full width; their sections bring their own container. */
+body:has([data-portfolio]) .shell { width: 100%; }
+/* One header and footer on every route, in the wide container: wordmark, menu, then languages, 내 서재 and sign-in. */
+.headerInner, .footer { width: var(--page-wide); margin-inline: auto; }
 .header { position: relative; border-bottom: 1px solid var(--color-border); }
-.headerInner { min-height: var(--header-height); display: flex; align-items: center; justify-content: space-between; gap: 18px; }
+.headerInner { min-height: var(--header-height); display: flex; align-items: center; gap: 18px; }
 .brand { text-decoration: none; font: bold 36px/1 var(--font-wordmark); letter-spacing: -0.078em; white-space: nowrap; }
 .brand span { color: #60804c; }
-.headerEnd { display: flex; align-items: center; gap: 26px; }
-.navList { list-style: none; margin: 0; padding: 0; display: flex; gap: 26px; align-items: center; }
-.nav a, .libraryLink { font-size: 0.94rem; font-weight: var(--weight-medium); text-decoration: none; white-space: nowrap; }
-.nav a { display: inline-block; padding-block: 6px; }
-/* Hover: a thin underline. Current route (aria-current): green text with a 2 px bar under it.
+.nav { flex: 1; }
+.navPanel { display: flex; align-items: center; justify-content: space-between; gap: 18px; }
+.navList, .navUtility { list-style: none; margin: 0; padding: 0; display: flex; align-items: center; gap: clamp(16px, 2vw, 32px); }
+.navList { margin-inline: auto; }
+.navSide { display: flex; align-items: center; gap: 14px; }
+.nav ul:not(.langs *) a { display: block; padding: 12px 0 9px; border-bottom: 2px solid transparent; font-size: 15px; font-weight: var(--weight-medium); text-decoration: none; white-space: nowrap; transition: color .16s; }
+/* Hover: green text. Current route (aria-current): green text with a 2 px bar under it.
    Keyboard focus: the outline ring from base.css. The three never share a style. */
-.nav a:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.3em; }
-.nav a[aria-current] { color: var(--color-accent); box-shadow: inset 0 -2px 0 var(--color-accent); }
-.nav a[aria-current]:hover { text-decoration: none; }
+.nav ul:not(.langs *) a:hover { color: var(--color-accent); }
+.nav ul:not(.langs *) a[aria-current] { color: var(--color-accent); border-color: currentColor; }
 .menuToggle { display: none; }
 .loginLink {
   display: inline-flex; align-items: center; min-height: 36px; padding: 6px 14px; border: 1px solid var(--color-ink);
@@ -29,27 +33,13 @@
 .accountSummary { padding: 8px 12px 6px; }
 .accountName { font-size: 0.92rem; font-weight: var(--weight-strong); line-height: 1.4; }
 .accountEmail { color: var(--color-muted); font-size: 0.82rem; line-height: 1.4; overflow-wrap: anywhere; }
-.libraryLink span { margin-left: 3px; color: var(--color-accent); }
-/* Language links inside the header (approved header Option B, i18n Phase 1). Rendered only when more than one
-   storefront language is enabled; otherwise the header markup and layout above are exactly as before.
-   Wide: the links sit at the upper right above the navigation, right edge on the login/profile control's edge,
-   wordmark centred across both rows. Narrow (≤ 920 px): the links take their own row above wordmark and menu. */
-.headerInner[data-langs] {
-  display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: 36px 50px; gap: 0 18px;
-  align-items: center; min-height: 0;
-}
-.headerInner[data-langs] > .brand { grid-row: 1 / 3; grid-column: 1; }
-.headerInner[data-langs] > .langs { grid-row: 1; grid-column: 2; justify-self: end; align-self: stretch; }
-.headerInner[data-langs] > .headerEnd { grid-row: 2; grid-column: 2; justify-self: end; padding-bottom: 6px; }
-/* A wrapper that only carries an attribute (lang) and takes no part in layout. */
-.contents { display: contents; }
-.langs ul { list-style: none; margin: 0; padding: 0; display: flex; height: 100%; }
+/* Language links (LanguageSwitcher): rendered only when more than one storefront language is enabled. */
+.langs ul { list-style: none; margin: 0; padding: 0; display: flex; }
 .langs li { display: flex; }
 .langs a {
-  position: relative; display: inline-flex; align-items: center; padding: 0 15px; min-width: 44px; justify-content: center;
-  font-size: 14px; line-height: 1; font-weight: var(--weight-regular); color: #565d52; text-decoration: none; white-space: nowrap;
+  position: relative; display: inline-flex; align-items: center; padding: 0 11px; min-height: 44px; justify-content: center;
+  font-size: 13px; line-height: 1; font-weight: var(--weight-regular); color: #565d52; text-decoration: none; white-space: nowrap;
 }
-.langs li:last-child a { padding-right: 0; }
 .langs li + li a::before { content: ''; position: absolute; left: 0; top: 50%; width: 1px; height: 11px; margin-top: -5.5px; background: #cccec3; }
 /* Each label in its own typeface: Pretendard for 한국어 and English, Klee One for 日本語, on every page. */
 /* The span is named too: base.css gives every :lang(ja) element the page's Japanese stack directly. */
@@ -59,34 +49,59 @@
 .langs a[aria-current] { color: var(--color-accent); font-weight: var(--weight-strong); }
 .langs a[aria-current] span { text-decoration: underline 2px; text-underline-offset: 7px; }
 .langs a:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }
-/* Japanese storefront (Klee One has a smaller face and only 400/600): navigation a size up, in SemiBold. */
-:global(:root:lang(ja)) .nav a, :global(:root:lang(ja)) .libraryLink, :global(:root:lang(ja)) .loginLink,
-:global(:root:lang(ja)) .menuToggle { font-size: 15px; font-weight: var(--weight-strong); }
-@media (max-width: 920px) {
-  .headerInner[data-langs] { grid-template-rows: 44px 54px; }
-  .headerInner[data-langs] > .langs { grid-column: 1 / -1; }
-  .headerInner[data-langs] > .brand { grid-row: 2; }
-  .headerInner[data-langs] > .headerEnd { grid-row: 2; padding-bottom: 0; }
+/* Japanese storefront (Klee One has a smaller face and only 400/600): navigation in SemiBold. */
+:global(:root:lang(ja)) .nav ul:not(.langs *) a, :global(:root:lang(ja)) .loginLink, :global(:root:lang(ja)) .menuToggle { font-weight: var(--weight-strong); }
+/* Up to 1100 px the row no longer fits in every language: the menu, languages and 내 서재 open as a panel. */
+@media (max-width: 1100px) {
+  .headerInner { gap: 12px; }
+  .brand { margin-right: auto; }
+  .nav { flex: none; order: 2; }
+  .menuToggle {
+    display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 12px;
+    border: 1px solid #c9cdc2; background: var(--color-page); color: inherit; font: inherit; font-size: 0.9rem; cursor: pointer; white-space: nowrap;
+  }
+  .menuToggle[aria-expanded="true"] { border-color: var(--color-ink); }
+  .menuIcon, .menuIcon::before, .menuIcon::after { display: block; width: 14px; height: 1.5px; background: currentColor; }
+  .menuIcon { position: relative; }
+  .menuIcon::before, .menuIcon::after { content: ''; position: absolute; left: 0; }
+  .menuIcon::before { top: -5px; }
+  .menuIcon::after { top: 5px; }
+  .navPanel {
+    display: none; position: absolute; top: 100%; left: 0; right: 0; z-index: 20; padding: 10px calc((100% - var(--page-wide)) / 2) 22px;
+    background: var(--color-page); border-bottom: 1px solid var(--color-border); box-shadow: 0 24px 30px -24px rgb(0 0 0 / 20%);
+  }
+  .navPanel[data-open] { display: block; }
+  .navList { display: block; margin: 0; }
+  .nav .navList:not(.langs *) a { font-size: 21px; padding-block: 11px; border: 0; }
+  .navSide { flex-wrap: wrap; gap: 4px 26px; border-top: 1px solid var(--color-border); margin-top: 8px; padding-top: 10px; }
+  .nav .navUtility:not(.langs *) a { font-size: 16px; min-height: 44px; border: 0; }
+  .navUtility { gap: 26px; }
+  .langs a { font-size: 15px; }
+  .langs li:first-child a { padding-left: 0; }
+  .loginLink { min-height: 44px; }
 }
-/* Header with language links: sign-in and menu labels never wrap. Japanese labels are the widest, so up to 420 px
-   the Japanese menu button shows its icon only (the label stays for screen readers). */
-@media (max-width: 720px) {
-  .headerInner[data-langs] .loginLink, .headerInner[data-langs] .menuToggle { white-space: nowrap; }
+/* Without scripts the panel cannot be opened, so it is simply there. */
+@media (scripting: none) {
+  .menuToggle { display: none; }
+  .navPanel { display: flex; flex-wrap: wrap; position: static; box-shadow: none; border: 0; padding: 0 0 12px; }
+  .headerInner { flex-wrap: wrap; }
 }
-@media (max-width: 420px) {
-  :global(:root:lang(ja)) .headerInner[data-langs] .menuToggle { min-width: 40px; justify-content: center; padding-inline: 10px; }
-  :global(:root:lang(ja)) .headerInner[data-langs] .menuLabel { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (max-width: 480px) { .brand { font-size: 30px; } }
+@media (max-width: 400px) {
+  :global(:root:lang(ja)) .menuLabel { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  :global(:root:lang(ja)) .menuToggle { min-width: 44px; justify-content: center; }
 }
-/* Narrow phones: English and Japanese labels are wider than Korean, so the controls next to the wordmark
-   tighten (header with language links only; the production Korean header is unchanged). */
-@media (max-width: 380px) {
-  .headerInner[data-langs] { column-gap: 8px; }
-  .headerInner[data-langs] .headerEnd { gap: 6px; }
-  .headerInner[data-langs] .loginLink, .headerInner[data-langs] .menuToggle { padding-inline: 8px; gap: 6px; }
-  :global(:root:lang(ja)) .headerInner[data-langs] .loginLink, :global(:root:lang(ja)) .headerInner[data-langs] .menuToggle { font-size: 13px; }
-  .headerInner[data-langs] .menuToggle { min-width: 40px; justify-content: center; }
-  .menuLabel { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (max-width: 374px) {
+  .headerInner { gap: 8px; }
+  .headerInner .brand { font-size: 27px; }
+  .loginLink, .menuToggle { padding-inline: 9px; font-size: 13.5px; }
 }
+/* Books, diaries and the free workbook share one menu entry (components/store-tabs.tsx). */
+.tabs { display: flex; gap: 28px; margin-top: 26px; border-bottom: 1px solid var(--color-border); overflow-x: auto; }
+.tabs a { padding: 12px 0; min-height: 44px; font-size: 15px; font-weight: var(--weight-medium); text-decoration: none; white-space: nowrap; }
+.tabs a:hover { color: var(--color-accent); }
+.tabs a[aria-current] { color: var(--color-accent); box-shadow: inset 0 -2px currentColor; }
+.tabs a:focus-visible { outline-offset: -2px; }
 .skip { position: absolute; top: 0; z-index: 10; background: white; padding: 12px; transform: translateY(-115%); }
 .skip:focus { transform: translateY(0); }
 .intro { padding: clamp(40px, 7vw, 92px) 0 36px; }
@@ -155,9 +170,23 @@
 .barRow { display: grid; grid-template-columns: minmax(6.1rem, 0.6fr) 1fr auto; align-items: center; gap: 10px; margin: 8px 0; }
 .track { background: #e8ede1; height: 14px; }
 .bar { background: #567749; height: 100%; }
-.footer { margin-top: 64px; padding-block: 24px calc(24px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--color-border); display: flex; gap: 16px; justify-content: space-between; align-items: center; flex-wrap: wrap; }
-.footer p { font-size: 0.84rem; color: var(--color-muted); }
-.sellerFooter { flex-basis: 100%; font-style: normal; font-size: 0.78rem; line-height: 1.6; color: var(--color-muted); display: grid; gap: 2px; overflow-wrap: anywhere; }
+.footer { margin-top: 64px; padding-block: 48px calc(40px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--color-border); }
+body:has([data-portfolio]) .footer { margin-top: 0; }
+.footer p, .footer li { font-size: 0.875rem; color: var(--color-muted); }
+.footerTop { display: grid; grid-template-columns: minmax(0, 1.7fr) repeat(4, minmax(0, 1fr)); gap: 36px 28px; }
+.footerTop > div:first-child { display: grid; gap: 12px; align-content: start; }
+.footer h2 { font-size: 14px; margin-bottom: 8px; }
+.footer ul { list-style: none; margin: 0; padding: 0; }
+.footer li a { display: inline-block; padding-block: 6px; max-width: 100%; text-decoration: none; overflow-wrap: anywhere; }
+.footer li a:hover { color: var(--color-accent); text-decoration: underline; }
+.footer li { line-height: 1.55; }
+.footer li:not(:has(a)) { padding-block: 6px; }
+.sellerBox { scroll-margin-top: 24px; margin-top: 40px; padding-top: 20px; border-top: 1px solid var(--color-border); }
+@media (max-width: 860px) {
+  .footerTop { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .footerTop > div:first-child { grid-column: 1 / -1; }
+}
+.sellerFooter { font-style: normal; font-size: 0.78rem; line-height: 1.6; color: var(--color-muted); display: grid; gap: 2px; overflow-wrap: anywhere; }
 .footer .sellerFooter p, .footer p.sellerFooter { font-size: 0.78rem; }
 .sellerFooter p { display: flex; flex-wrap: wrap; gap: 0 14px; }
 .sellerFooter a { color: inherit; }
@@ -173,96 +202,10 @@
   .section { margin-block: 38px; }
 }
 
-.homeOnly, .placeholderFooter, .mobileBar { display: none; }
 .footerAuth { display: flex; gap: 14px; align-items: center; }
 .footerAuth form { display: contents; }
 .linkButton { all: unset; cursor: pointer; text-decoration: underline; }
 .linkButton:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
-
-/* F homepage: the page itself is full width (its sections inset to the shared container); header,
-   footer, colours and borders are the shared ones. Only content differs: extra footer lines, the
-   sample-content notice and the phone CTA. */
-body:has([data-concept="f"]) .shell { width: 100%; }
-body:has([data-concept="f"]) .innerFooterNote { display: none; }
-body:has([data-concept="f"]) .homeOnly { display: revert; }
-body:has([data-concept="f"]) .footer { margin-top: 0; padding-top: 35px; align-items: flex-start; gap: 25px; }
-body:has([data-concept="f"]) .footer p { margin: 13px 0; }
-body:has([data-concept="f"]) .placeholderFooter {
-  display: block; background: #f1f2ed; color: var(--color-muted); text-align: center; padding: 12px; font-size: 12px;
-}
-/* Seller and contact details on the F homepage: one compact group. The homepage's 13 px paragraph margins above are for
-   the brand and navigation lines; on the detail lines they left 28 px between every line. Lines keep their own
-   wrapping (items wrap inside a line, long values wrap anywhere); type and colour are unchanged. */
-body:has([data-concept="f"]) .footer .sellerFooter { gap: 6px; }
-body:has([data-concept="f"]) .footer .sellerFooter p, body:has([data-concept="f"]) .footer p.sellerFooter { margin: 0; }
-/* Wide screens: two columns filled top to bottom: business name, representative and number, then the mail-order
-   registration on the left; address, then phone, email and hours on the right. */
-@media (min-width: 900px) {
-  body:has([data-concept="f"]) .footer .sellerFooter {
-    grid-template-rows: auto auto; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px 48px;
-  }
-}
-/* The notice is the last block on the F homepage except on phones, where the sticky CTA bar follows it. */
-@media (min-width: 651px) {
-  body:has([data-concept="f"]) .placeholderFooter { padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
-}
-@media (max-width: 650px) {
-  .brand { font-size: 30px; }
-  body:has([data-concept="f"]) .footer { flex-direction: column; padding-top: 30px; }
-  body:has([data-concept="f"]) .mobileBar {
-    display: block; position: sticky; bottom: 0; background: var(--color-page);
-    box-sizing: border-box; min-height: calc(var(--mobile-cta-height) + env(safe-area-inset-bottom, 0px));
-    padding: 10px var(--page-inset) calc(10px + env(safe-area-inset-bottom, 0px));
-    border-top: 1px solid var(--color-border); z-index: 1;
-  }
-  /* Hidden (components/mobile-cta.tsx) while the hero cards, books or diaries are on screen, where it would cover their
-     covers and buttons. It keeps its place in the layout; while hidden it is neither focusable nor read out. */
-  body:has([data-concept="f"]) .mobileBar[data-hidden] { opacity: 0; visibility: hidden; }
-  @media (prefers-reduced-motion: no-preference) {
-    body:has([data-concept="f"]) .mobileBar { transition: opacity 160ms ease-out, visibility 160ms; }
-  }
-  .mobileBar a {
-    display: grid; place-items: center; min-height: 50px; padding: 14px 24px;
-    border: 1px solid var(--color-ink); background: var(--color-ink); color: #fff;
-    font-size: 15px; font-weight: 500; text-decoration: none;
-  }
-}
-/* Narrow screens: brand, sign-in state and a “메뉴” button; the links open as a full-width panel. */
-@media (max-width: 720px) {
-  .headerInner { display: flex; gap: 12px; }
-  .headerEnd { gap: 10px; }
-  .nav { order: 2; }
-  .menuToggle {
-    display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 6px 12px;
-    border: 1px solid #c9cdc2; background: var(--color-page); color: inherit; font: inherit; font-size: 0.9rem; cursor: pointer;
-  }
-  .menuToggle[aria-expanded="true"] { border-color: var(--color-ink); }
-  .menuIcon, .menuIcon::before, .menuIcon::after { display: block; width: 14px; height: 1.5px; background: currentColor; }
-  .menuIcon { position: relative; }
-  .menuIcon::before, .menuIcon::after { content: ''; position: absolute; left: 0; }
-  .menuIcon::before { top: -5px; }
-  .menuIcon::after { top: 5px; }
-  .navList {
-    display: none; position: absolute; top: 100%; left: 0; right: 0; z-index: 20; padding: 6px 0;
-    flex-direction: column; align-items: stretch; gap: 0; background: var(--color-page); border-bottom: 1px solid var(--color-border);
-    box-shadow: 0 8px 18px rgb(0 0 0 / 8%);
-  }
-  .navList[data-open] { display: flex; }
-  .nav .navList a { display: block; padding: 14px var(--page-inset); font-size: 16px; }
-  .nav .navList a:hover { text-decoration: none; background: var(--color-surface); }
-  /* In the open panel the current-route bar runs down the left edge. */
-  .nav .navList a[aria-current] { box-shadow: inset 3px 0 0 var(--color-accent); }
-  .nav .navList a:focus-visible { outline-offset: -2px; }
-  .loginLink { min-height: 40px; }
-}
-/* 320–360 px: brand (153 px), 로그인 and 메뉴 needed ~313 px of a 282 px row at 320 px, so the page was 2 px wider
-   than the screen and “메뉴” wrapped to two lines. A slightly smaller wordmark and tighter buttons fit the row. */
-@media (max-width: 360px) {
-  .headerInner .brand { font-size: 28px; }
-  .headerInner, .headerEnd { gap: 8px; }
-  .loginLink { padding-inline: 10px; }
-  .menuToggle { white-space: nowrap; padding-inline: 8px; gap: 6px; }
-}
 
 /* Interior previews: whole pages, readable in place, enlarge on click. */
 .lede { color: var(--color-muted); max-width: 46rem; margin: 0; }

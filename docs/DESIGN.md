@@ -3,6 +3,8 @@
 COCONENNE is the public brand. The GitHub owner remains lunalism. Do not redirect or rename the existing lunalism.com domain by assumption. The COCONENNE production URL is https://coconenne.net (DEC-036).
 
 ## Design baseline
+**Homepage and menu since DEC-090 (Preview, not released):** the creator portfolio replaces variant F, the header order and the home section order described below. Current structure: HANDOFF, session 62.
+
 C = free-trial-first onboarding; D = domestic modern editorial layout.
 E = trial-first hybrid; F = balanced side-by-side trial and workbook; G = workbook-first editorial hero.
 Owner decision DEC-024 (2026-12-11): the homepage follows the F variant in the owner-supplied LUNALISM_CD_Hybrids.html with coconenne branding. Preserve the reviewed F layout. E and G remain documented history only.

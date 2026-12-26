@@ -76,7 +76,7 @@ test('Previews: 4–6 free pages and 3–4 pages per issue, each a whole page th
 
 test('Catalog: covers and interior previews are the only product files in public assets', () => {
   // Besides covers and previews: the brand icon files and the social cards (DEC-087; tests/seo.test.ts checks them).
-  assert.deepEqual(readdirSync(join(root, 'public')).sort(), [...iconPublicPaths.map((path) => path.slice(1)), 'covers', 'og', 'previews'].sort());
+  assert.deepEqual(readdirSync(join(root, 'public')).sort(), [...iconPublicPaths.map((path) => path.slice(1)), 'covers', 'og', 'portfolio', 'previews'].sort());
   const files = readdirSync(join(root, 'public/covers')).sort();
   // Diary covers (DEC-067): page 1 of five local diary files, as images only. Korean Handwriting covers (i18n
   // Phase 1): the owner's v1.0 English-edition cover images, resized; their PDFs are not in the repository.
@@ -125,6 +125,6 @@ test('Typography: Pretendard files are the official unmodified 1.3.9 subsets and
   assert.match(license, /Reserved Font Name Pretendard/);
   assert.match(license, /SIL OPEN FONT LICENSE Version 1\.1/);
   // Font stacks live in one place; components must not hard-code system font families.
-  const css = ['app/site.module.css', 'app/concept-f.module.css', 'components/theme.ts'].map((file) => readFileSync(join(root, file), 'utf8')).join('\n');
+  const css = ['app/site.module.css', 'app/portfolio.module.css', 'components/theme.ts'].map((file) => readFileSync(join(root, file), 'utf8')).join('\n');
   assert.doesNotMatch(css, /-apple-system|BlinkMacSystemFont|system-ui|Noto Sans KR/);
 });

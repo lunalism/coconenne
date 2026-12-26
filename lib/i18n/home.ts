@@ -1,28 +1,4 @@
-// Editorial homepage content per storefront locale (i18n Phase 1): content examples, not interface strings.
-// Pure module. Korean entries are the existing approved copy, unchanged.
-import type { Locale } from './config.ts';
-
-export type Story = { glyph: string; glyphLang: 'ja' | 'ko'; label: string; title: string };
-
-/** “글씨 옆의 작은 이야기”: labelled on the page as a content example (no articles exist yet). */
-export const stories: Record<Locale, readonly Story[]> = {
-  ko: [
-    { glyph: 'き', glyphLang: 'ja', label: '글자의 모양', title: '인쇄체와 손글씨의 ‘き’는 왜 다를까요?' },
-    { glyph: '秋', glyphLang: 'ja', label: '계절의 일본어', title: '가을을 담은 일본어 한 문장' },
-    { glyph: '紙', glyphLang: 'ja', label: '연습의 시간', title: '종이와 태블릿, 어떻게 시작할까요?' },
-  ],
-  en: [
-    { glyph: 'ㄱ', glyphLang: 'ko', label: 'Letter shapes', title: 'Why does ㄱ look different in print and by hand?' },
-    { glyph: '눈', glyphLang: 'ko', label: 'Seasonal Korean', title: 'A Korean sentence for the first snow' },
-    { glyph: '글', glyphLang: 'ko', label: 'Practice time', title: 'Paper or tablet: where to begin?' },
-  ],
-  ja: [
-    { glyph: 'ㄱ', glyphLang: 'ko', label: '文字のかたち', title: '活字と手書きの「ㄱ」は、なぜ違うのでしょう？' },
-    { glyph: '눈', glyphLang: 'ko', label: '季節の韓国語', title: '初雪の日に書きたい、韓国語のひとこと' },
-    { glyph: '글', glyphLang: 'ko', label: '練習の時間', title: '紙とタブレット、どちらから始めますか？' },
-  ],
-};
-
+// Words shared by the diary pages in English and Japanese (i18n Phase 1). Pure module.
 /** Diary colour names and lengths for the English and Japanese storefronts (Korean: lib/commerce/diary.ts). */
 export const diaryWords = {
   en: {

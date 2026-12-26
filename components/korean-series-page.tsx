@@ -5,6 +5,7 @@ import { FreePdfLink } from '@/components/free-pdf-link';
 import { PreviewGallery } from '@/components/preview-gallery';
 import { FreeGuideSections } from '@/components/free-guide';
 import type { FreeGuide } from '@/lib/i18n/catalog/free-guides';
+import { StoreTabs } from '@/components/store-tabs';
 import { CoverImage, Intro } from '@/components/storefront';
 import { koreanFreeEntry, koreanFreePath, koreanMonthName, koreanSeriesEntries, koreanSeriesText, type KoreanSeriesEntry } from '@/lib/i18n/catalog/korean-series';
 import { localePath, type Locale } from '@/lib/i18n/config';
@@ -37,6 +38,7 @@ export function KoreanSeriesPage({ locale, entry, download, guide }: { locale: L
   const place = entry.issue ? (locale === 'ko' ? entry.issue.place : showcase[locale].place[entry.issue.place]) : null;
   return <Prose locale={locale}>
     <div data-edition={edition.id} data-edition-status={edition.status} data-product-page={entry.slug ?? 'korean-handwriting-free'}>
+      {free && <StoreTabs locale={locale} now="free" />}
       <Intro label={free ? c.koreanSeries.freeEyebrow : c.koreanSeries.eyebrow} title={text.title} titleLang={locale === text.titleLang ? undefined : text.titleLang}>
         {text.month ? `${text.month} · ${place}` : download ? c.koreanSeries.availableIntro : c.koreanSeries.status}
       </Intro>

@@ -4,6 +4,7 @@ import { LanguageFacts, Prose } from '@/components/catalog-bits';
 import { FreePdfLink } from '@/components/free-pdf-link';
 import { Ko } from '@/components/ko-text';
 import { PreviewGallery } from '@/components/preview-gallery';
+import { StoreTabs } from '@/components/store-tabs';
 import { CoverImage, Intro } from '@/components/storefront';
 import { freeWorkbook, megabytes } from '@/lib/catalog';
 import { freeWorkbookUrl } from '@/lib/commerce/sale';
@@ -75,6 +76,7 @@ export default async function FreeWorkbook() {
         ...(url ? [faqPage(canonical, language, guide.faq)] : []),
       ];
     }} />
+    <StoreTabs locale="ko" now="free" />
     <Intro label="무료 워크북" title={freeWorkbook.title}>
       {freeWorkbook.label}. <Ko text={url ? '로그인 없이 무료로 받을 수 있습니다.' : '로그인 없이 무료로 받을 수 있도록 배포를 준비하고 있습니다.'} />
     </Intro>
@@ -117,6 +119,7 @@ function LocalizedFree({ locale, url }: { locale: OtherLocale; url: string | nul
   const download = fill(c.free.download, { size });
   return <Prose locale={locale}>
     <div data-edition={edition.id} data-edition-status={edition.status} data-product-page="free-workbook">
+      <StoreTabs locale={locale} now="free" />
       <Intro label={c.free.eyebrow} title={copy.free.title}>{copy.free.label}. {url ? c.free.ready : c.free.preparing}</Intro>
       <div className={s.split}><div className={s.visual}><CoverImage src={freeWorkbook.cover} alt={copy.free.coverAlt} sizes="(max-width: 650px) 76vw, 330px" priority /></div>
         <div className={s.stack}>

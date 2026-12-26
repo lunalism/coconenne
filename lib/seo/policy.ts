@@ -42,6 +42,10 @@ export type SeoPage =
   /** Product page (/products/<slug>): a published catalog_sale row. Diaries are shared across languages. */
   | { kind: 'product'; slug: string; shared: boolean }
   | { kind: 'fumiune' }
+  /** Creator portfolio (DEC-090): the Mellow app, all projects, About Chris. */
+  | { kind: 'mellow' }
+  | { kind: 'projects' }
+  | { kind: 'about' }
   | { kind: 'login' };
 
 /**
@@ -65,6 +69,9 @@ export function pagePath(page: SeoPage): string {
     case 'diaries': return '/diaries';
     case 'product': return `/products/${page.slug}`;
     case 'fumiune': return '/fonts/fumiune';
+    case 'mellow': return '/apps/mellow';
+    case 'projects': return '/projects';
+    case 'about': return '/about';
     case 'login': return '/login';
   }
 }
@@ -83,6 +90,8 @@ export function registry(page: SeoPage): { audience: Record<Locale, Audience>; g
     case 'diaries': return { audience: all('primary'), group: 'diaries' };
     case 'product': return page.shared ? { audience: all('primary'), group: `product:${page.slug}` } : { audience: only(['ko']), group: null };
     case 'fumiune': return { audience: all('primary'), group: 'fumiune' };
+    // Creator portfolio (DEC-090): the same page in every language.
+    case 'mellow': case 'projects': case 'about': return { audience: all('primary'), group: page.kind };
     case 'login': return { audience: all('secondary'), group: null };
   }
 }
@@ -141,7 +150,7 @@ export function candidatePages(catalog: readonly CatalogEntry[], options: { issu
   const published = new Set(catalog.map((row) => row.slug));
   const issueSet = new Set(options.issueSlugs);
   return [
-    { kind: 'home' }, { kind: 'books' }, { kind: 'free' }, { kind: 'korean-free', downloadPublic: options.koreanFreePublic },
+    { kind: 'home' }, { kind: 'mellow' }, { kind: 'projects' }, { kind: 'about' }, { kind: 'books' }, { kind: 'free' }, { kind: 'korean-free', downloadPublic: options.koreanFreePublic },
     { kind: 'diaries' }, { kind: 'fumiune' },
     ...options.issueSlugs.map((slug): SeoPage => ({ kind: 'bimoji-issue', slug, published: published.has(slug) })),
     ...catalog.filter((row) => !issueSet.has(row.slug) && !row.slug.startsWith('korean-handwriting-'))

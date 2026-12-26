@@ -31,22 +31,15 @@
   --color-accent: #385a2a;        /* green: current route, links */
   --color-focus: #385a2a;         /* keyboard focus ring (an outline, never the current-route bar) */
 
-  /* Layout tokens: one container for header, footer, inner pages and the homepage. */
+  /* Layout tokens: the wide container for the header, the footer and the portfolio pages, and the text container of
+     the storefront pages. */
+  --page-wide: min(88%, 1380px);
   --page-max: 1184px;
   --page-gutter: 32px;
-  /* Inline inset that puts a full-width block's content on the container edges. */
-  --page-inset: max(var(--page-gutter), (100% - var(--page-max)) / 2);
-  --header-height: 74px;
-  /* Phone homepage CTA bar (site.module.css .mobileBar) without the safe-area inset: 1 px border, 10 px padding
-     above and below, a 53.25 px button. The bar is at least this tall, so the scroll padding below always clears it. */
-  --mobile-cta-height: 75px;
+  --header-height: 84px;
 }
-/* Phone homepage: the sticky “손글씨 교재 둘러보기” bar covers the bottom of the viewport. Focus moves, anchor jumps
-   and find-in-page scroll their target to end above the bar (plus a 12 px gap), not behind it. */
-@media (max-width: 650px) {
-  html:has([data-concept="f"]) { scroll-padding-bottom: calc(var(--mobile-cta-height) + env(safe-area-inset-bottom, 0px) + 12px); }
-}
-@media (max-width: 780px) { :root { --page-gutter: 19px; } }
+@media (max-width: 1100px) { :root { --page-wide: 91%; --header-height: 72px; } }
+@media (max-width: 780px) { :root { --page-gutter: 19px; --page-wide: calc(100% - 38px); } }
 html { background: var(--color-page); }
 body { margin: 0; color: var(--color-text); background: var(--color-page); font-family: var(--font-sans); font-kerning: normal; }
 /* Page frame: header, main and footer stack in a column at least one viewport tall. Main takes the spare
@@ -69,7 +62,8 @@ body > main { flex: 1 0 auto; }
 /* Korean text, and the header's "English" link, keep Pretendard on Japanese pages. English product names inside
    Japanese pages stay in Klee One (i18n Phase 2), so headings and titles read as one typeface. */
 :root:lang(ja) :is([lang|="ko"], [lang|="en"][hreflang]):not([data-specimen], [data-specimen] *) { font-family: var(--font-ui), var(--font-ko), var(--font-ja), sans-serif; word-break: keep-all; }
-:root:lang(ja) p { line-height: 1.85; }
+/* Portfolio pages set their own line heights (app/portfolio.module.css). */
+:root:lang(ja) p:where(:not([data-portfolio] *)) { line-height: 1.85; }
 b, strong { font-weight: var(--weight-strong); }
 /* Default keyboard focus ring; components with their own ring (more specific selectors) keep it. */
 :where(a, button, summary, [tabindex]):focus-visible { outline: 2px solid var(--color-focus); outline-offset: 3px; }
