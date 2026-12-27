@@ -1,3 +1,4 @@
+import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import { AccountTabs } from '@/components/account-tabs';
 import { KeepColours } from '@/components/ko-text';
@@ -7,12 +8,14 @@ import { requireCustomer } from '@/lib/auth/session';
 import { seoul, won } from '@/lib/catalog';
 import { refundReasonLabel, refundStateLabel, type RefundReason, type RefundState } from '@/lib/commerce/refunds';
 import s from '@/app/site.module.css';
+import { switchedOn } from '@/lib/site/switches';
 
 export const metadata = { title: '환불 내역' };
 
 type Row = { id: string; order_id: string; state: RefundState; reason: RefundReason; amount_krw: number; requested_at: string; completed_at: string | null };
 
 export default async function Refunds() {
+  if (!switchedOn('member_login')) notFound();
   const { supabase } = await requireCustomer('/account/refunds');
   const [refunds, orders] = await Promise.all([
     // RLS: the customer's own requests and orders only.

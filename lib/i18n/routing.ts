@@ -29,7 +29,7 @@ const bypass = [/^\/api(\/|$)/, /^\/auth(\/|$)/, /^\/_next(\/|$)/];
 /** The local commerce demo never refreshed the Supabase session (it was outside the proxy matcher). */
 const demoPath = /^\/demo(\/|$)/;
 
-export function routeRequest(pathname: string, options: { enabled: readonly Locale[]; preferred?: string | null }): RouteDecision {
+export function routeRequest(pathname: string, options: { enabled: readonly Locale[]; preferred?: string | null; closed?: readonly string[] }): RouteDecision {
   // Defensive: the proxy always receives an absolute path; anything else is passed through untouched.
   if (!pathname.startsWith('/')) return { kind: 'next', session: true };
   if (bypass.some((pattern) => pattern.test(pathname))) return { kind: 'next', session: true };
@@ -47,7 +47,7 @@ export function routeRequest(pathname: string, options: { enabled: readonly Loca
     const inner = rest.length > 1 ? rest.replace(/\/+$/, '') : rest;
     if (isTranslatedPath(inner)) return { kind: 'next', session: true };
     const section = inner.split('/')[1] ?? '';
-    const koreanOnly = koreanOnlySections.includes(section);
+    const koreanOnly = koreanOnlySections.includes(section) && !options.closed?.includes(section);
     return {
       kind: 'rewrite', route: koreanOnly ? 'korean-only' : 'unavailable',
       pathname: `/${first}/${koreanOnly ? koreanOnlySegment : unavailableSegment}${inner === '/' ? '' : inner}`, session: !demoPath.test(inner),
@@ -58,7 +58,9 @@ export function routeRequest(pathname: string, options: { enabled: readonly Loca
   if (pathname === '/' && isLocale(options.preferred) && options.preferred !== defaultLocale && options.enabled.includes(options.preferred)) {
     return { kind: 'redirect', pathname: `/${options.preferred}`, status: 307 };
   }
-  if (first !== '' && !koreanSections.includes(first)) {
+  // Sections of the preserved own shop that are closed here are unknown paths too. A Korean checkout address still reaches its
+  // page, which sends the visitor to the product.
+  if (first !== '' && (!koreanSections.includes(first) || (first !== 'checkout' && options.closed?.includes(first)))) {
     return { kind: 'rewrite', route: 'ko-unavailable', pathname: `/${defaultLocale}/${unavailableSegment}${pathname}`, session: true };
   }
   return { kind: 'rewrite', route: 'ko', pathname: `/${defaultLocale}${pathname === '/' ? '' : pathname}`, session: !demoPath.test(pathname) };

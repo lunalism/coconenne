@@ -59,20 +59,27 @@ export const studioSettingsPages = [
   { key: 'privacy', name: '개인정보·탈퇴' },
   { key: 'readiness', name: '판매 준비' },
 ] as const;
-/** What each way of selling has no use for. The pages stay reachable by address; only the menu is shorter. */
+/** What each way of selling has no use for in the menu. */
 const unusedSettings: Record<SalesMode, readonly string[]> = { commerce: [], external: ['payment-accounts', 'payments', 'notices'] };
 const unusedSections: Record<SalesMode, readonly string[]> = { commerce: ['links'], external: ['payments', 'sales'] };
 /** Sections about orders made on this site. With outside sales they form their own group, shown while such orders exist. */
 const earlierSections: readonly string[] = ['orders', 'refunds', 'downloads'];
+/** Settings that only orders made on this site need. */
+const shopSettings: readonly string[] = ['payment-accounts', 'payments', 'notices', 'holidays', 'privacy'];
+/** Studio pages of the preserved own shop: 404 while the switch shop_studio is off (requireAdmin, after it knows the operator). */
+export const isShopStudioPath = (path: string) => {
+  const [, base, section, page] = path.split(/[?#]/)[0].split('/');
+  return base === 'studio' && (section === 'settings' ? shopSettings.includes(page) : ['orders', 'refunds', 'downloads', 'payments', 'sales'].includes(section));
+};
 /** Settings tabs under `base` (/studio or /demo/studio). */
-export const settingsNavFor = (base: string, mode: SalesMode = 'commerce') => studioSettingsPages.filter(({ key }) => !unusedSettings[mode].includes(key)).map(({ key, name }) => ({ href: `${base}/settings/${key}`, name }));
+export const settingsNavFor = (base: string, mode: SalesMode = 'commerce', shop = true) => studioSettingsPages.filter(({ key }) => !unusedSettings[mode].includes(key) && (shop || !shopSettings.includes(key))).map(({ key, name }) => ({ href: `${base}/settings/${key}`, name }));
 
 /**
  * Navigation: the operations sections, then settings (current for any page under <base>/settings).
  * `base` is /studio, or /demo/studio for the local synthetic review copy (same items, never authorized by it).
  */
-export const studioNavFor = (base: string, mode: SalesMode = 'commerce') => [
-  ...studioSections.filter(({ key }) => !unusedSections[mode].includes(key)).map(({ key, name }) => {
+export const studioNavFor = (base: string, mode: SalesMode = 'commerce', shop = true) => [
+  ...studioSections.filter(({ key }) => !unusedSections[mode].includes(key) && (shop || !earlierSections.includes(key))).map(({ key, name }) => {
     const href = key ? `${base}/${key}` : base;
     return { href, name: mode === 'external' && !key ? '대시보드' : name, earlier: mode === 'external' && earlierSections.includes(key), current: (path: string) => path === href || (!!key && path.startsWith(`${href}/`)) };
   }),

@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { getSession } from '@/lib/auth/session';
 import { defaultLocale, localePath, type Locale } from '@/lib/i18n/config';
 import { messages } from '@/lib/i18n/messages';
-import { switchedOn } from '@/lib/site/switches';
+import { switchesFrom } from '@/lib/site/switches';
 import s from '@/app/site.module.css';
 
 /**
@@ -14,8 +14,10 @@ import s from '@/app/site.module.css';
  */
 export async function FooterAuth({ locale = defaultLocale }: { locale?: Locale }) {
   const shell = messages[locale].shell;
+  const on = switchesFrom();
+  if (!on.member_login) return null;
   const session = await getSession().catch(() => null);
-  if (!session && !switchedOn('visitor_login')) return null;
+  if (!session && !on.visitor_login) return null;
   if (!session) return <div className={s.footerAuth}><Link href={localePath(locale, '/login')}>{shell.login}</Link></div>;
   return <div className={s.footerAuth}>
     <form method="post" action="/auth/logout">

@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { redirect } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { closeAccount } from '@/app/[locale]/account/actions';
 import { signInWithGoogle } from '@/app/auth/actions';
 import { CloseAccountForm } from '@/components/close-account-form';
@@ -13,6 +13,7 @@ import { requireCustomer } from '@/lib/auth/session';
 import { errorCode } from '@/lib/commerce/errors';
 import { sellerInfo } from '@/lib/commerce/seller-server';
 import s from '@/app/site.module.css';
+import { switchedOn } from '@/lib/site/switches';
 
 export const metadata = { title: '회원 탈퇴' };
 
@@ -21,6 +22,7 @@ const Orders = ({ orders }: { orders: ClosureOrder[] }) => <ul>{orders.map((orde
 
 /** What closing means, what is still open, then (after a recent sign-in) the confirmation. Nothing changes by opening it. */
 export default async function CloseAccount() {
+  if (!switchedOn('member_login')) notFound();
   const { supabase, viewer } = await requireCustomer('/account/close');
   const { data, error } = await supabase.rpc('account_closure_overview');
   if (error && errorCode(error) === 'CN_ACCOUNT_CLOSED') redirect('/account/closed?state=pending');

@@ -6,8 +6,10 @@ import { seoul } from '@/lib/catalog';
 import { attemptStateLabel, isUuid } from '@/lib/commerce/labels';
 import type { AttemptRow } from '@/lib/commerce/types';
 import s from '@/app/site.module.css';
+import { switchedOn } from '@/lib/site/switches';
 
 export default async function History({ params }: { params: Promise<{ id: string }> }) {
+  if (!switchedOn('library')) notFound();
   const { id } = await params;
   if (!isUuid(id)) notFound();
   const { supabase } = await requireCustomer(`/library/${id}/history`);

@@ -5,6 +5,7 @@ import { defaultLocale, isLocale, localeCookie, pathLocale, type Locale } from '
 import { publicationSource } from '@/lib/i18n/publication';
 import { routeRequest } from '@/lib/i18n/routing';
 import { refusedOnPreview } from '@/lib/preview-settings';
+import { closedSections, switchesFrom } from '@/lib/site/switches';
 import { authCookieOptions, supabaseConfig } from '@/lib/supabase/config';
 
 /**
@@ -52,7 +53,7 @@ export async function proxy(request: NextRequest) {
 
   const preferred = request.cookies.get(localeCookie)?.value;
   const { availability, fresh } = await requestAvailability(request, preferred, settings ? supabase : null);
-  const decision = routeRequest(request.nextUrl.pathname, { enabled: availability.served, preferred });
+  const decision = routeRequest(request.nextUrl.pathname, { enabled: availability.served, preferred, closed: closedSections(switchesFrom()) });
   // While this request may see an unpublished language, no response may be stored by a shared cache: a preview
   // render must never be served to the public, nor a public page shown in place of a preview.
   const privateResponse = availability.preview.length > 0;

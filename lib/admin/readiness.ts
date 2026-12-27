@@ -39,7 +39,7 @@ export type FeatureFacts = { card: { deployment: string | null; database: boolea
 /** A row that needs nothing more from the operator. */
 export const settled = (state: ReadinessState) => state === 'done' || state === 'running' || state === 'off';
 
-export function featureRows({ seller, facts, policies, closureDeployment, features, mode = 'commerce' }: { mode?: SalesMode; seller: SellerValues | null; facts: ReadinessFacts; policies: PolicyFact[]; closureDeployment: boolean; features: FeatureFacts }): FeatureRow[] {
+export function featureRows({ seller, facts, policies, closureDeployment, features, mode = 'commerce', shop = true }: { mode?: SalesMode; shop?: boolean; seller: SellerValues | null; facts: ReadinessFacts; policies: PolicyFact[]; closureDeployment: boolean; features: FeatureFacts }): FeatureRow[] {
   const row = (name: string, blockers: (string | false | null | undefined)[], state?: FeatureRow['state']): FeatureRow => { const left = blockers.filter((item): item is string => !!item); return { name, blockers: left, state: state ?? (left.length ? 'preparing' : 'running') }; };
   const { card } = features, recorded = (key: ReadinessKey) => facts.items.find((item) => item.key === key)?.state === 'done';
   const unpublished = policies.filter((policy) => !policy.published).length;
@@ -50,7 +50,7 @@ export function featureRows({ seller, facts, policies, closureDeployment, featur
   ];
   return [
     ...(mode === 'external' ? [row('자체 주문과 결제', ['외부 판매처에서 판매'], 'off')] : own),
-    row('회원 탈퇴', [!facts.closure_enabled && '데이터베이스 스위치', !closureDeployment && '사이트 설정'], facts.closure_enabled && closureDeployment ? 'running' : 'off'),
+    ...(shop ? [row('회원 탈퇴', [!facts.closure_enabled && '데이터베이스 스위치', !closureDeployment && '사이트 설정'], facts.closure_enabled && closureDeployment ? 'running' : 'off')] : [row('회원가입과 회원 기능', ['운영자만 로그인'], 'off')]),
     row('영어 사이트', features.english === null ? ['상태를 불러오지 못함'] : [], features.english ? 'running' : features.english === null ? 'preparing' : 'off'),
     ...(mode === 'external' ? [] : [row('영어 주문·결제 화면', ['별도 작업에서 진행 중'], 'preparing')]),
     row('일본어 사이트', ['공개 보류'], 'off'),
@@ -58,7 +58,7 @@ export function featureRows({ seller, facts, policies, closureDeployment, featur
   ];
 }
 
-export function readinessGroups({ seller, facts, refunds, policies, closureDeployment, base, mode = 'commerce' }: { mode?: SalesMode;
+export function readinessGroups({ seller, facts, refunds, policies, closureDeployment, base, mode = 'commerce', shop = true }: { mode?: SalesMode; shop?: boolean;
   seller: SellerValues | null; facts: ReadinessFacts; refunds: RefundMetrics | null; policies: PolicyFact[]; closureDeployment: boolean; base: string;
 }): ReadinessGroup[] {
   const missing = seller ? missingSeller(seller) : null;
@@ -77,14 +77,15 @@ export function readinessGroups({ seller, facts, refunds, policies, closureDeplo
       ...policies.map((policy): ReadinessRow => policy.state ? { label: policy.title, source: 'checked', state: policy.state, detail: policy.detail, href: policy.href } : check(policy.title, policy.published && policy.open === 0, policy.open ? 'check' : 'todo',
         [policy.published ? null : '초안', policy.effective ? null : '시행일 없음', policy.open ? `확인 중인 항목 ${policy.open}개` : null].filter(Boolean).join(' · '))),
       recorded('policy_dates'), recorded('privacy_officer'), recorded('overseas'), recorded('sns_scope')] },
-    { title: '회원·주문', rows: [
+    // Members, orders and refunds of this site: only while its own shop is managed here.
+    ...(!shop ? [] : [{ title: '회원·주문', rows: [
       check('회원 탈퇴 기능', facts.closure_enabled && closureDeployment, 'setup', `${facts.closure_enabled ? '데이터베이스 켜짐' : '데이터베이스 꺼짐'} · ${closureDeployment ? '사이트 켜짐' : '사이트 꺼짐'}`, settings('privacy')),
       check('마무리하지 못한 탈퇴', facts.closures_unfinished === 0, 'todo', `${facts.closures_unfinished}건`, settings('privacy')),
       check('기한이 지난 환불', refunds?.overdue === 0, refunds?.overdue === undefined ? 'check' : 'todo', refunds?.overdue === undefined ? '확인할 수 없음' : `${refunds.overdue}건`, `${base}/refunds?state=overdue`),
       check('처리할 환불', !!refunds && refunds.awaiting_review + refunds.approved_waiting === 0, refunds ? 'todo' : 'check', refunds ? `${refunds.awaiting_review + refunds.approved_waiting}건` : '확인할 수 없음', `${base}/refunds`),
       check('환불 기한용 공휴일', refunds?.calendar_ready === true, 'check', '다음 해 공휴일 확인 필요', settings('holidays')),
       check('개인정보 보존기간 점검', !!facts.retention_last, 'todo', '점검한 적 없음', settings('privacy')),
-      check('구매·다운로드 안내 동의', facts.purchase_notice && facts.download_notice, 'setup', '활성화된 안내 없음', settings('notices'))] },
+      check('구매·다운로드 안내 동의', facts.purchase_notice && facts.download_notice, 'setup', '활성화된 안내 없음', settings('notices'))] }]),
     // The site's own ways to pay need nothing while it takes no orders.
     ...(mode === 'external' ? [] : [{ title: '결제', rows: [
       check('계좌이체', facts.payment_accounts > 0, 'setup', '사용 중인 입금 계좌 없음', settings('payment-accounts')),

@@ -4,7 +4,7 @@ import { SignOut } from '@/components/sign-out';
 import { settingsNavFor, studioNavFor, studioBase } from '@/lib/admin/paths';
 import { hasOrders } from '@/lib/admin/site-server';
 import type { StudioAccess } from '@/lib/auth/session';
-import { salesMode } from '@/lib/site/switches';
+import { salesMode, switchedOn } from '@/lib/site/switches';
 import s from '@/app/site.module.css';
 
 /**
@@ -18,7 +18,7 @@ export async function StudioShell({ title, description, path, access, problem, b
   title: string; description?: ReactNode; path: string; access?: StudioAccess; problem?: string;
   base?: string; badge?: string; children: ReactNode;
 }) {
-  const mode = salesMode(), all = studioNavFor(base, mode);
+  const mode = salesMode(), shop = switchedOn('shop_studio'), all = studioNavFor(base, mode, shop);
   // Earlier orders have their own group, for as long as there are any (or while that cannot be told).
   const earlier = all.filter((item) => item.earlier), nav = all.filter((item) => !item.earlier);
   const showEarlier = earlier.length > 0 && (!access || await hasOrders());
@@ -50,7 +50,7 @@ export async function StudioShell({ title, description, path, access, problem, b
         이 계정에 이 화면에서 승인하지 않은 인증 요소가 {access.unapproved_factors}개 있습니다. 직접 등록하지 않았다면 즉시 운영 설정에서 제거하세요. 해당 요소로는 운영 화면에 들어올 수 없습니다.
       </p>}
       {path.startsWith(`${base}/settings/`) && <nav aria-label="설정 메뉴" className={s.settingsTabs}><ul>
-        {settingsNavFor(base, mode).map((item) => <li key={item.href}>
+        {settingsNavFor(base, mode, shop).map((item) => <li key={item.href}>
           <Link href={item.href} aria-current={item.href === path || path.startsWith(`${item.href}/`) ? 'page' : undefined}>{item.name}</Link></li>)}
       </ul></nav>}
       {children}

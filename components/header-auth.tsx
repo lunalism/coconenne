@@ -13,8 +13,10 @@ import { defaultLocale, localePath, type Locale } from '@/lib/i18n/config';
  * name and email reach the client (no profile photo, no ids or tokens).
  */
 export async function HeaderAuth({ locale = defaultLocale }: { locale?: Locale }) {
-  const session = await getSession().catch(() => null);
   const on = switchesFrom();
+  // The creative studio has no accounts: nothing here, not even for the operator, whose sign-out is inside Studio.
+  if (!on.member_login) return null;
+  const session = await getSession().catch(() => null);
   if (!session) return on.visitor_login ? <LoginLink locale={locale} /> : null;
   const { name, email } = session.viewer;
   // While visitors have no login menu, the pages of a signed-in customer or operator are reached from here alone.

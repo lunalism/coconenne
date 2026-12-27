@@ -32,12 +32,14 @@ import { sellerInfo } from '@/lib/commerce/seller-server';
 import type { AttemptRow, ConsentRecordRow, OrderPaymentRow, OrderRow } from '@/lib/commerce/types';
 import { orderStatusOf } from '@/lib/labels';
 import s from '@/app/site.module.css';
+import { switchedOn } from '@/lib/site/switches';
 
 type Row = OrderRow & { download_attempts: Pick<AttemptRow, 'state'>[]; consent_records: ConsentRecordRow[] };
 
 export default async function Order({ params, searchParams }: {
   params: Promise<{ id: string }>; searchParams: Promise<{ error?: string; reported?: string; pay?: string }>;
 }) {
+  if (!switchedOn('library')) notFound();
   const { id } = await params;
   if (!isUuid(id)) notFound();
   const { supabase } = await requireCustomer(`/orders/${id}`);

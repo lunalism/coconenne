@@ -1,3 +1,4 @@
+import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import { AccountTabs } from '@/components/account-tabs';
 import { PolicyLinks } from '@/components/policy-links';
@@ -6,10 +7,12 @@ import { Intro } from '@/components/storefront';
 import { requireCustomer } from '@/lib/auth/session';
 import { seoul } from '@/lib/catalog';
 import s from '@/app/site.module.css';
+import { switchedOn } from '@/lib/site/switches';
 
 export const metadata = { title: '계정 설정' };
 
 export default async function Account() {
+  if (!switchedOn('member_login')) notFound();
   const { supabase, viewer } = await requireCustomer('/account');
   const { data } = await supabase.auth.getUser();
   const joined = data.user?.created_at;

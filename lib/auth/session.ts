@@ -1,8 +1,9 @@
 import 'server-only';
 import { cache } from 'react';
-import { forbidden, redirect } from 'next/navigation';
+import { forbidden, notFound, redirect } from 'next/navigation';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
-import { safeStudioPath, studioBase, studioMfaPath } from '@/lib/admin/paths';
+import { isShopStudioPath, safeStudioPath, studioBase, studioMfaPath } from '@/lib/admin/paths';
+import { switchedOn } from '@/lib/site/switches';
 import { isGoogleOAuthSession, viewerFromUser, type Viewer } from './policy';
 
 export type { Viewer };
@@ -112,6 +113,8 @@ export async function requireAdmin(returnTo = studioBase) {
   const access = await studioAccess(session.supabase);
   if (!access.granted) forbidden();
   if (access.admin !== true) redirect(`${studioMfaPath}?next=${encodeURIComponent(safeStudioPath(returnTo))}`);
+  // The own shop's pages and their actions are closed in the creative studio. Said only to a verified operator.
+  if (isShopStudioPath(returnTo) && !switchedOn('shop_studio')) notFound();
   return { ...session, access };
 }
 

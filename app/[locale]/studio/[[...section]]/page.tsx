@@ -19,7 +19,7 @@ import { policyFacts, storedPolicyFacts } from '@/lib/admin/policy-facts';
 import { siteFacts } from '@/lib/admin/site-server';
 import { missingSeller, sellerFields } from '@/lib/commerce/seller';
 import { sellerInfo } from '@/lib/commerce/seller-server';
-import { salesMode } from '@/lib/site/switches';
+import { salesMode, switchedOn } from '@/lib/site/switches';
 import { canonicalQuery, isEditSlug, listUrl, parseFilter, type ProductFilter } from '@/lib/admin/product-filters';
 import type { CategoryRow } from '@/lib/admin/products';
 import { lastPage, PAGE_SIZE, pageRows, parsePage, parseSort } from '@/lib/admin/list';
@@ -143,7 +143,7 @@ export default async function Studio({ params, searchParams }: { params: Promise
 async function ExternalHome({ supabase }: { supabase: Awaited<ReturnType<typeof requireAdmin>>['supabase'] }) {
   const [offers, site, seller, stored] = await Promise.all([supabase.rpc('studio_external_offers'), siteFacts(), sellerInfo(), supabase.rpc('studio_policies')]);
   const policies = stored.error ? policyFacts() : storedPolicyFacts(stored.data as PolicyRow[], studioBase);
-  return <StudioHome base={studioBase} site={site} offers={offers.error ? { ok: false, code: offers.error.code ?? 'unknown' } : { ok: true, data: offers.data as OffersData }}
+  return <StudioHome shop={switchedOn('shop_studio')} base={studioBase} site={site} offers={offers.error ? { ok: false, code: offers.error.code ?? 'unknown' } : { ok: true, data: offers.data as OffersData }}
     seller={seller.known ? missingSeller(seller.values).map((key) => sellerFields[key].label) : null} policies={policies.map(({ title, published }) => ({ title, published }))} />;
 }
 

@@ -1,7 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { redirect } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { requireCustomer } from '@/lib/auth/session';
 import { saleState } from '@/lib/commerce/sale';
 import { errorCode } from '@/lib/commerce/errors';
@@ -65,6 +65,7 @@ async function submitOrder(slug: string, target: string, form: FormData) {
  * outcome is stored for Studio and never shown to, or able to fail, the customer's recorded notice.
  */
 export async function reportTransfer(id: string) {
+  if (!switchedOn('library')) notFound();
   if (!isUuid(id)) redirect('/library');
   const target = `/orders/${id}`;
   const { supabase } = await requireCustomer(target);
@@ -86,6 +87,7 @@ export async function reportTransfer(id: string) {
  * since it suspends downloads. The optional note is checked with the database's limits before the call.
  */
 export async function requestRefund(id: string, form: FormData) {
+  if (!switchedOn('library')) notFound();
   if (!isUuid(id)) redirect('/library');
   const target = `/orders/${id}`;
   const { supabase } = await requireCustomer(target);

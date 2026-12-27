@@ -50,7 +50,7 @@ export const en = {
   },
   login: {
     earlier: { heading: 'Bought something here before?', lede: 'Workbooks and diaries you bought directly from coconenne are still yours to download. Sign in with the Google account you used.', note: 'You no longer need an account to use this site, and new accounts are closed.' },
-    studio: { heading: 'Operator sign-in', lede: 'Only Google accounts registered as operators can sign in here.' },
+    studio: { heading: 'Operator sign-in', lede: 'Only Google accounts registered as operators can sign in here.', closed: 'This Google account isn’t registered as an operator, so you haven’t been signed in. Please choose another account.', privacy: 'The name and email address of your Google account are used only to confirm that you’re an operator.' },
     membersClosed: 'We couldn’t find a purchase with this Google account. New accounts are closed, so you haven’t been signed in. If you used another account, please choose that one.',
     switchedOff: 'This sign-in isn’t available at the moment. For help with an earlier purchase, please use the contact details at the bottom of the page.',
     title: 'Sign in',

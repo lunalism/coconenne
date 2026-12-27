@@ -69,7 +69,7 @@ function RowActions({ row, actions }: { row: OfferRow; actions?: OfferActions })
 export type SiteResult = { ok: true; data: SiteFacts } | { ok: false; code: string };
 
 /** Studio → 대시보드 while products are sold elsewhere. */
-export function StudioHome({ base, offers, site, seller, policies }: { base: string; offers: OffersResult; site: SiteResult; seller: readonly string[] | null; policies: { title: string; published: boolean }[] | null }) {
+export function StudioHome({ base, offers, site, seller, policies, shop = true }: { shop?: boolean; base: string; offers: OffersResult; site: SiteResult; seller: readonly string[] | null; policies: { title: string; published: boolean }[] | null }) {
   const sum = offers.ok ? offerSummary(offers.data) : null, open = policies?.filter((policy) => !policy.published) ?? [];
   const cards: { title: string; value: ReactNode; detail: ReactNode; href: string; tone: string }[] = [
     { title: '공개 상품', value: site.ok ? `${site.data.products.published}개` : '확인 안 됨', detail: site.ok ? `작성 중 ${site.data.products.draft}개` : missing(site.code), href: `${base}/products`, tone: 'muted' },
@@ -80,7 +80,7 @@ export function StudioHome({ base, offers, site, seller, policies }: { base: str
   return <div className={s.studioBody} data-studio-home>
     <section className={s.studioSection} aria-labelledby="home-now"><h2 id="home-now" className={s.sectionTitle}>운영 현황</h2>
       <div className={s.homeCards}>{cards.map((card) => <article key={card.title} className={s.card} data-home-card={card.title}><h3 className={s.sectionTitle}><Link href={card.href}>{card.title}</Link></h3><p><Pill tone={card.tone}>{card.value}</Pill></p><p className={s.cellNote}>{card.detail}</p></article>)}</div></section>
-    {site.ok && site.data.earlier.orders > 0 && <section className={s.studioSection} aria-labelledby="home-earlier"><h2 id="home-earlier" className={s.sectionTitle}>기존 구매</h2>
+    {shop && site.ok && site.data.earlier.orders > 0 && <section className={s.studioSection} aria-labelledby="home-earlier"><h2 id="home-earlier" className={s.sectionTitle}>기존 구매</h2>
       <p>구매자 {site.data.earlier.buyers}명 · 결제 완료 {site.data.earlier.paid}건 · 입금 대기 {site.data.earlier.unpaid}건 · 환불 처리 중 {site.data.earlier.refunding}건 <Link href={`${base}/orders`}>주문 보기</Link></p></section>}
     <section className={s.studioSection} aria-labelledby="home-recent"><h2 id="home-recent" className={s.sectionTitle}>최근 수정</h2>
       {site.ok ? site.data.recent.length ? <ul className={s.plainList}>{site.data.recent.map((item, index) => <li key={index}><time dateTime={item.at} title={exactKst(item.at)}>{shortKst(item.at)}</time> · {auditLabel(item.kind)}</li>)}</ul> : <p className={s.meta}>아직 기록이 없습니다.</p> : <p className={s.meta}>{missing(site.code)}</p>}

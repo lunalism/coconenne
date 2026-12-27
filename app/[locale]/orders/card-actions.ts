@@ -36,6 +36,7 @@ export async function placeCardOrder(slug: string, form: FormData) {
 export type StartResult = { ok: true; transaction: string } | { ok: true; transaction: null } | { ok: false; code: string };
 /** The provider transaction of the caller's own unpaid order; the same one however often it is asked for. */
 export async function startCardPayment(order: string): Promise<StartResult> {
+  if (!switchedOn('library')) return { ok: false, code: 'CN_CARD_UNAVAILABLE' };
   const session = await getSession().catch(() => null), state = payments();
   if (!session) return { ok: false, code: 'CN_AUTH_REQUIRED' };
   if (!state.on || !isUuid(order)) return { ok: false, code: 'CN_CARD_UNAVAILABLE' };
@@ -57,6 +58,7 @@ export async function startCardPayment(order: string): Promise<StartResult> {
 
 /** After the payment window: ask the provider (at most every ten seconds per order) and return what the database now says. */
 export async function checkCardPayment(order: string): Promise<CardState | null> {
+  if (!switchedOn('library')) return null;
   const session = await getSession().catch(() => null), state = payments();
   if (!session || !isUuid(order)) return null;
   if (state.on) {

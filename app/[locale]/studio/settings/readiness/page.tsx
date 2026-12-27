@@ -12,7 +12,7 @@ import { requireAdmin } from '@/lib/auth/session';
 import { errorMessage } from '@/lib/commerce/errors';
 import { paymentsOffText } from '@/lib/payments/config';
 import { payments } from '@/lib/payments/provider';
-import { salesMode } from '@/lib/site/switches';
+import { salesMode, switchedOn } from '@/lib/site/switches';
 import { sellerInfo } from '@/lib/commerce/seller-server';
 
 export const metadata = { title: '관리자 · 판매 준비' };
@@ -32,7 +32,7 @@ export default async function StudioReadiness({ searchParams }: { searchParams: 
   const values = seller.known ? seller.values : null;
   const query = await searchParams;
   return <StudioShell title="판매 준비" path={studioReadinessPath} access={access} problem={errorMessage(query.error)} description="판매를 시작하기 전에 갖춰야 할 항목을 모았습니다.">
-    <ReadinessView saved={query.saved} features={facts.error ? [] : featureRows({ mode: salesMode(), seller: values, facts: facts.data as ReadinessFacts, policies, closureDeployment: closureEnabled(), features })} action={(key) => setReadiness.bind(null, key)} result={facts.error ? { ok: false, code: facts.error.code ?? 'unknown' } : { ok: true, data: readinessGroups({ mode: salesMode(),
+    <ReadinessView saved={query.saved} features={facts.error ? [] : featureRows({ mode: salesMode(), shop: switchedOn('shop_studio'), seller: values, facts: facts.data as ReadinessFacts, policies, closureDeployment: closureEnabled(), features })} action={(key) => setReadiness.bind(null, key)} result={facts.error ? { ok: false, code: facts.error.code ?? 'unknown' } : { ok: true, data: readinessGroups({ mode: salesMode(), shop: switchedOn('shop_studio'),
       seller: values, facts: facts.data as ReadinessFacts, refunds: refunds.error ? null : refunds.data as RefundMetrics,
       policies, closureDeployment: closureEnabled(), base: studioBase }) }} />
   </StudioShell>;

@@ -1,8 +1,10 @@
+import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import { SupportContact } from '@/components/seller-info';
 import { Intro } from '@/components/storefront';
 import { sellerInfo } from '@/lib/commerce/seller-server';
 import s from '@/app/site.module.css';
+import { switchedOn } from '@/lib/site/switches';
 
 export const metadata = { title: '회원 탈퇴 결과', robots: { index: false } };
 
@@ -14,6 +16,7 @@ const text = {
 
 /** Shown after closing. It says nothing about any account: the address alone never shows whether one was closed. */
 export default async function Closed({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+  if (!switchedOn('member_login')) notFound();
   const query = await searchParams;
   const { title, body } = text[query.state === 'pending' || query.state === 'again' ? query.state : 'done'];
   const seller = await sellerInfo();
