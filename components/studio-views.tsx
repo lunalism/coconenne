@@ -97,6 +97,7 @@ function Issue({ title }: { title: string }) {
 }
 
 /** Contextual help: a short definition behind a "?" button, without leaving the page. */
+/** A disclosure is block content: put it in a div, never inside a <p>. Browsers end the paragraph there and hydration fails (React #418). */
 export function Help({ label, children }: { label: string; children: ReactNode }) {
   return <details className={s.help}>
     <summary aria-label={`${label} 정의`} title={`${label} 정의`}>?</summary>
@@ -106,7 +107,7 @@ export function Help({ label, children }: { label: string; children: ReactNode }
 
 export function Stat({ label, value, detail, help, primary }: { label: string; value: string; detail?: ReactNode; help?: ReactNode; primary?: boolean }) {
   return <div className={s.stat} data-primary={primary ? 'true' : undefined}>
-    <p className={s.statLabel}>{label}{help && <Help label={label}>{help}</Help>}</p>
+    <div className={s.statLabel}>{label}{help && <Help label={label}>{help}</Help>}</div>
     <p className={s.statValue}>{value}</p>
     {detail && <p className={s.statDetail}>{detail}</p>}
   </div>;
@@ -851,13 +852,13 @@ function ActivityTimeline({ activity, path, params, now }: { activity: ActivityL
   }
   const { counts, rows, total, saves_since } = activity.data;
   return <>
-    <p className={s.totalsLine} data-activity-counts>
+    <div className={s.totalsLine} data-activity-counts>
       활동 <strong className={s.num}>{count(counts.events)}</strong>
       {' = '}파일 받기 요청 <strong className={s.num}>{count(counts.requests)}</strong>
       {' + '}파일 수신 완료 <strong className={s.num}>{count(counts.receipts)}</strong>
       {' + '}PDF 저장 클릭 <strong className={s.num}>{count(counts.saves)}</strong>
       <Help label="활동 기록">활동 수는 이벤트 수이며 다운로드 시도 수와 다릅니다. 파일 받기 요청 1건이 다운로드 시도 1건입니다. 파일 받기 요청과 파일 수신 완료는 서버 기록이고, PDF 저장 클릭은 고객 브라우저가 보낸 보고입니다.</Help>
-    </p>
+    </div>
     <p className={s.footnote} data-save-note>PDF 저장 클릭은 고객이 버튼을 눌렀다는 브라우저 보고일 뿐, 파일이 기기에 저장되었다는 뜻이 아닙니다. 저장 클릭은 추적 기능 배포 이후부터 기록되며 그 이전의 클릭은 남아 있지 않습니다{saves_since ? ` (첫 기록 ${kstStamp(saves_since)})` : ' (아직 기록 없음)'}.</p>
     {total === 0 ? <Empty>조건에 맞는 다운로드 활동이 없습니다.</Empty> : <>
       <div className={s.scroll}><table className={`${s.table} ${s.stackTable}`} data-activity>
@@ -909,12 +910,12 @@ export function DownloadsView({ base, range, result, products, product, sort, li
       const d = result.metrics.downloads;
       const q = result.metrics.queue;
       return <>
-        <p className={s.currentLine} data-empty={q.download_unresolved === 0 ? 'true' : undefined}>
+        <div className={s.currentLine} data-empty={q.download_unresolved === 0 ? 'true' : undefined}>
           <span className={s.scope}>현재 기준</span>
           다운로드 미해결 주문 <strong className={s.num}>{count(q.download_unresolved)}</strong>
           {q.download_unresolved > 0 && ` · 가장 오래된 마지막 시도 ${since(q.download_oldest, now)} 전`}
           <Help label="다운로드 미해결">{help.unresolved}</Help>
-        </p>
+        </div>
         <StatGroup label="선택 기간 다운로드 지표">{[
           <Stat key="total" label="다운로드 시도" value={count(d.total)} help="유료 교재의 파일 받기 요청마다 발급되는 2분짜리 1회용 시도입니다. 시도 생성 시각 기준." />,
           <Stat key="verified" primary label="파일 수신 확인" value={count(d.verified)} help={help.received} detail={`주문 ${count(d.verified_orders)}`} />,
@@ -941,13 +942,13 @@ export function DownloadsView({ base, range, result, products, product, sort, li
           ? <p className={s.note} role="status">사용자 정보와 사용자별 합계는 데이터베이스 마이그레이션 15를 적용한 뒤 표시됩니다. 아래 시도 목록은 이전 방식(사용자 없이)으로 표시합니다.</p>
           : <LoadError what="사용자별 합계" code={customers.code} />)
         : <>
-          <p className={s.totalsLine} data-download-totals>
+          <div className={s.totalsLine} data-download-totals>
             사용자 <strong className={s.num}>{customers.data.totals.customers.toLocaleString('ko-KR')}명</strong>
             {' · '}주문 <strong className={s.num}>{count(customers.data.totals.orders)}</strong>
             {' · '}다운로드 시도 <strong className={s.num}>{count(customers.data.totals.attempts)}</strong>
             {' · '}전체 파일 수신 확인 <strong className={s.num}>{count(customers.data.totals.verified)}</strong>
             <Help label="사용자별 합계">주문은 조건에 맞는 시도가 있는 서로 다른 주문 수입니다. 시도는 서버가 발급한 1회용 다운로드 시도, 수신 확인은 전체 파일의 크기·해시가 확인된 시도입니다. 받은 파일을 기기에 저장하는 ‘PDF 저장’은 시도로 세지 않습니다.</Help>
-          </p>
+          </div>
           {customers.data.total === 0 ? <Empty>조건에 맞는 사용자가 없습니다.</Empty> : <>
             <div className={s.scroll}><table className={`${s.table} ${s.stackTable}`}>
               <thead><tr><th scope="col">사용자</th><th scope="col" className={s.num}>주문</th><th scope="col" className={s.num}>시도</th>

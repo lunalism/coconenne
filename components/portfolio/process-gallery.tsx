@@ -1,10 +1,11 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Locale } from '@/lib/i18n/config';
 import { appScreens, pictures } from '@/lib/portfolio/assets';
-import { completedFilm } from '@/lib/portfolio/film';
+import { completedFilm, type Film } from '@/lib/portfolio/film';
 import { Img } from './img';
+import { taken, yields } from './mellow/playback';
 import s from '@/app/portfolio.module.css';
 
 const labels = {
@@ -13,13 +14,28 @@ const labels = {
   ja: ['手書き教材', '撮影', '編集', '完成', '初期案', '現在の案', '表紙', '練習 1', '練習 2'],
 };
 
+/** The finished film with the browser's own controls: nothing loads before play, and it stops off screen or when another film starts. */
+function Finished({ film, label }: { film: Film; label: string }) {
+  const video = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    const el = video.current!, stop = new AbortController(), pause = () => el.pause();
+    yields(el, stop.signal, pause);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); }, { signal: stop.signal });
+    const watch = new IntersectionObserver((seen) => { if (!seen.at(-1)!.isIntersecting) pause(); });
+    watch.observe(el);
+    return () => { stop.abort(); watch.disconnect(); pause(); };
+  }, []);
+  return <video ref={video} aria-label={label} muted playsInline preload="none" controls poster={film.poster} src={Object.values(film.video)[0]}
+    onPlay={(event) => taken(event.currentTarget)} />;
+}
+
 export function ProcessGallery({ locale }: { locale: Locale }) {
   const [selected, select] = useState(0);
   const [book, ...captions] = labels[locale];
   const sizes = '(max-width: 640px) 66vw, 300px';
   const steps = [
     [<Img picture={pictures['scene-kamakura']} sizes={sizes} />, <Img picture={appScreens(locale)[1]} sizes={sizes} />,
-      completedFilm ? <video aria-label={captions[2]} muted playsInline preload="none" controls poster={completedFilm.poster} src={Object.values(completedFilm.video)[0]} />
+      completedFilm ? <Finished film={completedFilm} label={captions[2]} />
         : <Img picture={appScreens(locale)[4]} sizes={sizes} />],
     ['fumiune-sa-before', 'fumiune-sa-now'].map(key => <Img key={key} picture={pictures[key as keyof typeof pictures]} alt="사" sizes={sizes} />),
     ['covers/bimoji-free-workbook', 'previews/bimoji-free-workbook-p03', 'previews/bimoji-free-workbook-p05'].map((path,i) =>

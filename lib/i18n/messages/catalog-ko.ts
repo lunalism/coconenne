@@ -140,7 +140,7 @@ export const catalogKo = {
     coversLabel: '다이어리 표지 예시',
     preparingTitle: '판매 준비 중',
     preparingText: '아직 공개한 다이어리가 없습니다. 판매를 시작한 다이어리는 이 페이지에 기간·날짜 형식별로 표시되고, 색상은 상품 안에서 고릅니다.',
-    seriesNote: '준비 중인 coconenne 다이어리 시리즈(6개월~5년, 55종)는 600×800pt 페이지의 PDF이며, PDF 안의 링크와 책갈피로 페이지 사이를 오갈 수 있습니다. 링크가 열리는 방식은 PDF를 여는 앱에 따라 다를 수 있습니다.',
+    seriesNote: 'coconenne 다이어리 시리즈(6개월~5년, 55종)는 600×800pt 페이지의 PDF이며, PDF 안의 링크와 책갈피로 페이지 사이를 오갈 수 있습니다. 링크가 열리는 방식은 PDF를 여는 앱에 따라 다를 수 있습니다.',
     howTo: '고르는 법',
     fileLanguage: '다이어리 PDF의 모든 쪽은 한국어로 쓰여 있습니다.',
     filter: '필터',

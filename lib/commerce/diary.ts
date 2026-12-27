@@ -25,7 +25,7 @@ export const diaryFormat = '디지털 다이어리 · PDF';
  * The inspected local series (session 38, docs/VALIDATION.md “Diary PDFs”): 55 files, every page 600×800 pt,
  * internal links and bookmarks. Used only in the static introductions, which describe that series by name.
  */
-export const seriesNote = '준비 중인 coconenne 다이어리 시리즈(6개월~5년, 55종)는 600×800pt 페이지의 PDF이며, PDF 안의 링크와 책갈피로 페이지 사이를 오갈 수 있습니다. 링크가 열리는 방식은 PDF를 여는 앱에 따라 다를 수 있습니다.';
+export const seriesNote = 'coconenne 다이어리 시리즈(6개월~5년, 55종)는 600×800pt 페이지의 PDF이며, PDF 안의 링크와 책갈피로 페이지 사이를 오갈 수 있습니다. 링크가 열리는 방식은 PDF를 여는 앱에 따라 다를 수 있습니다.';
 
 /**
  * Diary wording of one storefront language (i18n Phase 2). Korean (`koDiaryWords`) is the existing wording,

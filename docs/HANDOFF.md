@@ -1,4 +1,12 @@
 # Handoff
+## 2026-12-27 · Fixes from the production check (not in production)
+
+Branch `feature/portfolio-home-mellow-preview`, on top of `main`. Needs the owner's approval before merging. No migration, setting or data change.
+- Studio: `<details>` help inside `<p>` made React redraw `/studio` and `/studio/downloads` (error 418). Those lines are now `<div>`s; STUDIO-DL-01 fails on any page error.
+- Diaries are on sale, so the series note no longer says the series is being prepared (ko, en, ja).
+- When a finished film is published again, the About player stops off screen and when another film starts.
+- `supabase/checks/account_continuity_rows.sql` and `catalog_readiness_rows.sql`: read-only, counts and yes/no only. The owner runs them in the SQL Editor; neither has been run on production.
+
 ## 2026-12-27 · New travel media (DEC-094)
 
 Branch `hotfix/media-rights-audit`. `footage` in `lib/portfolio/assets.ts` now has three real clips (`scene-kamakura`, `scene-surf`, `scene-shore`) and no photograph stands in for one. The train-cab clips and the old Tokyo pictures are deleted. The new finished film is **held**: an owner decision and permissions come first; its copy in `mellow-copy.ts` still describes the earlier film and must be rewritten for the one that is published. The full rights audit is kept outside this repository.

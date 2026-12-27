@@ -732,8 +732,8 @@ test('STUDIO-UI: /studio needs grant + app-verified TOTP (aal2); enrolment windo
   await page.getByRole('navigation', { name: '운영 메뉴' }).getByRole('link', { name: '방문 분석', exact: true }).click();
   await expect(page.getByRole('heading', { name: '방문 분석', exact: true, level: 1 })).toBeVisible();
   await expect(page.locator('main').getByRole('note').filter({ hasText: '추정치' })).toContainText('거래 기록');
-  await expect(page.locator('p', { hasText: '추정 방문자' }).first().locator('xpath=following-sibling::p[1]')).toHaveText('100');
-  await expect(page.locator('p', { hasText: '무료 PDF 버튼 클릭' }).first().locator('xpath=following-sibling::p[2]')).toHaveText('다운로드 완료 아님');
+  await expect(page.locator('[class*="statLabel"]', { hasText: '추정 방문자' }).first().locator('xpath=following-sibling::p[1]')).toHaveText('100');
+  await expect(page.locator('[class*="statLabel"]', { hasText: '무료 PDF 버튼 클릭' }).first().locator('xpath=following-sibling::p[2]')).toHaveText('다운로드 완료 아님');
   const umamiCalls = (await mockState()).umamiCalls as { path: string; params: Record<string, string>; authorized: boolean }[];
   expect(umamiCalls.every((call) => call.authorized && call.params.timezone === 'Asia/Seoul')).toBe(true);
   expect(Number(umamiCalls[0].params.startAt)).toBe(Date.parse(`${shift(seoulToday, -29)}T00:00:00+09:00`));
@@ -980,8 +980,8 @@ test('STUDIO-UI: /studio needs grant + app-verified TOTP (aal2); enrolment windo
   await tab.goto('/studio/settings/security');
   await Promise.all([page, tab].map((each) => each.getByRole('region', { name: '인증 앱 교체 진행 중' }).getByRole('button', { name: '제거 다시 시도' }).click()));
   await Promise.all([page, tab].map((each) => expect(each).toHaveURL(/\/studio\/settings\/security(\?error=CN_REPLACE_(EXPIRED|NOT_FOUND))?$/)));
-  mock6 = await mockState();
-  expect(mock6.factors.map((factor: { id: string }) => factor.id)).not.toContain(oracleId);
+  // Both tabs were on this address before the click, so the address alone does not show that the removal finished.
+  await expect.poll(async () => (await mockState()).factors.map((factor: { id: string }) => factor.id)).not.toContain(oracleId);
   await tab.close();
   // The row was aged above: once removed it is past its deadline, so it expires and no enrolment is offered.
   await page.goto('/studio/settings/security');
@@ -1536,7 +1536,7 @@ test('STUDIO-REVIEW: local synthetic Studio copy covers populated, empty and err
   await page.setViewportSize({ width: 1440, height: 900 });
   // Populated: the summary's chart table matches its card total; the 7-day preset narrows the range.
   await page.goto('/demo/studio/populated');
-  const card = await page.locator('p', { hasText: '입금 확인액' }).locator('xpath=following-sibling::p[1]').first().innerText();
+  const card = await page.locator('[class*="statLabel"]', { hasText: '입금 확인액' }).locator('xpath=following-sibling::p[1]').first().innerText();
   const table = page.locator('section', { has: page.getByRole('heading', { name: '일별 입금 확인액' }) }).locator('details table');
   const cells = await table.locator('tbody td').allTextContents(); // the table sits in a closed <details>
   const sum = cells.reduce((total, text) => total + Number(text.replace(/[^\d]/g, '')), 0);
@@ -1551,7 +1551,7 @@ test('STUDIO-REVIEW: local synthetic Studio copy covers populated, empty and err
   await expect(page.getByText('가격 미정').first()).toBeVisible();
   await page.goto('/demo/studio/empty/downloads');
   await expect(page.getByText('선택 기간에 유료 교재 다운로드 시도가 없습니다.').first()).toBeVisible();
-  await expect(page.locator('p', { hasText: '수신 확인 비율' }).first().locator('xpath=following-sibling::p[1]')).toHaveText('해당 없음');
+  await expect(page.locator('[class*="statLabel"]', { hasText: '수신 확인 비율' }).first().locator('xpath=following-sibling::p[1]')).toHaveText('해당 없음');
   // Audit detail rows expand.
   await page.goto('/demo/studio/populated/audit?range=7d');
   await page.locator('tbody details summary').first().click();
@@ -1629,7 +1629,7 @@ test('STUDIO-REVIEW: local synthetic Studio copy covers populated, empty and err
   await expect(page.locator('main').getByRole('note').filter({ hasText: '추정치' })).toContainText('거래 기록');
   const views = page.locator('section', { has: page.getByRole('heading', { name: '일별 페이지뷰' }) });
   const viewCells = await views.locator('details table tbody td').allTextContents();
-  const viewTotal = Number((await page.locator('p', { hasText: '페이지뷰' }).first().locator('xpath=following-sibling::p[1]').innerText()).replace(/[^\d]/g, ''));
+  const viewTotal = Number((await page.locator('[class*="statLabel"]', { hasText: '페이지뷰' }).first().locator('xpath=following-sibling::p[1]').innerText()).replace(/[^\d]/g, ''));
   expect(viewCells.reduce((sum, text) => sum + Number(text.replace(/[^\d]/g, '')), 0)).toBe(viewTotal);
   await expect(page.getByRole('heading', { name: '방문 국가' })).toBeVisible();
   await expect(page.getByText('대한민국').first()).toBeVisible();
@@ -5586,11 +5586,19 @@ test('STUDIO-DL-01: downloads show who and how often — 사용자 column, activ
 
     // 360 px: no page overflow; the long email wraps inside its cell.
     await page.setViewportSize({ width: 360, height: 800 });
+    // The server's HTML is what React expects: a <details> inside a <p> once made it redraw these pages (error 418).
+    const broken: string[] = [];
+    page.on('pageerror', (error) => broken.push(`${page.url()} ${error.message}`));
+    for (const path of ['/studio', '/studio/orders', '/studio/products', '/studio/downloads?view=activity']) {
+      await page.goto(path);
+      await page.waitForLoadState('networkidle');
+    }
     await page.goto('/studio/downloads');
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
     const longEmail = page.locator(`[data-customer-row="${c.long.id}"]`).getByText(c.long.email);
     await expect(longEmail).toBeVisible();
     expect((await longEmail.boundingBox())!.width).toBeLessThanOrEqual(360);
+    expect(broken).toEqual([]);
 
     // A database without migration 15: the list still loads (without identities) and the totals explain why.
     await page.setViewportSize({ width: 1440, height: 900 });

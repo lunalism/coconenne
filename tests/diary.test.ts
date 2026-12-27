@@ -92,7 +92,8 @@ test('DIARY-02: product format wording never states dimensions; the series note 
   // Editable catalog details do not prove which file was uploaded, so every diary product gets the same line.
   assert.equal(diaryFormat, '디지털 다이어리 · PDF');
   assert.doesNotMatch(diaryFormat, /600|800|pt|A4/);
-  assert.match(seriesNote, /^준비 중인 coconenne 다이어리 시리즈\(6개월~5년, 55종\)는 600×800pt 페이지의 PDF/);
+  assert.match(seriesNote, /^coconenne 다이어리 시리즈\(6개월~5년, 55종\)는 600×800pt 페이지의 PDF/);
+  assert.doesNotMatch(seriesNote, /준비 중/); // the series is on sale; each product shows its own live state
   assert.doesNotMatch(seriesNote, /GoodNotes|굿노트|iPad|아이패드|검증|확인된/);
 });
 

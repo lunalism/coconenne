@@ -136,7 +136,7 @@ export const catalogEn = {
     coversLabel: 'Sample diary covers',
     preparingTitle: 'Not yet on sale',
     preparingText: 'No diaries are listed yet. Once they go on sale, they will appear here by length and date format, and you choose the colour on each product page.',
-    seriesNote: 'The coconenne diary series we are preparing (six months to five years, 55 files) comes as PDFs with 600×800 pt pages. Links and bookmarks inside the PDF take you between pages; how links open depends on the app you use.',
+    seriesNote: 'The coconenne diary series (six months to five years, 55 files) comes as PDFs with 600×800 pt pages. Links and bookmarks inside the PDF take you between pages; how links open depends on the app you use.',
     howTo: 'How to choose',
     fileLanguage: 'Every page of the diary PDFs is printed in Korean: headings, prompts, dates and weekdays, and the usage notice.',
     filter: 'Filter',
