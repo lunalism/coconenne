@@ -1,0 +1,108 @@
+// Policy pages (DEC-100): reading, contents, links, narrow screens and print. 3279 serves Korean, English and (for review) Japanese
+// against the mock; 3276 has no database, as a Preview without settings.
+import { expect, test, type Page } from '@playwright/test';
+
+const app = 'http://127.0.0.1:3279', bare = 'http://127.0.0.1:3276';
+const mock = 'http://127.0.0.1:54329';
+const slugs = ['terms', 'privacy', 'refund', 'license'] as const;
+const pages = [...slugs.map((slug) => `/${slug}`), ...slugs.map((slug) => `/en/${slug}`)];
+const overflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+test.beforeAll(async () => { await fetch(`${mock}/__control`, { method: 'POST', body: JSON.stringify({ shop: 'reset', locales: 'reset' }) }); });
+
+test('POLICY-01: eight pages, signed out, marked as drafts and kept out of search; Japanese has none', async ({ page }) => {
+  for (const path of pages) {
+    const response = await page.goto(app + path);
+    expect(response?.status(), path).toBe(200);
+    await expect(page.locator('h1')).toHaveCount(1);
+    await expect(page.locator('[data-policy-status="draft"] [role=note]').first()).toBeVisible();
+    await expect(page.locator('meta[name=robots]')).toHaveAttribute('content', /noindex/);
+    await expect(page.locator('html')).toHaveAttribute('lang', path.startsWith('/en') ? 'en' : 'ko');
+    const levels = await page.locator('main :is(h1,h2,h3)').evaluateAll((nodes) => nodes.map((node) => node.tagName));
+    expect(levels.slice(1).every((level) => level === 'H2'), path).toBe(true);
+    const ids = await page.locator('[id]').evaluateAll((nodes) => nodes.map((node) => node.id));
+    expect(new Set(ids).size, `${path}: ids`).toBe(ids.length);
+  }
+  expect((await page.goto(`${app}/ja/terms`))?.status()).toBe(404);
+  await page.goto(`${app}/ja`);
+  await expect(page.locator('footer')).toContainText('利用規約 (準備中)');
+  // An unknown or draft version id is not an address.
+  expect((await page.goto(`${app}/terms?version=zzz`))?.status()).toBe(404);
+});
+
+test('POLICY-02: contents, clause addresses, footer and language links work', async ({ page, request }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const seen = new Set<string>();
+  for (const path of pages) {
+    await page.goto(app + path);
+    const toc = page.locator('[data-policy-toc] nav').filter({ visible: true });
+    await expect(toc).toHaveCount(1);
+    const links = await toc.locator('a').evaluateAll((nodes) => nodes.map((node) => node.getAttribute('href')!));
+    expect(links.length).toBeGreaterThanOrEqual(10);
+    for (const href of links) await expect(page.locator(`main section${href}`), path + href).toHaveCount(1);
+    const last = links[links.length - 4];
+    await toc.locator(`a[href="${last}"]`).click();
+    await expect(page).toHaveURL(new RegExp(`${last}$`));
+    await expect.poll(() => page.locator(`section${last}`).evaluate((node) => { const top = node.getBoundingClientRect().top; return top > -2 && top < innerHeight; })).toBe(true);
+    for (const href of await page.locator('main a[href^="/"], footer a[href^="/"]').evaluateAll((nodes) => nodes.map((node) => node.getAttribute('href')!))) seen.add(href);
+    for (const slug of slugs) await expect(page.locator(`footer a[href="${path.startsWith('/en') ? '/en' : ''}/${slug}"]`)).toHaveCount(1);
+  }
+  for (const href of seen) {
+    const answer = await request.get(app + href, { maxRedirects: 0 });
+    expect([200, 307], href).toContain(answer.status());
+    const [path, hash] = href.split('#');
+    if (hash) expect(await (await request.get(app + path)).text(), href).toContain(`id="${hash}"`);
+  }
+  await page.goto(`${app}/refund#remedy`);
+  await page.locator('header').getByRole('link', { name: 'English' }).click();
+  await expect(page).toHaveURL(`${app}/en/refund#remedy`);
+});
+
+for (const width of [1440, 1024, 768, 390, 320]) test(`POLICY-03: readable at ${width}px without sideways scrolling`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 844 });
+  for (const path of pages) {
+    await page.goto(app + path);
+    expect(await overflow(page), path).toBe(0);
+    const clipped = await page.locator('main table').evaluateAll((nodes) => nodes.filter((node) => node.scrollWidth > node.parentElement!.clientWidth + 1).length);
+    expect(clipped, `${path}: tables`).toBe(0);
+    if (width < 1000) {
+      const folded = page.locator('[data-policy-toc] details');
+      await expect(folded).not.toHaveAttribute('open');
+      await folded.locator('summary').focus();
+      await page.keyboard.press('Enter');
+      await expect(folded.locator('a').first()).toBeVisible();
+      expect(await overflow(page), `${path}: contents open`).toBe(0);
+    }
+  }
+});
+
+test('POLICY-04: print leaves the text alone; text contrast is at least 4.5', async ({ page }) => {
+  await page.goto(`${app}/privacy`);
+  const low = await page.evaluate(() => {
+    const parse = (value: string) => (value.match(/[\d.]+/g) ?? []).map(Number);
+    const lum = ([r, g, b]: number[]) => { const f = (v: number) => { const c = v / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+    const behind = (node: Element | null): number[] => { for (let at = node; at; at = at.parentElement) { const c = parse(getComputedStyle(at).backgroundColor); if (c.length === 3 || c[3] === 1) return c; } return [255, 255, 255]; };
+    return [...document.querySelectorAll('main *')].filter((node) => [...node.childNodes].some((child) => child.nodeType === 3 && child.textContent!.trim())).filter((node) => {
+      const a = lum(parse(getComputedStyle(node).color)), b = lum(behind(node));
+      return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) < 4.5;
+    }).map((node) => node.textContent!.slice(0, 40));
+  });
+  expect(low).toEqual([]);
+  await page.emulateMedia({ media: 'print' });
+  for (const selector of ['body > header', 'body > footer', '[data-policy-toc]']) await expect(page.locator(selector)).toBeHidden();
+  await expect(page.locator('#rights')).toBeVisible();
+});
+
+test('POLICY-05: seller details come from the saved values, and are said to be missing when there are none', async ({ page }) => {
+  await page.goto(`${bare}/terms`);
+  await expect(page.locator('#operator [data-policy-seller=missing]')).toHaveCount(2);
+  await expect(page.locator('#operator')).toContainText('사업자 정보를 불러오지 못했습니다');
+});
+
+test('POLICY-06: a link from the middle of a page opens the policy at its top, and back returns', async ({ page }) => {
+  await page.goto(`${app}/free-workbook`);
+  await page.locator('[data-policy-links] a[href="/license"]').first().click();
+  await expect(page).toHaveURL(`${app}/license`);
+  await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
+  await page.goBack();
+  await expect(page).toHaveURL(`${app}/free-workbook`);
+});

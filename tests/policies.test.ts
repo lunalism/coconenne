@@ -1,0 +1,83 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import { isTranslatedPath, koreanSections } from '../lib/i18n/config.ts';
+import { currentPolicy, isPolicyLocale, policies, policyByVersion, policyLocales, policySlugs, unsettled, type PolicyVersion } from '../lib/policies/index.ts';
+import { paymentChannels } from '../lib/policies/payment-channels.ts';
+import type { Block, PolicyText } from '../lib/policies/types.ts';
+import { decide } from '../lib/seo/policy.ts';
+
+const strings = (block: Block): string[] => typeof block === 'string' ? [block] : 'list' in block ? [...block.list] : 'steps' in block ? [...block.steps]
+  : 'rows' in block ? [block.label, ...block.head, ...block.rows.flat()] : [];
+const all = (text: PolicyText) => [text.title, text.description, ...text.summary, ...text.clauses.flatMap((clause) => [clause.title, ...clause.body.flatMap(strings)])];
+const shape = (block: Block) => typeof block === 'string' ? 'p' : 'list' in block ? `ul${block.list.length}` : 'steps' in block ? `ol${block.steps.length}`
+  : 'rows' in block ? `table${block.head.length}x${block.rows.length}` : `seller-${block.seller}`;
+const versions = policySlugs.flatMap((slug) => policies[slug].map((entry) => [slug, entry] as const));
+
+test('policies: Korean and English have the same clauses in the same order, with the same blocks', () => {
+  for (const [slug, entry] of versions) {
+    const { ko, en } = entry.text;
+    assert.deepEqual(en.clauses.map(({ id }) => id), ko.clauses.map(({ id }) => id), slug);
+    ko.clauses.forEach((clause, n) => assert.deepEqual(en.clauses[n].body.map(shape), clause.body.map(shape), `${slug}#${clause.id}`));
+    assert.equal(new Set(ko.clauses.map(({ id }) => id)).size, ko.clauses.length);
+    assert.equal(en.summary.length, ko.summary.length);
+    for (const clause of ko.clauses) assert.match(clause.id, /^(?!history$|main$|seller$)[a-z]+(-[a-z]+)*$/);
+  }
+  assert.equal(policies.terms[0].text.ko.clauses.length, 22);
+});
+
+test('policies: every link leads to a page or clause that exists', () => {
+  for (const [slug, entry] of versions) for (const locale of policyLocales) for (const text of all(entry.text[locale]))
+    for (const [, , target] of text.matchAll(/\[([^\]]+)\]\(([^)\s]+)\)/g)) {
+      if (target.startsWith('https://')) continue;
+      const [path, hash] = target.split('#');
+      const other = path ? policySlugs.find((candidate) => `/${candidate}` === path) : slug;
+      if (!other) { assert.ok(isTranslatedPath(path), `${slug}: ${target}`); continue; }
+      if (hash) assert.ok(policies[other][0].text[locale].clauses.some(({ id }) => id === hash), `${slug}: ${target}`);
+    }
+});
+
+test('policies: drafts never reach production; a published version needs an effective date and settled facts', () => {
+  const production = { VERCEL_ENV: 'production' };
+  const draft = policies.refund[0];
+  const make = (over: Partial<PolicyVersion>) => ({ ...draft, ...over });
+  assert.equal(currentPolicy('refund', production, [make({ status: 'draft' })]), null);
+  assert.equal(currentPolicy('refund', production, [make({ status: 'published', effective: null })]), null);
+  const live = make({ version: 'a', status: 'published', effective: '2027-01-10' });
+  assert.equal(currentPolicy('refund', production, [make({ status: 'draft' }), live])?.version, 'a');
+  assert.equal(currentPolicy('refund', { VERCEL_ENV: 'preview' }, [make({ version: 'b', status: 'draft' }), live])?.version, 'b');
+  assert.equal(policyByVersion('refund', 'a', [live])?.version, 'a');
+  assert.equal(policyByVersion('refund', draft.version, [make({ status: 'draft' })]), null);
+  for (const [slug, entry] of versions) {
+    assert.match(entry.modified, /^\d{4}-\d{2}-\d{2}$/);
+    if (entry.status === 'published') {
+      assert.match(entry.effective ?? '', /^\d{4}-\d{2}-\d{2}$/, slug);
+      for (const locale of policyLocales) assert.ok(!all(entry.text[locale]).some((text) => unsettled.test(text)), `${slug} ${locale}: unsettled fact`);
+    }
+  }
+  assert.equal(new Set(versions.map(([, entry]) => entry.version)).size, versions.length);
+});
+
+test('policies: routes, languages and search', () => {
+  for (const slug of policySlugs) {
+    assert.ok(koreanSections.includes(slug) && isTranslatedPath(`/${slug}`));
+    for (const locale of ['ko', 'en'] as const) {
+      const decision = decide({ kind: 'policy', slug }, locale, { mode: 'enabled', publicLocales: ['ko', 'en'] });
+      assert.deepEqual([decision.robots.index, decision.sitemap], [false, false]);
+    }
+  }
+  assert.equal(isPolicyLocale('ja'), false);
+});
+
+test('policies: wording that must hold', () => {
+  const ko = (slug: 'terms' | 'privacy' | 'refund' | 'license') => all(policies[slug][0].text.ko).join('\n');
+  // Bank transfer is the only way to pay today; the refund policy names no other method.
+  assert.deepEqual(paymentChannels.map(({ id }) => id), ['bank-transfer']);
+  assert.match(ko('refund'), /3영업일/);
+  assert.match(ko('refund'), /받은 날부터 3개월 이내, 문제를 안 날 또는 알 수 있었던 날부터 30일 이내/);
+  assert.match(ko('refund'), /이미 받은 기록이 있다는 이유만으로 거절하지 않습니다/);
+  assert.match(ko('privacy'), /지금은 자동으로 지우는 기능이 없습니다/);
+  assert.match(ko('terms'), /지금은 사이트 안에 탈퇴 버튼이 없어/);
+  // Business details come from Studio, never from these files.
+  for (const file of ['terms', 'privacy', 'refund', 'license']) assert.doesNotMatch(readFileSync(new URL(`../lib/policies/${file}.ts`, import.meta.url), 'utf8'), /\d{3}-\d{2}-\d{5}|@(?!supabase\.com|vercel\.com)[a-z]+\.|01\d-\d{3,4}-\d{4}/);
+});

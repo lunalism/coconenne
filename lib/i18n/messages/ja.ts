@@ -13,7 +13,7 @@ export const ja = {
     languages: '言語',
     footer: {
       line: 'Chrisがつくるアプリと文字、記録の道具。', explore: '見る', store: 'ストア', info: 'ご案内', elsewhere: '外部リンク', books: '手書き練習帳', diaries: 'ダイアリー', free: '無料練習帳',
-      terms: '利用規約', privacy: 'プライバシーポリシー', refund: '返金について', contact: 'お問い合わせ', pending: '準備中',
+      terms: '利用規約', privacy: 'プライバシーポリシー', refund: '返金について', license: '利用ライセンス', contact: 'お問い合わせ', pending: '準備中',
     },
     loading: 'ページを読み込んでいます。',
   },

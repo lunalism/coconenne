@@ -16,7 +16,7 @@ export const ko = {
     languages: '언어 선택',
     footer: {
       line: 'Chris가 만드는 앱과 글자, 기록의 도구.', explore: '둘러보기', store: '스토어', info: '안내', elsewhere: '외부 링크', books: '손글씨 교재', diaries: '다이어리', free: '무료 교재',
-      terms: '이용약관', privacy: '개인정보 처리방침', refund: '환불 안내', contact: '문의', pending: '준비 중',
+      terms: '이용약관', privacy: '개인정보 처리방침', refund: '환불 정책', license: '이용 라이선스', contact: '문의', pending: '준비 중',
     },
     loading: '페이지를 불러오는 중입니다.',
   },

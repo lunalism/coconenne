@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { signInWithGoogle } from '@/app/auth/actions';
 import { GoogleSignInButton } from '@/components/google-sign-in-button';
+import { PolicyLinks } from '@/components/policy-links';
 import { googleSans } from '@/lib/google-sans';
 import { safeNextPath } from '@/lib/auth/policy';
 import { getSession } from '@/lib/auth/session';
@@ -47,6 +48,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
       {/* PRIV-01: describes verified behaviour only (what the app uses, what it never receives). Not a consent form.
           English and Japanese are translations of the same statement for preview; not separately approved notices. */}
       {ready && <p className={s.loginNotice}><span>{t.login.privacy[0]}</span> <span>{t.login.privacy[1]}</span></p>}
+      {ready && <PolicyLinks locale={locale} show={['terms', 'privacy']} />}
       <Link className={s.loginSecondary} href={localePath(locale, '/free-workbook')}>{`${t.login.secondary} `}<span aria-hidden>↗</span></Link>
       {locale === defaultLocale && demoEnabled() && <p className={s.loginMeta}>로컬 실행 중입니다. 합성 계정은 <Link href="/demo/login">데모 로그인</Link>에서 사용할 수 있습니다. 실제 계정과 연결되지 않습니다.</p>}
     </section>

@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { Ko } from '@/components/ko-text';
 import { ActionLink } from '@/components/action-link';
+import { PolicyLinks } from '@/components/policy-links';
 import { saleState } from '@/lib/commerce/sale';
 import { freeWorkbook } from '@/lib/catalog';
 import { bimojiCopy } from '@/lib/i18n/catalog/bimoji-copy';
@@ -53,12 +54,13 @@ export function LanguageFacts({ locale, learning, explanation, pdf }: { locale: 
 export async function KoreanOrder({ locale, slug, koreanPath }: { locale: Locale; slug: string; koreanPath: string }) {
   const t = catalogMessages[locale];
   const price = (await saleState()).prices.get(slug);
-  return <section className={s.note} aria-labelledby="order-in-korean" data-order-in-korean>
+  return <><section className={s.note} aria-labelledby="order-in-korean" data-order-in-korean>
     <h3 id="order-in-korean">{t.order.title}</h3>
     <p>{t.order.price}: <strong>{price === undefined ? t.common.notOnSale : priceIn(locale, price)}</strong>{price !== undefined && <> · {t.order.currency}</>}</p>
     <p>{t.order.text}</p>
     <p><ActionLink href={koreanPath} light>{t.order.link}</ActionLink></p>
-  </section>;
+  </section>
+  <PolicyLinks locale={locale} show={['refund', 'license']}>Please check the preview and the license before you buy. Once a digital product has been downloaded normally, refunds for a change of mind may be limited.</PolicyLinks></>;
 }
 
 /** Same-shape placeholder for KoreanOrder. */

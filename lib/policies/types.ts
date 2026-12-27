@@ -1,0 +1,32 @@
+// Shapes of the policy pages (terms, privacy, refund, licence). Pure module: relative imports only.
+export const policySlugs = ['terms', 'privacy', 'refund', 'license'] as const;
+export type PolicySlug = (typeof policySlugs)[number];
+/** Languages the policies are written in. Japanese joins here once a reviewed text exists; until then /ja/terms is a 404. */
+export const policyLocales = ['ko', 'en'] as const;
+export type PolicyLocale = (typeof policyLocales)[number];
+
+/**
+ * One block of a clause. A string is a paragraph; `[label](/path)` inside any text is a link (site paths, https and #anchors).
+ * `seller` prints the details saved in Studio → 판매자·고객지원, so no business detail is copied into these files.
+ */
+export type Block =
+  | string
+  | { list: readonly string[] }
+  | { steps: readonly string[] }
+  | { head: readonly string[]; rows: readonly (readonly string[])[]; label: string }
+  | { seller: 'identity' | 'contact' };
+
+export type Clause = { id: string; title: string; body: readonly Block[] };
+export type PolicyText = { title: string; description: string; summary: readonly string[]; clauses: readonly Clause[] };
+
+export type PolicyVersion = {
+  /** Unique within its policy, never reused. */
+  version: string;
+  /** draft: a review copy, never shown on the production deployment. published: approved by the owner. */
+  status: 'draft' | 'published';
+  /** The day it applies from (YYYY-MM-DD, Seoul). Null until the owner sets the real publication day. */
+  effective: string | null;
+  modified: string;
+  change: Record<PolicyLocale, string>;
+  text: Record<PolicyLocale, PolicyText>;
+};

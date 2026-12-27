@@ -198,8 +198,9 @@ test('PF-07: links and files: the App Store address, the QR code, unfinished leg
   expect(hrefs.length).toBeGreaterThanOrEqual(3);
   for (const href of hrefs) expect(href).toMatch(store);
   await expect(page.locator('figure img[src*="qr"]')).toBeVisible();
-  await expect(page.locator('footer')).toContainText('이용약관 (준비 중)');
-  await expect(page.locator('footer a', { hasText: /이용약관|개인정보|환불/ })).toHaveCount(0);
+  // Policies are linked where their drafts may be read (local, Preview); production is covered by tests/policies.test.ts.
+  await expect(page.locator('footer a', { hasText: /이용약관|개인정보|환불|라이선스/ })).toHaveCount(4);
+  await expect(page.locator('footer')).not.toContainText('준비 중)');
   const html = await (await request.get(`${app}/apps/mellow`)).text();
   const file = /\/portfolio\/scene-kamakura-540\.[0-9a-f]{8}\.mp4/.exec(html)![0];
   const part = await request.get(`${app}${file}`, { headers: { Range: 'bytes=0-1023' } });

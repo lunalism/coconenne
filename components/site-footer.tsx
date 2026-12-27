@@ -6,6 +6,7 @@ import { defaultLocale, localePath, type Locale } from '@/lib/i18n/config';
 import { freeWorkbookPath } from '@/lib/i18n/free-links';
 import { messages } from '@/lib/i18n/messages';
 import { journalVisible } from '@/lib/journal';
+import { policyPath, policyShown, policySlugs } from '@/lib/policies';
 import { github } from '@/lib/portfolio/copy';
 import s from '@/app/site.module.css';
 
@@ -13,8 +14,8 @@ import s from '@/app/site.module.css';
 export async function SiteFooter({ locale }: { locale: Locale }) {
   const { nav, footer: t } = messages[locale].shell;
   const to = (href: string) => localePath(locale, href);
-  // Terms, privacy and refund pages do not exist yet: named as not ready, never linked (DEC-090).
-  const pending = [t.terms, t.privacy, t.refund];
+  // A policy is linked once it can be read in this language and deployment (lib/policies); until then it is named as not ready.
+  const policyLabels = { terms: t.terms, privacy: t.privacy, refund: t.refund, license: t.license };
   return <footer className={s.footer}>
     <div className={s.footerTop}>
       <div>
@@ -34,7 +35,8 @@ export async function SiteFooter({ locale }: { locale: Locale }) {
         <li><Link href={to(await freeWorkbookPath(locale))}>{t.free}</Link></li><li><Link href={to('/library')}>{nav.library}</Link></li>
       </ul></div>
       <div><h2>{t.info}</h2><ul>
-        {pending.map((label) => <li key={label}>{label} <span>({t.pending})</span></li>)}
+        {policySlugs.map((slug) => <li key={slug}>{policyShown(slug, locale) ? <Link href={to(policyPath(slug))}>{policyLabels[slug]}</Link>
+          : <>{policyLabels[slug]} <span>({t.pending})</span></>}</li>)}
         <li><a href="#seller">{t.contact}</a></li>
       </ul></div>
       <div><h2>{t.elsewhere}</h2><ul><li><a href={github} target="_blank" rel="noopener">GitHub</a></li></ul></div>

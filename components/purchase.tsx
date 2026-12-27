@@ -1,6 +1,7 @@
 import { placeOrder } from '@/app/[locale]/orders/actions';
 import { CheckoutForm } from '@/components/checkout-form';
 import { ActionLink } from '@/components/action-link';
+import { PolicyLinks } from '@/components/policy-links';
 import { SellerDetails, SupportContact } from '@/components/seller-info';
 import { won } from '@/lib/catalog';
 import { purchaseState } from '@/lib/commerce/purchase-state';
@@ -35,7 +36,8 @@ export async function Purchase({ slug, title }: { slug: string; title: string })
   }
   // Keyed by product: a different product never inherits the previous form's answers or agreement.
   return <><CheckoutForm key={slug} action={placeOrder.bind(null, slug)} title={title} price={price} priceLabel={won(price)} accounts={accounts}
-    consent={{ id: consent.id, title: consent.title, body: consent.body, activatedAt: consent.activated_at }} />{sellerCard}</>;
+    consent={{ id: consent.id, title: consent.title, body: consent.body, activatedAt: consent.activated_at }}
+    policies={<PolicyLinks locale="ko" show={['refund', 'license', 'terms']}>디지털 상품은 정상 다운로드가 완료된 후 단순 변심에 따른 환불이 제한될 수 있습니다. 파일에 문제가 있거나 설명과 다르면 받은 뒤에도 환불받을 수 있습니다.</PolicyLinks>} />{sellerCard}</>;
 }
 
 export function SaleClosed({ reason }: { reason: string }) {

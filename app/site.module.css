@@ -1439,3 +1439,10 @@ a.swatchOption:hover .swatchDot { box-shadow: 0 0 0 2px #fffefb, 0 0 0 3px #9aa4
   .refundRowFacts div { grid-template-columns: 1fr; }
   .refundFilters > * { flex: 1 1 100%; }
 }
+/* Links to the policies beside the step they matter to (components/policy-links.tsx). */
+.policyLinks { font-size: 0.88rem; line-height: 1.6; color: var(--color-muted); }
+.policyLinks p { margin: 0 0 4px; }
+.policyLinks ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0 18px; }
+.policyLinks a { display: inline-block; padding-block: 5px; text-decoration: underline; text-underline-offset: 3px; }
+.loginBlock .policyLinks { margin-top: 10px; }
+.loginBlock .policyLinks ul { justify-content: center; }

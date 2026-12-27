@@ -78,3 +78,5 @@ p { line-height: 1.7; }
 /* At the moment a link's page replaces the old one (components/navigation-progress.tsx): Next.js leaves the scroll position alone when the new page's first element is already
    in view, so a short scroll (within the header's height) would survive. This padding is part of that check. */
 html[data-page-change] { scroll-padding-top: 50%; }
+/* A printed policy is the policy alone (app/policy.module.css). */
+@media print { body:has([data-policy]) > :is(header, footer) { display: none; } }

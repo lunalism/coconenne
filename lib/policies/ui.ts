@@ -1,0 +1,28 @@
+import type { SellerKey } from '../commerce/seller.ts';
+import type { PolicyLocale } from './types.ts';
+
+type Ui = {
+  draftTitle: string; draftText: string; oldText: string; oldLink: string; effective: string; modified: string; noDate: string;
+  summary: string; contents: string; history: string; others: string; noIdentity: string; noContact: string;
+  number: (n: number) => string; date: (day: string) => string; seller: Partial<Record<SellerKey, string>>;
+};
+const day = (locale: string) => (value: string) => new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(`${value}T00:00:00Z`));
+
+export const policyUi: Record<PolicyLocale, Ui> = {
+  ko: {
+    draftTitle: '검토용 초안입니다.', draftText: '아직 시행하지 않은 내용이며, 확인을 거쳐 바뀔 수 있습니다.',
+    oldText: '이전에 시행한 내용입니다.', oldLink: '지금 시행 중인 내용 보기',
+    effective: '시행일', modified: '최종 수정일', noDate: '아직 정하지 않음', summary: '핵심 요약', contents: '목차', history: '변경 이력', others: '다른 정책',
+    noIdentity: '이 화면에서는 저장된 사업자 정보를 불러오지 못했습니다.', noContact: '이 화면에서는 저장된 문의처를 불러오지 못했습니다.',
+    number: (n) => `제${n}조`, date: day('ko-KR'),
+    seller: { business_name: '상호', representative: '대표자', business_number: '사업자등록번호', mail_order_number: '통신판매업 신고번호', registration_authority: '신고 기관', address: '주소', support_email: '이메일', support_phone: '전화', support_hours: '문의 시간' },
+  },
+  en: {
+    draftTitle: 'Draft for review.', draftText: 'This isn’t in effect yet and may change once it’s been checked.',
+    oldText: 'This is an earlier version.', oldLink: 'See the current version',
+    effective: 'Effective', modified: 'Last updated', noDate: 'Not set yet', summary: 'In short', contents: 'Contents', history: 'Version history', others: 'Other policies',
+    noIdentity: 'The saved business details couldn’t be loaded here.', noContact: 'The saved contact details couldn’t be loaded here.',
+    number: (n) => `${n}.`, date: day('en-US'),
+    seller: { business_name: 'Business name', representative: 'Representative', business_number: 'Business registration number', mail_order_number: 'Mail-order business report number', registration_authority: 'Reported to', address: 'Address', support_email: 'Email', support_phone: 'Phone', support_hours: 'Support hours' },
+  },
+};

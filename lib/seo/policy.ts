@@ -46,6 +46,8 @@ export type SeoPage =
   | { kind: 'mellow' }
   | { kind: 'projects' }
   | { kind: 'about' }
+  /** Terms, privacy, refund policy and licence: the same text in Korean and English. */
+  | { kind: 'policy'; slug: 'terms' | 'privacy' | 'refund' | 'license' }
   | { kind: 'login' };
 
 /**
@@ -72,6 +74,7 @@ export function pagePath(page: SeoPage): string {
     case 'mellow': return '/apps/mellow';
     case 'projects': return '/projects';
     case 'about': return '/about';
+    case 'policy': return `/${page.slug}`;
     case 'login': return '/login';
   }
 }
@@ -92,6 +95,8 @@ export function registry(page: SeoPage): { audience: Record<Locale, Audience>; g
     case 'fumiune': return { audience: all('primary'), group: 'fumiune' };
     // Creator portfolio (DEC-090): the same page in every language.
     case 'mellow': case 'projects': case 'about': return { audience: all('primary'), group: page.kind };
+    // Reference pages, not landing pages: readable by crawlers, left out of search and the sitemap.
+    case 'policy': return { audience: all('secondary'), group: null };
     case 'login': return { audience: all('secondary'), group: null };
   }
 }

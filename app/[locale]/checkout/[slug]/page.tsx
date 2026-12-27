@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { placeCheckoutOrder } from '@/app/[locale]/orders/actions';
 import { CheckoutForm } from '@/components/checkout-form';
+import { PolicyLinks } from '@/components/policy-links';
 import { ProductCover } from '@/components/product-cover';
 import { SaleClosed, currentSellerCard } from '@/components/purchase';
 import { KeepColours } from '@/components/ko-text';
@@ -90,7 +91,8 @@ export default async function CheckoutPage({ params, searchParams }: Params & { 
           {/* Keyed by SKU and notice version: another SKU or a newly activated notice never inherits the agreement. */}
           <CheckoutForm key={`${slug}|${state.consent.id}`} layout="page" action={placeCheckoutOrder.bind(null, slug)} title={product.title}
             price={state.price} priceLabel={won(state.price)} accounts={state.accounts}
-            consent={{ id: state.consent.id, title: state.consent.title, body: state.consent.body, activatedAt: state.consent.activated_at }} />
+            consent={{ id: state.consent.id, title: state.consent.title, body: state.consent.body, activatedAt: state.consent.activated_at }}
+            policies={<PolicyLinks locale="ko" show={['refund', 'license', 'terms']}>디지털 상품은 정상 다운로드가 완료된 후 단순 변심에 따른 환불이 제한될 수 있습니다. 파일에 문제가 있거나 설명과 다르면 받은 뒤에도 환불받을 수 있습니다.</PolicyLinks>} />
           {sellerCard}
         </> : <SaleClosed reason={state.reason} />}
         <p><Link href={back}>상품으로 돌아가기</Link></p>

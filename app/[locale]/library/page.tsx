@@ -2,6 +2,7 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { KeepColours } from '@/components/ko-text';
 import { ActionLink, Intro } from '@/components/storefront';
+import { PolicyLinks } from '@/components/policy-links';
 import { SignOut } from '@/components/sign-out';
 import { requireCustomer } from '@/lib/auth/session';
 import { seoul, won } from '@/lib/catalog';
@@ -62,6 +63,7 @@ export default async function Library() {
           </div>
         </article>;
       })}
+      <PolicyLinks locale="ko" show={['refund', 'license', 'privacy']} />
       <SignOut />
     </div>
   </>;

@@ -22,6 +22,8 @@ type Props = {
    * reload never brings back an agreement.
    */
   layout?: 'inline' | 'page';
+  /** The key refund condition and the policy links, shown right above the agreement. */
+  policies?: React.ReactNode;
 };
 
 /**
@@ -30,7 +32,7 @@ type Props = {
  * payee appear on the customer's own order once it exists. The price the customer saw is sent along
  * and the database refuses the order if it changed (CN_PRICE_CHANGED). One pending submit.
  */
-export function CheckoutForm({ action, title, price, priceLabel, accounts, consent, layout = 'inline' }: Props) {
+export function CheckoutForm({ action, title, price, priceLabel, accounts, consent, layout = 'inline', policies }: Props) {
   const page = layout === 'page';
   return <form action={action} className={s.checkout} aria-labelledby="checkout-title" autoComplete={page ? 'off' : undefined}
     data-consent-version={consent.id}>
@@ -54,6 +56,7 @@ export function CheckoutForm({ action, title, price, priceLabel, accounts, conse
     <TextInput name="depositor" label="입금자명" required maxLength={40} autoComplete="name"
       description="통장에 찍힐 이름입니다. 주문자 이름과 다르면 실제로 보낼 이름을 적어 주세요." />
     {page ? <PurchaseNoticeOutline notice={consent} /> : <PurchaseNotice notice={consent} />}
+    {policies}
     <label className={s.agree}><input type="checkbox" name="agree" required /> {noticeKindInfo.purchase.agree}</label>
     <div><PendingButton pendingLabel="주문 처리 중…">{priceLabel} 주문하기</PendingButton></div>
   </form>;

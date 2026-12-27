@@ -6,6 +6,7 @@ import { reportTransfer, requestRefund } from '@/app/[locale]/orders/actions';
 import { Download } from '@/components/download';
 import { PaymentInstructions } from '@/components/payment-instructions';
 import { PendingButton } from '@/components/pending-button';
+import { PolicyLinks } from '@/components/policy-links';
 import { RefundForm } from '@/components/refund-form';
 import { RefundStatus } from '@/components/refund-status';
 import { SupportContact } from '@/components/seller-info';
@@ -121,6 +122,7 @@ export default async function Order({ params, searchParams }: {
         <p className={s.meta} data-refund-state={verified ? 'restricted' : 'open'}>{verified
           ? '전체 파일 수신이 확인되어 단순 변심에 따른 환불은 제한됩니다. 파일이 열리지 않거나 안내와 다르면 아래에서 구제를 요청할 수 있습니다.'
           : '아직 전체 파일 수신이 확인되지 않았습니다. 그 전까지는 단순 변심으로도 환불을 요청할 수 있습니다. 받기에 실패하거나 중단된 시도는 수신 확인으로 세지 않습니다.'}</p>
+        <PolicyLinks locale={locale} show={['refund', 'license']}>{!verified && '받기 전에 환불 정책과 이용 라이선스를 확인해 주세요.'}</PolicyLinks>
         {downloadConsent
           ? <Download order={order.id} endpoint="/api/downloads" fileName={`coconenne-${order.order_number}.pdf`}
             consent={{ id: downloadConsent.id, title: downloadConsent.title, body: downloadConsent.body, activatedAt: downloadConsent.activated_at }} reportSaves />
@@ -138,6 +140,7 @@ export default async function Order({ params, searchParams }: {
         </form>
       </section>}
       {order.status === 'paid' && <RefundForm action={requestRefund.bind(null, order.id)} received={verified} amount={order.price_krw} locale={locale} />}
+      {order.status === 'awaiting_payment' && <PolicyLinks locale={locale} show={['refund', 'license', 'terms']} />}
       {hasContact && <section className={s.card} aria-labelledby="support-title" data-support-card><h2 id="support-title">문의</h2>
         <p className={s.meta}>주문번호 {order.order_number}를 함께 알려 주세요. 파일이 열리지 않거나 안내와 다르면 이곳으로 문의해 주세요.</p>{contact}</section>}
       <div className={s.inline}><Link href="/library">내 서재</Link><Link href={`/library/${order.id}/history`}>다운로드 내역</Link></div>
