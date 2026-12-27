@@ -25,6 +25,16 @@ Build and deploy in one command. `netlify build` followed by `netlify deploy --n
 
 A new Free team asks for a team sign-in on every address of the project (Project configuration → Visitor access). Real visitors see nothing until that is off.
 
+## With a separate test database (2026-12-28)
+```sh
+netlify deploy --context branch-deploy --alias staging
+```
+- A deploy with `--alias` is recorded as `branch-deploy`. Its variables must be set in that context; values in `deploy-preview` are not seen, and Studio says that sign-in is not set up.
+- Variables: `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `COCONENNE_SITE_URL` (the alias address), `COCONENNE_ISOLATED_DATABASE=confirmed`, `COCONENNE_FREE_WORKBOOK_URL`. Never `COCONENNE_SERVICE`.
+- New database: revoke the automatic grants to `anon` and `authenticated` first, then the migrations in the order of HANDOFF. Supabase Auth: only Google on, Email off, redirect address of the alias. The first operator signs in once (refused), gets the grant with an open enrolment hour, enrols, then sign-ups are switched off and the hour is closed.
+- Publish English in Studio; the variable for languages is not read once a database answers.
+- Redirects: see DEC-114.
+
 ## Result, 2026-12-27
 - Project `coconenne-studio-preview`, Free, no database and no secret. Four drafts and two public deploys (30 credits by the published rate).
 - Runs on Node.js 26 with Next.js 16 through adapter 5.16.13, in `us-east-2`. From Korea every page is answered by a function there, because the pages are dynamic.

@@ -1,4 +1,13 @@
 # Handoff
+## 2026-12-28 · Netlify with a real test database and real sign-in (DEC-114 to DEC-116) — not released
+
+Same branch, not merged, nothing in production changed. A separate Supabase test project (Free, Seoul, synthetic data only) and the private Netlify deploy ran together for the first time.
+- **Found and fixed on the real host:** the product edit page redirected to itself for ever; `/samples` was a 404; the sign-in code was copied into the address after sign-in; the message after saving a sale link was lost; there was no button to start again from an earlier policy.
+- **Product texts:** titles and introductions of the 12 workbooks and the diaries in a series come from the code, as in production. Studio now says so in the edit form. Sale links, prices, sale state, covers, policies, seller details and languages change without a deploy.
+- **Sign-ups:** “Allow new users to sign up” off is not enough to rely on alone: the Email provider of a new project is on. Turn both off and check with a sign-up attempt (`signup_disabled`, `email_provider_disabled`).
+- **Languages:** with a database connected, English is open only after it is published in Studio → 설정 → 언어 관리.
+- **Speed:** from Korea the first answer takes about 0.7 to 0.9 s longer than on Vercel, because functions run in Ohio and the database is in Seoul. Another region needs a paid plan. Short caching of public pages is the free way and is not built.
+- **Next:** docs/NETLIFY.md, and the owner's decision on speed before the domain moves.
 ## 2026-12-27 · Creative studio, ready for a Netlify move (DEC-111 to DEC-113) — not released
 
 Branch `feature/creative-studio-netlify-ready` = `feature/creative-studio-external-commerce` `fe23250` + this step. Not merged into `main`, not in production; migrations 16 and 18–24 are still not applied to production.

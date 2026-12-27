@@ -205,3 +205,10 @@ Terms, privacy policy, refund policy and licence in Korean and English (`/terms`
 - A link is used only when language, cover, page count, month and price match the public page. Anything not found there is “to be confirmed”, not “unregistered”. Free workbooks stay direct downloads.
 ## DEC-113 · 2026-12-27 · Implementation; a test deploy cannot reach the real database
 - `lib/site/database-guard.ts` refuses the real database by its address on every host except the real site, Vercel previews (behind a login, read-only) and a local computer. Any other database needs `COCONENNE_ISOLATED_DATABASE=confirmed`.
+## DEC-114 · 2026-12-28 · Implementation; redirects on Netlify
+- Netlify copies the query of a request to a redirect whose target has none. A page never redirects only to drop its query there (`redirectSettles`), and the answer to the sign-in callback has a query of its own (`ownQuery`), so the one-time code is not copied. Other hosts behave as before.
+- Addresses that moved are answered in `proxy.ts` too, because Netlify asks the proxy before the redirects of `next.config.ts`.
+## DEC-115 · 2026-12-28 · Implementation; an earlier policy comes back as a new version
+- A published version is never changed. “이 글로 새 초안 만들기” copies an earlier one into a new draft, which is published as the next version. It is refused while another draft or a scheduled version exists.
+## DEC-116 · 2026-12-28 · Implementation; which product texts Studio changes
+- The reviewed texts of the built-in workbooks and diary series stay in the code; the approved pages do not change. The edit form says so. Texts of other products registered in Studio are shown as saved.
