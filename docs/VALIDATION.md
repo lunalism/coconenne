@@ -12,6 +12,20 @@ Application build/tests/browser layout/transaction races/provider delivery/real 
 Local clone synchronization: blocked by session filesystem write permissions.
 Legal compliance not certified; final terms/current requirements to be verified at launch.
 
+## 2026-12-27 Account closure, refund deadlines, seller profile, retention (DEC-101 to DEC-104)
+At `e67a849`; local, synthetic data only. Node 26.15, PostgreSQL 17, Playwright's Chromium and WebKit. Nothing ran against production.
+- Typecheck and build pass. Unit and database tests 325/325. PostgreSQL 41/41: closure against orders, deposit notices, payment confirmation, downloads and refunds (P1–P4), no deadlock.
+- Migrations 16 (after 17), 18–21 on PostgreSQL 17: existing orders, refunds and audit rows unchanged; a failed apply leaves nothing; a second run is refused; rollback gives the identical schema dump; applied again.
+- Chromium, full suite: 128 passed, 2 skipped (they need the owner's files), 1 failed. DIARY-06 failed under load (the test's own route handler) and then passed three of three alone.
+- WebKit, full suite: 116 passed, 2 skipped, 13 failed. STUDIO-LIST-01 and ANALYTICS-01 failed under load and pass alone. The other 11:
+  - Tab does not reach links and buttons in WebKit's default setting (T01, UI-05, LOGIN-01, DIARY-04, DIARY-07); a clicked link takes no focus (UI-02; opened by keyboard, focus returns); clipboard reading is refused (CHECKOUT-01).
+  - Prefetches cancelled by a navigation are reported as errors (DIARY-06, STUDIO-DL-01; the latter also fails now and then on `main`).
+  - PRODUCT-07 counts one state read fewer; the registered result is right. Probably WebKit repeats the dropped upload itself.
+  - PRODUCT-03 is a **real, small fault, not fixed**: opening a product's drawer moves the list behind it.
+- Fixed real Safari faults that `main` still has: the shelf cover on the homepage was stretched; the custom date form in Studio lay under the sidebar and could not be used.
+- New pages have no sideways scroll at 1440, 1024, 768, 390 and 320 px.
+- **Not verified:** a real Supabase Auth soft delete (the mock and the provider's documentation only), physical phones, the Preview pages (sign-in protected), any production data.
+
 ## 2026-12-27 Refund management on the current storefront (DEC-099)
 Local, synthetic data only; nothing ran against production. Node 24.24 (the project asks for 26), pnpm 11.25, Playwright 1.60. There is no lint script in this project.
 - Typecheck and build pass. Unit and database tests 304/304, with REFUND-09 (migration 16 after 17) and REFUND-10 (invisible characters).
