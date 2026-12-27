@@ -1,14 +1,14 @@
 'use server';
 
-import { revalidatePath, updateTag } from 'next/cache';
+import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { cleanLabel } from '@/lib/admin/labels';
 import { productsReturnUrl, studioBase, studioOrderPath, studioPath, studioPaymentAccountsPath, studioNoticesPath, studioSecurityPath, studioSellerPath, studioLanguagesPath, studioHolidaysPath, studioPrivacyPath, studioReadinessPath } from '@/lib/admin/paths';
 import { languageChangeRequest, languageErrorCode, type LanguageChangeState } from '@/lib/admin/languages';
 import { finishClosure } from '@/lib/account/closure-server';
 import { isReadinessKey, readinessStates } from '@/lib/admin/readiness';
+import { refreshPublic } from '@/lib/cache/refresh';
 import { requireAdmin } from '@/lib/auth/session';
-import { publicationTag } from '@/lib/i18n/publication';
 import { errorCode } from '@/lib/commerce/errors';
 import { isUuid } from '@/lib/commerce/labels';
 import { wonAmount } from '@/lib/commerce/readiness';
@@ -124,7 +124,7 @@ export async function setProductPrice(slug: string, form: FormData) {
   if (price === null) redirect(productsReturnUrl(back, { error: 'CN_PRICE_INVALID' }));
   const { error } = await supabase.rpc('studio_set_product_price', { p_slug: slug, p_price_krw: price });
   if (error) redirect(productsReturnUrl(back, { error: errorCode(error) }));
-  revalidatePath('/', 'layout');
+  refreshPublic('products');
   redirect(productsReturnUrl(back, { saved: 'price' }));
 }
 
@@ -134,7 +134,7 @@ async function accountCall(fn: string, args: Record<string, unknown>, done: stri
   const { supabase } = await requireAdmin(back);
   const { error } = await supabase.rpc(fn, args);
   if (error) redirect(`${back}?error=${errorCode(error)}`);
-  revalidatePath('/', 'layout');
+  refreshPublic();
   redirect(`${back}?saved=${done}`);
 }
 
@@ -315,7 +315,7 @@ export async function saveSellerSettings(_previous: SellerSaveState, form: FormD
   const result = data as { revision: number; changed: string[] };
   const changed = result.changed.filter((key): key is SellerKey => (sellerKeys as readonly string[]).includes(key));
   if (changed.length === 0) return { status: 'unchanged', values: parsed.values, revision: result.revision };
-  revalidatePath('/', 'layout');
+  refreshPublic('seller');
   // The save returns no time (migration 9 is applied and unchanged): read the stored instant back, and use it only
   // when it belongs to this revision (another save may have followed).
   const { data: stored } = await supabase.rpc('studio_seller_settings');
@@ -381,7 +381,7 @@ export async function activateNotice(_previous: NoticeActivateState, form: FormD
   });
   if (error) return { status: 'error', code: errorCode(error) };
   const result = data as { id: string; retired: string | null };
-  revalidatePath('/', 'layout');
+  refreshPublic();
   return { status: 'activated', id: result.id, retired: result.retired };
 }
 
@@ -404,7 +404,7 @@ export async function setLanguagePublication(_previous: LanguageChangeState, for
   const result = data as { published?: unknown; changed?: unknown };
   const published = result?.published === true;
   if (result?.changed !== true) return { status: 'unchanged', locale: request.locale, published };
-  updateTag(publicationTag);
+  refreshPublic('languages');
   return { status: 'changed', locale: request.locale, published };
 }
 

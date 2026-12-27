@@ -31,7 +31,7 @@ export const isLocale = (value: unknown): value is Locale => typeof value === 's
 export const translatedRoutes: readonly string[] = [
   '/', '/login', '/fonts/fumiune',
   // The creator portfolio (DEC-090).
-  '/apps/mellow', '/projects', '/about',
+  '/apps/mellow', '/projects', '/projects/*', '/about',
   // i18n Phase 2: the catalog.
   '/books', '/books/*', '/free-workbook', '/free-workbook/korean-handwriting', '/diaries', '/products/*',
   // Policies: written in Korean and English (lib/policies); the pages answer 404 in any other language.

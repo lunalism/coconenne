@@ -1,5 +1,5 @@
 import 'server-only';
-import { revalidatePath, updateTag } from 'next/cache';
+import { refreshPublic } from '@/lib/cache/refresh';
 import { supabaseConfig } from '@/lib/supabase/config';
 import type { CatalogEntry } from '@/lib/seo/policy';
 
@@ -35,6 +35,5 @@ export async function publishedCatalog(): Promise<CatalogEntry[]> {
  * read, see the new state on their next request. Server actions only (updateTag).
  */
 export function revalidateCatalog() {
-  revalidatePath('/', 'layout');
-  updateTag(catalogTag);
+  refreshPublic('products');
 }

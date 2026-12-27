@@ -1,0 +1,50 @@
+// Which visits are answered from stored pages (lib/cache/routes.ts), and what no stored page may hold.
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { diaryFilterPath, diaryFilterQuery, pageCacheOn, storedPage } from '../lib/cache/routes.ts';
+
+const on = { COCONENNE_PAGE_CACHE: 'on', COCONENNE_SALES_MODE: 'external' };
+const page = (locale: 'ko' | 'en' | 'ja', path: string, query = '') => storedPage(locale, path, new URLSearchParams(query));
+const root = join(import.meta.dirname, '..');
+
+test('CACHE-01: stored pages need the setting and a site on which only the operator signs in', () => {
+  assert.equal(pageCacheOn({}), false);
+  assert.equal(pageCacheOn({ ...on, COCONENNE_SALES_MODE: 'commerce' }), false);
+  assert.equal(pageCacheOn(on), true);
+  assert.equal(pageCacheOn({ ...on, COCONENNE_PAGE_CACHE: 'yes' }), false);
+});
+
+test('CACHE-02: public pages are stored per language; anything of a person or of Studio never is', () => {
+  assert.equal(page('ko', '/'), '/site-cache/ko');
+  assert.equal(page('en', '/projects/on-the-frame'), '/site-cache/en/projects/on-the-frame');
+  assert.equal(page('ko', '/products/diary-1'), '/site-cache/ko/products/diary-1');
+  for (const path of ['/studio', '/studio/login', '/studio/products', '/login', '/auth/callback', '/library', '/orders/1', '/api/media/1', '/account', '/checkout/x', '/site-cache/ko', '/books/../studio', '/books/A', '/demo/studio'])
+    assert.equal(page('ko', path), null, path);
+});
+
+test('CACHE-03: tracking parameters do not make a page of their own; an unknown one is answered per request', () => {
+  assert.equal(page('ko', '/books', 'utm_source=x&fbclid=1&_rsc=abc'), '/site-cache/ko/books');
+  for (const query of ['live=1', 'version=2', 'error=x', 'preview=1']) assert.equal(page('ko', '/terms', query), null, query);
+});
+
+test('CACHE-04: a diary filter is one stored view whatever the order of its parts, and only our own links count', () => {
+  const one = page('ko', '/diaries', 'colour=sage&duration=12'), two = page('ko', '/diaries', 'duration=12&colour=sage');
+  assert.equal(one, two);
+  assert.equal(one, '/site-cache/ko/diaries/duration-12/colour-sage');
+  assert.deepEqual(diaryFilterQuery(['duration-12', 'colour-dusty_blue']), { duration: '12', colour: 'dusty_blue' });
+  assert.equal(diaryFilterPath(new URLSearchParams('colour=../x')), null);
+  assert.equal(diaryFilterPath(new URLSearchParams('duration=12&duration=24')), null);
+});
+
+test('CACHE-05: nothing in the stored tree reads a cookie, a header or a session', () => {
+  const base = join(root, 'app/site-cache');
+  const files = readdirSync(base, { recursive: true, encoding: 'utf8' }).filter((name) => /\.tsx?$/.test(name));
+  assert.ok(files.length > 10);
+  for (const name of files) {
+    const text = readFileSync(join(base, name), 'utf8');
+    assert.doesNotMatch(text, /next\/headers|auth\/session|createSupabaseServerClient|service/, name);
+    if (/page\.tsx$/.test(name) && name !== '[edition]/missing/page.tsx') assert.match(text, /openEdition\(\)/, name);
+  }
+});

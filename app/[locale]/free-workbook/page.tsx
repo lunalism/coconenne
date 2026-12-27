@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { connection } from 'next/server';
+import { perRequest } from '@/lib/cache/render';
 import { LanguageFacts, Prose } from '@/components/catalog-bits';
 import { PolicyLinks } from '@/components/policy-links';
 import { FreePdfLink } from '@/components/free-pdf-link';
@@ -31,7 +31,7 @@ export async function generateMetadata(): Promise<Metadata> {
   if (isDefaultLocale(locale)) {
     // SEO Phase 3 (DEC-088): the approved search title and description while the download is offered (they promise
     // a no-sign-in download); before that, the earlier description. Sharing keeps the H1 as a short title.
-    await connection();
+    await perRequest();
     const guide = koreanFreeGuide;
     if (freeWorkbookUrl()) return pageMetadata({ page, title: guide.search.title, absoluteTitle: true, description: guide.search.description, card: 'bimoji-free', social: guide.social });
     return pageMetadata({ page, title: freeWorkbook.title, card: 'bimoji-free',
@@ -56,7 +56,7 @@ function DownloadButton({ url, placement, label }: { url: string; placement: 'to
  * offer the same file, with its languages stated, so nobody mistakes it for a workbook in their own language.
  */
 export default async function FreeWorkbook() {
-  await connection(); // read the delivery setting per request
+  await perRequest(); // read the delivery setting per request
   const url = freeWorkbookUrl();
   const locale = await currentLocale();
   if (!isDefaultLocale(locale)) return <LocalizedFree locale={locale} url={url} />;

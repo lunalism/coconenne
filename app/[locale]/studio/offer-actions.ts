@@ -1,10 +1,10 @@
 'use server';
 
-import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { studioBase, studioPath, studioSitePath } from '@/lib/admin/paths';
 import { defaultVariant, editionUrls, offerGroups, parseOffer, probeOffer, variantField, type OffersData } from '@/lib/admin/offers';
 import { requireAdmin } from '@/lib/auth/session';
+import { refreshPublic } from '@/lib/cache/refresh';
 import { errorCode, errorMessage } from '@/lib/commerce/errors';
 import { isUuid } from '@/lib/commerce/labels';
 import { validSlug } from '@/lib/commerce/readiness';
@@ -14,7 +14,7 @@ import { validSlug } from '@/lib/commerce/readiness';
 export type OfferSaveState = { status: 'idle' } | { status: 'saved'; count: number } | { status: 'invalid'; errors: Record<string, string> };
 const invalid = (message: string): OfferSaveState => ({ status: 'invalid', errors: { form: message } });
 type Client = Awaited<ReturnType<typeof requireAdmin>>['supabase'];
-const refresh = () => { revalidatePath(studioBase, 'layout'); revalidatePath('/', 'layout'); };
+const refresh = () => refreshPublic('offers', 'hosting');
 
 /** COCONENNE_OFFER_CHECK=off: nothing is requested from the platform and the operator confirms by eye (tests, or if it blocks servers). */
 const look: typeof probeOffer = async (platform, url) => (process.env.COCONENNE_OFFER_CHECK?.trim() === 'off' ? { result: 'unknown' } : probeOffer(platform, url));

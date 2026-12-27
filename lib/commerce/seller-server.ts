@@ -1,6 +1,7 @@
 import 'server-only';
 import { cache } from 'react';
-import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { beforeMigration, publicRead } from '@/lib/cache/read';
+import { ages, tags } from '@/lib/cache/tags';
 import { pendingSeller, publicSeller, type PendingKey, type SellerValues } from '@/lib/commerce/seller';
 
 /**
@@ -18,15 +19,14 @@ export type SellerState = { known: true; values: SellerValues; pending: readonly
  * validation as the save are returned.
  */
 export const sellerInfo = cache(async (): Promise<SellerState> => {
-  const supabase = await createSupabaseServerClient();
-  if (!supabase) return { known: false };
-  const current = await supabase.rpc('seller_public');
+  const current = await publicRead('seller_public', { tag: tags.seller, age: ages.site });
+  if (!current) return { known: false };
   if (!current.error) {
     const row = current.data as { values?: unknown; pending?: unknown } | null;
     return { known: true, values: publicSeller(row?.values), pending: pendingSeller(row?.pending) };
   }
   // A database before migration 22 has only the earlier function. Any other failure is a failed read, not an empty detail.
-  const { data, error } = ['PGRST202', '42883'].includes(current.error.code) ? await supabase.rpc('seller_info') : current;
+  const { data, error } = (beforeMigration(current.error) ? await publicRead('seller_info', { tag: tags.seller, age: ages.site }) : null) ?? current;
   if (error) {
     console.error(`Seller info query failed: ${error.code ?? 'unknown'}`);
     return { known: false };

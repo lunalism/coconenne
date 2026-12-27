@@ -1,9 +1,10 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 import { encodeForwardedPublication, forwardedPublicationHeader, loadLocaleAvailability, resolveAvailability, type LocaleAvailability, type LocalePublication } from '@/lib/i18n/availability';
-import { defaultLocale, isLocale, localeCookie, pathLocale, type Locale } from '@/lib/i18n/config';
+import { defaultLocale, isLocale, localeCookie, pathLocale, stripLocale, type Locale } from '@/lib/i18n/config';
 import { publicationSource } from '@/lib/i18n/publication';
 import { routeRequest } from '@/lib/i18n/routing';
+import { draftCookie, pageCacheOn, storedMissing, storedPage } from '@/lib/cache/routes';
 import { refusedOnPreview } from '@/lib/preview-settings';
 import { closedSections, switchesFrom } from '@/lib/site/switches';
 import { authCookieOptions, supabaseConfig } from '@/lib/supabase/config';
@@ -26,11 +27,23 @@ import { authCookieOptions, supabaseConfig } from '@/lib/supabase/config';
  * 3. Refreshes an expiring Supabase session and writes the rotated cookies, since Server Components cannot set
  *    cookies. This is not an authorization layer: pages, server actions and route handlers verify the session
  *    themselves (lib/auth/session.ts) and the database re-checks every mutation.
+ * 4. Stored pages (lib/cache/routes.ts): a plain visit to a public page is rewritten to app/site-cache, where the same page
+ *    is kept until it changes. The language check then happens when that page is made. A signed-in operator who asks for
+ *    another language, or who is looking at drafts, stays in the per-request tree.
  * 0. On a test deployment whose database is not confirmed as separate, nothing but reading (lib/preview-settings.ts).
  */
 export async function proxy(request: NextRequest) {
   if (refusedOnPreview(request.method, process.env)) {
     return new NextResponse('Preview: 저장, 주문, 환불, 탈퇴는 이 주소에서 막혀 있습니다. (Changes are off on this preview.)', { status: 403, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' } });
+  }
+  const preferred = request.cookies.get(localeCookie)?.value;
+  const stored = pageCacheOn() && (request.method === 'GET' || request.method === 'HEAD') && !request.cookies.has(draftCookie);
+  if (stored) {
+    const prefixed = pathLocale(request.nextUrl.pathname);
+    const turned = request.nextUrl.pathname === '/' && isLocale(preferred) && preferred !== defaultLocale;
+    const target = turned || (prefixed && hasSessionCookie(request)) || /^\/ko(\/|$)/.test(request.nextUrl.pathname) ? null
+      : storedPage(prefixed ?? defaultLocale, stripLocale(request.nextUrl.pathname), request.nextUrl.searchParams);
+    if (target) return toStored(request, target);
   }
   const settings = supabaseConfig();
   // Rotated session cookies, collected from every Supabase call below and written onto the final response.
@@ -51,7 +64,6 @@ export async function proxy(request: NextRequest) {
     },
   });
 
-  const preferred = request.cookies.get(localeCookie)?.value;
   const { availability, fresh } = await requestAvailability(request, preferred, settings ? supabase : null);
   const decision = routeRequest(request.nextUrl.pathname, { enabled: availability.served, preferred, closed: closedSections(switchesFrom()) });
   // While this request may see an unpublished language, no response may be stored by a shared cache: a preview
@@ -75,6 +87,7 @@ export async function proxy(request: NextRequest) {
     if (decision.status === 307) response.headers.set('Cache-Control', 'private, no-store');
     return finish(response);
   }
+  if (stored && decision.kind === 'rewrite' && decision.route === 'ko-unavailable') return toStored(request, storedMissing(defaultLocale));
   if (settings && decision.session) await supabase().auth.getClaims();
   // Internal rewrite target: the same URL (host, query) with the page-tree pathname. The forwarded request headers
   // are built after every Supabase call above, so refreshed cookies reach the page.
@@ -89,6 +102,17 @@ export async function proxy(request: NextRequest) {
     return finish(NextResponse.rewrite(rewrite, init));
   }
   return finish(NextResponse.next(init));
+}
+
+/** The stored copy of a page. Its address carries no query, so that a link with tracking parameters is not a page of its own. */
+function toStored(request: NextRequest, pathname: string) {
+  const target = new URL(request.url);
+  target.pathname = pathname;
+  const marker = target.searchParams.get('_rsc');
+  target.search = marker === null ? '' : `?_rsc=${encodeURIComponent(marker)}`;
+  const headers = new Headers(request.headers);
+  headers.delete(forwardedPublicationHeader);
+  return NextResponse.rewrite(target, { request: { headers } });
 }
 
 /** The non-default language this request asks for: its path prefix, or a saved choice on the home page. */

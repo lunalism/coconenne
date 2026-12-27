@@ -167,16 +167,8 @@ export const diaryYears = (diary: DiaryDetails) => {
   return Array.from({ length: to - diary.yearFrom + 1 }, (_, index) => diary.yearFrom! + index);
 };
 
-/** Customer diary filters (/diaries?duration=&format=&year=&colour=). Unknown values are ignored, never errors. */
-export type DiaryFilter = { duration: number | null; format: 'dated' | 'undated' | ''; year: number | null; colour: string };
-export function parseDiaryFilter(query: Record<string, string | string[] | undefined>): DiaryFilter {
-  const one = (value: string | string[] | undefined) => (typeof value === 'string' ? value : '');
-  const format = one(query.format) === 'dated' || one(query.format) === 'undated' ? one(query.format) as 'dated' | 'undated' : '';
-  const year = /^\d{4}$/.test(one(query.year)) ? Number(one(query.year)) : null;
-  const duration = /^\d{1,2}$/.test(one(query.duration)) ? Number(one(query.duration)) : null;
-  return { duration: duration && duration >= 1 && duration <= 60 ? duration : null, format,
-    year: year && year >= 2000 && year <= 2100 ? year : null, colour: one(query.colour).trim().slice(0, 40) };
-}
+export { parseDiaryFilter, type DiaryFilter } from './diary-filter.ts';
+import type { DiaryFilter } from './diary-filter.ts';
 export function matchesDiary(item: SaleItem, filter: DiaryFilter) {
   if (filter.duration !== null && item.diary.durationMonths !== filter.duration) return false;
   if (filter.format === 'dated' && item.diary.dated !== true) return false;

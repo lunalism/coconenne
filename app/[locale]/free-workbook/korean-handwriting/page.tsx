@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { connection } from 'next/server';
+import { perRequest } from '@/lib/cache/render';
 import { KoreanSeriesPage, type FreeDownload } from '@/components/korean-series-page';
 import { koreanFreeAccess, koreanFreeAvailable } from '@/lib/delivery/korean-free-workbook';
 import { pageMetadata } from '@/lib/seo/metadata';
@@ -44,7 +44,7 @@ export async function generateMetadata(): Promise<Metadata> {
  */
 export default async function KoreanFreeWorkbook() {
   if (!(await served())) notFound();
-  await connection(); // availability is read per request, never baked into a build
+  await perRequest(); // availability is read per request, never baked into a build
   const locale = await currentLocale();
   const available = locale === 'en' ? await koreanFreeAvailable() : null;
   const download: FreeDownload | undefined = available ? {

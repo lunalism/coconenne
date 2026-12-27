@@ -1,0 +1,6 @@
+import { openEdition } from '@/lib/i18n/server';
+import Page, { generateMetadata as metadata } from '@/app/[locale]/books/page';
+
+export const revalidate = 300;
+export const generateMetadata = () => metadata();
+export default async function Stored() { await openEdition(); return <Page />; }

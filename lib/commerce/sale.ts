@@ -1,5 +1,7 @@
 import 'server-only';
 import { cache } from 'react';
+import { beforeMigration, publicRead } from '@/lib/cache/read';
+import { tags } from '@/lib/cache/tags';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { freeWorkbookUrlFrom } from '@/lib/delivery/free-workbook';
 import { cardOffer, offersFor, offerView, publicOffers, type Offer, type OfferView } from '@/lib/commerce/offers';
@@ -33,17 +35,17 @@ const empty = (known: boolean): SaleState => ({ known, items: new Map(), prices:
  * list of published diaries stands in, with nothing on sale.
  */
 export const saleState = cache(async (): Promise<SaleState> => {
-  const supabase = await createSupabaseServerClient();
   const outside = salesMode() === 'external';
-  if (!supabase) return outside ? external(saleItems(staticCatalogue), null) : empty(true);
-  const [{ data, error }, offers] = await Promise.all([supabase.rpc('catalog_sale'), outside && switchedOn('external_links') ? supabase.rpc('external_sale') : null]);
+  const [products, offers] = await Promise.all([publicRead('catalog_sale', { tag: tags.catalog }), outside && switchedOn('external_links') ? publicRead('external_sale', { tag: tags.offers }) : null]);
+  if (!products) return outside ? external(saleItems(staticCatalogue), null) : empty(true);
+  const { data, error } = products;
   if (error) {
     console.error(`Sale readiness query failed: ${error.message}`);
     return empty(false);
   }
   const items = saleItems((data ?? []) as SaleRow[]);
   // Before migration 24 the checked listings answer; when the read fails nothing is offered: “판매 준비 중”, never an unchecked address.
-  const missing = offers?.error && (offers.error.code === 'PGRST202' || offers.error.code === '42883');
+  const missing = offers?.error && beforeMigration(offers.error);
   if (offers?.error && !missing) console.error(`Outside offers query failed: ${offers.error.code ?? 'unknown'}`);
   if (outside) return external(items, missing ? null : publicOffers(offers?.data));
   const prices = new Map([...items].filter(([, item]) => item.orderable).map(([slug, item]) => [slug, item.price as number]));

@@ -1,6 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { refreshPublic } from '@/lib/cache/refresh';
 import { redirect } from 'next/navigation';
 import type { MoveResult, PolicyMeta, SaveResult } from '@/lib/admin/policies';
 import { studioBase, studioPoliciesPath, studioPolicyPath, studioSellerPath } from '@/lib/admin/paths';
@@ -63,7 +64,7 @@ export async function movePolicy(id: string, revision: number, to: 'review' | 'd
   if (!isUuid(id) || !Number.isInteger(revision)) return fail('CN_POLICY_INVALID');
   const { data, error } = await gate.supabase.rpc('studio_policy_move', { p_id: id, p_revision: revision, p_to: to });
   if (error) return fail(errorCode(error));
-  revalidatePath('/', 'layout');
+  refreshPublic('policies');
   return { ok: true, state: String(data) };
 }
 
@@ -74,7 +75,7 @@ export async function publishPolicy(id: string, revision: number, publishAt: str
   if (!isUuid(id) || !Number.isInteger(revision) || (publishAt !== null && Number.isNaN(Date.parse(publishAt)))) return fail('CN_POLICY_INVALID');
   const { data, error } = await gate.supabase.rpc('studio_policy_publish', { p_id: id, p_revision: revision, p_publish_at: publishAt, p_confirmed: confirmed === true });
   if (error) return fail(errorCode(error));
-  revalidatePath('/', 'layout');
+  refreshPublic('policies');
   return { ok: true, state: (data as { state: string }).state };
 }
 
@@ -83,6 +84,6 @@ export async function savePending(form: FormData) {
   const { supabase } = await requireAdmin(studioSellerPath);
   const { error } = await supabase.rpc('studio_pending_save', { p_keys: pendingKeys.filter((key) => form.get(key) === 'on') });
   if (error) redirect(`${studioSellerPath}?error=${errorCode(error)}`);
-  revalidatePath('/', 'layout');
+  refreshPublic('policies');
   redirect(`${studioSellerPath}?saved=pending`);
 }
