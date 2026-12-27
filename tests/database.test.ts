@@ -1591,11 +1591,26 @@ test('supabase/checks/seller_settings_state.sql and seller_settings_rows.sql tel
   await before.close();
 });
 
+test('supabase/checks/compliance_state.sql tells "not applied" from "applied" for migrations 18 to 21, with both switches off', async () => {
+  const state = readFileSync(join(root, 'supabase/checks/compliance_state.sql'), 'utf8');
+  const db = new PGlite();
+  const read = async () => Object.values((await db.query<Record<string, unknown>>(state)).rows[0]);
+  await db.exec(stub);
+  for (const [index, sql] of migrations.entries()) if (migrationFiles[index] < '20261228000000') await db.exec(sql);
+  assert.deepEqual(await read(), [false, false, false, false, false, false, false, null, null, null]);
+  for (const [index, sql] of migrations.entries()) if (migrationFiles[index] >= '20261228000000') await db.exec(sql);
+  assert.deepEqual(await read(), [true, true, true, true, true, false, false, false, false, 0]);
+  await db.exec(`update private.feature_switches set enabled = true where name = 'account_closure'`);
+  assert.deepEqual((await read()).slice(7, 9), [true, false]);
+  await db.close();
+});
+
 // Synthetic seller details (TEST ONLY; not a real business, person, number or address).
 const SELLER = {
   business_name: '합성상점 코코', representative: '합성 대표자', business_number: '000-00-00001', address: '합성시 예시구 테스트로 1',
-  mail_order_number: '제0000-합성-00001호', registration_authority: '합성구청', support_phone: '02-000-0000',
-  support_email: 'help@example.test', support_hours: null, confirmation_timing: null,
+  mail_order_number: '제0000-합성-00001호', registration_authority: '합성구청', support_phone: '02-000-0001',
+  support_email: 'help@example.test', support_hours: null, confirmation_timing: null, business_name_en: 'Synthetic Shop', representative_en: null,
+  address_en: null, closed_days: null, privacy_officer: null, privacy_email: null, privacy_phone: null,
 } as Record<string, string | null>;
 
 test('SELLER-01: seller details are private settings; the public read has display fields only; operator-only validated saves audit field names, never values; nothing else changes', async () => {
@@ -1661,7 +1676,9 @@ test('SELLER-01: seller details are private settings; the public read has displa
   const current: Record<string, string | null> = { ...SELLER, support_email: 'other@example.test' };
   const invalid: [string, string][] = [
     ['business_number', '0000000001'], ['business_number', '000-00-0000'], ['business_number', '000-00-0000a'],
-    ['support_phone', '0200000000'], ['support_phone', '02-000-000'], ['support_phone', '+82-2-000-0000'], ['support_phone', 'tel:02-000-0000'],
+    ['support_phone', '0200000000'], ['support_phone', '02-000-000'], ['support_phone', '+82-2-000-0001'], ['support_phone', 'tel:02-000-0001'],
+    // A number made only of zeros is the form's example, never a real number.
+    ['support_phone', '02-000-0000'], ['support_phone', '010-0000-0000'], ['privacy_phone', '1500-0000'], ['business_name_en', '한글 상호'], ['privacy_email', 'help@'],
     ['support_email', 'help@'], ['support_email', 'a b@example.test'], ['support_email', 'help@example.test?cc=x@example.test'],
     ['support_email', 'javascript:alert(1)'], ['support_email', `${'a'.repeat(65)}@example.test`],
     ['business_name', ' 앞 공백'], ['business_name', '두  칸'], ['business_name', '줄\n바꿈'], ['business_name', 'a‮b'], ['business_name', 'a​b'],
@@ -1671,7 +1688,7 @@ test('SELLER-01: seller details are private settings; the public read has displa
   ];
   for (const [key, value] of invalid) await fails(save(staff, { ...current, [key]: value }, 4), 'CN_SELLER_INVALID');
   // Wrong shape: missing, unknown or non-string fields, or no object at all.
-  const { support_hours: _dropped, ...missing } = current;
+  const { support_hours: _dropped, ...missing } = current; // one of the ten fields every version sends
   for (const shape of [missing, { ...current, extra: 'x' }, { ...current, support_phone: 2000000 }, { ...current, address: ['x'] }, [current], 'text', null]) {
     await fails(save(staff, shape, 4), 'CN_SELLER_FIELDS');
   }
@@ -1683,7 +1700,7 @@ test('SELLER-01: seller details are private settings; the public read has displa
 
   // Korean formats accepted: 02 / mobile / area / 15xx numbers, mail-order numbers with Hangul, longer domains.
   let revision = 4;
-  for (const [key, value] of [['support_phone', '010-0000-0000'], ['support_phone', '031-000-0000'], ['support_phone', '1500-0000'],
+  for (const [key, value] of [['support_phone', '010-0000-0001'], ['support_phone', '031-000-0001'], ['support_phone', '1500-0001'], ['support_phone', '070-0000-0001'], ['support_phone', '0505-000-0001'],
     ['mail_order_number', '2026-합성테스트-0001'], ['support_email', 'help+orders@mail.example.co.kr']] as const) {
     const result = await save(staff, { ...current, [key]: value }, revision);
     revision = result.revision;
@@ -3243,7 +3260,7 @@ test('REFUND-05: Studio list, search, filters, detail and refund metrics; gross 
     (await one<ListOut>(staff, `select public.studio_refunds($1, $2::date, $3::date, $4, 0, 50)`, [state, from, to, search]));
   const open = await list('open');
   assert.equal(open.total, 3);
-  assert.deepEqual(open.counts, { requested: 1, reviewing: 1, approved: 1, rejected: 0, completed: 1, all: 4 });
+  assert.deepEqual(open.counts, { requested: 1, reviewing: 1, approved: 1, rejected: 0, completed: 1, all: 4, due_today: 0, due_next: 0, overdue: 0, needs_check: 1 });
   const bRow = open.rows.find((r) => r.state === 'reviewing')!;
   assert.deepEqual([bRow.receipts, bRow.attempts, bRow.amount_krw, bRow.paid_amount_krw, bRow.customer_note], [1, 1, 1234, 1234, 'TEST ONLY b']);
   assert.ok(bRow.first_receipt_at);
@@ -3307,7 +3324,7 @@ test('REFUND-06: transfers in progress, approval races and the request lock', as
   // Conflicting decisions: whichever commits first wins; the other is refused, never applied on top.
   const third = await customer();
   const t = await paid(third);
-  assert.equal(await one(third, `select public.request_refund($1, 'change')`, [t]), 'refund_requested');
+  assert.equal(await one(third, `select public.request_refund($1, 'remedy')`, [t]), 'refund_requested');
   const r3 = await refundId(t);
   assert.equal(await one(staff, `select public.studio_refund_reject($1, 'TEST ONLY reason', null)`, [r3]), 'rejected');
   await fails(as(staff, `select public.studio_refund_approve($1, null)`, [r3]), 'CN_REFUND_STATE');
@@ -3410,7 +3427,7 @@ test('REFUND-08: one dataset, three Studio views — queue 환불 처리 = 검�
   await one(staff, `select public.studio_refund_approve($1, null)`, [done]);
   assert.equal(await complete(done), 'completed');
   const rejected = await make();
-  await one(rejected.who, `select public.request_refund($1, 'change')`, [rejected.id]);
+  await one(rejected.who, `select public.request_refund($1, 'remedy')`, [rejected.id]);
   await one(staff, `select public.studio_refund_reject($1, 'TEST ONLY reason', null)`, [await refundId(rejected.id)]);
   const again = await make();
   await receive(again.who, again.id);
@@ -3440,7 +3457,7 @@ test('REFUND-08: one dataset, three Studio views — queue 환불 처리 = 검�
   assert.deepEqual([now.refunds.awaiting_review, now.refunds.approved_waiting], [4, 1]);
   assert.equal(now.metrics.queue.refund_requested, now.refunds.awaiting_review + now.refunds.approved_waiting, 'queue = cards');
   assert.equal(now.list.total, now.refunds.awaiting_review + now.refunds.approved_waiting, 'list 처리 중 = cards');
-  assert.deepEqual(now.list.counts, { requested: 3, reviewing: 1, approved: 1, rejected: 2, completed: 1, all: 8 });
+  assert.deepEqual(now.list.counts, { requested: 3, reviewing: 1, approved: 1, rejected: 2, completed: 1, all: 8, due_today: 0, due_next: 0, overdue: 0, needs_check: 1 });
   assert.equal(Number((await db.query<{ n: number }>(`select count(*) as n from public.orders where status = 'refund_requested'`)).rows[0].n), 5);
   // Completed: by the recorded transfer time in the KST range; gross payments keep counting the refunded order.
   assert.deepEqual([now.refunds.completed_count, now.refunds.completed_amount_krw, now.refunds.rejected_count], [1, 1234, 2]);
@@ -3481,8 +3498,9 @@ test('REFUND-09: production order — migration 16 applied after 17 gives the sa
     return rows;
   };
   const files = migrations.map((_, index) => index);
-  assert.ok(refund > 0 && refund < files.length - 1, 'a later migration exists');
-  assert.deepEqual(await shape([...files.filter((index) => index !== refund), refund]), await shape(files));
+  assert.match(migrationFiles[refund + 1], /^20261227000000/, 'migration 17, already applied in production');
+  // Production order: 1–15, 17, then 16 and everything after 17.
+  assert.deepEqual(await shape([...files.slice(0, refund), refund + 1, refund, ...files.slice(refund + 2)]), await shape(files));
 });
 
 test('REFUND-10: refund text refuses invisible and control characters, keeps line breaks, and the migration file itself contains none', async () => {
@@ -3494,5 +3512,333 @@ test('REFUND-10: refund text refuses invisible and control characters, keeps lin
     assert.equal(await valid(`가${String.fromCharCode(code)}나`), false, code.toString(16));
   }
   for (const text of ['가나다', 'line one\nline two', 'u200b x0b', '—‐ …']) assert.equal(await valid(text), true, text);
+  await db.close();
+});
+
+// ---------------------------------------------------------------------------
+// Migrations 18–21: seller profile, account closure, refund deadlines, retention (DEC-101 … DEC-104)
+// ---------------------------------------------------------------------------
+
+const switchOn = (db: PGlite, name: string, on = true) => db.query(`update private.feature_switches set enabled = $2 where name = $1`, [name, on]);
+const ACKS = ['access', 'restore', 'records'];
+type Overview = { enabled: boolean; operator: boolean; signin_recent: boolean; fingerprint: string; orders: { order_number: string; status: string; received: boolean; transfer_reported: boolean }[] };
+
+test('SELLER-02: the ten earlier fields alone still save (either deploy order); history keeps before and after for operators only', async () => {
+  const { db, as, one, operator } = await fixture();
+  const staff = await operator();
+  const ten = Object.fromEntries(Object.entries(SELLER).slice(0, 10));
+  const save = (values: unknown, revision: number) => one<{ revision: number; changed: string[] }>(staff, `select public.studio_seller_settings_save($1::jsonb, $2)`, [JSON.stringify(values), revision]);
+  await save({ ...SELLER, privacy_officer: '합성 책임자' }, 0);
+  await save({ ...ten, support_phone: '02-000-0002' }, 1);
+  const row = (await as<Record<string, string | null>>(null, 'select * from public.seller_info()'))[0];
+  assert.deepEqual([row.support_phone, row.privacy_officer, row.business_name_en], ['02-000-0002', '합성 책임자', 'Synthetic Shop'], 'fields that were not sent keep their value');
+  const history = await one<{ revision: number; changed: string[]; before: unknown; after: unknown }[]>(staff, 'select public.studio_seller_history(10)');
+  assert.deepEqual(history.map((h) => h.revision), [2, 1]);
+  assert.deepEqual([history[0].changed, history[0].before, history[0].after], [['support_phone'], { support_phone: '02-000-0001' }, { support_phone: '02-000-0002' }]);
+  await fails(as(google(reader), 'select public.studio_seller_history(10)'), 'CN_ADMIN_REQUIRED');
+  await fails(as(staff, 'select * from private.seller_history'), 'permission denied');
+  await assert.rejects(db.query('delete from private.seller_history'), /CN_IMMUTABLE|immutable/i);
+  await db.close();
+});
+
+test('CLOSE-01: closing is off by default and refused for operators, old sign-ins, missing confirmations and a changed page', async () => {
+  const { db, as, one, staff, paid, customer } = await refundFixture();
+  const me = await customer();
+  const id = await paid(me);
+  const overview = () => one<Overview>(me, 'select public.account_closure_overview()');
+  const close = (who: Claims, mark: string, acks = ACKS) => one(who, 'select public.close_account($1, $2)', [acks, mark]);
+  const first = await overview();
+  assert.deepEqual([first.enabled, first.operator, first.signin_recent, first.orders.length], [false, false, true, 1]);
+  await fails(close(me, first.fingerprint), 'CN_CLOSURE_DISABLED');
+  // No API role can turn it on.
+  await fails(as(staff, `update private.feature_switches set enabled = true`), 'permission denied');
+  await switchOn(db, 'account_closure');
+  await fails(close(me, first.fingerprint, ['access']), 'CN_CLOSURE_ACK_REQUIRED');
+  await fails(close(me, 'stale'), 'CN_CLOSURE_CHANGED');
+  // The last (or any) operator cannot close the account by accident.
+  await fails(close(staff, (await one<Overview>(staff, 'select public.account_closure_overview()')).fingerprint), 'CN_CLOSURE_OPERATOR');
+  await db.query(`update auth.sessions set created_at = now() - interval '11 minutes' where id = $1`, [me.session_id]);
+  assert.equal((await overview()).signin_recent, false);
+  await fails(close(me, first.fingerprint), 'CN_REAUTH_REQUIRED');
+  // An order that changed after the page was shown.
+  await db.query(`update auth.sessions set created_at = now() where id = $1`, [me.session_id]);
+  await one(me, `select public.request_refund($1, 'change')`, [id]);
+  await fails(close(me, first.fingerprint), 'CN_CLOSURE_CHANGED');
+  assert.equal((await db.query('select 1 from private.account_closures')).rows.length, 0);
+  await fails(as(null, `select public.close_account('{}', '')`), 'permission denied');
+  await db.close();
+});
+
+test('CLOSE-02: a buyer closes the account: every session ends, records stay, contact is kept apart, and the same Google account starts empty', async () => {
+  const { db, as, one, service, staff, paid, receive, customer, order } = await refundFixture();
+  await switchOn(db, 'account_closure');
+  const me = await customer();
+  const phone = google(String(me.sub)); // a second device
+  const received = await paid(me);
+  await receive(me, received);
+  const email = (await db.query<{ email: string }>('select email from auth.users where id = $1', [me.sub])).rows[0].email;
+  assert.equal((await as(phone, 'select id from public.orders')).length, 1);
+  const records = async () => JSON.stringify(await Promise.all(['orders', 'payment_confirmations', 'consent_records', 'download_attempts', 'order_payments']
+    .map(async (name) => (await db.query(`select * from public.${name} order by 1`)).rows)));
+  const before = await records();
+  const view = await one<Overview>(me, 'select public.account_closure_overview()');
+  const result = await one<{ state: string }>(me, 'select public.close_account($1, $2)', [ACKS, view.fingerprint]);
+  assert.equal(result.state, 'access_ended');
+  // Both devices, with tokens that are still signed and sessions that still exist: reads are empty, functions refuse.
+  for (const who of [me, phone]) {
+    assert.equal((await as(who, 'select id from public.orders')).length, 0);
+    assert.equal((await as(who, 'select id from public.download_attempts')).length, 0);
+    await fails(as(who, 'select public.issue_download($1, $2)', [received, GET]), 'CN_ACCOUNT_CLOSED');
+    await fails(as(who, `select public.request_refund($1, 'remedy')`, [received]), 'CN_ACCOUNT_CLOSED');
+    await fails(order(who), 'CN_ACCOUNT_CLOSED');
+    assert.equal(await one(who, 'select public.account_closure_state()'), 'access_ended');
+  }
+  await fails(as(me, 'select public.close_account($1, $2)', [ACKS, view.fingerprint]), 'CN_ACCOUNT_CLOSED');
+  assert.equal(await records(), before, 'transaction records are untouched');
+  assert.equal((await db.query('select 1 from public.profiles where id = $1', [me.sub])).rows.length, 0);
+  assert.deepEqual((await db.query('select email, display_name from private.closed_account_identity where user_id = $1', [me.sub])).rows, [{ email, display_name: 'TEST ONLY Refund Customer' }]);
+  // The audit row holds counts only.
+  assert.ok(!JSON.stringify((await db.query(`select detail from public.audit_events where kind like 'account_%'`)).rows).includes('@'));
+  // Step 2: claimed by the secret key only; a wrong success report is not believed; a retry finishes; repeats are harmless.
+  await fails(as(me, 'select public.account_closure_claim($1)', [me.sub]), 'permission denied');
+  assert.equal(Object.values((await service('select public.account_closure_claim($1)', [reader]))[0])[0], false, 'an open account is never handed over');
+  assert.equal(Object.values((await service('select public.account_closure_claim($1)', [me.sub]))[0])[0], true);
+  assert.equal(Object.values((await service(`select public.account_closure_finish($1, null)`, [me.sub]))[0])[0], 'access_ended');
+  assert.equal((await one<{ unfinished: number; rows: { last_error: string }[] }>(staff, 'select public.studio_closures()')).rows[0].last_error, 'not_removed');
+  await db.query(`update auth.users set deleted_at = now(), email = 'hashed', raw_user_meta_data = '{}' where id = $1`, [me.sub]);
+  for (let i = 0; i < 2; i += 1) assert.equal(Object.values((await service('select public.account_closure_finish($1, null)', [me.sub]))[0])[0], 'completed');
+  assert.equal(Object.values((await service('select public.account_closure_claim($1)', [me.sub]))[0])[0], false);
+  // The same Google account signs in again: a new id with nothing in it, which can order the product again.
+  const again = google(randomUUID());
+  await db.query('insert into auth.users (id, email) values ($1, $2)', [again.sub, email]);
+  assert.equal((await as(again, 'select id from public.orders')).length, 0);
+  assert.equal((await as(again, 'select id from public.orders where id = $1', [received])).length, 0);
+  assert.ok(await order(again));
+  // The operator still sees whose record it is, marked as closed.
+  const detail = await one<{ customer: { email: string; closed: boolean } }>(staff, 'select public.studio_refund_detail($1)', [received]);
+  assert.deepEqual([detail.customer.email, detail.customer.closed], [email, true]);
+  await db.close();
+});
+
+test('CLOSE-03: no purchases leaves nothing behind; unpaid is cancelled; a reported deposit becomes a refund when confirmed; open refunds continue', async () => {
+  const { db, one, staff, paid, customer, order, refundId, complete, as } = await refundFixture();
+  await switchOn(db, 'account_closure');
+  const close = async (who: Claims) => one<{ awaiting_confirmation: number; refunds_open: number }>(who, 'select public.close_account($1, $2)',
+    [ACKS, (await one<Overview>(who, 'select public.account_closure_overview()')).fingerprint]);
+  const identity = async (who: Claims) => (await db.query('select 1 from private.closed_account_identity where user_id = $1', [who.sub])).rows.length;
+  const empty = await customer();
+  await close(empty);
+  assert.equal(await identity(empty), 0);
+  const unpaid = await customer();
+  const unpaidOrder = await order(unpaid);
+  await close(unpaid);
+  assert.equal((await orderRow(db, unpaidOrder)).status, 'cancelled');
+  assert.equal(await identity(unpaid), 0);
+  // Reported but unconfirmed: the closure is not blocked; the confirmed money is owed back, counted from the closure.
+  const reported = await customer();
+  const reportedOrder = await order(reported);
+  await one(reported, 'select public.report_transfer($1)', [reportedOrder]);
+  assert.equal((await close(reported)).awaiting_confirmation, 1);
+  assert.equal(await one(staff, `select public.confirm_payment($1, 'TEST-late', 1234)`, [reportedOrder]), 'confirmed');
+  assert.equal((await orderRow(db, reportedOrder)).status, 'refund_requested');
+  const auto = await one<{ requests: { origin: string; reason: string; amount_krw: number; deadline: { basis: string } }[] }>(staff, 'select public.studio_refund_detail($1)', [reportedOrder]);
+  assert.deepEqual(auto.requests.map((r) => [r.origin, r.reason, r.amount_krw, r.deadline.basis]), [['closure', 'change', 1234, 'closure']]);
+  // A refund in progress goes on to the end after the closure.
+  const refunding = await customer();
+  const refundOrder = await paid(refunding);
+  await one(refunding, `select public.request_refund($1, 'change')`, [refundOrder]);
+  assert.equal((await close(refunding)).refunds_open, 1);
+  const refund = await refundId(refundOrder);
+  await fails(as(staff, `select public.studio_refund_reject($1, 'TEST ONLY', null)`, [refund]), 'CN_REFUND_REJECT_NOT_ALLOWED');
+  await one(staff, 'select public.studio_refund_approve($1, null)', [refund]);
+  assert.equal(await complete(refund), 'completed');
+  // Paid, never downloaded, closed, then a message: the statutory refund is still possible.
+  const late = await customer();
+  const lateOrder = await paid(late);
+  await close(late);
+  const open = (reason: string, at: string, note = 'TEST ONLY message') => as(staff, 'select public.studio_refund_open_closed($1, $2, $3::timestamptz, $4)', [lateOrder, reason, at, note]);
+  await fails(open('change', '2020-01-01T00:00:00Z'), 'CN_RECEIVED_TIME_INVALID');
+  await fails(as(staff, `select public.studio_refund_open_closed($1, 'change', now(), 'x')`, [await paid(await customer())]), 'CN_ACCOUNT_NOT_CLOSED');
+  await open('change', new Date().toISOString());
+  assert.equal((await orderRow(db, lateOrder)).status, 'refund_requested');
+  await fails(open('change', new Date().toISOString()), 'CN_REFUND_STATE');
+  await db.close();
+});
+
+test('DEADLINE-01: three business days from the withdrawal in Korea: weekends, holidays, substitutes, year end, and an unconfirmed year', async () => {
+  const { db } = await fixture();
+  const due = async (start: string) => (await db.query<{ d: string }>(`select to_char(private.add_business_days(($1::timestamptz at time zone 'Asia/Seoul')::date, 3), 'YYYY-MM-DD') as d`, [start])).rows[0].d;
+  for (const [start, expected, why] of [
+    ['2027-03-08T03:00:00Z', '2027-03-11', 'Monday → Thursday'],
+    ['2027-03-11T03:00:00Z', '2027-03-16', 'Thursday, over a weekend'],
+    ['2027-03-13T03:00:00Z', '2027-03-17', 'requested on a Saturday'],
+    ['2027-03-08T14:59:00Z', '2027-03-11', '23:59 KST belongs to Monday'],
+    ['2027-03-08T15:00:00Z', '2027-03-12', '00:00 KST belongs to Tuesday'],
+    ['2027-02-05T03:00:00Z', '2027-02-12', 'Seollal with a substitute holiday'],
+    ['2027-09-13T03:00:00Z', '2027-09-21', 'Chuseok and a weekend'],
+    ['2027-06-04T03:00:00Z', '2027-06-09', 'Memorial Day on a Sunday has no substitute'],
+    ['2026-12-30T03:00:00Z', '2027-01-05', 'year end'],
+    ['2026-12-24T03:00:00Z', '2026-12-30', 'Christmas'],
+    ['2027-12-24T03:00:00Z', '2027-12-30', 'substitute holiday for Christmas'],
+    // 2028 is preliminary: only weekends are skipped, so the date can be early but never late.
+    ['2028-01-25T03:00:00Z', '2028-01-28', 'holidays of an unconfirmed year are ignored'],
+    ['2029-03-01T03:00:00Z', '2029-03-06', 'no data at all'],
+  ]) assert.equal(await due(start), expected, why);
+  await db.query(`update private.holiday_years set status = 'official' where year = 2028`);
+  assert.equal(await due('2028-01-25T03:00:00Z'), '2028-02-02', 'confirmed: Seollal counts');
+  await db.query(`insert into private.holidays (day, name, kind) values ('2027-03-10', 'TEST ONLY 임시공휴일', 'temporary')`);
+  assert.equal(await due('2027-03-08T03:00:00Z'), '2027-03-12', 'temporary holiday');
+  await db.close();
+});
+
+test('DEADLINE-02: today, overdue, next, conditional and late are told apart; the queue is sorted by deadline', async () => {
+  const { db, one, staff, paid, receive, customer, refundId, complete, as } = await refundFixture();
+  const make = async (reason: 'change' | 'remedy', start: string) => {
+    const who = await customer();
+    const id = await paid(who);
+    if (reason === 'remedy') await receive(who, id);
+    await one(who, 'select public.request_refund($1, $2)', [id, reason]);
+    await db.exec('alter table public.refund_requests disable trigger refund_requests_guard');
+    await db.query('update public.refund_requests set requested_at = $2 where order_id = $1', [id, start]);
+    await db.exec('alter table public.refund_requests enable trigger refund_requests_guard');
+    return id;
+  };
+  const at = async (id: string, now: string) => Object.values((await db.query<{ d: Record<string, unknown> }>(
+    'select private.refund_deadline(r, $2::timestamptz) as d from public.refund_requests r where order_id = $1', [id, now])).rows[0])[0] as Record<string, unknown>;
+  const a = await make('change', '2027-03-08T03:00:00Z'); // due 03-11
+  assert.deepEqual(await at(a, '2027-03-08T04:00:00Z'), { basis: 'withdrawal', starts_on: '2027-03-08', due_on: '2027-03-11', conditional: false, certain: true, status: 'open', days_left: 3 });
+  assert.deepEqual([(await at(a, '2027-03-10T14:59:00Z')).status, (await at(a, '2027-03-10T14:59:00Z')).days_left], ['open', 1]);
+  assert.deepEqual([(await at(a, '2027-03-10T15:00:00Z')).status, (await at(a, '2027-03-10T15:00:00Z')).days_left], ['today', 0]);
+  assert.deepEqual([(await at(a, '2027-03-14T15:00:00Z')).status, (await at(a, '2027-03-14T15:00:00Z')).days_left], ['overdue', -2]);
+  const b = await make('remedy', '2027-03-08T03:00:00Z');
+  assert.deepEqual([(await at(b, '2027-03-08T04:00:00Z')).basis, (await at(b, '2027-03-08T04:00:00Z')).conditional], ['nonconformity', true]);
+  assert.equal((await at(await make('change', '2028-12-29T03:00:00Z'), '2028-12-29T04:00:00Z')).certain, false);
+  // The list as an operator sees it now: an old request is overdue and first; a delay note changes no date.
+  const old = await make('change', new Date(Date.now() - 30 * 86_400_000).toISOString());
+  type Out = { total: number; counts: Record<string, number>; rows: { order_id: string; hold_reason: string | null; deadline: { status: string; due_on: string } }[] };
+  const list = (state: string) => one<Out>(staff, 'select public.studio_refunds($1, null, null, null, 0, 50)', [state]);
+  assert.equal((await list('overdue')).rows[0].order_id, old);
+  const open = await list('open');
+  assert.equal(open.rows[0].order_id, old);
+  assert.deepEqual(open.rows.map((r) => r.deadline.due_on), open.rows.map((r) => r.deadline.due_on).sort());
+  const dueBefore = open.rows[0].deadline.due_on;
+  await one(staff, `select public.studio_refund_hold($1, 'TEST ONLY 계좌 확인 회신 대기')`, [await refundId(old)]);
+  const held = (await list('overdue')).rows[0];
+  assert.deepEqual([held.hold_reason, held.deadline.due_on], ['TEST ONLY 계좌 확인 회신 대기', dueBefore]);
+  const metrics = await one<Record<string, number>>(staff, `select public.studio_refund_metrics('2026-01-01', '2026-12-31', null)`);
+  assert.equal(metrics.overdue, 1);
+  await one(staff, 'select public.studio_refund_approve($1, null)', [await refundId(old)]);
+  assert.equal(await complete(await refundId(old)), 'completed');
+  assert.equal((await at(old, new Date().toISOString())).status, 'late');
+  await fails(as(google(reader), 'select public.studio_holidays()'), 'CN_ADMIN_REQUIRED');
+  await fails(as(staff, `select public.studio_holiday_year_confirm(2031, '2031년 월력요항')`), 'CN_HOLIDAY_YEAR_INVALID');
+  await one(staff, `select public.studio_holiday_add('2031-01-01', '1월 1일', 'public')`);
+  await fails(as(staff, `select public.studio_holiday_add('2031-01-01', '1월 1일', 'public')`), 'CN_HOLIDAY_EXISTS');
+  await db.close();
+});
+
+test('DEADLINE-03: a change-of-mind request made before receipt cannot be refused, by the function or by a direct update', async () => {
+  const { db, as, one, staff, paid, receive, customer, refundId, issue } = await refundFixture();
+  const me = await customer();
+  const id = await paid(me);
+  const attempt = await issue(me, id);
+  await as(me, 'select * from public.begin_download($1)', [attempt]);
+  await one(me, `select public.request_refund($1, 'change')`, [id]);
+  // The file finishing afterwards changes neither eligibility nor the refusal rule.
+  assert.equal(await one(me, 'select public.finish_download($1, 10, $2, false)', [attempt, digest]), false);
+  const refund = await refundId(id);
+  await fails(as(staff, `select public.studio_refund_reject($1, 'TEST ONLY', null)`, [refund]), 'CN_REFUND_REJECT_NOT_ALLOWED');
+  await one(staff, 'select public.studio_refund_begin_review($1, null)', [refund]);
+  await fails(as(staff, `select public.studio_refund_reject($1, 'TEST ONLY', null)`, [refund]), 'CN_REFUND_REJECT_NOT_ALLOWED');
+  await assert.rejects(db.query(`update public.refund_requests set state = 'rejected', rejected_at = now(), rejected_by = $2, rejection_reason = 'x' where id = $1`, [refund, admin]), /CN_REFUND_REJECT_NOT_ALLOWED/);
+  assert.equal((await orderRow(db, id)).status, 'refund_requested');
+  // A defect reported after a verified receipt is still accepted, and can be answered either way.
+  const other = await customer();
+  const second = await paid(other);
+  await receive(other, second);
+  await fails(as(other, `select public.request_refund($1, 'change')`, [second]), 'CN_CHANGE_OF_MIND_RESTRICTED');
+  assert.equal(await one(other, `select public.request_refund($1, 'remedy', 'TEST ONLY')`, [second]), 'refund_requested');
+  assert.equal(await one(staff, `select public.studio_refund_reject($1, 'TEST ONLY', null)`, [await refundId(second)]), 'rejected');
+  await db.close();
+});
+
+test('RETAIN-01: a dry run destroys nothing; destruction needs the switch and the word; held and open records stay; one failure does not stop the rest', async () => {
+  const { db, as, one, staff, paid, customer, refundId, complete, order } = await refundFixture();
+  await switchOn(db, 'account_closure');
+  const close = async (who: Claims) => one(who, 'select public.close_account($1, $2)', [ACKS, (await one<Overview>(who, 'select public.account_closure_overview()')).fingerprint]);
+  // Four closed buyers with finished refunds, one closed buyer with an open refund, one unpaid cancelled order.
+  const made: { who: Claims; id: string }[] = [];
+  for (let i = 0; i < 4; i += 1) {
+    const who = await customer(); const id = await paid(who);
+    await one(who, `select public.request_refund($1, 'change', 'TEST ONLY 설명')`, [id]);
+    await one(staff, 'select public.studio_refund_approve($1, null)', [await refundId(id)]);
+    await complete(await refundId(id));
+    await close(who); made.push({ who, id });
+  }
+  const opened = await customer(); const openedOrder = await paid(opened);
+  await one(opened, `select public.request_refund($1, 'change', 'TEST ONLY open')`, [openedOrder]);
+  await close(opened);
+  const unpaid = await customer(); await order(unpaid); await close(unpaid);
+  const run = (sql: string) => db.query<{ r: Record<string, number> }>(`select private.${sql} as r`).then((x) => x.rows[0].r);
+  const personal = async () => JSON.stringify([(await db.query('select * from private.closed_account_identity order by 1')).rows,
+    (await db.query('select * from public.order_payments order by 1')).rows, (await db.query('select id, customer_note from public.refund_requests order by 1')).rows]);
+  assert.equal((await one<Record<string, number>>(staff, 'select public.studio_retention_check()')).due, 0, 'nothing is due yet');
+  // Six years pass for everything (synthetic dates, triggers off only for this).
+  await db.exec('alter table public.refund_requests disable trigger refund_requests_guard');
+  await db.exec(`update public.orders set created_at = created_at - interval '6 years', paid_at = paid_at - interval '6 years', cancelled_at = cancelled_at - interval '6 years', refunded_at = refunded_at - interval '6 years';
+    update public.refund_requests set completed_at = completed_at - interval '6 years' where state = 'completed';
+    alter table public.refund_requests enable trigger refund_requests_guard`);
+  const number = (await db.query<{ n: string }>('select order_number as n from public.orders where id = $1', [made[0].id])).rows[0].n;
+  const hold = await one<string>(staff, `select public.studio_retention_hold($1, 'TEST ONLY 분쟁')`, [number]);
+  await fails(as(staff, `select public.studio_retention_hold($1, 'again')`, [number]), 'CN_HOLD_EXISTS');
+  const before = await personal();
+  const dry = await one<Record<string, number>>(staff, 'select public.studio_retention_check()');
+  // 4 identities + 4 depositor names + 4 notes + 1 unpaid name are due; 3 of them are held; the open refund is not counted.
+  assert.deepEqual([dry.due, dry.held, dry.destroyed, dry.failed], [13, 3, 0, 0]);
+  assert.equal(await personal(), before, 'a dry run changes nothing');
+  // Destruction: off by default, not reachable for any API role, and the word is needed as well.
+  await assert.rejects(run(`retention_run('destroy', 'DESTROY')`), /CN_RETENTION_DISABLED/);
+  await fails(as(staff, `select private.retention_run('destroy', 'DESTROY')`), 'permission denied');
+  await switchOn(db, 'retention_destruction');
+  await assert.rejects(run(`retention_run('destroy')`), /CN_RETENTION_DISABLED/);
+  assert.equal(await personal(), before);
+  // One record cannot be deleted: it is counted, the others are done, and the next run finishes it.
+  await db.exec(`create function public.test_block() returns trigger language plpgsql as $f$ begin if old.user_id = '${made[1].who.sub}' then raise exception 'TEST ONLY blocked'; end if; return old; end $f$;
+    create trigger test_block before delete on private.closed_account_identity for each row execute function public.test_block()`);
+  const first = await run(`retention_run('destroy', 'DESTROY')`);
+  assert.deepEqual([first.due, first.held, first.destroyed, first.failed], [13, 3, 9, 1]);
+  await db.exec('drop trigger test_block on private.closed_account_identity');
+  const second = await run(`retention_run('destroy', 'DESTROY')`);
+  assert.deepEqual([second.due, second.held, second.destroyed, second.failed], [4, 3, 1, 0]);
+  assert.deepEqual([(await run(`retention_run('destroy', 'DESTROY')`)).destroyed], [0], 'a repeat finds nothing more');
+  // Kept: the held buyer and the open refund. Amounts, dates and states of every order remain.
+  assert.deepEqual((await db.query<{ user_id: string }>('select user_id from private.closed_account_identity')).rows.map((r) => r.user_id).sort(), [made[0].who.sub, opened.sub].map(String).sort());
+  assert.equal(Number((await db.query<{ n: number }>(`select count(*) as n from public.orders where status = 'refunded'`)).rows[0].n), 4);
+  assert.equal(Number((await db.query<{ n: number }>(`select count(*) as n from public.refund_settlements`)).rows[0].n), 4);
+  assert.ok(!JSON.stringify((await db.query('select * from private.retention_runs')).rows).includes('@'), 'the run log copies no personal data');
+  // With the switch on, everything else about those rows stays immutable.
+  await assert.rejects(db.query(`update public.order_payments set amount_krw = 1`), /CN_IMMUTABLE/);
+  await assert.rejects(db.query(`update public.refund_requests set amount_krw = 1 where state = 'completed'`), /CN_REFUND_IMMUTABLE/);
+  // Released: due like the rest.
+  await one(staff, 'select public.studio_retention_release($1)', [hold]);
+  assert.equal((await run(`retention_run('destroy', 'DESTROY')`)).destroyed, 3);
+  const view = await one<{ destruction_enabled: boolean; scheduled: boolean; separate: number; policies: { code: string }[] }>(staff, 'select public.studio_retention()');
+  assert.deepEqual([view.scheduled, view.separate, view.policies.length], [false, 1, 12]);
+  await fails(as(google(reader), 'select public.studio_retention()'), 'CN_ADMIN_REQUIRED');
+  await db.close();
+});
+
+test('READY-01: readiness reads facts, and hand-recorded items keep who changed them; customers see nothing', async () => {
+  const { db, as, one, operator } = await fixture();
+  const staff = await operator();
+  type Ready = { closure_enabled: boolean; payment_accounts: number; purchase_notice: boolean; items: { key: string; state: string; updated_at: string | null }[] };
+  const read = () => one<Ready>(staff, 'select public.studio_readiness()');
+  const first = await read();
+  assert.deepEqual([first.closure_enabled, first.payment_accounts, first.purchase_notice, first.items.length], [false, 1, true, 9]);
+  assert.ok(first.items.every((item) => item.state === 'check' && item.updated_at === null), 'nothing external counts as done by itself');
+  await one(staff, `select public.studio_readiness_set('card_sandbox', 'done', 'TEST ONLY')`);
+  assert.equal((await read()).items.find((item) => item.key === 'card_sandbox')?.state, 'done');
+  await fails(as(staff, `select public.studio_readiness_set('other', 'done', null)`), 'CN_READINESS_INVALID');
+  await fails(as(google(reader), 'select public.studio_readiness()'), 'CN_ADMIN_REQUIRED');
   await db.close();
 });

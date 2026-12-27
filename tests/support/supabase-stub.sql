@@ -9,7 +9,9 @@ create schema auth;
 create table auth.users (
   id uuid primary key,
   email text,
-  raw_user_meta_data jsonb not null default '{}'::jsonb
+  raw_user_meta_data jsonb not null default '{}'::jsonb,
+  -- Set by a soft delete (admin API, should_soft_delete), which also clears email, metadata, identities and sessions.
+  deleted_at timestamptz
 );
 -- Same enum types and MFA columns as Supabase Auth's migrations
 -- (20221003041349_add_mfa_schema, 20221003041400_add_aal_and_factor_id_to_sessions,
@@ -22,6 +24,7 @@ create type auth.factor_status as enum ('unverified', 'verified');
 create table auth.sessions (
   id uuid primary key,
   user_id uuid not null references auth.users (id) on delete cascade,
+  created_at timestamptz default now(),
   not_after timestamptz,
   factor_id uuid,
   aal auth.aal_level

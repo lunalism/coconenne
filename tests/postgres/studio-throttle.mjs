@@ -429,7 +429,7 @@ try {
   //    runs it: by the database owner on its own connection, with no request or page visit. Synthetic orders only.
   await operator(setup, bound, `select public.studio_payment_account_set_status($1, 'active')`, [account]);
   const getDoc = (await setup.query(`select id from public.consent_documents where kind = 'download' and status = 'active'`)).rows[0].id;
-  const placeFor = async (person) => (await customer(setup, person.user, person.sid, placeSql, [account]))[0].id;
+  const placeFor = async (person, client = setup) => (await customer(client, person.user, person.sid, placeSql, [account]))[0].id;
   const due = (ids, sql) => setup.query(`update public.orders set payment_due_at = ${sql} where id = any($1)`, [ids]);
   const runJob = (client) => client.query('select private.expire_unpaid_orders() as n').then((r) => Number(r.rows[0].n));
   const jitter = (ms) => new Promise((resolve) => setTimeout(resolve, Math.floor(Math.random() * ms)));
@@ -729,7 +729,7 @@ try {
   for (let round = 0; round < ROUNDS; round += 1) {
     const person = await newCustomer();
     const id = await paidFor(person);
-    await customer(setup, person.user, person.sid, `select public.request_refund($1, 'change', null)`, [id]);
+    await customer(setup, person.user, person.sid, `select public.request_refund($1, 'remedy', 'TEST ONLY')`, [id]); // a change of mind cannot be refused (P1)
     const refund = await refundOf(id);
     const settled = await Promise.allSettled(clients.slice(0, 24).map((client, index) => jitter(30).then(() => index % 2
       ? operator(client, bound, `select public.studio_refund_approve($1, null) as r`, [refund])
@@ -952,6 +952,7 @@ try {
     [`select public.studio_refund_begin_review($1, null)`, [m8Pending.refund]],
     [`select public.studio_refund_approve($1, null)`, [m8Pending.refund]],
     [`select public.studio_refund_reject($1, 'TEST ONLY', null)`, [m8Pending.refund]],
+    [`select public.studio_refund_hold($1, 'TEST ONLY')`, [m8Pending.refund]],
     [`select public.studio_refund_complete($1, 1500, now(), 'TEST-x', true, null)`, [m8Target.refund]],
     [`select public.studio_refund_note($1, 'TEST ONLY')`, [m8Pending.refund]],
     [`select public.studio_refunds(null, null, null, null, 0, 50)`, []],
@@ -959,12 +960,12 @@ try {
     [`select public.studio_refund_metrics(current_date, current_date, null)`, []],
   ];
   const auditsBefore = Number((await setup.query(`select count(*) as n from public.audit_events`)).rows[0].n);
-  // One connection per call, in two simultaneous waves of 16 (customer + aal1, then the two session cases).
+  // One connection per call, in two simultaneous waves of 18 (customer + aal1, then the two session cases).
   const entries = Object.values(identities);
   const m8Attempts = [];
   for (const wave of [entries.slice(0, 2), entries.slice(2)]) m8Attempts.push(...await Promise.allSettled(wave.flatMap((claims, who) =>
     operatorCalls.map(([sql, params], index) => m8As(clients[who * operatorCalls.length + index], claims, sql, params)))));
-  assert.equal(m8Attempts.length, 32);
+  assert.equal(m8Attempts.length, 36);
   const m8Labels = Object.keys(identities).flatMap((who) => operatorCalls.map(([sql]) => `${who}: ${sql.slice(7, 40)}`));
   const m8Open = m8Attempts.map((r, i) => [m8Labels[i], r]).filter(([, r]) => !(r.status === 'rejected' && /CN_ADMIN_REQUIRED|CN_SESSION_REVOKED|permission denied/.test(r.reason.message)))
     .map(([label, r]) => `${label} → ${r.status === 'fulfilled' ? JSON.stringify(r.value) : r.reason.message}`);
@@ -989,7 +990,7 @@ try {
   assert.equal((await setup.query(`select state from public.refund_requests where id = $1`, [m8Pending.refund])).rows[0].state, 'requested');
   assert.equal((await setup.query(`select state from public.refund_requests where id = $1`, [m8Target.refund])).rows[0].state, 'approved');
   await invariants('M8');
-  pass(`M8 authorization (settlements and notes hidden from customers by RLS): 32 operator calls (2 waves of 16 connections) as customer / operator without MFA (aal1) / aal2 session never registered with Studio / unknown session → all refused, nothing recorded; 5 requests on another customer's order → CN_ORDER_NOT_FOUND; RLS hides other customers' requests; anon denied`);
+  pass(`M8 authorization (settlements and notes hidden from customers by RLS): 36 operator calls (2 waves of 18 connections) as customer / operator without MFA (aal1) / aal2 session never registered with Studio / unknown session → all refused, nothing recorded; 5 requests on another customer's order → CN_ORDER_NOT_FOUND; RLS hides other customers' requests; anon denied`);
 
   // M9. Simultaneous refund requests repeated: ROUNDS rounds x 25 connections, two reasons mixed, on fresh orders.
   step('M9');
@@ -1070,6 +1071,96 @@ try {
   const afterM = (await setup.query(`select locale, published from public.storefront_locale_publication() order by locale`)).rows;
   assert.deepEqual(afterM.find((row) => row.locale === 'en'), { locale: 'en', published: false });
   pass(`N language publication: ${CONNECTIONS} simultaneous changes from revision 0 -> 1 applied, ${toggleLost.length} refused CN_LOCALE_STALE, ${toggleWon.length - 1} no-ops; 1 audit row; the public read never waits for an open change (${waitedM} ms)`);
+
+  // P. Refund refusal and account closure (migrations 19 and 20). Synthetic accounts only.
+  // P1. 25 simultaneous refusals of a change of mind before a verified receipt: every one refused; approval still works.
+  step('P1');
+  const p1 = await newCustomer();
+  const p1Order = await paidFor(p1);
+  await customer(setup, p1.user, p1.sid, `select public.request_refund($1, 'change', null)`, [p1Order]);
+  const p1Refund = await refundOf(p1Order);
+  const refusals = await Promise.allSettled(clients.map((client) => operator(client, bound, `select public.studio_refund_reject($1, 'TEST ONLY', null)`, [p1Refund])));
+  assert.ok(refusals.every((r) => r.status === 'rejected' && /CN_REFUND_REJECT_NOT_ALLOWED/.test(r.reason.message)));
+  assert.equal((await operator(setup, bound, `select public.studio_refund_approve($1, null) as r`, [p1Refund]))[0].r, 'approved');
+  pass(`P1 ${CONNECTIONS} simultaneous refusals of a withdrawal before receipt → all refused (CN_REFUND_REJECT_NOT_ALLOWED); approval then succeeds`);
+
+  await setup.query(`update private.feature_switches set enabled = true where name = 'account_closure'`);
+  const acks = ['access', 'restore', 'records'];
+  const printOf = async (user) => (await setup.query('select private.closure_fingerprint($1) as f', [user])).rows[0].f;
+  const closeSql = 'select public.close_account($1, $2) as r';
+  const closedCount = async (user) => Number((await setup.query('select count(*) from private.account_closures where user_id = $1', [user])).rows[0].count);
+  // P2. The same customer closes from 25 connections: one closure; every other caller learns the account is closed.
+  step('P2');
+  for (let round = 0; round < ROUNDS; round += 1) {
+    const person = await newCustomer();
+    await paidFor(person);
+    const print = await printOf(person.user);
+    const out = await Promise.allSettled(clients.map((client) => customer(client, person.user, person.sid, closeSql, [acks, print])));
+    assert.equal(out.filter((r) => r.status === 'fulfilled').length, 1);
+    assert.ok(out.filter((r) => r.status === 'rejected').every((r) => /CN_ACCOUNT_CLOSED/.test(r.reason.message)));
+    assert.equal(await closedCount(person.user), 1);
+    assert.equal(Number((await setup.query(`select count(*) from public.audit_events where actor = $1 and kind = 'account_closed'`, [person.user])).rows[0].count), 1);
+  }
+  pass(`P2 ${ROUNDS} rounds x ${CONNECTIONS} simultaneous closures of one account → 1 closure, 1 audit row, the rest CN_ACCOUNT_CLOSED; no deadlock`);
+
+  // P3. Closure against everything else the customer or the operator can do at that moment, ROUNDS x 6 accounts. Either the other
+  //     action commits first (the closure then sees it or is refused because the page is out of date) or it is refused as closed.
+  for (const [label, prepare, act] of [
+    ['refund request', async (person) => ({ id: await paidFor(person) }), (client, person, t) => customer(client, person.user, person.sid, `select public.request_refund($1, 'change', null)`, [t.id])],
+    ['download start', async (person) => ({ id: await paidFor(person) }), (client, person, t) => customer(client, person.user, person.sid, 'select public.issue_download($1, $2)', [t.id, getDoc])],
+    ['deposit notice', async (person) => ({ id: await placeFor(person) }), (client, person, t) => customer(client, person.user, person.sid, 'select public.report_transfer($1)', [t.id])],
+    ['new order', async () => ({}), (client, person) => placeFor(person, client)],
+    ['payment confirmation', async (person) => { const id = await placeFor(person); await customer(setup, person.user, person.sid, 'select public.report_transfer($1)', [id]); return { id, operator: true }; },
+      (client, person, t) => operator(client, bound, `select public.confirm_payment($1, 'TEST-paid', 1500)`, [t.id])],
+    ['refund approval', async (person) => { const id = await paidFor(person); await customer(setup, person.user, person.sid, `select public.request_refund($1, 'change', null)`, [id]); return { id, refund: await refundOf(id), operator: true }; },
+      (client, person, t) => operator(client, bound, `select public.studio_refund_approve($1, null)`, [t.refund])],
+  ]) {
+    step(`P3 ${label}`);
+    const seen = { closed: 0, changed: 0, refused: 0, acted: 0 };
+    for (let round = 0; round < ROUNDS; round += 1) {
+      const set = [];
+      for (let n = 0; n < 6; n += 1) { const person = await newCustomer(); const target = await prepare(person); set.push({ person, target, print: await printOf(person.user) }); }
+      const out = await Promise.allSettled(set.flatMap(({ person, target, print }, n) => [
+        jitter(25).then(() => customer(clients[2 * n], person.user, person.sid, closeSql, [acks, print])),
+        jitter(25).then(() => act(clients[2 * n + 1], person, target))]));
+      for (const [n, { person, target }] of set.entries()) {
+        const [close, other] = [out[2 * n], out[2 * n + 1]];
+        if (close.status === 'rejected') assert.match(close.reason.message, /CN_CLOSURE_CHANGED/);
+        if (other.status === 'rejected') assert.match(other.reason.message, /CN_ACCOUNT_CLOSED/);
+        assert.ok(!(target.operator && other.status === 'rejected'), 'the operator is never blocked by a closure');
+        assert.ok(close.status === 'fulfilled' || other.status === 'fulfilled', 'never both refused');
+        const isClosed = await closedCount(person.user) === 1;
+        assert.equal(isClosed, close.status === 'fulfilled');
+        const orders = (await setup.query('select id, status, transfer_reported_at from public.orders where user_id = $1', [person.user])).rows;
+        if (isClosed) {
+          assert.ok(orders.every((o) => o.status !== 'paid' || label === 'refund request' || label === 'download start'), `${label}: no purchase is confirmed for a closed account`);
+          assert.ok(orders.every((o) => o.status !== 'awaiting_payment' || o.transfer_reported_at), 'unpaid orders were cancelled');
+          assert.equal(Number((await setup.query(`select count(*) from public.download_attempts where user_id = $1 and state = 'issued'`, [person.user])).rows[0].count), 0, 'no download can start later');
+          seen.closed += 1;
+        } else seen.changed += 1;
+        if (other.status === 'fulfilled') seen.acted += 1; else seen.refused += 1;
+        assert.equal(Number((await setup.query(`select count(*) from public.refund_requests where user_id = $1 and state in ('requested', 'reviewing', 'approved')`, [person.user])).rows[0].count),
+          orders.filter((o) => o.status === 'refund_requested').length, 'one active request per refunding order');
+      }
+      await invariants(`P3 ${label} round ${round}`);
+    }
+    pass(`P3 closure vs ${label} (${ROUNDS} rounds x 6 accounts): closed ${seen.closed}, page out of date ${seen.changed}; action done ${seen.acted}, refused as closed ${seen.refused}; no deadlock, no usable purchase or open download left on a closed account`);
+  }
+  // P4. A closed account's other sessions, and a retention check meanwhile. Destruction stays off and deletes nothing.
+  step('P4');
+  const p4 = await newCustomer();
+  const p4Order = await paidFor(p4);
+  await customer(setup, p4.user, p4.sid, closeSql, [acks, await printOf(p4.user)]);
+  const late = await Promise.allSettled(clients.map((client, n) => customer(client, p4.user, p4.sid, n % 2 ? 'select public.issue_download($1, $2)' : 'select public.request_refund($1, $2, null)', [p4Order, n % 2 ? getDoc : 'change'])));
+  assert.ok(late.every((r) => r.status === 'rejected' && /CN_ACCOUNT_CLOSED/.test(r.reason.message)));
+  assert.equal((await customer(setup, p4.user, p4.sid, 'select count(*)::int as n from public.orders'))[0].n, 0, 'row-level security shows a closed account nothing');
+  const rowsBefore = (await setup.query('select (select count(*) from public.order_payments)::int as p, (select count(*) from private.closed_account_identity)::int as i')).rows[0];
+  const checks = await Promise.allSettled(clients.map((client) => operator(client, bound, 'select public.studio_retention_check()')));
+  const checked = checks.filter((r) => r.status === 'fulfilled').length;
+  assert.ok(checked >= 1 && checks.every((r) => r.status === 'fulfilled' || /CN_RETENTION_BUSY/.test(r.reason.message)), 'one check at a time; the others are told so');
+  assert.deepEqual((await setup.query('select (select count(*) from public.order_payments)::int as p, (select count(*) from private.closed_account_identity)::int as i')).rows[0], rowsBefore);
+  assert.equal(Number((await setup.query(`select coalesce(sum(destroyed), 0) as d from private.retention_runs`)).rows[0].d), 0);
+  pass(`P4 a closed account's session: ${CONNECTIONS} calls refused, no order visible; ${CONNECTIONS} simultaneous retention checks (${checked} ran, the rest CN_RETENTION_BUSY) destroyed nothing`);
 
   step('done');
   console.log(`PostgreSQL ${version}, default isolation ${isolation}, ${CONNECTIONS} connections`);
