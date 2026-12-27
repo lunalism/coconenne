@@ -945,3 +945,13 @@ Synthetic data only; nothing ran against production. Application code `3662e6d`;
 - Public Netlify address (`8ad1908`): `tests/portfolio.spec.ts` 18/20 in two engines. The two failures are PF-07, which expects four policy links; the test deploy hides unpublished policies.
 - Finished film on Netlify (WebKit, desktop and phone size, three places): play, pause, end, play again, status 206, nothing fetched before the first press.
 - Not checked: Safari itself, a physical iPhone, sign-in and Studio on Netlify, the same commit on Vercel (its Preview needs a sign-in).
+
+## Creative studio, ready for a Netlify move (DEC-111 to DEC-113, 2026-12-27)
+Synthetic data only; nothing ran against production except reading public pages and the public free workbook.
+- Unit and PGlite: 383/383. PostgreSQL 17 concurrency: 7/7 and 41/41. Real Auth server, PostgREST and PostgreSQL: 35/35, five of them new (`creative-studio.stack.mjs`). PAY-03 timed out once under heavy load and passed in the next full run.
+- Full browser suite, both sale modes: Chromium 144 passed, 2 skipped by design; WebKit 143 passed, 2 skipped, 1 timeout under load (STUDIO-UI), which then passed 2/2. After the last change (the diary line on the homepage) `external.spec.ts` was repeated: 15/15 in each engine.
+- 14 pages at 13 widths from 320 to 1920 px: no sideways overflow, no member link.
+- Migrations: on a database like production (1–15 and 17) and on a new one, in the planned order; the existing order kept every value. 24 without 20, 21 and 23 applies, but then 23 fails.
+- Free workbook in production: anonymous download, resumed in the middle, SHA-256 equal to the distribution copy.
+- Netlify: private draft deploy built and ready; every address answers 401 without the team login.
+- **Not checked:** Google's real sign-in, hosted Supabase, Studio and speed of this step on Netlify, a physical iPhone, colour options of the diaries on Gumroad.
