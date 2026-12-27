@@ -115,9 +115,9 @@ test('PAY-02 paying delivers the file; the price is set by the server; later and
   const buyer = await signIn(person('buyer')), { page } = buyer, slug = await product();
   await cardOn();
   await page.goto(`/products/${slug}`);
-  await page.locator('[data-card-form] input[name=expectedPrice]').evaluate((input) => { input.value = '10'; });
   await page.locator('[data-card-form] input[name=agree]').check();
-  await page.getByRole('button', { name: /결제하러 가기/ }).click();
+  // Changed and sent in one step: React may put the real price back into the field while it takes over the page.
+  await page.locator('[data-card-form]').evaluate((form) => { form.querySelector('input[name=expectedPrice]').value = '10'; form.querySelector('button[type=submit], button:not([type])').click(); });
   await page.waitForURL(/error=CN_PRICE_CHANGED/);
   const order = await open(buyer, slug), [asked] = paddle.of(order);
   assert.equal(asked.details.totals.grand_total, '5000');

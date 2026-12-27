@@ -31,6 +31,7 @@ export const freshShop = () => ({
   failVerify: 0,
   faults: [], // TEST ONLY: [{ name: rpc name, mode: 'error' | 'lose', code? }], each used once ('lose' applies the call, then answers 500)
   losePut: 0, // TEST ONLY: store the next N uploads but drop the connection before answering
+  losePutUnanswered: false, // TEST ONLY: losePut ends the connection before any answer instead of in the middle of one
   putDelayMs: 0, // TEST ONLY: delay before a storage upload is answered (to observe progress)
   failPut: 0, // TEST ONLY: storage uploads to refuse (HTTP 500) before accepting again
   accounts: [], // { id, bank_name, account_number, account_holder, status, sort_order, created_at, updated_at, archived_at }
@@ -192,6 +193,7 @@ export function handlePublic(ctx) {
       shop.objects.set(key, raw);
       // The answer starts and is cut off, so the browser cannot resend the request by itself (it would for a
       // connection reset before any answer) and sees a network error.
+      if (lose && shop.losePutUnanswered) { response.socket?.destroy(); return; }
       if (lose) { response.writeHead(200, { ...cors, 'content-type': 'application/json', 'content-length': '100' }); response.write('{'); setTimeout(() => response.socket?.destroy(), 20); return; }
       send(response, 200, { Key: key }, cors);
     };

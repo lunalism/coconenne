@@ -28,15 +28,27 @@ const scrollKey = 'cn:drawer-scroll';
 const focusable = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 const ORIGIN = 'cn:drawer-origin';
-/** Called by the list when a drawer link is followed: where the operator came from and the history length then. */
+/** Called by the list when a drawer link is followed: where the operator came from. */
 export function rememberDrawerOrigin() {
-  try { sessionStorage.setItem(ORIGIN, JSON.stringify({ href: `${location.pathname}${location.search}`, length: history.length })); } catch { /* ignore */ }
+  try { sessionStorage.setItem(ORIGIN, JSON.stringify({ href: `${location.pathname}${location.search}` })); } catch { /* ignore */ }
 }
+/**
+ * The history length once the drawer's own entry exists. The length before the click says nothing: an entry left ahead by
+ * an earlier back is replaced, so the length may stay the same.
+ */
+function rememberDrawerEntry() {
+  try {
+    const origin = JSON.parse(sessionStorage.getItem(ORIGIN) ?? 'null') as { href: string; length?: number } | null;
+    if (origin && origin.length === undefined) sessionStorage.setItem(ORIGIN, JSON.stringify({ ...origin, length: history.length }));
+  } catch { /* ignore */ }
+}
+/** A save navigates (a new entry, which the length does not show once the browser's limit is reached): no way straight back. */
+const forgetDrawerOrigin = () => { try { sessionStorage.removeItem(ORIGIN); } catch { /* ignore */ } };
 function cameFromList(closeHref: string) {
   try {
-    const origin = JSON.parse(sessionStorage.getItem(ORIGIN) ?? 'null') as { href: string; length: number } | null;
+    const origin = JSON.parse(sessionStorage.getItem(ORIGIN) ?? 'null') as { href: string; length?: number } | null;
     sessionStorage.removeItem(ORIGIN);
-    return !!origin && origin.href === closeHref && history.length === origin.length + 1;
+    return !!origin && origin.href === closeHref && history.length === origin.length;
   } catch { return false; }
 }
 
@@ -56,6 +68,7 @@ export function EditDrawer({ title, status, closeHref, trigger, tabs, tab, notic
   const [asking, setAsking] = useState(false);
   const [blocked, setBlocked] = useState(false);
   const closing = useRef(false);
+  const unlock = useRef(() => {});
   /** A link inside the drawer that would leave this page while edits are unsaved waits here for confirmation. */
   const [leaveTo, setLeaveTo] = useState<string | null>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -78,12 +91,14 @@ export function EditDrawer({ title, status, closeHref, trigger, tabs, tab, notic
   useEffect(() => {
     const node = dialog.current!;
     if (!node.open) node.showModal();
+    rememberDrawerEntry();
     const html = document.documentElement;
     const previous = html.style.overflow;
     html.style.overflow = 'hidden';
+    unlock.current = () => { html.style.overflow = previous; };
     tabRefs.current.get(active)?.focus();
     return () => {
-      html.style.overflow = previous;
+      unlock.current();
       requestAnimationFrame(() => (document.querySelector<HTMLElement>(`[data-drawer-trigger="${CSS.escape(trigger)}"]`))?.focus());
     };
     // Only on mount/unmount: tab changes must not re-run this.
@@ -139,6 +154,7 @@ export function EditDrawer({ title, status, closeHref, trigger, tabs, tab, notic
     if (closing.current) return;
     closing.current = true;
     dialog.current?.close();
+    unlock.current(); // the list can be used at once, also while the next page is still loading
     // Opened from the list in this tab and nothing navigated since (rememberDrawerOrigin): go back to that list
     // entry, so closing adds no history entry and the list keeps its scroll. Otherwise (a deep link, a reload, after a
     // save) navigate to the list.
@@ -228,6 +244,7 @@ export function EditDrawer({ title, status, closeHref, trigger, tabs, tab, notic
       }}
       onSubmit={(event) => {
         // Only a submit that really goes ahead makes its scope clean (a form that refused to send keeps its edits unsaved).
+        if (!event.defaultPrevented) forgetDrawerOrigin();
         const scope = (event.target as HTMLFormElement).dataset.scope;
         if (scope && !event.defaultPrevented) clean(scope);
       }}>

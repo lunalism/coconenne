@@ -2,6 +2,7 @@
 // languages, unavailable editions, fonts and the unchanged Korean storefront. Servers: 3279 (English and Japanese
 // previews on, mock Supabase), 3277 (previews off: production-like Korean), 3276 (no Supabase).
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { pressTab, watchPageErrors } from './support/browser.ts';
 
 const preview = 'http://127.0.0.1:3279';
 const korean = 'http://127.0.0.1:3277';
@@ -93,7 +94,7 @@ test('I03: language links keep the page, product, filters and fragment, and reme
   await context.close();
 });
 
-test('I04: header languages: placement, semantics, native typefaces, keyboard and narrow screens', async ({ page, browserName }) => {
+test('I04: header languages: placement, semantics, native typefaces, keyboard and narrow screens', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`${preview}/en`);
   const nav = page.getByRole('navigation', { name: 'Language' });
@@ -126,10 +127,8 @@ test('I04: header languages: placement, semantics, native typefaces, keyboard an
   expect(facts.underline).toBe('underline');
   expect(facts.inOrder).toBe(true);
   expect(facts.klee).toBe(true);
-  // Keyboard: the language links follow the menu links in the tab order (WebKit, like
-  // Safari by default, does not Tab to links; there the links are focused directly). Focus shows the outline ring.
-  if (browserName === 'webkit') await links.first().focus();
-  else for (let press = 0; press < 12 && !(await links.first().evaluate((link) => link === document.activeElement)); press += 1) await page.keyboard.press('Tab');
+  // Keyboard: the language links follow the menu links in the tab order. Focus shows the outline ring.
+  for (let press = 0; press < 12 && !(await links.first().evaluate((link) => link === document.activeElement)); press += 1) await pressTab(page);
   await expect(links.first()).toBeFocused();
   expect(await links.first().evaluate((link) => getComputedStyle(link).outlineStyle)).toBe('solid');
   // Up to 1100 px the languages open with the menu: all three visible there, 44 px tall, nothing overlaps or scrolls sideways.
@@ -223,8 +222,7 @@ test('I07: fonts load from the pinned CDN and Google Fonts only where needed, an
   await context.route(/cdn\.jsdelivr\.net|fonts\.(googleapis|gstatic)\.com/, (route) => route.abort());
   const page = await context.newPage();
   const errors: string[] = [];
-  // WebKit reports link prefetches cancelled by the next navigation as errors; those are not page failures.
-  page.on('pageerror', (error) => { if (!/_rsc=.*access control checks/.test(error.message)) errors.push(error.message); });
+  await watchPageErrors(page, errors);
   for (const path of ['/', '/en', '/ja']) {
     await page.goto(`${preview}${path}`);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();

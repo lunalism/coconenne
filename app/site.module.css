@@ -698,6 +698,9 @@ th[aria-sort="ascending"] .sortLink, th[aria-sort="descending"] .sortLink { colo
   width: min(560px, 100vw); max-width: 100vw; height: 100dvh; max-height: 100dvh; background: var(--color-page); color: var(--color-text);
   box-shadow: -12px 0 32px rgb(36 39 31 / 0.12); }
 .drawer[open] { display: block; }
+/* Opening, saving and closing replace the whole page node (each is a route). WebKit's scroll anchoring then follows a node
+   that is gone and moves the list by about half a screen; without anchoring the position simply stays. */
+html:has(.rowEdit) { overflow-anchor: none; }
 .drawer::backdrop { background: rgb(36 39 31 / 0.36); }
 @media (prefers-reduced-motion: no-preference) { .drawerEnter[open] { animation: drawerIn 180ms ease-out; } }
 @keyframes drawerIn { from { transform: translateX(24px); opacity: 0.6; } to { transform: none; opacity: 1; } }

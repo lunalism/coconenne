@@ -120,10 +120,11 @@ export default async function Studio({ params, searchParams }: { params: Promise
   }
   // Authorization above decides the status (307 to login, 403, or the second-factor step) before anything
   // streams. The data below streams behind a layout-matched skeleton; the sidebar and heading stay put.
+  // Not for 상품: opening or closing the edit drawer is a navigation, and a skeleton would take the list away meanwhile
+  // (its scroll position and the link that focus returns to are lost). The old page stays until the new one is ready.
+  const data = { section: active.key, supabase, query, products: productContext };
   return <StudioShell title={active.name} path={studioPath(active.key)} access={access} problem={active.key === 'products' && slug ? undefined : errorMessage(query.error)} description={descriptions[active.key]}>
-    <Suspense fallback={<StudioSkeleton section={active.key} />}>
-      <StudioData section={active.key} supabase={supabase} query={query} products={productContext} />
-    </Suspense>
+    {active.key === 'products' ? await StudioData(data) : <Suspense fallback={<StudioSkeleton section={active.key} />}><StudioData {...data} /></Suspense>}
   </StudioShell>;
 }
 

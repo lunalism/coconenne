@@ -1,4 +1,17 @@
 # Work queue
+## 2026-12-27 · Card payments and policy CMS (DEC-105 to DEC-108)
+
+On `feature/paddle-policy-cms-integration`; nothing released. Each release needs its own owner approval (order: SUPABASE_SETUP 1.16).
+
+| ID | State | Next |
+|---|---|---|
+| CMS-01 | Built and tested locally | Owner reviews the eight texts; apply 18 and 22; import, publish |
+| SELLER-02 | Built and tested locally | Owner enters the business phone number and contact address |
+| PAY-01 | Built; tested with a stand-in provider | Owner adds sandbox keys and a separate test database; run the official sandbox checks in PAYMENTS |
+| CLOSE-01 | Built; tested with the real Auth server; switched off | Owner decides on sign-in log rows (DEC-108); check the hosted project |
+| PAY-EN | Not started | English checkout, after the separate English commerce work is merged |
+| PAY-LIVE | On hold | Provider approval, domain approval, commercial hosting plan |
+
 ## 2026-12-27 · Portfolio production build (DEC-092)
 
 Owner requested production verification. Release from the portfolio Preview branch before separate English commerce and refund integration. Keep indexing off and locale gates unchanged. Four stripped photographs, published sample pages and a silent 540×960 15-second Mellow export with moving plate masks. The Tokyo night scene remains in the export, not in the interactive reel. No raw assets or paid PDFs. Before push, typecheck, Next build, 286 unit tests and local browser playback (home, film, pause, workbook selector) passed. Automated browser runners could not launch under the host sandbox. Verify production separately. Previous production af4dc89.

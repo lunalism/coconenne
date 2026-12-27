@@ -2,6 +2,7 @@
 // for review against the mock. Playwright's own Chromium has no H.264 decoder: there the page must fall back to its
 // photographs, and actual playback is checked where the browser can decode (PW_CHANNEL=chrome, or --browser=webkit).
 import { expect, test, type Page } from '@playwright/test';
+import { watchPageErrors } from './support/browser.ts';
 
 const app = 'http://127.0.0.1:3279';
 const mock = 'http://127.0.0.1:54329';
@@ -22,7 +23,7 @@ for (const locale of locales) test(`PF-01 (${locale}): four pages at nine widths
   test.setTimeout(120_000);
   const failed: string[] = [];
   page.on('response', (response) => { if (response.status() >= 400 && response.url().startsWith(app)) failed.push(`${response.status()} ${response.url()}`); });
-  page.on('pageerror', (error) => { if (!/_rsc=.*access control checks/.test(error.message)) failed.push(error.message); });
+  await watchPageErrors(page, failed);
   for (const path of pages) {
     await page.goto(address(locale, path));
     await page.evaluate(() => document.fonts.ready);

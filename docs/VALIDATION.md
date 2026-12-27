@@ -923,3 +923,17 @@ Local only; synthetic data; nothing ran against production. Node 24.24.0 (the re
 - With `VERCEL_ENV=production` the eight addresses answer 404 and the footer says 준비 중.
 - `tests/portfolio.spec.ts` expected the footer to name three policies as not ready; it now expects four links where drafts are shown.
 - **Not verified:** physical devices, a printer, a screen reader, Safari itself, the seller block with the real saved details.
+
+## Card payments, policy CMS and browser defects (DEC-105 to DEC-108, 2026-12-27)
+Local only; synthetic data. Nothing ran against production, a hosted Supabase project or Paddle. Node 26.15.1, pnpm 11.25, headless Playwright browsers.
+- Typecheck and production build: pass. Unit and PGlite: 359/359.
+- PostgreSQL 17.12, disposable clusters: the existing suite 41/41; `tests/postgres/payments-policies.mjs` 7/7 (messages, cancels, refunds, saves and publications at the same time; one delivery, one refund, versions without gaps).
+- Migrations 16 and 18–23 in both allowed orders end in the same schema. A failed apply leaves nothing and a second apply is refused.
+- Real Auth server, PostgREST and PostgreSQL 17, with a stand-in payment provider and stand-in storage (`tests/stack`): payments and policies 12/12, account closure 18/18.
+  - PAY-02 failed 4 times under load before its last change. The test changed the hidden price before React took over the page, React restored it, and the order was correctly made at the real price. It now changes and sends in one step: 9/9 under the same load, refused every time.
+- Chromium full suite: 129 passed, 2 skipped by design, 0 failed.
+- WebKit full suite: 128 passed, 2 skipped by design, 1 failed. NAV-01 expects no progress bar on a fast navigation; with the machine fully loaded the navigation was not fast. With less load it passed 4/4.
+- The WebKit failures listed under DEC-100 above are resolved. Product defects, both engines unless noted: the product list lost its position and focus when the edit drawer closed; WebKit moved the list when the drawer opened; later closings added history entries. The rest were test assumptions (Safari's Tab order, clipboard reading, cancelled prefetches reported as errors, a cut-off answer that WebKit accepts as complete).
+- Trade-off: Studio → 상품 no longer shows a skeleton while its data loads; the progress bar shows instead.
+- Preview write block, on the real build with `VERCEL_ENV=preview`: pages 200; six kinds of POST 403.
+- **Not verified:** the official Paddle sandbox and its real checkout window; KakaoPay, Naver Pay and Korean cards; hosted Supabase settings; Google sign-in with a real account; physical devices and Safari itself.

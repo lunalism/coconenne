@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { noticeTemplates } from '../lib/commerce/notice-templates.ts';
+import { isWebKit, pressTab, watchPageErrors } from './support/browser.ts';
 import { diaryCoverPath } from './support/diary-fixture.mjs';
 
 /**
@@ -180,7 +181,7 @@ async function expectTypography(page: import('@playwright/test').Page) {
 
 test('T01: storefront, real catalog, free workbook and FUMIUNE work on desktop and 360px', async ({ page }, info) => {
   const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  await watchPageErrors(page, errors);
   for (const width of [1440, 360]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto('/');
@@ -189,7 +190,7 @@ test('T01: storefront, real catalog, free workbook and FUMIUNE work on desktop a
     await expectCoversLoaded(page);
     await expectTypography(page);
     await page.screenshot({ path: info.outputPath(`storefront-${width}.png`), fullPage: true });
-    await page.keyboard.press('Tab');
+    await pressTab(page);
     await expect(page.getByRole('link', { name: '본문 바로가기' })).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(page.locator('main')).toBeFocused();
@@ -1134,7 +1135,7 @@ test('DL-01: paid PDF larger than 4.5 MB goes browser -> signed Storage URL, nev
   expect((await (await fetch(`${mock}/__state`)).json()).downloadSaves).toHaveLength(2);
   // A failing report: the PDF is still saved, the same click id is retried once, and nothing breaks on the page.
   const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  await watchPageErrors(page, errors);
   await control({ saveFail: true });
   const third = page.waitForEvent('download', { timeout: 10_000 });
   await page.getByRole('button', { name: 'PDF 저장' }).click();
@@ -1187,7 +1188,7 @@ test('CAT-01: sale state follows Supabase; the free workbook downloads straight 
 
 test('UI-02: preview viewer fits whole pages, thumbnails select, arrow keys stop at the ends (desktop, short desktop, mobile)', async ({ page }, info) => {
   const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  await watchPageErrors(page, errors);
   const dialog = page.getByRole('dialog');
   const indicator = dialog.locator('p[aria-live]');
   const selected = dialog.locator('[aria-current="page"]');
@@ -1260,9 +1261,17 @@ test('UI-02: preview viewer fits whole pages, thumbnails select, arrow keys stop
     await selected.focus();
     await page.keyboard.press('Escape');
     await expect(dialog).toHaveCount(0);
-    await expect(opener).toBeFocused();
+    // Safari gives a clicked link no focus; the click focuses <main> around it, and focus returns there.
+    await expect(isWebKit(page) ? page.locator('main') : opener).toBeFocused();
     await page.keyboard.press('ArrowRight');
     await expect(dialog).toHaveCount(0);
+    // Opened from the keyboard, focus returns to the link in every browser.
+    await opener.focus();
+    await page.keyboard.press('Enter');
+    await expect(indicator).toContainText(`미리 보기 1/${count}`);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(opener).toBeFocused();
   }
   expect(errors).toEqual([]);
 });
@@ -1350,13 +1359,13 @@ test('UI-05: one palette and one header on every public route; current route, ho
   await expect.poll(() => style('프로젝트')).toMatchObject({ color: 'rgb(56, 90, 42)', line: 'none', bar: false, outline: 'none' });
   await page.mouse.move(0, 400);
   await page.locator('body').click({ position: { x: 5, y: 400 } });
-  await page.keyboard.press('Tab');
+  await pressTab(page);
   let guard = 0;
-  while (!(await page.evaluate(() => document.activeElement?.textContent?.trim() === '프로젝트')) && guard++ < 10) await page.keyboard.press('Tab');
+  while (!(await page.evaluate(() => document.activeElement?.textContent?.trim() === '프로젝트')) && guard++ < 10) await pressTab(page);
   expect(await style('프로젝트')).toMatchObject({ outline: 'solid', bar: false, line: 'none' });
   await page.screenshot({ path: info.outputPath('states-focus-1440.png'), clip: { x: 700, y: 0, width: 740, height: 80 } });
   // Focus on the current link shows both: the ring for focus, the bar for the route.
-  await page.keyboard.press('Tab');
+  await pressTab(page);
   expect(await style('교재와 다이어리')).toMatchObject({ outline: 'solid', bar: true });
 
   // Phone: the open menu shows the current route in green; 로그인 is current on /login only.
@@ -1478,7 +1487,7 @@ test('LOGIN-01: login block layout, Google button specs, keyboard OAuth start wi
   await page.goto(`/login?next=${encodeURIComponent(target)}`);
   let reached = false;
   for (let step = 0; step < 25 && !reached; step++) {
-    await page.keyboard.press('Tab');
+    await pressTab(page);
     reached = await button.evaluate((node) => node === document.activeElement);
   }
   expect(reached).toBe(true);
@@ -1801,8 +1810,8 @@ test('ANALYTICS-01: Umami collection — public pages only, stripped payloads, P
   await page.locator('main').getByRole('link', { name: '무료 교재', exact: true }).click();
   await expect(page).toHaveURL(`${app}/free-workbook`);
   await expect.poll(async () => (await sends()).length).toBe(4);
-  // The free PDF button is recorded as a click (the browser then leaves for the file).
-  await page.route('**/free/test-free-workbook.pdf', (route) => route.fulfill({ status: 204 })); // stay on the page
+  // The free PDF button is recorded as a click (the browser then leaves for the file). No page.route here: it holds every
+  // request for a moment, and WebKit drops a held report when the page is left, which it does not do by itself.
   await page.getByRole('link', { name: /무료 워크북 PDF 받기/ }).first().click();
   await expect.poll(async () => (await sends()).filter((send) => send.payload.name).length).toBe(1);
   // Private pages after a public one: nothing is sent (login, auth, library, orders, studio, demo).
@@ -2086,8 +2095,13 @@ test('CHECKOUT-01: bank-transfer order to verified download; snapshots survive a
     const orderUrl = page.url();
     const instructions = page.locator('section', { has: page.getByRole('heading', { name: '입금 안내' }) });
     for (const text of ['₩1,500', '테스트은행', '000-0000-0001', '합성 예금주', '합성 입금자']) await expect(instructions).toContainText(text);
+    // WebKit refuses to read the clipboard here: record what the page writes, and still let the real write happen.
+    if (isWebKit(page)) await page.evaluate(() => {
+      const write = navigator.clipboard.writeText.bind(navigator.clipboard);
+      navigator.clipboard.writeText = (text) => { document.documentElement.dataset.copied = text; return write(text); };
+    });
     await instructions.getByRole('button', { name: '계좌번호 복사' }).click();
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('000-0000-0001');
+    expect(await (isWebKit(page) ? page.evaluate(() => document.documentElement.dataset.copied) : page.evaluate(() => navigator.clipboard.readText()))).toBe('000-0000-0001');
     await expect(instructions.getByRole('status').filter({ hasText: '복사했습니다' })).toBeVisible();
     await expect(page.getByRole('heading', { name: '파일 받기' })).toHaveCount(0);
     let shop = (await mockState()).shop;
@@ -3190,7 +3204,7 @@ test('DIARY-04: diary editions — 11 products from 55 SKUs, colours only within
     const sixMonths = cardFor('6개월 · 만년형');
     await previewReady(sixMonths);
     await page.locator('body').click({ position: { x: 1, y: 1 } });
-    for (let i = 0; i < 80 && !(await sixMonths.evaluate((a) => a === document.activeElement)); i += 1) await page.keyboard.press('Tab');
+    for (let i = 0; i < 80 && !(await sixMonths.evaluate((a) => a === document.activeElement)); i += 1) await pressTab(page);
     await expect(sixMonths).toBeFocused();
     await expect(sixMonths.locator('[data-preview]')).toHaveAttribute('data-preview', 'on');
     await page.keyboard.press('Enter');
@@ -3382,7 +3396,7 @@ test('DIARY-06: diary previews and separate checkout — matching pages for all 
 
     const context = await browser.newContext({ baseURL: app, viewport: { width: 1440, height: 900 } });
     const page = await context.newPage();
-    page.on('pageerror', (error) => errors.push(error.message));
+    const stopWatching = await watchPageErrors(page, errors);
     const gallery = page.getByRole('list', { name: /내지 미리보기$/ });
     const figures = gallery.locator('figure');
     const dialog = page.getByRole('dialog');
@@ -3518,18 +3532,23 @@ test('DIARY-06: diary previews and separate checkout — matching pages for all 
     await form.getByLabel('입금자명').fill('합성 입금자');
     await form.getByRole('checkbox').check();
     let lost = false;
+    let dropped!: () => void;
+    const answerDropped = new Promise<void>((resolve) => { dropped = resolve; });
     await page.route(`**/checkout/${rose5}`, async (route) => {
       if (route.request().method() !== 'POST' || lost) return route.continue();
       lost = true;
       await route.fetch(); // reaches the server
       await route.abort('connectionreset');
+      dropped();
     });
-    page.removeAllListeners('pageerror'); // the aborted request may surface as a client error; that is the point here
+    stopWatching(); // the aborted request may surface as a client error; that is the point here
     await form.getByRole('button', { name: '₩30,000 주문하기' }).click();
     await expect.poll(async () => (await orders()).length).toBe(1);
+    // The order exists before the handler has dropped the answer: removing the route earlier would let the answer through.
+    await answerDropped;
     await page.unroute(`**/checkout/${rose5}`);
     await page.goto(`/checkout/${rose5}`);
-    page.on('pageerror', (error) => errors.push(error.message));
+    await watchPageErrors(page, errors);
     await form.getByRole('radio', { name: '예시뱅크' }).check();
     await form.getByLabel('입금자명').fill('다른 이름');
     await form.getByRole('checkbox').check();
@@ -3560,7 +3579,7 @@ test('DIARY-06: diary previews and separate checkout — matching pages for all 
     // Touch at 360 px: thumbnails select pages by tap; the viewer fits the page; no horizontal overflow.
     const touch = await browser.newContext({ baseURL: app, viewport: { width: 360, height: 780 }, hasTouch: true, isMobile: true });
     const phone = await touch.newPage();
-    phone.on('pageerror', (error) => errors.push(error.message));
+    await watchPageErrors(phone, errors);
     await phone.goto(`/products/${slugOf(6, false, 'rose_beige')}`);
     expect(await phone.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
     const phoneFigures = phone.getByRole('list', { name: /내지 미리보기$/ }).locator('figure');
@@ -3603,7 +3622,7 @@ test('DIARY-07: diary hero — two aligned rows in the usual column widths, comp
   const errors: string[] = [];
   const context = await browser.newContext({ baseURL: app, viewport: { width: 1440, height: 900 } });
   const page = await context.newPage();
-  page.on('pageerror', (error) => errors.push(error.message));
+  await watchPageErrors(page, errors);
   const hero = page.locator('[data-diary-hero]');
   const cells = hero.locator(':scope > div');
   const box = async (n: number) => (await cells.nth(n).boundingBox())!;
@@ -3674,8 +3693,8 @@ test('DIARY-07: diary hero — two aligned rows in the usual column widths, comp
     // Keyboard: Tab reaches the swatches with a visible focus ring; Enter opens that colour's SKU; everything follows.
     const sage = swatches.getByRole('link', { name: '색상 세이지' });
     await sage.focus();
-    await page.keyboard.press('Shift+Tab');
-    await page.keyboard.press('Tab');
+    await pressTab(page, { back: true });
+    await pressTab(page);
     await expect(sage).toBeFocused();
     expect(await sage.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe('solid');
     await page.keyboard.press('Enter');
@@ -3735,7 +3754,7 @@ test('DIARY-07: diary hero — two aligned rows in the usual column widths, comp
     // Phone (360 px, touch): cover → colour → introduction → purchase; natural heights; no overflow; tap a swatch.
     const touch = await browser.newContext({ baseURL: app, viewport: { width: 360, height: 780 }, hasTouch: true, isMobile: true });
     const phone = await touch.newPage();
-    phone.on('pageerror', (error) => errors.push(error.message));
+    await watchPageErrors(phone, errors);
     await phone.goto(`/products/${rose5}`);
     await expect(phone.locator('[data-diary-buy]')).toBeVisible();
     const phoneCells = phone.locator('[data-diary-hero] > div');
@@ -3896,7 +3915,8 @@ test('PRODUCT-07: bytes sent is not success — “전송 완료 · 서버 응�
     expect(await registered()).toBe(0);
     await page.screenshot({ path: info.outputPath('upload-awaiting-ack-1440.png') });
     // The next upload's answer is lost after storage keeps the object (decided when that request arrives).
-    await control({ shop: { losePut: 1 } });
+    // WebKit accepts an answer that is cut off after its headers as complete, so there the connection ends before any answer.
+    await control({ shop: { losePut: 1, losePutUnanswered: isWebKit(page) } });
     await expect(run.getByRole('heading', { name: /모두 등록됨/ })).toBeVisible({ timeout: 60_000 });
     await expect(run.getByRole('group', { name: '진행 상황' })).toContainText(runCounts(2, 0, 0, 0, 2));
     const shop = (await mockState()).shop;
@@ -4011,9 +4031,14 @@ test('PRODUCT-03: 관리 opens a right-side edit drawer over the list; list stat
     await expect(drawer.getByRole('alertdialog')).toBeVisible();
     await drawer.getByRole('button', { name: '변경 버리고 닫기' }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
+    // Every later opening and closing leaves the list as it was, too: same place, focus on the link, no new history entry.
+    const entries = await page.evaluate(() => history.length);
     drawer = await openDrawer(row);
+    expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
     await page.mouse.click(200, 300);
     await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(row.getByRole('link', { name: /관리$/ })).toBeFocused();
+    expect(await page.evaluate(() => [window.scrollY, history.length])).toEqual([scrolled, entries]);
 
     // Save: a slow server action cannot be dismissed; the drawer stays open on its tab with the outcome,
     // and the list keeps its filters and scroll position.
@@ -4041,6 +4066,13 @@ test('PRODUCT-03: 관리 opens a right-side edit drawer over the list; list stat
     await expect(drawer.getByRole('tab', { name: '공개 설정' })).toHaveAttribute('aria-selected', 'true');
     expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
     await expect(row.getByRole('cell').nth(2)).toContainText('₩1,800'); // the list behind is refreshed
+    // Closing after a save loads the list again: no placeholder takes its place, so position and focus stay.
+    await drawer.getByRole('button', { name: '닫기' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page).toHaveURL(`${app}${list}`);
+    await expect(row.getByRole('link', { name: /관리$/ })).toBeFocused();
+    expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
+    drawer = await openDrawer(row, '공개 설정');
     // A refused save is explained inside the drawer, which stays open with the typed value.
     await drawer.getByLabel('가격(원)').fill('abc');
     await drawer.getByRole('button', { name: '가격 저장' }).click();
@@ -4056,6 +4088,7 @@ test('PRODUCT-03: 관리 opens a right-side edit drawer over the list; list stat
     await page.screenshot({ path: info.outputPath('drawer-publish-1440.png') });
     await drawer.getByRole('button', { name: '닫기' }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page).toHaveURL(`${app}/studio/products?category=handwriting`); // the drawer goes first, the address follows
 
     // Mobile: full screen, header and footer visible, body scrolls, no sideways overflow.
     await page.setViewportSize({ width: 360, height: 740 });
@@ -4104,6 +4137,7 @@ test('PRODUCT-03: 관리 opens a right-side edit drawer over the list; list stat
       await page.screenshot({ path: info.outputPath(`review-${viewport.width}-discard.png`) });
       await review.getByRole('button', { name: '변경 버리고 닫기' }).click();
       await expect(page.getByRole('dialog')).toHaveCount(0);
+      await expect(page).toHaveURL(`${app}${list}`);
     }
     await context.close();
   } finally {
@@ -5338,6 +5372,13 @@ test('STUDIO-LIST-01: product list — canonical URLs and the edit route, contex
     await page.getByRole('link', { name: '학습 언어: 미설정 조건 빼기' }).click();
     await expect(page).toHaveURL(`${app}/studio/products?category=handwriting`);
 
+    // After a result the list refreshes itself. An address opened while that is still loading loses in WebKit: the cancelled
+    // refresh makes Next.js load the old address again. So there the refresh is awaited before going elsewhere (not in
+    // Chromium, where the wait sometimes never ended and the race was not seen).
+    const listRefresh = () => !isWebKit(page) ? Promise.resolve(null) : page.waitForResponse((response) => {
+      const headers = response.request().headers();
+      return response.request().method() === 'GET' && headers.rsc === '1' && !headers['next-router-prefetch'] && new URL(response.url()).pathname === '/studio/products';
+    }).then((response) => response.finished());
     // Languages: a reviewed selection; target and explanation are separate; non-workbooks are never changed.
     const bulk = page.getByRole('group', { name: '상품 선택' });
     await page.getByRole('checkbox', { name: 'TEST ONLY 손글씨 교재 1 선택' }).check();
@@ -5350,10 +5391,12 @@ test('STUDIO-LIST-01: product list — canonical URLs and the edit route, contex
     const preview = page.getByRole('region', { name: '적용 전 확인' });
     await expect(preview).toContainText('선택 2개를 모두 보냅니다 — 바뀔 예정 1개 · 이미 그 값 1개.');
     await expect(preview.getByRole('row', { name: /손글씨 교재 2/ })).toContainText('미설정일본어');
+    let refreshed = listRefresh();
     await preview.getByRole('button', { name: '선택한 2개 학습 언어 적용' }).click();
     await expect(page.getByRole('status').filter({ hasText: '학습 언어 적용 결과' })).toContainText('보낸 2개: 바뀜 1 · 그대로 1');
     expect([(await product('handwriting-000002')).target_language, (await product('handwriting-000002')).explanation_language]).toEqual(['ja', null]);
     await page.screenshot({ path: info.outputPath('list-languages.png') });
+    expect(await refreshed).toBeNull();
 
     // Selection scope: this page, every matching product, other pages and a filter change.
     await page.goto('/studio/products?category=diary');
@@ -5409,8 +5452,10 @@ test('STUDIO-LIST-01: product list — canonical URLs and the edit route, contex
     await preview.getByRole('button', { name: '선택한 1개 보관으로 변경' }).click();
     await expect(page.getByRole('status').filter({ hasText: '결과 확인 필요' })).toBeVisible();
     expect((await product('diary-000002')).status).toBe('archived');
+    refreshed = listRefresh();
     await page.getByRole('button', { name: '같은 요청 다시 보내기' }).click();
     await expect(outcome).toContainText('보낸 1개: 바뀜 0 · 이미 그 상태 1');
+    expect(await refreshed).toBeNull();
 
     // The edit route keeps the list (filters, page, scroll); back/forward open and close it; refresh keeps it.
     await page.goto('/studio/products?category=diary&page=2');
@@ -5600,7 +5645,7 @@ test('STUDIO-DL-01: downloads show who and how often — 사용자 column, activ
     await page.setViewportSize({ width: 360, height: 800 });
     // The server's HTML is what React expects: a <details> inside a <p> once made it redraw these pages (error 418).
     const broken: string[] = [];
-    page.on('pageerror', (error) => broken.push(`${page.url()} ${error.message}`));
+    await watchPageErrors(page, broken);
     for (const path of ['/studio', '/studio/orders', '/studio/products', '/studio/downloads?view=activity']) {
       await page.goto(path);
       await page.waitForLoadState('networkidle');
@@ -5878,7 +5923,7 @@ test('STAT-LAYOUT-01: metric groups (payments, refunds, downloads, visitors) kee
   }
 });
 
-test('REFUND-02: the request form adapts its hint to the reason, works from the keyboard, and the refund cards read in Korean, English and Japanese without overflow (local demo)', async ({ page, browserName }) => {
+test('REFUND-02: the request form adapts its hint to the reason, works from the keyboard, and the refund cards read in Korean, English and Japanese without overflow (local demo)', async ({ page }) => {
   const words = {
     ko: { reason: '사유', note: /설명/, submit: '환불 요청하기', states: ['환불 요청 접수', '환불 검토 중', '환불 승인 · 송금 대기', '환불 완료', '환불 요청 거절'] },
     en: { reason: 'Reason', note: /Details/, submit: 'Request a refund', states: ['Refund requested', 'Refund under review', 'Refund approved, transfer pending', 'Refund complete', 'Refund request declined'] },
@@ -5897,18 +5942,16 @@ test('REFUND-02: the request form adapts its hint to the reason, works from the 
       await page.setViewportSize({ width, height: 900 });
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${lang} ${width}`).toBe(0);
     }
-    if (browserName === 'chromium') { // WebKit follows the macOS setting for tabbing to every control
-      await form.getByLabel(t.reason, { exact: true }).focus();
-      await page.keyboard.press('Tab');
-      await expect(note).toBeFocused();
-      await page.keyboard.press('Tab');
-      await page.keyboard.press('Enter'); // opens “more details”
-      await expect(form.locator('details')).toHaveAttribute('open', '');
-      await page.keyboard.press('Tab');
-      await page.keyboard.press('Space');
-      await expect(form.getByRole('checkbox')).toBeChecked();
-      await page.keyboard.press('Tab');
-      await expect(form.getByRole('button', { name: t.submit })).toBeFocused();
-    }
+    await form.getByLabel(t.reason, { exact: true }).focus();
+    await pressTab(page);
+    await expect(note).toBeFocused();
+    await pressTab(page);
+    await page.keyboard.press('Enter'); // opens “more details”
+    await expect(form.locator('details')).toHaveAttribute('open', '');
+    await pressTab(page);
+    await page.keyboard.press('Space');
+    await expect(form.getByRole('checkbox')).toBeChecked();
+    await pressTab(page);
+    await expect(form.getByRole('button', { name: t.submit })).toBeFocused();
   }
 });
