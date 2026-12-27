@@ -51,6 +51,8 @@ export type DiaryWords = {
   colourCount: (count: number) => string;
   /** No orderable SKU. */
   notOnSale: string;
+  /** On sale elsewhere, at prices that differ between the colours. */
+  onSale: string;
   /** A colour of this edition with no published SKU. */
   colourPreparing: string;
   separator: string;
@@ -72,6 +74,7 @@ export const koDiaryWords: DiaryWords = {
       : `날짜형 · ${period}년`),
   colourCount: (count) => `색상 ${count}가지`,
   notOnSale: '판매 준비 중',
+  onSale: '판매 중',
   colourPreparing: '준비 중',
   separator: ' · ',
   format: diaryFormat,

@@ -1,3 +1,4 @@
+import type { SalesMode } from '../site/switches.ts';
 import { drawerTabs, filterKeys, isEditSlug, type DrawerTab } from './product-filters.ts';
 // Operator console paths, in one place. The location is not a security boundary: every
 // studio page and action authorizes on the server and again in the database (DEC-043).
@@ -12,6 +13,7 @@ export const studioSections = [
   { key: 'refunds', name: '환불' },
   { key: 'sales', name: '매출' },
   { key: 'products', name: '상품' },
+  { key: 'links', name: '판매 링크' },
   { key: 'downloads', name: '다운로드' },
   { key: 'analytics', name: '방문 분석' },
   { key: 'audit', name: '감사 기록' },
@@ -41,8 +43,10 @@ export const studioPaymentsSettingsPath = `${studioSettingsPath}/payments`;
 export const studioLanguagesPath = `${studioSettingsPath}/languages`;
 export const studioHolidaysPath = `${studioSettingsPath}/holidays`;
 export const studioPrivacyPath = `${studioSettingsPath}/privacy`;
+export const studioSitePath = `${studioSettingsPath}/site`;
 export const studioReadinessPath = `${studioSettingsPath}/readiness`;
 export const studioSettingsPages = [
+  { key: 'site', name: '사이트 운영' },
   { key: 'security', name: '보안' },
   { key: 'payment-accounts', name: '입금 계좌' },
   { key: 'payments', name: '카드·간편결제' },
@@ -55,19 +59,25 @@ export const studioSettingsPages = [
   { key: 'privacy', name: '개인정보·탈퇴' },
   { key: 'readiness', name: '판매 준비' },
 ] as const;
+/** What each way of selling has no use for. The pages stay reachable by address; only the menu is shorter. */
+const unusedSettings: Record<SalesMode, readonly string[]> = { commerce: [], external: ['payment-accounts', 'payments', 'notices'] };
+const unusedSections: Record<SalesMode, readonly string[]> = { commerce: ['links'], external: ['payments', 'sales'] };
+/** Sections about orders made on this site. With outside sales they form their own group, shown while such orders exist. */
+const earlierSections: readonly string[] = ['orders', 'refunds', 'downloads'];
 /** Settings tabs under `base` (/studio or /demo/studio). */
-export const settingsNavFor = (base: string) => studioSettingsPages.map(({ key, name }) => ({ href: `${base}/settings/${key}`, name }));
+export const settingsNavFor = (base: string, mode: SalesMode = 'commerce') => studioSettingsPages.filter(({ key }) => !unusedSettings[mode].includes(key)).map(({ key, name }) => ({ href: `${base}/settings/${key}`, name }));
 
 /**
  * Navigation: the operations sections, then settings (current for any page under <base>/settings).
  * `base` is /studio, or /demo/studio for the local synthetic review copy (same items, never authorized by it).
  */
-export const studioNavFor = (base: string) => [
-  ...studioSections.map(({ key, name }) => {
+export const studioNavFor = (base: string, mode: SalesMode = 'commerce') => [
+  ...studioSections.filter(({ key }) => !unusedSections[mode].includes(key)).map(({ key, name }) => {
     const href = key ? `${base}/${key}` : base;
-    return { href, name, current: (path: string) => path === href || (!!key && path.startsWith(`${href}/`)) };
+    return { href, name: mode === 'external' && !key ? '대시보드' : name, earlier: mode === 'external' && earlierSections.includes(key), current: (path: string) => path === href || (!!key && path.startsWith(`${href}/`)) };
   }),
-  { href: `${base}/settings/security`, name: '설정', current: (path: string) => path === `${base}/settings` || path.startsWith(`${base}/settings/`) },
+  ...(mode === 'external' ? [{ href: `${base}/settings/policies`, name: '정책', earlier: false, current: (path: string) => path.startsWith(`${base}/settings/policies`) }] : []),
+  { href: `${base}/settings/${mode === 'external' ? 'site' : 'security'}`, name: '설정', earlier: false, current: (path: string) => path === `${base}/settings` || (path.startsWith(`${base}/settings/`) && !(mode === 'external' && path.startsWith(`${base}/settings/policies`))) },
 ];
 export const studioNav = studioNavFor(studioBase);
 
@@ -76,7 +86,7 @@ export function safeStudioPath(value: unknown): string {
   if (typeof value !== 'string') return studioBase;
   if (value === studioSecurityPath || value === studioPaymentAccountsPath || value === studioCategoriesPath || value === studioSellerPath || value === studioNoticesPath
     || value === studioLanguagesPath || value === studioHolidaysPath || value === studioPrivacyPath || value === studioReadinessPath
-    || value === studioPoliciesPath || value === studioPaymentsSettingsPath) return value;
+    || value === studioPoliciesPath || value === studioSitePath || value === studioPaymentsSettingsPath) return value;
   // One policy version (lower-case UUID only), so a new login returns to the text being written.
   if (/^\/studio\/settings\/policies\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value)) return value;
   if (value === `${studioPath('products')}/new` || value === `${studioPath('products')}/bulk` || value === `${studioPath('products')}/series`) return value;

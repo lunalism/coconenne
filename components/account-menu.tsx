@@ -12,7 +12,7 @@ import s from '@/app/site.module.css';
  * Mantine Menu gives the button aria-haspopup/aria-expanded, arrow-key and
  * Escape handling, and returns focus to the button when it closes.
  */
-export function AccountMenu({ name, email, locale = defaultLocale }: { name: string | null; email: string | null; locale?: Locale }) {
+export function AccountMenu({ name, email, locale = defaultLocale, links = [] }: { name: string | null; email: string | null; locale?: Locale; links?: readonly { href: string; label: string }[] }) {
   const shell = messages[locale].shell;
   const label = name ?? email ?? shell.member;
   const initial = Array.from(label.trim())[0]?.toUpperCase() ?? '?';
@@ -28,6 +28,7 @@ export function AccountMenu({ name, email, locale = defaultLocale }: { name: str
         {email && <p className={s.accountEmail}>{email}</p>}
       </div>
       <Menu.Divider />
+      {links.map(({ href, label }) => <Menu.Item key={href} component={Link} href={href}>{label}</Menu.Item>)}
       <Menu.Item component={Link} href={localePath(locale, '/account')}>{shell.accountSettings}</Menu.Item>
       <form method="post" action="/auth/logout">
         {locale !== defaultLocale && <input type="hidden" name="locale" value={locale} />}

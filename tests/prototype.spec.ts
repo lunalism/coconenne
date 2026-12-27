@@ -1104,8 +1104,8 @@ test('DL-01: paid PDF larger than 4.5 MB goes browser -> signed Storage URL, nev
   await expect(page.locator('main').getByRole('status')).toContainText('전체 파일을 수신했습니다', { timeout: 15_000 });
   const state = await (await fetch(`${mock}/__state`)).json();
   // The header's per-page grant lookup (studio_access, display only) and the closed-account check at sign-in
-  // (account_closure_state, migration 19) are not part of the download flow.
-  const calls = state.rpc.filter((call: { name: string }) => !['studio_access', 'account_closure_state'].includes(call.name));
+  // (account_closure_state, migration 19) are not part of the download flow, nor is the footer's hosting name (site_public, migration 24).
+  const calls = state.rpc.filter((call: { name: string }) => !['studio_access', 'account_closure_state', 'site_public'].includes(call.name));
   expect(calls.map((call: { name: string }) => call.name)).toEqual(['issue_download', 'begin_download', 'finish_download']);
   expect(calls[0].args.p_consent_document).toBe('mock-download-v1');
   expect(calls[2].args.p_bytes).toBe(6 * 1024 * 1024);

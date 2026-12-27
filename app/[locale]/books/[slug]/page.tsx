@@ -21,6 +21,8 @@ import { catalogMessages } from '@/lib/i18n/messages/catalog';
 import { currentAvailability, currentLocale } from '@/lib/i18n/server';
 import { issuePreviews, issueUsage } from '@/lib/previews';
 import s from '@/app/site.module.css';
+import { ExternalPurchase } from '@/components/external-purchase';
+import { salesMode } from '@/lib/site/switches';
 import { pageMetadata } from '@/lib/seo/metadata';
 import { webPage, workbook } from '@/lib/seo/jsonld';
 import { absoluteUrl } from '@/lib/seo/policy';
@@ -128,7 +130,7 @@ export default async function IssuePage({ params, searchParams }: Params & { sea
           </div>
         </div></div>
         {/* Sale state streams in; the 404 above is decided before this boundary. Same-shape placeholder. */}
-        <Suspense fallback={purchaseFallback}><Purchase slug={slug} title={issue.title} /></Suspense>
+        <Suspense fallback={purchaseFallback}>{salesMode() === 'external' ? <ExternalPurchase slug={slug} locale={locale} /> : <Purchase slug={slug} title={issue.title} />}</Suspense>
       </div>
     </div>
     <div className={s.koProse}>
@@ -166,7 +168,7 @@ function LocalizedIssue({ locale, issue, slug }: { locale: OtherLocale; issue: I
             </div>
           </section>
           <LanguageFacts locale={locale} learning={edition.learning} explanation={edition.explanation} pdf={edition.pdfLanguages} />
-          <Suspense fallback={koreanOrderFallback}><KoreanOrder locale={locale} slug={slug} koreanPath={productPath(slug)} /></Suspense>
+          <Suspense fallback={koreanOrderFallback}>{salesMode() === 'external' ? <ExternalPurchase slug={slug} locale={locale} /> : <KoreanOrder locale={locale} slug={slug} koreanPath={productPath(slug)} />}</Suspense>
         </div>
       </div>
       <section className={s.section} aria-labelledby="issue-preview"><div className={s.sectionHead}><h2 id="issue-preview">{fill(c.issue.preview, { short })}</h2></div>

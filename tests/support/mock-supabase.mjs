@@ -4,6 +4,7 @@
 // credentials. It does not talk to Google or Supabase. Tokens are ES256 JWTs
 // signed with a throwaway key served from a JWKS endpoint, so the app's real
 // signature verification path (getClaims) runs.
+import { freshSales, handleSalesPublic, handleSalesSession } from './mock-sales.mjs';
 import { closureOf, freshCompliance, handleClosureService, handleCompliance } from './mock-compliance.mjs';
 import { seedRefundOrders } from './mock-refunds.mjs';
 import { createHash, generateKeyPairSync, randomUUID, sign } from 'node:crypto';
@@ -143,6 +144,8 @@ createServer(async (request, response) => {
   const body = raw.toString('utf8');
   const path = url.pathname;
 
+  // TEST ONLY: the free workbook's public file.
+  if (path === '/free/test-free-workbook.pdf') { response.writeHead(200, { 'Content-Type': 'application/pdf' }); return response.end('%PDF-1.4 TEST ONLY'); }
   if (path === '/health') return send(response, 200, { ok: true });
 
   // --- Telegram Bot API (TEST ONLY): records what the app sent; the token itself is never stored ---
@@ -202,10 +205,12 @@ createServer(async (request, response) => {
     labels: undefined, approvedAt: undefined, revoked: [...state.revoked.keys()],
     replacement: state.replacement && { ...state.replacement },
     approved: [...state.approved], registered: [...state.registered].map(([session, entry]) => ({ session, factor: entry.factor })),
-    locales: [...state.locales.values()], publicObjects: state.publicObjects.size,
+    locales: [...state.locales.values()], publicObjects: state.publicObjects.size, sales: state.sales ?? null,
   });
   if (path === '/__control' && request.method === 'POST') {
-    const { resetMfa, deleteFactors, ageThrottle, ageReplacement, ageSessions, compliance, shop, locales, publicObjects, ...rest } = JSON.parse(body);
+    const { resetMfa, deleteFactors, ageThrottle, ageReplacement, ageSessions, compliance, shop, locales, publicObjects, sales, ...rest } = JSON.parse(body);
+    // TEST ONLY: outside offers and closed orders/members (migration 24); 'reset' is a database without it.
+    if (sales === 'reset') state.sales = null; else if (sales) state.sales = { ...freshSales(), ...sales };
     if (publicObjects === 'reset') { state.publicObjects = new Map(); state.publicReads = []; }
     // TEST ONLY: 'reset' (Korean only), or { en: true, ja: false } set directly (no operator, no audit: a fixture).
     if (locales === 'reset') state.locales = freshLocales();
@@ -452,6 +457,7 @@ createServer(async (request, response) => {
 
   // TEST ONLY: this mock is a database before migrations 22 and 23. The site must then use the texts in the code and offer
   // no card payment. Policies and payments with the real functions are in tests/stack/payments-policies.stack.mjs.
+  if (state.sales && handleSalesPublic({ sales: state.sales, shop: state.shop, path, send, response })) return;
   if (/^\/rest\/v1\/rpc\/(policy_page|policy_index|card_option)$/.test(path)) return send(response, 404, { code: 'PGRST202', message: 'Could not find the function (TEST ONLY)' });
 
   // Storefront language publication for everyone (public.storefront_locale_publication(); PostgREST answers GET for a
@@ -569,6 +575,7 @@ createServer(async (request, response) => {
       if (path.startsWith('/rest/v1/rpc/')) state.rpc.push({ name: path.slice('/rest/v1/rpc/'.length), args: JSON.parse(body || '{}') });
       return;
     }
+    if (state.sales && handleSalesSession({ sales: state.sales, shop: state.shop, session, operator, path, body, send, response, audit })) return;
     if (path === '/rest/v1/rpc/is_admin') return send(response, 200, operator);
     if (handleSession({ shop: state.shop, path, request, url, body, send, response, session, operator, downloadConsent: state.consent,
       legacyProducts: state.products, holidays: state.compliance.holidays, audit, record: (name, args) => state.rpc.push({ name, args }) })) return;

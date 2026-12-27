@@ -36,6 +36,8 @@ type Params = { params: Promise<{ slug: string }> };
 // (public.catalog_sale), so a product registered in Studio needs no code change. Drafts and archived
 // products are not in catalog_sale and give 404. The 12 monthly issues have built-in pages under /books.
 
+import { ExternalPurchase } from '@/components/external-purchase';
+import { salesMode } from '@/lib/site/switches';
 import { pageMetadata } from '@/lib/seo/metadata';
 import { product as productNode, webPage } from '@/lib/seo/jsonld';
 import { absoluteUrl } from '@/lib/seo/policy';
@@ -87,7 +89,7 @@ export default async function ProductPage({ params, searchParams }: Params & { s
   if (!product) notFound();
   // i18n Phase 2: the same product (same SKU, cover, price, previews) described in English or Japanese.
   if (!isDefaultLocale(locale)) return <LocalizedProduct locale={locale} product={product} items={sale.items} />;
-  const { error } = await searchParams;
+  const { error } = await searchParams, outside = salesMode() === 'external';
   // A member of a known series (DEC-073) offers the colours of exactly its edition; other editions are separate
   // products, listed below as related products, never as purchase options.
   const view = product.series ? diaryOptions(seriesMembers(sale.items.values(), product.series), product, won) : null;
@@ -101,7 +103,7 @@ export default async function ProductPage({ params, searchParams }: Params & { s
   const group = diary && product.series === DIARY_SERIES ? diaryPreviewGroup(product.diary) : null;
   const previews = group ? diaryPreviewSet(group, product.diary.colour) : null;
   const purchase = <Suspense fallback={purchaseFallback}>
-    {diary ? <DiaryPurchase slug={product.slug} /> : <Purchase slug={product.slug} title={product.title} />}</Suspense>;
+    {outside ? <ExternalPurchase slug={product.slug} locale={locale} /> : diary ? <DiaryPurchase slug={product.slug} /> : <Purchase slug={product.slug} title={product.title} />}</Suspense>;
   // Reviewed editorial introduction (DEC-077) only for an edition matched exactly to an inspected PDF group; the
   // database description stays as stored and is shown for every other product.
   const editorial = group ? diaryIntro(group) : null;
@@ -116,7 +118,7 @@ export default async function ProductPage({ params, searchParams }: Params & { s
       </section>
     : product.description
     ? <div className={s.card}><h2>소개</h2><p className={s.prewrap}>{product.description}</p>
-        <div className={s.facts}><p>{diary ? diaryFormat : 'PDF'} · 결제 확인 후 내 서재에서 받기</p>{facts.map((fact) => <p key={fact}>{fact}</p>)}</div></div>
+        <div className={s.facts}><p>{diary ? diaryFormat : 'PDF'} · {outside ? catalogMessages.ko.product.paidNoteOutside : catalogMessages.ko.product.paidNote}</p>{facts.map((fact) => <p key={fact}>{fact}</p>)}</div></div>
     : diary ? <div className={s.card}><p>{diaryFormat}{facts.length ? ` · ${facts.join(' · ')}` : ''}</p></div> : null;
   const coverAlt = `${view ? `${view.name} ${view.colour}` : product.title} 표지`;
   // A diary edition with colours (DEC-076): one grid with two aligned rows — cover | introduction, then colour |
@@ -178,7 +180,7 @@ export default async function ProductPage({ params, searchParams }: Params & { s
     {diary && <section className={s.section} aria-labelledby="diary-file">
       <div className={s.sectionHead}><h2 id="diary-file">파일과 이용 안내</h2></div>
       <ul className={s.usage}>
-        <li><Ko text={`${diaryFormat}${product.diary.colour ? ` · ${colourLabel(product.diary.colour)}` : ''}. 계좌이체 입금이 확인되면 내 서재에서 PDF 파일을 받습니다. 배송 정보는 필요하지 않습니다.`} /></li>
+        <li><Ko text={fill(outside ? catalogMessages.ko.product.fileDeliveryOutside : catalogMessages.ko.product.fileDelivery, { format: diaryFormat, colour: product.diary.colour ? ` · ${colourLabel(product.diary.colour)}` : '' })} /></li>
         <li><Ko text="구매한 분의 기기에서 쓰고 개인 용도로 인쇄할 수 있습니다. 파일이나 인쇄물을 다른 사람과 공유하거나 재판매·재배포할 수 없습니다." /></li>
       </ul>
     </section>}
@@ -226,7 +228,8 @@ function LocalizedProduct({ locale, product, items }: { locale: OtherLocale; pro
   const title = view ? view.name : product.title;
   const titleLang = view ? undefined : 'ko';
   const koreanPath = productPath(product.slug);
-  const order = <Suspense fallback={koreanOrderFallback}><KoreanOrder locale={locale} slug={product.slug} koreanPath={koreanPath} /></Suspense>;
+  const outside = salesMode() === 'external';
+  const order = <Suspense fallback={koreanOrderFallback}>{outside ? <ExternalPurchase slug={product.slug} locale={locale} /> : <KoreanOrder locale={locale} slug={product.slug} koreanPath={koreanPath} />}</Suspense>;
   const facts = diary ? diaryFactsIn(locale, product.diary) : [];
   const about = intro
     ? <section className={`${s.card} ${s.diaryIntro}`} aria-labelledby="diary-intro-title" data-diary-intro={intro.key}>
@@ -289,7 +292,7 @@ function LocalizedProduct({ locale, product, items }: { locale: OtherLocale; pro
       {diary && <section className={s.section} aria-labelledby="diary-file">
         <div className={s.sectionHead}><h2 id="diary-file">{c.product.file}</h2></div>
         <ul className={s.usage}>
-          <li>{fill(c.product.fileDelivery, { format: words.format, colour: product.diary.colour ? `${words.separator}${words.colour(product.diary.colour)}` : '' })}</li>
+          <li>{fill(outside ? c.product.fileDeliveryOutside : c.product.fileDelivery, { format: words.format, colour: product.diary.colour ? `${words.separator}${words.colour(product.diary.colour)}` : '' })}</li>
           <li>{c.product.fileUse}</li>
         </ul>
       </section>}

@@ -9,6 +9,7 @@ import { checkoutPath, isIssueSlug, productPath, validSlug, wonAmount } from '@/
 import { saleState } from '@/lib/commerce/sale';
 import { cancelTransaction, createTransaction, payments, reconcile } from '@/lib/payments/provider';
 import type { CardState } from '@/lib/payments/state';
+import { switchedOn } from '@/lib/site/switches';
 import { createServiceClient } from '@/lib/supabase/service';
 
 // Card and wallet orders (migration 23). The browser sends the product, the notice version and the price it showed;
@@ -17,6 +18,7 @@ import { createServiceClient } from '@/lib/supabase/service';
 
 export async function placeCardOrder(slug: string, form: FormData) {
   if (!validSlug(slug)) redirect('/books');
+  if (!switchedOn('card_checkout')) redirect(`${productPath(slug)}?error=CN_ORDERS_CLOSED`);
   const item = (await saleState()).items.get(slug);
   const target = item?.category === 'diary' && !isIssueSlug(slug) ? checkoutPath(slug) : productPath(slug);
   const { supabase } = await requireCustomer(target);

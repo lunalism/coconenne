@@ -5,6 +5,7 @@ import { localeOfPath, localePath } from '@/lib/i18n/config';
 import { servedLocalesNow } from '@/lib/i18n/publication';
 import { nextCookie, safeNextPath } from '@/lib/auth/policy';
 import { finishClosure } from '@/lib/account/closure-server';
+import { admitted } from '@/lib/auth/admission-server';
 import { verifiedViewer } from '@/lib/auth/session';
 import { siteOrigin } from '@/lib/supabase/config';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
@@ -27,6 +28,8 @@ export async function GET(request: NextRequest) {
   jar.delete({ name: nextCookie, path: '/auth/callback' });
   const login = (query: string) => localePath(localeOfPath(next), `/login?${query}`);
   const code = params.get('code');
+  // Supabase Auth itself refuses new accounts when sign-ups are off there, or through the hook of migration 24.
+  if (/signup_disabled|CN_MEMBERS_CLOSED/.test(`${params.get('error_code')} ${params.get('error_description')}`)) return seeOther(login('error=members_closed'));
   if (!code || params.has('error')) return seeOther(login(`error=oauth&next=${encodeURIComponent(next)}`));
   const { error } = await supabase.auth.exchangeCodeForSession(code);
   if (error) return seeOther(login(`error=exchange&next=${encodeURIComponent(next)}`));
@@ -42,6 +45,10 @@ export async function GET(request: NextRequest) {
     const done = await finishClosure(viewer.id);
     await supabase.auth.signOut({ scope: 'local' });
     return seeOther(`/account/closed?state=${done ? 'again' : 'pending'}`);
+  }
+  if (!(await admitted(supabase))) {
+    await supabase.auth.signOut({ scope: 'local' });
+    return seeOther(login(`error=members_closed&next=${encodeURIComponent(next)}`));
   }
   return seeOther(next);
 }

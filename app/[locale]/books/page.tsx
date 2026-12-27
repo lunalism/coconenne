@@ -16,6 +16,7 @@ import { fill } from '@/lib/i18n/messages';
 import { catalogMessages } from '@/lib/i18n/messages/catalog';
 import { showcase } from '@/lib/i18n/products';
 import { currentAvailability, currentMessages } from '@/lib/i18n/server';
+import { salesMode } from '@/lib/site/switches';
 import s from '@/app/site.module.css';
 import { pageMetadata } from '@/lib/seo/metadata';
 import { koreanFreeAvailable } from '@/lib/delivery/korean-free-workbook';
@@ -52,7 +53,7 @@ const koreanCards = (locale: Exclude<Locale, 'ko'>): IssueCard[] => koreanSeries
 export default async function Books() {
   const { locale } = await currentMessages();
   const c = catalogMessages[locale];
-  const sale = await saleState();
+  const sale = await saleState(), outside = salesMode() === 'external';
   const extras = extraProducts(sale.items, 'handwriting');
   const base = supabaseConfig()?.url;
   const more = extras.length > 0 && <section className={s.section} aria-labelledby="more-products"><div className={s.sectionHead}><h2 id="more-products">{c.books.more}</h2></div>
@@ -66,7 +67,7 @@ export default async function Books() {
     return <div className={s.koProse}>{catalogData([...issues.map((issue) => ({ url: absoluteUrl(`/books/${issue.slug}`), name: issue.title })), ...extraEntries], seriesTitle)}
       <StoreTabs locale={locale} now="books" />
       <Intro label={c.books.eyebrow} title={seriesTitle}>
-        <Ko text={c.books.lede} />
+        <Ko text={outside ? c.books.ledeOutside : c.books.lede} />
       </Intro>
       <IssueGrid items={issues} />
       {more}
@@ -87,7 +88,7 @@ export default async function Books() {
   return <Prose locale={locale}>
     {catalogData(entries, showcase[locale].seriesTitle)}
     <StoreTabs locale={locale} now="books" />
-    <Intro label={c.books.eyebrow} title={showcase[locale].seriesTitle}>{c.books.lede}</Intro>
+    <Intro label={c.books.eyebrow} title={showcase[locale].seriesTitle}>{outside ? c.books.ledeOutside : c.books.lede}</Intro>
     {locale === 'ja' && <section className={`${s.note} ${s.languageNote}`} aria-labelledby="planned-edition" data-edition="korean-handwriting-ja" data-edition-status="planned">
       <h3 id="planned-edition">{c.books.plannedTitle}</h3>
       <p>{c.books.plannedText}</p>

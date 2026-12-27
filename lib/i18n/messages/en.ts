@@ -14,7 +14,7 @@ export const en = {
     languages: 'Language',
     footer: {
       line: 'Apps, letters and diaries made by Chris.', explore: 'Explore', store: 'Store', info: 'Information', elsewhere: 'Elsewhere', books: 'Workbooks', diaries: 'Diaries', free: 'Free workbooks',
-      terms: 'Terms of Service', privacy: 'Privacy Policy', refund: 'Refund Policy', license: 'License', contact: 'Contact', pending: 'Coming soon',
+      terms: 'Terms of Service', privacy: 'Privacy Policy', refund: 'Refund Policy', license: 'License', contact: 'Contact', pending: 'Coming soon', earlier: 'Earlier purchases',
     },
     loading: 'Loading the page…',
   },
@@ -49,6 +49,10 @@ export const en = {
     home: 'Back to home',
   },
   login: {
+    earlier: { heading: 'Bought something here before?', lede: 'Workbooks and diaries you bought directly from coconenne are still yours to download. Sign in with the Google account you used.', note: 'You no longer need an account to use this site, and new accounts are closed.' },
+    studio: { heading: 'Operator sign-in', lede: 'Only Google accounts registered as operators can sign in here.' },
+    membersClosed: 'We couldn’t find a purchase with this Google account. New accounts are closed, so you haven’t been signed in. If you used another account, please choose that one.',
+    switchedOff: 'This sign-in isn’t available at the moment. For help with an earlier purchase, please use the contact details at the bottom of the page.',
     title: 'Sign in',
     heading: 'Open your library',
     lede: 'Sign in with your Google account to see the workbooks you’ve bought and your download history.',

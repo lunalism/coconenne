@@ -184,3 +184,6 @@ test-logs/
 
 # Visual review captures (tests/review, playwright.review.config.ts); stable location outside test-results/.
 review-shots/
+
+# Netlify CLI output and link to a project
+.netlify

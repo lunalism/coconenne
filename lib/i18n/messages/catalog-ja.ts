@@ -53,6 +53,7 @@ export const catalogJa = {
     metaDescription: '韓国語の手書き練習帳。日本語解説版を準備しています。英語解説版の12か月分の月刊練習帳と、30日間の無料入門練習帳もご覧いただけます。',
     eyebrow: '韓国語の手書き練習帳',
     lede: 'ハングルを一文字ずつ手で書いて覚える練習帳です。日本語で解説する版を準備しています。',
+    ledeOutside: 'ハングルを一文字ずつ手で書いて覚える練習帳です。日本語で解説する版を準備しています。',
     more: 'ほかの練習帳',
     otherAudience: 'ほかの言語向けの練習帳',
     otherAudienceNote: '日本語の手書きを韓国語の解説で学ぶ、韓国語話者向けの練習帳です。',
@@ -164,6 +165,7 @@ export const catalogJa = {
   product: {
     intro: '商品について',
     paidNote: 'ご入金の確認後、マイライブラリーからダウンロード',
+    paidNoteOutside: 'PDFファイルでお届け',
     coverAlt: '{title}の表紙',
     selectedColour: '選んだカラー',
     colours: 'カラー',
@@ -184,6 +186,7 @@ export const catalogJa = {
     colourAlt: '{alt}（{colour}）',
     file: 'ファイルとご利用について',
     fileDelivery: '{format}{colour}。銀行振込のご入金が確認できたら、マイライブラリーからPDFファイルをダウンロードします。配送先の情報は必要ありません。',
+    fileDeliveryOutside: '{format}{colour}。紙の本ではなく、配送はありません。購入した販売サイトからファイルをダウンロードします。',
     fileUse: 'ご購入いただいた方のデバイスで使え、個人の用途で印刷できます。ファイルや印刷物をほかの方と共有したり、再販売・再配布したりすることはできません。',
     related: '同じシリーズのほかのダイアリー',
     relatedNote: '期間や日付の形式が違うダイアリーは別の商品です。開くと、その商品の表紙・価格・ご注文に切り替わります。',

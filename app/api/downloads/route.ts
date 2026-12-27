@@ -2,6 +2,7 @@ import { isSameOrigin } from '@/lib/auth/http';
 import { getSession } from '@/lib/auth/session';
 import { errorCode, errorMessage, errorStatus } from '@/lib/commerce/errors';
 import { isUuid } from '@/lib/commerce/labels';
+import { switchedOn } from '@/lib/site/switches';
 import { createServiceClient } from '@/lib/supabase/service';
 
 const headers = { 'Cache-Control': 'private, no-store' };
@@ -13,7 +14,7 @@ const SIGNED_URL_SECONDS = 60;
 
 /**
  * Authorization gateway for paid PDFs. File bytes never pass through this
- * function: Vercel Function responses are limited to 4.5 MB unless streamed
+ * function: function responses are limited to a few MB on every host
  * and duration includes sending, while candidate workbooks are 4.6–57 MB.
  *   issue    -> public.issue_download: ownership, paid status, no active attempt,
  *               active download-consent version recorded, bound to this session
@@ -28,6 +29,7 @@ const SIGNED_URL_SECONDS = 60;
  * function rejects tokens whose session was signed out.
  */
 export async function POST(request: Request) {
+  if (!switchedOn('library')) return json({ error: '지금은 내려받을 수 없습니다. 문의처로 연락해 주세요.' }, 404);
   const session = await getSession();
   if (!session) return fail('CN_AUTH_REQUIRED');
   if (!isSameOrigin(request)) return json({ error: '동일한 사이트에서 다시 시도해 주세요.' }, 403);

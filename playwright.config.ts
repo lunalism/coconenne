@@ -3,6 +3,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { defineConfig } from '@playwright/test';
 
+// The preserved own shop is tested as COCONENNE_SALES_MODE=commerce on every server below, except 3282 and 3283, which sell on
+// outside platforms as the site does by default (tests/external.spec.ts).
+process.env.COCONENNE_SALES_MODE = 'commerce';
+
 const demoDir = process.env.COCONENNE_TEST_DEMO_DIR ?? mkdtempSync(join(tmpdir(), 'coconenne-browser-'));
 
 process.env.COCONENNE_TEST_DEMO_DIR = demoDir;
@@ -117,6 +121,27 @@ export default defineConfig({
         UMAMI_DASHBOARD_URL: 'https://cloud.umami.is/analytics/us/websites/4b7d2f1e-1c2b-4a5d-9e8f-0a1b2c3d4e5f',
       },
       url: 'http://127.0.0.1:3278',
+    },
+    // Outside sales against the same mock (its addresses are made up; the server is told not to look at them).
+    {
+      command: 'pnpm start --port 3282',
+      env: {
+        COCONENNE_SALES_MODE: 'external', COCONENNE_OFFER_CHECK: 'off', COCONENNE_DEMO: '0', SUPABASE_URL: 'http://127.0.0.1:54329', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_mock',
+        SUPABASE_SECRET_KEY: 'sb_secret_mock', COCONENNE_SITE_URL: 'http://127.0.0.1:3282', COCONENNE_ACCOUNT_CLOSURE: 'enabled',
+        COCONENNE_FREE_WORKBOOK_URL: 'http://127.0.0.1:54329/free/test-free-workbook.pdf',
+        COCONENNE_KOREAN_FREE_URL: 'http://127.0.0.1:54329/storage/v1/object/public/free-workbooks/korean-handwriting-en/v1.1/COCONENNE_Korean_Handwriting_00_Free_v1.1.pdf',
+        COCONENNE_KOREAN_FREE_PAGES_URL: 'http://127.0.0.1:54329/storage/v1/object/public/free-workbook-pages/korean-handwriting-en/v1.1/',
+        // TEST ONLY: card payment settings are present and must do nothing here.
+        PADDLE_CHECKOUT_ENABLED: 'true', PADDLE_ENVIRONMENT: 'sandbox',
+      },
+      url: 'http://127.0.0.1:3282',
+    },
+    // A hosting test: outside sales, no database at all, as an open test deployment (lib/site/environment.ts: SITE_ID).
+    {
+      command: 'pnpm start --port 3283',
+      env: { COCONENNE_SALES_MODE: 'external', COCONENNE_DEMO: '1', SITE_ID: 'test-only', SUPABASE_URL: '', SUPABASE_PUBLISHABLE_KEY: '', SUPABASE_SECRET_KEY: '', COCONENNE_SITE_URL: '',
+        COCONENNE_PUBLIC_LOCALES: 'en,ja', COCONENNE_PREVIEW_LOCALES: 'ja', COCONENNE_SEARCH_INDEXING: 'enabled', COCONENNE_FREE_WORKBOOK_URL: 'http://127.0.0.1:54329/free/test-free-workbook.pdf' },
+      url: 'http://127.0.0.1:3283',
     },
   ],
 });

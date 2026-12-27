@@ -14,7 +14,7 @@ export const ja = {
     languages: '言語',
     footer: {
       line: 'Chrisがつくるアプリと文字、記録の道具。', explore: '見る', store: 'ストア', info: 'ご案内', elsewhere: '外部リンク', books: '手書き練習帳', diaries: 'ダイアリー', free: '無料練習帳',
-      terms: '利用規約', privacy: 'プライバシーポリシー', refund: '返金について', license: '利用ライセンス', contact: 'お問い合わせ', pending: '準備中',
+      terms: '利用規約', privacy: 'プライバシーポリシー', refund: '返金について', license: '利用ライセンス', contact: 'お問い合わせ', pending: '準備中', earlier: '以前のご購入',
     },
     loading: 'ページを読み込んでいます。',
   },
@@ -49,6 +49,10 @@ export const ja = {
     home: 'ホームへ戻る',
   },
   login: {
+    earlier: { heading: '以前ご購入いただいた方へ', lede: 'coconenneで直接購入された教材とダイアリーは、引き続きこちらからダウンロードできます。購入時のGoogleアカウントで確認してください。', note: '会員登録をしなくてもサイトのすべての内容をご覧いただけます。新規登録は受け付けていません。' },
+    studio: { heading: '運営者ログイン', lede: '運営者として登録されたGoogleアカウントのみ利用できます。' },
+    membersClosed: 'このGoogleアカウントでの購入記録が見つかりません。新規登録は受け付けていないため、ログインしていません。',
+    switchedOff: '現在このログインは利用できません。ページ下部のお問い合わせ先までご連絡ください。',
     title: 'ログイン',
     heading: '本棚をひらく',
     lede: 'Googleアカウントでログインすると、購入した練習帳とダウンロードの履歴を確認できます。',

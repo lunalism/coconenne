@@ -1,6 +1,7 @@
 // Studio → 설정 → 판매 준비 (migration 21, DEC-104). Pure module with relative imports for node --test.
 // Two kinds of rows, never mixed: `checked` is what this site can see for itself; `recorded` is what the operator wrote
 // down about something outside it (a payment provider's review, a legal opinion). A recorded row is never set by the site.
+import type { SalesMode } from '../site/switches.ts';
 import { missingSeller, sellerFields, type SellerKey, type SellerValues } from '../commerce/seller.ts';
 import type { RefundMetrics } from './metrics.ts';
 
@@ -38,23 +39,26 @@ export type FeatureFacts = { card: { deployment: string | null; database: boolea
 /** A row that needs nothing more from the operator. */
 export const settled = (state: ReadinessState) => state === 'done' || state === 'running' || state === 'off';
 
-export function featureRows({ seller, facts, policies, closureDeployment, features }: { seller: SellerValues | null; facts: ReadinessFacts; policies: PolicyFact[]; closureDeployment: boolean; features: FeatureFacts }): FeatureRow[] {
+export function featureRows({ seller, facts, policies, closureDeployment, features, mode = 'commerce' }: { mode?: SalesMode; seller: SellerValues | null; facts: ReadinessFacts; policies: PolicyFact[]; closureDeployment: boolean; features: FeatureFacts }): FeatureRow[] {
   const row = (name: string, blockers: (string | false | null | undefined)[], state?: FeatureRow['state']): FeatureRow => { const left = blockers.filter((item): item is string => !!item); return { name, blockers: left, state: state ?? (left.length ? 'preparing' : 'running') }; };
   const { card } = features, recorded = (key: ReadinessKey) => facts.items.find((item) => item.key === key)?.state === 'done';
   const unpublished = policies.filter((policy) => !policy.published).length;
-  return [
+  const own = [
     row('계좌이체 판매', [facts.payment_accounts === 0 && '입금 계좌', !facts.purchase_notice && '구매 안내', !facts.download_notice && '다운로드 안내']),
     row('카드·간편결제 (시험)', !card ? ['마이그레이션 23'] : [card.deployment, !card.database && '데이터베이스 스위치', card.mapped === 0 && '결제사 상품 연결'], !card || card.deployment || !card.database ? 'off' : undefined),
     row('카드·간편결제 (실제)', ['이번 버전에서 지원하지 않음', !recorded('card_live') && '결제사 심사', !recorded('card_domain') && '도메인 승인', unpublished > 0 && `공개하지 않은 정책 ${unpublished}개`, !recorded('hosting_plan') && '호스팅 요금제', seller && !seller.support_phone && '고객지원 전화'], 'off'),
+  ];
+  return [
+    ...(mode === 'external' ? [row('자체 주문과 결제', ['외부 판매처에서 판매'], 'off')] : own),
     row('회원 탈퇴', [!facts.closure_enabled && '데이터베이스 스위치', !closureDeployment && '사이트 설정'], facts.closure_enabled && closureDeployment ? 'running' : 'off'),
     row('영어 사이트', features.english === null ? ['상태를 불러오지 못함'] : [], features.english ? 'running' : features.english === null ? 'preparing' : 'off'),
-    row('영어 주문·결제 화면', ['별도 작업에서 진행 중'], 'preparing'),
+    ...(mode === 'external' ? [] : [row('영어 주문·결제 화면', ['별도 작업에서 진행 중'], 'preparing')]),
     row('일본어 사이트', ['공개 보류'], 'off'),
     row('기간이 지난 개인정보 자동 삭제', ['점검만 실행'], features.destruction ? 'running' : 'off'),
   ];
 }
 
-export function readinessGroups({ seller, facts, refunds, policies, closureDeployment, base }: {
+export function readinessGroups({ seller, facts, refunds, policies, closureDeployment, base, mode = 'commerce' }: { mode?: SalesMode;
   seller: SellerValues | null; facts: ReadinessFacts; refunds: RefundMetrics | null; policies: PolicyFact[]; closureDeployment: boolean; base: string;
 }): ReadinessGroup[] {
   const missing = seller ? missingSeller(seller) : null;
@@ -81,8 +85,9 @@ export function readinessGroups({ seller, facts, refunds, policies, closureDeplo
       check('환불 기한용 공휴일', refunds?.calendar_ready === true, 'check', '다음 해 공휴일 확인 필요', settings('holidays')),
       check('개인정보 보존기간 점검', !!facts.retention_last, 'todo', '점검한 적 없음', settings('privacy')),
       check('구매·다운로드 안내 동의', facts.purchase_notice && facts.download_notice, 'setup', '활성화된 안내 없음', settings('notices'))] },
-    { title: '결제', rows: [
+    // The site's own ways to pay need nothing while it takes no orders.
+    ...(mode === 'external' ? [] : [{ title: '결제', rows: [
       check('계좌이체', facts.payment_accounts > 0, 'setup', '사용 중인 입금 계좌 없음', settings('payment-accounts')),
-      recorded('card_sandbox'), recorded('card_live'), recorded('card_domain'), recorded('card_refund_rule'), recorded('card_payments'), recorded('hosting_plan')] },
+      recorded('card_sandbox'), recorded('card_live'), recorded('card_domain'), recorded('card_refund_rule'), recorded('card_payments'), recorded('hosting_plan')] }]),
   ];
 }

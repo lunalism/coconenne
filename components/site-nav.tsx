@@ -19,7 +19,7 @@ import s from '@/app/site.module.css';
  * no trace of it; the destination still authorizes and requires MFA on its own.
  * `journal`: only when an article is published (lib/journal.ts). `children`: the language links.
  */
-export function SiteNav({ operator, locale = defaultLocale, journal = false, children }: { operator?: { href: string; label: string }; locale?: Locale; journal?: boolean; children?: ReactNode }) {
+export function SiteNav({ operator, locale = defaultLocale, journal = false, library = true, children }: { operator?: { href: string; label: string }; locale?: Locale; journal?: boolean; library?: boolean; children?: ReactNode }) {
   const shell = messages[locale].shell;
   // Locale-independent path (/en/books → /books; also the internal /ko prefix a server render may see), so the
   // server and browser agree and the current-page logic is the same in every language.
@@ -60,7 +60,7 @@ export function SiteNav({ operator, locale = defaultLocale, journal = false, chi
         {item('/apps/mellow', nav.mellow, 'en')}{item('/projects', nav.projects)}{item('/books', nav.books)}
         {journal && item('/journal', nav.journal, 'en')}{item('/about', nav.about)}
       </ul>
-      <div className={s.navSide}>{children}<ul className={s.navUtility}>{item('/library', nav.library)}{operator && item(operator.href, operator.label)}</ul></div>
+      <div className={s.navSide}>{children}{(library || operator) && <ul className={s.navUtility}>{library && item('/library', nav.library)}{operator && item(operator.href, operator.label)}</ul>}</div>
     </div>
   </nav>;
 }

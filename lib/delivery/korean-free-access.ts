@@ -1,4 +1,5 @@
 import { isAbsolute, relative, resolve } from 'node:path';
+import { isLocal } from '../site/environment.ts';
 
 type Env = Record<string, string | undefined>;
 
@@ -43,8 +44,8 @@ function storageUrl(value: string): URL | null {
  * `/v<version>/`, so a folder of an older version (or an older PDF) is never offered with the current catalog facts.
  *
  * Local review: both COCONENNE_KOREAN_FREE_REVIEW_FILE (the owner's PDF) and COCONENNE_KOREAN_FREE_REVIEW_PAGES (its
- * rendered pages) must be absolute paths outside the app's `public/` folder, and the setting is refused on Vercel
- * production. When the published URLs are set too, they win (that is what visitors get).
+ * rendered pages) must be absolute paths outside the app's `public/` folder, and the setting is refused on every
+ * deployment. When the published URLs are set too, they win (that is what visitors get).
  */
 export function koreanFreeAccessFrom(env: Env, appRoot: string, current: Pick<KoreanFreeFile, 'file' | 'version'>): KoreanFreeAccess {
   const pdfUrl = env.COCONENNE_KOREAN_FREE_URL?.trim();
@@ -60,7 +61,7 @@ export function koreanFreeAccessFrom(env: Env, appRoot: string, current: Pick<Ko
   const file = env.COCONENNE_KOREAN_FREE_REVIEW_FILE?.trim();
   const pages = env.COCONENNE_KOREAN_FREE_REVIEW_PAGES?.trim();
   if (!file || !pages) return { state: 'off', reason: 'unset' };
-  if (env.VERCEL_ENV === 'production') return { state: 'off', reason: 'production' };
+  if (!isLocal(env)) return { state: 'off', reason: 'production' };
   if (!isAbsolute(file) || !isAbsolute(pages) || !file.toLowerCase().endsWith('.pdf')) return { state: 'off', reason: 'invalid-path' };
   const publicDir = resolve(appRoot, 'public');
   for (const path of [file, pages]) {

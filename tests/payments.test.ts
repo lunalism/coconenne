@@ -13,12 +13,14 @@ import { adjustmentFacts, signatureHeaders, transactionFacts, type ProviderAdjus
 import { cardPhase, changeAllowed, type CardState } from '../lib/payments/state.ts';
 
 // Made-up values with the right shape; not real keys.
-const env = { PADDLE_CHECKOUT_ENABLED: 'true', PADDLE_ENVIRONMENT: 'sandbox', PADDLE_API_KEY: `pdl_sdbx_apikey_${'0'.repeat(26)}_${'A'.repeat(22)}_000`, NEXT_PUBLIC_PADDLE_CLIENT_TOKEN: `test_${'0'.repeat(27)}`, PADDLE_WEBHOOK_SECRET: `pdl_ntfset_${'0'.repeat(26)}` };
+const env = { COCONENNE_SALES_MODE: 'commerce', PADDLE_CHECKOUT_ENABLED: 'true', PADDLE_ENVIRONMENT: 'sandbox', PADDLE_API_KEY: `pdl_sdbx_apikey_${'0'.repeat(26)}_${'A'.repeat(22)}_000`, NEXT_PUBLIC_PADDLE_CLIENT_TOKEN: `test_${'0'.repeat(27)}`, PADDLE_WEBHOOK_SECRET: `pdl_ntfset_${'0'.repeat(26)}` };
 const reason = (over: Record<string, string | undefined>) => { const state = paymentsFrom({ ...env, ...over }); return state.on ? 'on' : state.reason; };
 
 test('payment settings: everything right, or off; live keys, production and an unconfirmed Preview are refused', () => {
   assert.equal(reason({}), 'on');
   assert.equal(reason({ PADDLE_WEBHOOK_SECRET: '' }), 'on');
+  // Selling on outside platforms, no key turns card payments on.
+  assert.equal(reason({ COCONENNE_SALES_MODE: undefined }), 'not_enabled');
   for (const value of [undefined, '', '1', 'TRUE']) assert.equal(reason({ PADDLE_CHECKOUT_ENABLED: value }), 'not_enabled');
   for (const over of [{ PADDLE_ENVIRONMENT: 'live' }, { PADDLE_ENVIRONMENT: 'production' }, { PADDLE_API_KEY: 'pdl_live_apikey_x' }, { NEXT_PUBLIC_PADDLE_CLIENT_TOKEN: 'live_0000000000000' }]) assert.equal(reason(over), 'live_refused');
   assert.equal(reason({ PADDLE_ENVIRONMENT: '' }), 'environment_missing');

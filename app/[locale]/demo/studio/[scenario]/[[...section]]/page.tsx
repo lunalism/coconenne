@@ -36,6 +36,11 @@ import { demoCardPayments, demoCardRows, demoCardSettings, demoPolicyRows, demoS
 import { paymentSettings } from '@/lib/payments/config';
 import { policies as builtIn } from '@/lib/policies';
 import { demoClosures, demoFeatures, demoReadiness, demoRetention } from '@/lib/demo/compliance-fixtures';
+import { OffersView, SiteView, StudioHome } from '@/components/studio-offers';
+import { policyFacts } from '@/lib/admin/policy-facts';
+import { missingSeller, sellerFields } from '@/lib/commerce/seller';
+import { demoOffers, demoSite } from '@/lib/demo/offer-fixtures';
+import { salesMode, switchesFrom } from '@/lib/site/switches';
 import s from '@/app/site.module.css';
 
 export const metadata = { title: '운영 화면 검토 (합성 데이터)', robots: { index: false, follow: false } };
@@ -48,7 +53,7 @@ export const metadata = { title: '운영 화면 검토 (합성 데이터)', robo
  */
 export default async function DemoStudio({ params, searchParams }: {
   params: Promise<{ scenario: string; section?: string[] }>;
-  searchParams: Promise<{ range?: string; from?: string; to?: string; product?: string; status?: string; open?: string; kind?: string; page?: string; sort?: string; replace?: string; analytics?: string; category?: string; format?: string; year?: string; colour?: string; edit?: string; tab?: string; env?: string; state?: string }>;
+  searchParams: Promise<{ edition?: string; range?: string; from?: string; to?: string; product?: string; status?: string; open?: string; kind?: string; page?: string; sort?: string; replace?: string; analytics?: string; category?: string; format?: string; year?: string; colour?: string; edit?: string; tab?: string; env?: string; state?: string }>;
 }) {
   if (!await localHost()) notFound();
   const { scenario, section = [] } = await params;
@@ -57,7 +62,7 @@ export default async function DemoStudio({ params, searchParams }: {
   const base = `/demo/studio/${scenario}`;
   // Two-level pages: settings (security, payment accounts) and product registration (single, bulk).
   const pair = section.length === 2 ? `${section[0]}/${section[1]}` : section[0] === 'settings' && section[1] === 'policies' && ['compare', 'edit'].includes(section[2] ?? '') && section.length <= 4 ? `settings/policies/${section[2]}` : '';
-  const nested: Record<string, string> = { 'settings/security': '보안 설정', 'settings/payment-accounts': '입금 계좌', 'settings/categories': '상품 분류', 'settings/seller': '판매자·고객지원', 'settings/notices': '구매·다운로드 안내', 'settings/languages': '언어 관리', 'settings/holidays': '영업일', 'settings/privacy': '개인정보·탈퇴', 'settings/readiness': '판매 준비', 'settings/payments': '카드·간편결제', 'settings/policies': '정책 및 약관', 'settings/policies/compare': '환불 정책 · 한국어·영어 비교', 'settings/policies/edit': '환불 정책 · 한국어', 'products/new': '상품 등록', 'products/bulk': '여러 상품 등록' };
+  const nested: Record<string, string> = { 'settings/site': '사이트 운영', 'settings/security': '보안 설정', 'settings/payment-accounts': '입금 계좌', 'settings/categories': '상품 분류', 'settings/seller': '판매자·고객지원', 'settings/notices': '구매·다운로드 안내', 'settings/languages': '언어 관리', 'settings/holidays': '영업일', 'settings/privacy': '개인정보·탈퇴', 'settings/readiness': '판매 준비', 'settings/payments': '카드·간편결제', 'settings/policies': '정책 및 약관', 'settings/policies/compare': '환불 정책 · 한국어·영어 비교', 'settings/policies/edit': '환불 정책 · 한국어', 'products/new': '상품 등록', 'products/bulk': '여러 상품 등록' };
   const settings = pair === 'settings/security';
   // products/<slug>: the product list with that product's drawer open (same URL pattern as /studio, DEC-072).
   const editSlug = section.length === 2 && section[0] === 'products' && !(pair in nested) && isEditSlug(section[1]) ? section[1] : '';
@@ -81,7 +86,12 @@ export default async function DemoStudio({ params, searchParams }: {
     UMAMI_DASHBOARD_URL: 'https://cloud.umami.is/',
   });
   const visitors = visitorFixture(scenario as Scenario, range);
-  if (active.key === '') body = <SummaryView base={base} range={range} result={fixture.metrics(range)}
+  const outside = salesMode() === 'external', offers = scenario === 'error' ? { ok: false as const, code: 'PGRST202' } : { ok: true as const, data: demoOffers(scenario === 'populated') };
+  const site = scenario === 'error' ? { ok: false as const, code: 'PGRST202' } : { ok: true as const, data: demoSite(scenario === 'populated', now) };
+  if (active.key === 'links') body = <OffersView result={offers} base={base} edit={query.edit} edition={query.edition} />;
+  if (active.key === 'settings/site') body = <SiteView result={site} switches={switchesFrom()} hosting="Vercel Inc." />;
+  if (active.key === '' && outside) body = <StudioHome base={base} offers={offers} site={site} seller={fixture.seller.ok ? missingSeller(fixture.seller.values).map((key) => sellerFields[key].label) : null} policies={scenario === 'error' ? null : policyFacts().map(({ title, published }) => ({ title, published }))} />;
+  if (active.key === '' && !outside) body = <SummaryView base={base} range={range} result={fixture.metrics(range)}
     refunds={<RefundStats base={base} now={now} result={demoRefundMetrics(scenario as Scenario, range, now)} />}
     visitors={apiMode ? <VisitorCountries result={visitors} href={href(`${base}/analytics`, { ...rangeQuery(range), analytics: 'api' })} /> : undefined} />;
   if (active.key === 'analytics') body = apiMode ? <VisitorsView path={path} range={range} result={visitors} keep={{ analytics: 'api' }} /> : <AnalyticsStatusView status={hobby} />;

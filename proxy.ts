@@ -25,7 +25,7 @@ import { authCookieOptions, supabaseConfig } from '@/lib/supabase/config';
  * 3. Refreshes an expiring Supabase session and writes the rotated cookies, since Server Components cannot set
  *    cookies. This is not an authorization layer: pages, server actions and route handlers verify the session
  *    themselves (lib/auth/session.ts) and the database re-checks every mutation.
- * 0. On a Vercel Preview whose database is not confirmed as separate, nothing but reading (lib/preview-settings.ts).
+ * 0. On a test deployment whose database is not confirmed as separate, nothing but reading (lib/preview-settings.ts).
  */
 export async function proxy(request: NextRequest) {
   if (refusedOnPreview(request.method, process.env)) {

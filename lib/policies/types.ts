@@ -24,11 +24,16 @@ export type Block =
 export type Clause = { id: string; title: string; body: readonly Block[] };
 export type PolicyText = { title: string; description: string; summary: readonly string[]; clauses: readonly Clause[] };
 
+/** How products are sold: on outside stores, or by this site itself (COCONENNE Commerce). */
+export type PolicyMode = 'external' | 'commerce';
+
 export type PolicyVersion = {
   /** Unique within its policy, never reused. */
   version: string;
-  /** draft: a review copy, never shown on the production deployment. published: approved by the owner. */
+  /** draft: a review copy, never shown on the real site. published: approved by the owner. */
   status: 'draft' | 'published';
+  /** Which way of selling a draft was written for. Without it, the draft fits both. Published versions ignore it. */
+  mode?: PolicyMode;
   /** The day it applies from (YYYY-MM-DD, Seoul). Null until the owner sets the real publication day. */
   effective: string | null;
   modified: string;

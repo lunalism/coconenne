@@ -1,0 +1,65 @@
+// Where this server runs, and whether it is the real COCONENNE service. Pure module (relative imports, node --test).
+//
+// Two different questions, never mixed:
+//   stage    what kind of deployment this is (local, development, preview, production);
+//   service  whether it is the real site at coconenne.net. A host's “production deploy” of a test project is not.
+//
+// Vercel sets VERCEL and VERCEL_ENV everywhere; its production deployment is the real site, as it has always been here.
+// Netlify gives a running function only URL, SITE_NAME and SITE_ID, so next.config.ts writes the build's own context into
+// the bundle. Anywhere but Vercel the real site must also say so itself: COCONENNE_SERVICE=production.
+// Whatever cannot be recognised counts as a public preview: nothing unfinished is shown and nothing dangerous runs.
+export type Env = Record<string, string | undefined>;
+export type Stage = 'local' | 'development' | 'preview' | 'production';
+export type Host = 'vercel' | 'netlify' | 'other' | 'local';
+export type SiteEnvironment = { host: Host; stage: Stage; service: boolean };
+
+/** Written into the bundle at build time (next.config.ts). Empty in tests and in builds made on an ordinary computer. */
+const built = { host: process.env.COCONENNE_BUILD_HOST ?? '', context: process.env.COCONENNE_BUILD_CONTEXT ?? '' };
+
+/** Variables other hosts set on their own servers. One of them is enough to know this is not somebody's computer. */
+const hosted = ['AWS_LAMBDA_FUNCTION_NAME', 'AWS_EXECUTION_ENV', 'CF_PAGES', 'RENDER', 'RAILWAY_ENVIRONMENT', 'FLY_APP_NAME', 'K_SERVICE', 'DENO_DEPLOYMENT_ID', 'HEROKU_APP_NAME', 'DYNO', 'KUBERNETES_SERVICE_HOST'] as const;
+
+/** An https site address on a public name: this is a server for visitors even if its host is not recognised. */
+function publicOrigin(env: Env) {
+  try {
+    const { protocol, hostname } = new URL(env.COCONENNE_SITE_URL ?? '');
+    return protocol === 'https:' && hostname !== 'localhost' && !/^127\.|^\[::1\]$|\.(test|localhost|example|invalid)$/.test(hostname);
+  } catch { return false; }
+}
+
+export function siteEnvironment(env: Env = process.env, build = built): SiteEnvironment {
+  const declared = env.COCONENNE_SERVICE?.trim() === 'production';
+  if (env.VERCEL || env.VERCEL_ENV) {
+    const stage = env.VERCEL_ENV === 'production' || env.VERCEL_ENV === 'development' ? env.VERCEL_ENV : 'preview';
+    return { host: 'vercel', stage, service: stage === 'production' };
+  }
+  if (env.NETLIFY || env.SITE_ID || build.host === 'netlify') {
+    const context = env.CONTEXT || build.context;
+    if (context === 'dev') return { host: 'netlify', stage: 'development', service: false };
+    const service = context === 'production' && declared;
+    return { host: 'netlify', stage: service ? 'production' : 'preview', service };
+  }
+  if (hosted.some((name) => env[name]) || publicOrigin(env)) return { host: 'other', stage: declared ? 'production' : 'preview', service: declared };
+  return { host: 'local', stage: 'local', service: false };
+}
+
+/** The real site. Notifications, indexing and irreversible work ask this. */
+export const isService = (env: Env = process.env) => siteEnvironment(env).service;
+/** Somebody's own computer: demos, stand-ins for outside services, files outside the project. */
+export const isLocal = (env: Env = process.env) => siteEnvironment(env).stage === 'local';
+/** Any test deployment: it may be connected to the real database, so it only reads (lib/preview-settings.ts). */
+export const isTestDeployment = (env: Env = process.env) => { const { stage, service } = siteEnvironment(env); return !service && stage !== 'local'; };
+/**
+ * Unpublished texts and languages: on a computer, and on Vercel's previews, which ask for a login. A Netlify deploy is
+ * open to anyone who has its address, so it shows published things only.
+ */
+export const draftsShown = (env: Env = process.env) => { const { host, stage, service } = siteEnvironment(env); return !service && (stage === 'local' || host === 'vercel'); };
+
+/** Legal names of the hosts this site knows, for the seller details. A name saved in Studio wins. */
+export const hostNames: Partial<Record<Host, string>> = { vercel: 'Vercel Inc.', netlify: 'Netlify, Inc.' };
+
+/** For next.config.ts: what to write into the bundle. */
+export const buildMarks = (env: Env) => ({
+  COCONENNE_BUILD_HOST: env.VERCEL ? 'vercel' : env.NETLIFY ? 'netlify' : '',
+  COCONENNE_BUILD_CONTEXT: env.NETLIFY ? env.CONTEXT ?? '' : '',
+});

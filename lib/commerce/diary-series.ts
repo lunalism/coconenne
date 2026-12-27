@@ -77,6 +77,12 @@ export function priceRange(items: readonly SaleItem[]): { min: number; max: numb
   return prices.length ? { min: Math.min(...prices), max: Math.max(...prices) } : null;
 }
 const priceText = (items: readonly SaleItem[], won: (amount: number) => string, words: DiaryWords = koDiaryWords) => {
+  // Sold on an outside platform: the line each colour has there, or that it is on sale when the colours differ.
+  const outside = items.filter((item) => item.outside), open = outside.filter((item) => item.orderable);
+  if (outside.length) {
+    const texts = new Set((open.length ? open : outside).map((item) => item.outside!.text));
+    return texts.size === 1 ? [...texts][0] : open.length ? words.onSale : words.notOnSale;
+  }
   const range = priceRange(items);
   return !range ? words.notOnSale : range.min === range.max ? won(range.min) : `${won(range.min)}–${won(range.max)}`;
 };
@@ -197,7 +203,7 @@ export function catalogCards(items: readonly SaleItem[], won: (amount: number) =
     if (entry.kind === 'item') {
       const { item } = entry;
       return { key: item.slug, slug: item.slug, title: item.title, summary: summaryOf(item), coverPath: item.coverPath, series: false,
-        price: item.orderable && item.price !== null ? won(item.price) : words.notOnSale, colours: 1, colourLabel: null, preview: null };
+        price: priceText([item], won, words), colours: 1, colourLabel: null, preview: null };
     }
     const colours = [...new Set(entry.members.map((item) => choiceOf(item)?.colour))];
     const aqua = previews ? entry.members.find((item) => choiceOf(item)?.colour === previewColour) : undefined;

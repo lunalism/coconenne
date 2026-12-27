@@ -9,6 +9,7 @@ import { CUSTOMER_NOTE_MAX, refundText } from '@/lib/commerce/refunds';
 import { isUuid } from '@/lib/commerce/labels';
 import { checkoutPath, depositorName, isIssueSlug, productPath, validSlug, wonAmount } from '@/lib/commerce/readiness';
 import { cancelTransaction, payments, reconcile } from '@/lib/payments/provider';
+import { switchedOn } from '@/lib/site/switches';
 import { deliverTransferNotice } from '@/lib/notify/operator';
 
 /**
@@ -37,6 +38,7 @@ export async function placeCheckoutOrder(slug: string, form: FormData) {
 }
 
 async function submitOrder(slug: string, target: string, form: FormData) {
+  if (!switchedOn('bank_transfer')) redirect(`${productPath(slug)}?error=CN_ORDERS_CLOSED`);
   const sale = await saleState();
   if (!sale.known || !sale.prices.has(slug)) redirect(`${target}?error=CN_PRODUCT_UNAVAILABLE`);
   const { supabase } = await requireCustomer(target);
@@ -87,6 +89,7 @@ export async function requestRefund(id: string, form: FormData) {
   if (!isUuid(id)) redirect('/library');
   const target = `/orders/${id}`;
   const { supabase } = await requireCustomer(target);
+  if (!switchedOn('refunds')) redirect(`${target}?error=CN_REFUNDS_CLOSED`);
   const paidForm = form.has('note') || form.has('confirm');
   if (paidForm && form.get('confirm') !== 'on') redirect(`${target}?error=CN_REFUND_CONFIRM_REQUIRED`);
   const note = refundText(form.get('note'), CUSTOMER_NOTE_MAX);

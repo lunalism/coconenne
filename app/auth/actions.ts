@@ -2,7 +2,9 @@
 
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
+import { signInOpen } from '@/lib/auth/admission';
 import { nextCookie, safeNextPath } from '@/lib/auth/policy';
+import { switchesFrom } from '@/lib/site/switches';
 import { localeOfPath, localePath } from '@/lib/i18n/config';
 import { servedLocalesNow } from '@/lib/i18n/publication';
 import { authCookieOptions, siteOrigin, supabaseConfig } from '@/lib/supabase/config';
@@ -13,6 +15,7 @@ export async function signInWithGoogle(form: FormData) {
   const next = safeNextPath(form.get('next'), '/library', await servedLocalesNow());
   // Problems are shown on the sign-in page in the storefront language of the return path.
   const login = (query: string) => localePath(localeOfPath(next), `/login?${query}`);
+  if (!signInOpen(next, switchesFrom())) redirect(login('error=switched_off'));
   const origin = siteOrigin();
   const settings = supabaseConfig();
   const supabase = await createSupabaseServerClient();

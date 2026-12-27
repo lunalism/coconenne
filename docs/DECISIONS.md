@@ -187,3 +187,13 @@ Terms, privacy policy, refund policy and licence in Korean and English (`/terms`
 ## DEC-107 · 2026-12-27 · Owner brief; a Preview never writes to a database that is not confirmed as separate
 ## DEC-108 · 2026-12-27 · Proposal; remove a closed account's sign-in log rows
 - They hold the e-mail address. Alternative: turn off “write audit logs to the database” in the Supabase dashboard. The owner decides before migration 19 is applied.
+
+## DEC-109 · 2026-12-27 · Owner decision; products are sold on outside platforms, visitors never sign in (migration 24)
+- `COCONENNE_SALES_MODE=external` is the default. The own shop stays in the code as `commerce` and is preserved at tag `commerce-v1.0.0-rc.1` (branch `archive/coconenne-commerce-20261227`). Card payment work is on hold.
+- Thirteen switches (`lib/site/switches.ts`) decide what is open. New orders and new members are refused in the pages, in the server actions and, after migration 24, in the database.
+- Earlier customers keep sign-in, library, refunds and closure, reached from one footer link. Being a member before the change, or having an order, is what admits them.
+- An offer belongs to a product and a language. Visitors get a button only for an https product page of an allowed platform that was found to open; otherwise “판매 준비 중”. Prices are shown as information, never as the amount charged.
+- Diary colours can share one platform page and open their own version (`?variant=`).
+## DEC-110 · 2026-12-27 · Implementation; one definition of “the real site”
+- `lib/site/environment.ts` separates the stage of a deployment from whether it is the real service. Vercel production is; any other host must declare it. An unknown host counts as a public test: read-only, no notifications, no drafts, never indexed.
+- Netlify is tested only (docs/NETLIFY.md). The seller details name the current host, or the name saved in Studio.

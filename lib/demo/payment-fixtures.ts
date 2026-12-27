@@ -2,7 +2,7 @@
 import type { CardAdjustmentRow, CardPaymentRow, CardPayments, CardSettings, PaymentEnvironment, PaymentFilter, Sales } from '../admin/payments.ts';
 import type { PolicyRow } from '../admin/policies.ts';
 import { addDays, type StudioRange } from '../admin/range.ts';
-import { policies } from '../policies/index.ts';
+import { builtInPolicy } from '../policies/index.ts';
 import { policyLocales, policySlugs } from '../policies/types.ts';
 
 const id = (prefix: string, n: number) => `${prefix}_${String(n).padStart(26, '0')}`;
@@ -44,8 +44,8 @@ export function demoPolicyRows(populated: boolean, now: Date): PolicyRow[] {
   if (!populated) return [];
   const at = now.toISOString(), day = (n: number) => new Date(now.getTime() + (9 + 24 * n) * 3600_000).toISOString().slice(0, 10);
   let n = 0;
-  const make = (slug: PolicyRow['slug'], locale: 'ko' | 'en', over: Partial<PolicyRow>): PolicyRow => ({ id: `00000000-0000-4000-8000-${String(800 + n++).padStart(12, '0')}`, slug, locale, version: null, state: 'draft', title: policies[slug][0].text[locale].title,
-    clauses: policies[slug][0].text[locale].clauses.length, change_note: '합성 예시 변경', notice: 'none', effective_on: null, publish_at: null, published_at: null, based_on: null, source_id: null, revision: 1, identity: null,
+  const make = (slug: PolicyRow['slug'], locale: 'ko' | 'en', over: Partial<PolicyRow>): PolicyRow => ({ id: `00000000-0000-4000-8000-${String(800 + n++).padStart(12, '0')}`, slug, locale, version: null, state: 'draft', title: builtInPolicy(slug).text[locale].title,
+    clauses: builtInPolicy(slug).text[locale].clauses.length, change_note: '합성 예시 변경', notice: 'none', effective_on: null, publish_at: null, published_at: null, based_on: null, source_id: null, revision: 1, identity: null,
     created_at: new Date(now.getTime() - (20 - n) * 60_000).toISOString(), updated_at: at, created_name: 'Synthetic Operator', updated_name: 'Synthetic Operator', in_force: false, ...over });
   const live = { version: 1, state: 'published' as const, effective_on: day(-30), publish_at: at, published_at: at, in_force: true };
   return [make('terms', 'ko', live), make('terms', 'en', live), make('privacy', 'ko', live), make('privacy', 'ko', { version: 2, state: 'published', effective_on: day(9), publish_at: at, published_at: at }),

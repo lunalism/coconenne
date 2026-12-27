@@ -1,4 +1,5 @@
 import 'server-only';
+import { switchedOn } from '@/lib/site/switches';
 import { createHash } from 'node:crypto';
 import { createServiceClient } from '@/lib/supabase/service';
 import type { createSupabaseServerClient } from '@/lib/supabase/server';
@@ -13,6 +14,7 @@ export type VerifyResult = { ok: true } | { ok: false; code: string };
  * Call only after requireAdmin(); the asset row is read with the operator's own session (RLS).
  */
 export async function verifyStoredAsset(supabase: Client, operatorId: string, assetId: string): Promise<VerifyResult> {
+  if (!switchedOn('file_checks')) return { ok: false, code: 'CN_FILE_CHECKS_OFF' };
   const storage = createServiceClient();
   if (!storage) return { ok: false, code: 'CN_DELIVERY_UNAVAILABLE' };
   const { data: asset, error } = await supabase.from('asset_versions')

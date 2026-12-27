@@ -13,6 +13,7 @@ import { showcase } from '@/lib/i18n/products';
 import { currentAvailability } from '@/lib/i18n/server';
 import { portfolio } from '@/lib/portfolio/copy';
 import { supabaseConfig } from '@/lib/supabase/config';
+import { salesMode } from '@/lib/site/switches';
 import s from '@/app/portfolio.module.css';
 
 const koreanFreeCover = '/covers/korean-handwriting-en-free.jpg';
@@ -29,7 +30,8 @@ export async function Shelf({ locale }: { locale: Locale }) {
   const months = locale === 'ko' ? issuesFromThisMonth() : koreanIssuesFromThisMonth();
   const monthName = (month: number) => (locale === 'ko' ? `${month}월호` : showcase[locale].monthName(month));
   const english = editionServed('korean-handwriting-en', availability.served);
-  const known = sale.known && supabaseConfig() !== null;
+  const outside = salesMode() === 'external';
+  const known = sale.known && (outside || supabaseConfig() !== null);
   const selling = (on: boolean) => (!known ? status.unknown : on ? status.onSale : status.soon);
   const diaries = selling(extraProducts(sale.items, 'diary').some((item) => item.orderable));
   // The current month in front, the next two behind it.
@@ -38,7 +40,7 @@ export async function Shelf({ locale }: { locale: Locale }) {
     bimojiFree: { href: localePath(locale, '/free-workbook'), tone: s.warm, state: freeWorkbookUrl() ? status.free : status.freeSoon, art: <Cover src={freeWorkbook.cover} alt={t.bimojiFree.alt} /> },
     // The Korean page opens the English page, where the download is. No Japanese edition exists yet: its page is the catalog.
     koreanFree: !english ? null : { href: locale === 'ja' ? '/ja/books' : `/en${koreanFreePath}`, tone: s.cool, state: locale === 'ja' ? status.soon : koreanFree ? status.free : status.freeSoon, art: <Cover src={koreanFreeCover} alt={t.koreanFree.alt} /> },
-    monthly: { href: localePath(locale, '/books'), tone: '', state: locale === 'ko' ? selling(issues.some((issue) => sale.items.get(issue.slug)?.orderable)) : status.soon,
+    monthly: { href: localePath(locale, '/books'), tone: '', state: locale === 'ko' || outside ? selling(issues.some((issue) => sale.items.get(issue.slug)?.orderable)) : status.soon,
       art: <div className={`${s.artIn} ${s.fan}`} role="img" aria-label={fan.map((issue) => monthName(issue.month)).join(', ')}>{fan.map((issue) => <CoverImage key={issue.month} className={s.cover} src={issue.cover} alt="" sizes="220px" />)}</div> },
   };
   return <><div className={s.shelf}>{t.order.map((key) => {

@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { createReadStream, statSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { isAbsolute, join, relative, resolve } from 'node:path';
+import { switchedOn } from '@/lib/site/switches';
 import { koreanFreeEntry } from '@/lib/i18n/catalog/korean-series';
 import { koreanFreeAccessFrom, koreanFreePageFile, manifestMatches, type KoreanFreeAccess, type KoreanFreeFile } from '@/lib/delivery/korean-free-access';
 
@@ -13,7 +14,7 @@ export { koreanFreeAccessFrom, type KoreanFreeAccess };
  * v1.1). Workbook availability is its own setting, independent of which storefront languages are published.
  *
  * - Published: the PDF and page images live in public Supabase Storage and the page links to them directly, so the
- *   11.4 MB file never passes through a Vercel Function. Uploading is publication (scripts/korean-free-upload.mjs).
+ *   11.4 MB file never passes through a server function. Uploading is publication (scripts/korean-free-upload.mjs).
  * - Local review: the original PDF stays where the owner keeps it; page images are rendered beforehand (read-only)
  *   into a git-ignored folder outside `public/`. Both are served only through route handlers that check access on
  *   every request; with access off they answer 404, so neither a static URL nor the image optimizer can reach them.
@@ -26,6 +27,7 @@ export const koreanFreeFile: KoreanFreeFile = {
 };
 
 export function koreanFreeAccess(): KoreanFreeAccess {
+  if (!switchedOn('free_downloads')) return { state: 'off', reason: 'unset' };
   return koreanFreeAccessFrom(process.env, process.cwd(), koreanFreeFile);
 }
 

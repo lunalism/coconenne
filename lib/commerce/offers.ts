@@ -1,0 +1,127 @@
+// Buying on an outside platform (migration 24). Pure module with relative imports for node --test.
+// The rules here and in private.offer_url_valid are the same; the database applies its own copy to every save.
+import type { Locale } from '../i18n/config.ts';
+
+export const platforms = {
+  gumroad: { name: 'Gumroad', hosts: ['gumroad.com'], enabled: true },
+  booth: { name: 'BOOTH', hosts: ['booth.pm'], enabled: false },
+  etsy: { name: 'Etsy', hosts: ['etsy.com'], enabled: false },
+  kmong: { name: '크몽', hosts: ['kmong.com'], enabled: false },
+} as const;
+export type PlatformCode = keyof typeof platforms;
+export const isPlatform = (value: unknown): value is PlatformCode => typeof value === 'string' && Object.hasOwn(platforms, value);
+
+export const priceModes = { exact: '정확한 가격', from: '시작 가격', about: '참고 가격', at_seller: '판매처에서 가격 확인', hidden: '가격 숨김' } as const;
+export type PriceMode = keyof typeof priceModes;
+export const offerStates = { on_sale: '판매 중', preparing: '판매 준비 중', stopped: '판매 중지' } as const;
+export type OfferState = keyof typeof offerStates;
+export const currencies = { KRW: 0, USD: 2, JPY: 0, EUR: 2 } as const;
+export type Currency = keyof typeof currencies;
+export type OfferLocale = Locale | 'all';
+export const offerLocales = { all: '모든 언어', ko: '한국어', en: '영어', ja: '일본어 (공개 전)' } as const;
+
+export type Offer = { platform: PlatformCode; locale: OfferLocale; state: 'on_sale' | 'stopped'; url: string | null; priceMode: PriceMode; priceMinor: number | null; currency: Currency | null; buttonLabel: string | null };
+
+export type UrlProblem = 'empty' | 'not_https' | 'wrong_host' | 'not_product' | 'parameters' | 'invalid';
+export const urlProblems: Record<UrlProblem, string> = {
+  empty: '판매 주소를 입력해 주세요.',
+  not_https: 'https://로 시작하는 주소만 쓸 수 있습니다.',
+  wrong_host: '이 판매처의 주소가 아닙니다. 주소창에 보이는 상품 페이지 주소를 그대로 붙여 넣어 주세요.',
+  not_product: '상품 페이지 주소가 아닙니다. Gumroad 상품 주소는 “https://이름.gumroad.com/l/상품”처럼 생겼습니다.',
+  parameters: '주소 뒤에는 옵션을 고르는 ?variant=만 붙일 수 있습니다. 나머지는 지워 주세요.',
+  invalid: '주소 형식이 올바르지 않습니다.',
+};
+export type UrlCheck = { ok: true; url: string } | { ok: false; problem: UrlProblem };
+
+/** The canonical address, or why it cannot be saved. Nothing is requested. */
+export function checkOfferUrl(platform: PlatformCode, raw: unknown): UrlCheck {
+  const no = (problem: UrlProblem): UrlCheck => ({ ok: false, problem });
+  const text = typeof raw === 'string' ? raw.trim() : '';
+  if (!text) return no('empty');
+  if (text.length > 500 || /[\s\\<>"'`]|[\u0000-\u001f\u007f]/.test(text)) return no('invalid');
+  if (!/^https:\/\//i.test(text)) return no('not_https');
+  let url: URL;
+  try { url = new URL(text); } catch { return no('invalid'); }
+  const { hosts, enabled } = platforms[platform];
+  if (!enabled || url.username || url.password || url.port || !hosts.some((host) => url.hostname === host || url.hostname.endsWith(`.${host}`))) return no('wrong_host');
+  if (url.hash) return no('parameters');
+  if (platform === 'gumroad') {
+    if (!/^([a-z0-9-]+\.)?gumroad\.com$/.test(url.hostname) || !/^\/l\/[A-Za-z0-9_-]{1,100}\/?$/.test(url.pathname)) return no('not_product');
+    const keys = [...url.searchParams.keys()], variant = url.searchParams.get('variant');
+    if (keys.some((key) => key !== 'variant') || keys.length > 1 || variant === '') return no('parameters');
+    const clean = `https://${url.hostname}${url.pathname.replace(/\/$/, '')}${variant ? `?variant=${encodeURIComponent(variant).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)}` : ''}`;
+    return clean.length <= 500 ? { ok: true, url: clean } : no('invalid');
+  }
+  return { ok: true, url: url.href };
+}
+
+/** The same product page opened at one version (help.gumroad.com, “URL parameters”: ?variant=). */
+export function withVariant(url: string, variant: string): string {
+  const base = url.split('?')[0], name = variant.trim();
+  const made = name ? checkOfferUrl('gumroad', `${base}?variant=${encodeURIComponent(name)}`) : checkOfferUrl('gumroad', base);
+  return made.ok ? made.url : url;
+}
+
+/** Offers from the untrusted RPC answer: known values only, addresses checked again. */
+export function publicOffers(data: unknown): Map<string, Offer[]> {
+  const out = new Map<string, Offer[]>();
+  if (!Array.isArray(data)) return out;
+  for (const row of data as Record<string, unknown>[]) {
+    if (!row || typeof row.slug !== 'string' || !isPlatform(row.platform) || !Object.hasOwn(offerLocales, String(row.locale))) continue;
+    const checked = row.state === 'on_sale' ? checkOfferUrl(row.platform, row.url) : null;
+    if (row.state !== 'stopped' && !checked?.ok) continue;
+    const priced = typeof row.price_minor === 'number' && Object.hasOwn(currencies, String(row.currency)) && ['exact', 'from', 'about'].includes(String(row.price_mode));
+    const offer: Offer = { platform: row.platform, locale: row.locale as OfferLocale, state: row.state as Offer['state'], url: checked?.ok ? checked.url : null,
+      priceMode: priced ? row.price_mode as PriceMode : row.price_mode === 'hidden' ? 'hidden' : 'at_seller', priceMinor: priced ? row.price_minor as number : null,
+      currency: priced ? row.currency as Currency : null, buttonLabel: typeof row.button_label === 'string' && row.button_label.length <= 40 ? row.button_label : null };
+    out.set(row.slug, [...(out.get(row.slug) ?? []), offer]);
+  }
+  return out;
+}
+
+/** The offers a page in this language shows: its own, else those for every language. */
+export function offersFor(offers: readonly Offer[] | undefined, locale: Locale): Offer[] {
+  const own = (offers ?? []).filter((offer) => offer.locale === locale);
+  return own.length ? own : (offers ?? []).filter((offer) => offer.locale === 'all');
+}
+export type OfferView = { state: 'on_sale'; offers: Offer[] } | { state: 'stopped' } | { state: 'preparing' };
+export function offerView(offers: readonly Offer[]): OfferView {
+  const open = offers.filter((offer) => offer.state === 'on_sale' && offer.url);
+  return open.length ? { state: 'on_sale', offers: open } : offers.length ? { state: 'stopped' } : { state: 'preparing' };
+}
+
+export const moneyText = (minor: number, currency: Currency, locale: Locale) =>
+  new Intl.NumberFormat({ ko: 'ko-KR', en: 'en-US', ja: 'ja-JP' }[locale], { style: 'currency', currency, currencyDisplay: currency === 'USD' && locale !== 'ko' ? 'symbol' : 'narrowSymbol' }).format(minor / 10 ** currencies[currency]);
+
+const copy = {
+  ko: { buy: (name: string) => `${name}에서 구매하기`, from: (p: string) => `${p}부터`, about: (p: string) => `약 ${p}`, at: (name: string) => `가격은 ${name}에서 확인`, soon: '판매 준비 중', stopped: '판매 중지', onSale: (name: string) => `${name}에서 판매 중`,
+    note: (name: string) => `결제와 파일 다운로드는 ${name}에서 진행됩니다.`, tab: '새 탭에서 열림',
+    price: '여기 적힌 가격은 참고용입니다. 세금, 환율, 할인에 따라 실제 결제 금액이 달라질 수 있으니 결제 화면에서 확인해 주세요.', exact: '세금이나 카드사 환율이 더해질 수 있습니다. 최종 금액은 결제 화면에서 확인해 주세요.', option: '이 상품에 맞는 옵션이 골라져 있는지 결제 전에 확인해 주세요.',
+    soonText: '아직 살 수 있는 곳이 없습니다. 판매를 시작하면 이 자리에 구매 버튼이 나타납니다.', stoppedText: '지금은 판매하지 않습니다. 이미 구매한 파일은 구매한 곳에서 계속 받을 수 있습니다.' },
+  en: { buy: (name: string) => `Buy on ${name}`, from: (p: string) => `From ${p}`, about: (p: string) => `About ${p}`, at: (name: string) => `See the price on ${name}`, soon: 'Not on sale yet', stopped: 'No longer on sale', onSale: (name: string) => `On sale on ${name}`,
+    note: (name: string) => `Payment and file delivery are handled by ${name}.`, tab: 'opens in a new tab',
+    price: 'The price here is a guide. Taxes, exchange rates and discounts can change what you pay, so please check the total at checkout.', exact: 'Tax or your card’s exchange rate may be added. Please check the total at checkout.', option: 'Before you pay, please check that the right option is selected.',
+    soonText: 'There is nowhere to buy this yet. The link will appear here once it goes on sale.', stoppedText: 'This is not being sold at the moment. If you already bought it, you can still download it where you bought it.' },
+  ja: { buy: (name: string) => `${name}で購入する`, from: (p: string) => `${p}から`, about: (p: string) => `約${p}`, at: (name: string) => `価格は${name}で確認`, soon: '販売準備中', stopped: '販売停止', onSale: (name: string) => `${name}で販売中`,
+    note: (name: string) => `お支払いとファイルのダウンロードは${name}で行われます。`, tab: '新しいタブで開きます',
+    price: 'ここに表示する価格は目安です。税金や為替、割引により実際の金額が変わることがあります。', exact: '税金やカード会社の為替手数料が加わることがあります。最終金額は決済画面でご確認ください。', option: '決済の前に、正しいオプションが選ばれているかご確認ください。',
+    soonText: 'まだ購入できる場所がありません。', stoppedText: '現在は販売していません。' },
+} as const;
+export const offerCopy = (locale: Locale) => copy[locale];
+
+export const buttonLabel = (offer: Offer, locale: Locale) => offer.buttonLabel ?? copy[locale].buy(platforms[offer.platform].name);
+/** The price line, or null when it is hidden. Never a promise of the amount charged. */
+export function offerPrice(offer: Offer, locale: Locale): string | null {
+  const t = copy[locale];
+  if (offer.priceMode === 'hidden') return null;
+  if (offer.priceMinor === null || !offer.currency) return t.at(platforms[offer.platform].name);
+  const money = moneyText(offer.priceMinor, offer.currency, locale);
+  return offer.priceMode === 'from' ? t.from(money) : offer.priceMode === 'about' ? t.about(money) : money;
+}
+/** One short line for a card that stands for one or more products (the colours of a diary). */
+export function cardOffer(list: readonly OfferView[], locale: Locale): string {
+  const t = copy[locale], open = list.flatMap((view) => (view.state === 'on_sale' ? view.offers.slice(0, 1) : []));
+  if (!open.length) return list.length && list.every((view) => view.state === 'stopped') ? t.stopped : t.soon;
+  const texts = new Set(open.map((offer) => offerPrice(offer, locale) ?? t.onSale(platforms[offer.platform].name)));
+  return texts.size === 1 ? [...texts][0] : t.onSale(platforms[open[0].platform].name);
+}

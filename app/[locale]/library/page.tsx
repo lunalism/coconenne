@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { redirect } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { AccountTabs } from '@/components/account-tabs';
 import { KeepColours } from '@/components/ko-text';
@@ -12,6 +12,7 @@ import { cancelReasonLabel, deadlineKst, paymentPhase } from '@/lib/commerce/dea
 import { currentRefund, refundStateLabel, type RefundState } from '@/lib/commerce/refunds';
 import type { AttemptRow, OrderRow } from '@/lib/commerce/types';
 import { orderStatusOf } from '@/lib/labels';
+import { switchedOn } from '@/lib/site/switches';
 import s from '@/app/site.module.css';
 
 type Row = Pick<OrderRow, 'id' | 'order_number' | 'title_snapshot' | 'status' | 'created_at' | 'price_krw' | 'payment_due_at' | 'transfer_reported_at' | 'cancel_reason'>
@@ -19,6 +20,7 @@ type Row = Pick<OrderRow, 'id' | 'order_number' | 'title_snapshot' | 'status' | 
   & { download_attempts: Pick<AttemptRow, 'state' | 'received_at'>[] };
 
 export default async function Library() {
+  if (!switchedOn('library')) notFound();
   const { supabase, viewer } = await requireCustomer('/library');
   const { data, error } = await supabase.from('orders')
     // '*': payment_method exists only after migration 23.

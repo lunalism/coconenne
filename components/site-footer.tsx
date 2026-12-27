@@ -9,11 +9,13 @@ import { journalVisible } from '@/lib/journal';
 import { policyPath, policySlugs } from '@/lib/policies';
 import { policyLinks } from '@/lib/policies/server';
 import { github } from '@/lib/portfolio/copy';
+import { switchesFrom } from '@/lib/site/switches';
 import s from '@/app/site.module.css';
 
 /** Site footer on every page: the menu again, the store, information, and the saved seller details. */
 export async function SiteFooter({ locale }: { locale: Locale }) {
   const { nav, footer: t } = messages[locale].shell;
+  const on = switchesFrom();
   const to = (href: string) => localePath(locale, href);
   // A policy is linked once it can be read in this language (lib/policies/server.ts); until then it is named as not ready.
   const shown = await policyLinks(locale);
@@ -34,12 +36,14 @@ export async function SiteFooter({ locale }: { locale: Locale }) {
       </ul></div>
       <div><h2>{t.store}</h2><ul>
         <li><Link href={to('/books')}>{t.books}</Link></li><li><Link href={to('/diaries')}>{t.diaries}</Link></li>
-        <li><Link href={to(await freeWorkbookPath(locale))}>{t.free}</Link></li><li><Link href={to('/library')}>{nav.library}</Link></li>
+        <li><Link href={to(await freeWorkbookPath(locale))}>{t.free}</Link></li>{on.visitor_login && <li><Link href={to('/library')}>{nav.library}</Link></li>}
       </ul></div>
       <div><h2>{t.info}</h2><ul>
         {policySlugs.map((slug) => <li key={slug}>{shown[slug] ? <Link href={to(policyPath(slug))}>{policyLabels[slug]}</Link>
           : <>{policyLabels[slug]} <span>({t.pending})</span></>}</li>)}
         <li><a href="#seller">{t.contact}</a></li>
+        {/* The one way in for people who bought here before the site moved to outside sales. */}
+        {!on.visitor_login && on.library && on.member_login && <li><Link href={to('/library')} data-earlier-orders>{t.earlier}</Link></li>}
       </ul></div>
       <div><h2>{t.elsewhere}</h2><ul><li><a href={github} target="_blank" rel="noopener">GitHub</a></li></ul></div>
     </div>

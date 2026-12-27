@@ -1,4 +1,12 @@
 # Handoff
+## 2026-12-27 · Outside sales and hosting test (DEC-109, DEC-110) — not released
+
+Branch `feature/creative-studio-external-commerce` = `commerce-v1.0.0-rc.1` `086708e` + migration 24 and outside sales. Not merged into `main`, not in production; **migrations 16 and 18–24 are not applied to production**.
+- **Visitors:** no sign-in, no order form, no payment script. Product pages lead to the platform; without a checked address they say “판매 준비 중”.
+- **Studio:** 대시보드, 판매 링크 (one product, or all colours of a diary edition), 설정 → 사이트 운영 (database locks, switches, counts, hosting name). Orders, refunds and downloads are grouped under 기존 구매 관리 while there are any.
+- **Policies:** eight new drafts for outside sales (`<slug>-2026-12-27-external`), imported by Studio in this mode. Not published.
+- **Before migration 24** nothing is on sale and Studio says why. A new account is still turned away in the sign-in callback.
+- **Release needs, in this order:** a backup, migrations, the `own_orders` and `new_members` locks in Studio, real sale links, published policies. While real diaries are on sale in production, releasing this code ends those sales until links exist.
 ## 2026-12-27 · Policies written in Studio, card payments in the test environment (DEC-105 to DEC-108) — Preview only
 
 Branch `feature/paddle-policy-cms-integration` = `feature/store-compliance-integration` `dd75a56` + migrations 22 and 23. Not merged into `main`, not in production; **no migration is applied to production**. Order, checks and releases: SUPABASE_SETUP §1.16.

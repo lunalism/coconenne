@@ -57,6 +57,7 @@ export const catalogKo = {
     metaDescription: '365일 일본어 바른 글씨 습관 1월호부터 12월호까지. 하루 3쪽씩 단어, 일상 표현, 응용 문장을 따라 쓰는 일본어 손글씨 월간 교재입니다.',
     eyebrow: '월간 교재 12권',
     lede: '1월호부터 12월호까지, 하루 3쪽씩 따라 쓰는 일본어 손글씨 월간 교재입니다. 판매 준비가 끝난 교재부터 계좌이체로 주문할 수 있습니다.',
+    ledeOutside: '1월호부터 12월호까지, 하루 3쪽씩 따라 쓰는 일본어 손글씨 월간 교재입니다. 표지를 누르면 안쪽을 미리 볼 수 있습니다.',
     more: '다른 교재',
     otherAudience: '다른 언어로 배우는 교재',
     otherAudienceNote: '해설 언어가 다른 교재입니다. 해설 언어는 표지마다 표시합니다.',
@@ -168,6 +169,7 @@ export const catalogKo = {
   product: {
     intro: '소개',
     paidNote: '결제 확인 후 내 서재에서 받기',
+    paidNoteOutside: 'PDF 파일로 제공',
     coverAlt: '{title} 표지',
     selectedColour: '선택한 색상',
     colours: '색상',
@@ -188,6 +190,7 @@ export const catalogKo = {
     colourAlt: '{alt} ({colour} 색상)',
     file: '파일과 이용 안내',
     fileDelivery: '{format}{colour}. 계좌이체 입금이 확인되면 내 서재에서 PDF 파일을 받습니다. 배송 정보는 필요하지 않습니다.',
+    fileDeliveryOutside: '{format}{colour}. 종이책이 아니며 배송되지 않습니다. 구매한 판매처에서 파일을 내려받습니다.',
     fileUse: '구매한 분의 기기에서 쓰고 개인 용도로 인쇄할 수 있습니다. 파일이나 인쇄물을 다른 사람과 공유하거나 재판매·재배포할 수 없습니다.',
     related: '같은 시리즈의 다른 다이어리',
     relatedNote: '기간이나 날짜 형식이 다른 다이어리는 별도 상품입니다. 열면 그 상품의 표지·가격·구매로 바뀝니다.',

@@ -1,4 +1,5 @@
 // Real catalog facts (DEC-037) and the free-workbook delivery URL policy.
+import { staticCatalogue } from '../lib/commerce/static-catalogue.ts';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
@@ -80,7 +81,8 @@ test('Catalog: covers and interior previews are the only product files in public
   const files = readdirSync(join(root, 'public/covers')).sort();
   // Diary covers (DEC-067): page 1 of five local diary files, as images only. Korean Handwriting covers (i18n
   // Phase 1): the owner's v1.0 English-edition cover images, resized; their PDFs are not in the repository.
-  assert.deepEqual(files, [...issues.map((issue) => issue.cover), freeWorkbook.cover, ...diaryCovers.map((cover) => cover.src),
+  assert.deepEqual(files, [...issues.map((issue) => issue.cover), freeWorkbook.cover, ...diaryCovers.map((cover) => cover.src), ...staticCatalogue.map((item) => item.cover_path!), // the public catalogue's own covers (migration 24)
+   
     ...koreanIssues.map((issue) => issue.cover), koreanFreeWorkbook.cover].map((path) => path.slice('/covers/'.length)).sort());
   for (const file of files) {
     const bytes = readFileSync(join(root, 'public/covers', file));

@@ -11,6 +11,8 @@ import { demoEnabled } from '@/lib/demo/mode';
 import { defaultLocale, localePath } from '@/lib/i18n/config';
 import { currentAvailability, currentMessages } from '@/lib/i18n/server';
 import { siteOrigin, supabaseConfig } from '@/lib/supabase/config';
+import { isStudioPath, signInOpen } from '@/lib/auth/admission';
+import { switchesFrom } from '@/lib/site/switches';
 import s from '@/app/site.module.css';
 import { pageMetadata } from '@/lib/seo/metadata';
 
@@ -27,24 +29,31 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
     exchange: t.login.exchange,
     google_only: t.login.googleOnly,
     signout_incomplete: t.login.signoutIncomplete,
+    members_closed: t.login.membersClosed,
+    switched_off: t.login.switchedOff,
   };
   const query = await searchParams;
   // Signing in from another language returns to that language's page (same account, same library).
   const next = safeNextPath(query.next, localePath(locale, '/library'), (await currentAvailability()).served);
   if (await getSession()) redirect(next);
-  const ready = !!supabaseConfig() && !!siteOrigin();
-  const problem = query.error ? problems[query.error] ?? problems.oauth : undefined;
+  const on = switchesFrom(), studio = isStudioPath(next);
+  const open = signInOpen(next, on);
+  const ready = open && !!supabaseConfig() && !!siteOrigin();
+  // Without a login menu for visitors this page serves two groups only: earlier customers and operators.
+  const words = on.visitor_login ? null : studio ? t.login.studio : t.login.earlier;
+  const problem = query.error ? problems[query.error] ?? problems.oauth : open ? undefined : t.login.switchedOff;
   return <div className={`${s.loginPage} ${googleSans.variable}`}>
     <section className={s.loginBlock} aria-labelledby="login-title">
-      <p className={s.loginEyebrow}>MY LIBRARY</p>
-      <h1 id="login-title">{t.login.heading}</h1>
-      <p className={s.loginLede}>{t.login.lede}</p>
+      <p className={s.loginEyebrow}>{studio && words ? 'STUDIO' : 'MY LIBRARY'}</p>
+      <h1 id="login-title">{words?.heading ?? t.login.heading}</h1>
+      <p className={s.loginLede}>{words?.lede ?? t.login.lede}</p>
       {problem && <p className={s.loginError} role="alert">{problem}</p>}
       {ready ? <form action={signInWithGoogle} className={s.loginForm}>
         <input type="hidden" name="next" value={next} />
         <GoogleSignInButton locale={locale} />
       </form> : !problem && <p className={s.loginError} role="status">{t.login.unconfiguredStatus}</p>}
-      {ready && <p className={s.loginMeta}>{t.login.firstTime}</p>}
+      {ready && on.new_members && <p className={s.loginMeta}>{t.login.firstTime}</p>}
+      {ready && words && !studio && <p className={s.loginMeta}>{t.login.earlier.note}</p>}
       {/* PRIV-01: describes verified behaviour only (what the app uses, what it never receives). Not a consent form.
           English and Japanese are translations of the same statement for preview; not separately approved notices. */}
       {ready && <p className={s.loginNotice}><span>{t.login.privacy[0]}</span> <span>{t.login.privacy[1]}</span></p>}

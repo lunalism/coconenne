@@ -218,7 +218,7 @@ test('Korean Handwriting edition: every cover and preview image exists (resized 
 test('diary fixture (TEST ONLY): a product shows a cover only of its own edition and colour; never another edition', async () => {
   const { diaryCoverFiles, diaryCoverFor, syntheticDiaries, testCoverSvg } = await import('./support/diary-fixture.mjs');
   const { readdirSync } = await import('node:fs');
-  assert.deepEqual(readdirSync(join(root, 'public/covers')).filter((name: string) => name.startsWith('diary-')).sort(), [...diaryCoverFiles].sort());
+  assert.deepEqual(readdirSync(join(root, 'public/covers')).filter((name: string) => name.startsWith('diary-') && !/^diary-\d{6}\.jpg$/.test(name)).sort(), [...diaryCoverFiles].sort());
   const products = syntheticDiaries();
   assert.equal(products.length, 55);
   for (const product of products) {

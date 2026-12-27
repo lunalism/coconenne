@@ -5,6 +5,7 @@
 // Relative .ts import so node --test can load this module.
 import { isIssueSlug } from '../catalog.ts';
 import { colourLabel } from './diary.ts';
+import type { OfferView } from './offers.ts';
 
 export { isIssueSlug };
 
@@ -29,6 +30,8 @@ export type SaleItem = {
   category: string; categoryName: string; diary: DiaryDetails; issue: IssueDetails;
   /** Explicit series membership (DEC-069); never inferred from category, duration or title. */
   series: string | null;
+  /** Selling on outside platforms: what this page's language offers, and its line on a card. Absent when the site sells by itself. */
+  outside?: { view: OfferView; text: string };
 };
 
 /** Customer-facing reason a published product cannot be ordered yet. No deadlines or promises. */
@@ -82,11 +85,11 @@ export function saleReasonText(item: SaleItem | undefined, known: boolean) {
 }
 
 /** Footer line: counts only products that are orderable right now. */
-export function availabilityLine(slugs: readonly string[], items: ReadonlyMap<string, SaleItem>, known: boolean, freeReady: boolean) {
+export function availabilityLine(slugs: readonly string[], items: ReadonlyMap<string, SaleItem>, known: boolean, freeReady: boolean, how = ' · 계좌이체') {
   const onSale = slugs.filter((slug) => items.get(slug)?.orderable).length;
   const monthly = !known ? '월간 교재 판매 정보 확인 중'
     : onSale === 0 ? `월간 교재 ${slugs.length}권 판매 준비 중`
-    : onSale === slugs.length ? `월간 교재 ${slugs.length}권 판매 중 · 계좌이체`
+    : onSale === slugs.length ? `월간 교재 ${slugs.length}권 판매 중${how}`
     : `월간 교재 ${onSale}권 판매 중 · ${slugs.length - onSale}권 준비 중`;
   // Products registered in Studio (other categories, or workbooks beyond the issues) count only when orderable.
   const others = known ? [...items.values()].filter((item) => !slugs.includes(item.slug) && item.orderable).length : 0;

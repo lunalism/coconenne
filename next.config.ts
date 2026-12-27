@@ -1,7 +1,10 @@
 import type { NextConfig } from 'next';
+import { buildMarks } from './lib/site/environment.ts';
 
 const config: NextConfig = {
   devIndicators: false,
+  // Which host built this, for a running function that is not told (lib/site/environment.ts).
+  env: buildMarks(process.env),
   experimental: { authInterrupts: true },
   images: {
     // Only workbook covers and interior previews are optimized; no remote sources.

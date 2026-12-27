@@ -34,7 +34,7 @@ test('policy text: a saved detail, an empty one and an unreadable one are told a
 
 test('policy text: problems are found before saving; the built-in texts have none', () => {
   assert.deepEqual(contentProblems(text()), []);
-  for (const slug of policySlugs) for (const locale of ['ko', 'en'] as const) assert.deepEqual(contentProblems(policies[slug][0].text[locale]), [], `${slug} ${locale}`);
+  for (const slug of policySlugs) for (const entry of policies[slug]) for (const locale of ['ko', 'en'] as const) assert.deepEqual(contentProblems(entry.text[locale]), [], `${entry.version} ${locale}`);
   const bad = contentProblems(text({ title: ' ', clauses: [{ id: 'A b', title: 'A', body: ['[x](javascript:1) {{nope}}'] }, { id: 'b', title: 'B', body: [{ list: [''] }] }, { id: 'b', title: 'C', body: ['ok'] }] }));
   assert.equal(bad.length, 6);
   assert.equal(parseContent({ ...text(), clauses: [{ id: 'a', title: 'A', body: [{ html: '<b>' }] }] }), null);

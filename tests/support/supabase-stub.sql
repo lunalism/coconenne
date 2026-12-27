@@ -9,6 +9,7 @@ create schema auth;
 create table auth.users (
   id uuid primary key,
   email text,
+  created_at timestamptz default now(),
   raw_user_meta_data jsonb not null default '{}'::jsonb,
   -- Set by a soft delete (admin API, should_soft_delete), which also clears email, metadata, identities and sessions.
   deleted_at timestamptz

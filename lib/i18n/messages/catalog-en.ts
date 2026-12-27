@@ -53,6 +53,7 @@ export const catalogEn = {
     metaDescription: '365 Days of Beautiful Korean Handwriting: twelve monthly Korean handwriting workbooks explained in English, and a free 30-day beginner workbook.',
     eyebrow: 'Korean handwriting workbooks',
     lede: 'A free 30-day beginner workbook and twelve monthly workbooks that follow a year in Korea, each explained in English.',
+    ledeOutside: 'A free 30-day beginner workbook and twelve monthly workbooks that follow a year in Korea, each explained in English.',
     more: 'More workbooks',
     otherAudience: 'Workbooks for other languages',
     otherAudienceNote: 'These workbooks teach Japanese handwriting and are explained in Korean.',
@@ -164,6 +165,7 @@ export const catalogEn = {
   product: {
     intro: 'About this product',
     paidNote: 'download from My library once payment is confirmed',
+    paidNoteOutside: 'delivered as a PDF file',
     coverAlt: 'Cover of {title}',
     selectedColour: 'Selected colour',
     colours: 'Colour',
@@ -184,6 +186,7 @@ export const catalogEn = {
     colourAlt: '{alt} ({colour})',
     file: 'File and use',
     fileDelivery: '{format}{colour}. Once your bank transfer is confirmed, you download the PDF from My library. No shipping details are needed.',
+    fileDeliveryOutside: '{format}{colour}. This is a digital file, so nothing is shipped. You download it from the store where you buy it.',
     fileUse: 'Use it on your own devices and print it for personal use. Please don’t share, resell or redistribute the file or printouts.',
     related: 'Other diaries in this series',
     relatedNote: 'Diaries of another length or date format are separate products. Opening one shows its own cover, price and ordering.',

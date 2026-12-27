@@ -21,6 +21,7 @@ import { saleState } from '@/lib/commerce/sale';
 import { sellerInfo } from '@/lib/commerce/seller-server';
 import { cardOption } from '@/lib/payments/option';
 import { supabaseConfig } from '@/lib/supabase/config';
+import { switchedOn } from '@/lib/site/switches';
 import s from '@/app/site.module.css';
 
 type Params = { params: Promise<{ slug: string }> };
@@ -48,6 +49,8 @@ export default async function CheckoutPage({ params, searchParams }: Params & { 
   const { slug } = await params;
   if (!validSlug(slug)) notFound();
   if (isIssueSlug(slug)) redirect(productPath(slug));
+  // Orders are closed here: an old bookmark opens the product, which says where it is sold now.
+  if (!switchedOn('own_orders')) redirect(productPath(slug));
   const sale = await saleState();
   const product = sale.items.get(slug);
   if (!product) notFound();

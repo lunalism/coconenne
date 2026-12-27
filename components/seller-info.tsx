@@ -13,8 +13,6 @@ const english: Partial<Record<SellerKey, string>> = {
   registration_authority: 'Reported to', address: 'Address', support_phone: 'Phone', support_email: 'Email', support_hours: 'Support hours', closed_days: 'Closed',
 };
 const labelIn = (locale: string, key: SellerKey) => (locale === 'en' && english[key]) || sellerFields[key].publicLabel;
-/** The company that runs the servers this site is served from (displayed as the E-commerce Act's decree art. 11-4 asks). */
-const hosting = { ko: '호스팅 서비스 제공자 Vercel Inc.', en: 'Hosting provider Vercel Inc.' };
 
 function Value({ field, values, locale = 'ko' }: { field: SellerKey; values: SellerValues; locale?: string }) {
   const value = values[field];
@@ -34,9 +32,11 @@ function Value({ field, values, locale = 'ko' }: { field: SellerKey; values: Sel
  * set yet → an honest “판매자 정보 (준비중)”. An unset field is absent, or says “(준비중)” where the owner chose that (never a
  * placeholder value).
  */
-export function SellerFooterLines({ values: saved, pending = [], locale = 'ko' }: { values: SellerValues; pending?: readonly string[]; locale?: string }) {
+export function SellerFooterLines({ values: saved, pending = [], locale = 'ko', hosting = null }: { values: SellerValues; pending?: readonly string[]; locale?: string;
+  /** The company that runs the servers (lib/site/settings-server.ts; shown as the E-commerce Act's decree art. 11-4 asks). */ hosting?: string | null }) {
   const values = sellerFor(locale, saved);
-  if (!hasAnySeller(values)) return <p className={s.sellerFooter} data-seller="empty">{`${locale === 'en' ? 'Business details' : '판매자 정보'} ${pendingText(locale)}`}</p>;
+  const hosted = hosting && <p><span>{`${locale === 'en' ? 'Hosting provider' : '호스팅 서비스 제공자'} ${hosting}`}</span></p>;
+  if (!hasAnySeller(values)) return <div className={s.sellerFooter}><p data-seller="empty">{`${locale === 'en' ? 'Business details' : '판매자 정보'} ${pendingText(locale)}`}</p>{hosted}</div>;
   // One text node per label and value (template strings), so the server HTML reads exactly as shown.
   const registered = values.mail_order_number
     ? `${labelIn(locale, 'mail_order_number')} ${values.mail_order_number}${values.registration_authority ? ` (${values.registration_authority})` : ''}`
@@ -51,7 +51,7 @@ export function SellerFooterLines({ values: saved, pending = [], locale = 'ko' }
     {registered && <p><span>{registered}</span></p>}
     {values.address && <p><span>{`${labelIn(locale, 'address')} ${values.address}`}</span></p>}
     {contact.length > 0 && <p>{contact}</p>}
-    <p><span>{locale === 'en' ? hosting.en : hosting.ko}</span></p>
+    {hosted}
   </address>;
 }
 

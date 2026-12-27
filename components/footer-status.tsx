@@ -1,6 +1,7 @@
 import { issues } from '@/lib/catalog';
 import { availabilityLine } from '@/lib/commerce/readiness';
 import { freeWorkbookUrl, saleState } from '@/lib/commerce/sale';
+import { salesMode } from '@/lib/site/switches';
 
 /**
  * Footer availability line, derived from the same sources as the pages: sale readiness from Supabase
@@ -9,7 +10,7 @@ import { freeWorkbookUrl, saleState } from '@/lib/commerce/sale';
  */
 export async function availabilityText() {
   const sale = await saleState();
-  return availabilityLine(issues.map((issue) => issue.slug), sale.items, sale.known, !!freeWorkbookUrl());
+  return availabilityLine(issues.map((issue) => issue.slug), sale.items, sale.known, !!freeWorkbookUrl(), salesMode() === 'external' ? '' : undefined);
 }
 
 export async function FooterStatus({ className }: { className?: string }) {

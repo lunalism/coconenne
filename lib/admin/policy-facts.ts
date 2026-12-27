@@ -1,11 +1,11 @@
-import { policies, policySlugs, unsettled } from '../policies/index.ts';
+import { builtInPolicy, policySlugs, unsettled } from '../policies/index.ts';
 import { policyNames } from '../policies/content.ts';
 import { policySlots, policyStatusLabel, type PolicyRow, type PolicyStatus } from './policies.ts';
 import type { PolicyFact, ReadinessState } from './readiness.ts';
 
 /** The newest text of each policy as it is in this deployment: published or draft, its date, and facts still to be settled. */
 export const policyFacts = (): PolicyFact[] => policySlugs.map((slug) => {
-  const [latest] = policies[slug];
+  const latest = builtInPolicy(slug);
   const strings: string[] = [];
   const walk = (value: unknown): void => { if (typeof value === 'string') strings.push(value); else if (value && typeof value === 'object') Object.values(value).forEach(walk); };
   walk(latest.text.ko);

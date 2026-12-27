@@ -17,6 +17,7 @@
 // publication, prices, currencies, orders and downloads: disabling a language never changes a product, SKU,
 // purchase or library entry. If the publication settings cannot be loaded, only Korean is public.
 import { defaultLocale, locales, localeSettings, type Locale } from './config.ts';
+import { draftsShown } from '../site/environment.ts';
 
 /** One language's publication setting (the future `storefront_locales` row). */
 export type LocalePublication = { locale: Locale; published: boolean };
@@ -31,6 +32,15 @@ export const staticPublicationSource: LocalePublicationSource = {
 };
 
 export type Env = Record<string, string | undefined>;
+
+/**
+ * For a deployment without a database (a hosting test): COCONENNE_PUBLIC_LOCALES=en says what the public site has open. It
+ * is never read when a database is configured, and Japanese, which has not been published, is refused.
+ */
+export const declaredPublicationSource = (env: Env = process.env): LocalePublicationSource => {
+  const listed = (env.COCONENNE_PUBLIC_LOCALES ?? '').split(',').map((code) => code.trim());
+  return { name: 'static', load: () => locales.filter((code) => code !== defaultLocale).map((locale) => ({ locale, published: locale === 'en' && listed.includes(locale) })) };
+};
 
 /**
  * Publication rows as public.storefront_locale_publication() returns them ([{ locale, published }]). Rows for
@@ -63,9 +73,9 @@ export type LocaleAvailability = {
   source: LocalePublicationSource['name'] | 'fallback';
 };
 
-/** Languages a deployment previews: COCONENNE_PREVIEW_LOCALES, refused outright on the Vercel production deployment. */
+/** Languages a deployment previews: COCONENNE_PREVIEW_LOCALES, refused on the real site and on deployments open to anyone. */
 export function deploymentPreviewLocales(env: Env = process.env): Locale[] {
-  if (env.VERCEL_ENV === 'production') return [];
+  if (!draftsShown(env)) return [];
   const listed = new Set((env.COCONENNE_PREVIEW_LOCALES ?? '').split(',').map((code) => code.trim()).filter(Boolean));
   return locales.filter((code) => code !== defaultLocale && listed.has(code));
 }

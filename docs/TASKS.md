@@ -1,4 +1,13 @@
 # Work queue
+## 2026-12-27 · Outside sales (DEC-109, DEC-110)
+
+| ID | State | Next |
+|---|---|---|
+| EXT-01 | Built and tested locally | Owner creates the platform pages and enters the links in Studio |
+| EXT-02 | Eight drafts written | Owner review; legal questions listed in the drafts |
+| EXT-03 | Not applied | Migrations 16 and 18–24 after a backup, with separate approval |
+| HOST-01 | Test only | Owner decides on hosting after the comparison |
+
 ## 2026-12-27 · Card payments and policy CMS (DEC-105 to DEC-108)
 
 On `feature/paddle-policy-cms-integration`; nothing released. Each release needs its own owner approval (order: SUPABASE_SETUP 1.16).

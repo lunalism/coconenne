@@ -2,7 +2,7 @@ import { koreanFreeAccess } from '@/lib/delivery/korean-free-workbook';
 import { previewGaps, previewReadOnly } from '@/lib/preview-settings';
 import s from '@/app/site.module.css';
 
-/** For the owner, on Vercel Preview deployments only: settings that are not connected there. Never in production. */
+/** For the owner, on test deployments only: settings that are not connected there. Never in production. */
 export function PreviewNotice() {
   const gaps = previewGaps(process.env, koreanFreeAccess().state === 'public');
   const readOnly = previewReadOnly(process.env);

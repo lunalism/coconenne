@@ -1,0 +1,203 @@
+// The site as it runs by default: products are sold on outside platforms and visitors never sign in. 3282 has the mock database,
+// 3283 none (an open hosting test). Own-shop behaviour is tested in the other files, as COCONENNE_SALES_MODE=commerce.
+import { expect, test, type Browser, type Page } from '@playwright/test';
+import { seedDiaries } from './support/diary-fixture.mjs';
+import { mockOffer } from './support/mock-sales.mjs';
+import { totp } from './support/totp.mjs';
+
+const app = 'http://127.0.0.1:3282', bare = 'http://127.0.0.1:3283', mock = 'http://127.0.0.1:54329', shopUrl = 'https://example-shop.gumroad.com/l/sample';
+const control = (body: object) => fetch(`${mock}/__control`, { method: 'POST', body: JSON.stringify(body) });
+const state = async () => (await fetch(`${mock}/__state`)).json();
+const overflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+const widths = [1440, 1024, 768, 390, 320];
+const paidWorkbook = '/books/bimoji-monthly-01';
+
+test.beforeEach(async () => {
+  await control({ provider: 'google', resetMfa: true, grant: null, withOrder: false, consent: true, products: [], rpc: [], authorize: [], shop: 'reset', compliance: 'reset', locales: 'reset', expireSessions: true, sales: 'reset' });
+  await seedDiaries(mock);
+  await control({ locales: { en: true }, sales: { offers: [mockOffer('diary-000001', { url: `${shopUrl}?variant=Sage`, price_mode: 'exact', price_minor: 990, currency: 'USD' }), mockOffer('diary-000002', { state: 'stopped' }),
+    mockOffer('diary-000003', { link_state: 'problem' }), mockOffer('diary-000004', { link_state: 'unchecked' }), mockOffer('diary-000005', { locale: 'ko', button_label: '판매처로 가기' })] } });
+});
+test.afterAll(async () => { await control({ shop: 'reset', compliance: 'reset', locales: 'reset', consent: false, grant: null, resetMfa: true, expireSessions: true, sales: 'reset' }); });
+
+async function signIn(browser: Browser, next: string) {
+  const context = await browser.newContext({ baseURL: app, viewport: { width: 1200, height: 900 } }), page = await context.newPage();
+  await page.goto(`/login?next=${encodeURIComponent(next)}`);
+  await page.getByRole('button', { name: 'Google로 계속하기' }).click();
+  await page.waitForURL((url) => url.port === '3282' && !url.pathname.startsWith('/auth/'));
+  await page.waitForLoadState('networkidle');
+  return { context, page };
+}
+async function operator(browser: Browser) {
+  await control({ grant: { enroll_until: new Date(Date.now() + 30 * 60_000).toISOString(), revoked: false } });
+  const { context, page } = await signIn(browser, '/studio');
+  await page.getByLabel('인증 앱 이름').fill('external test');
+  await page.getByRole('button', { name: '인증 앱 등록 시작' }).click();
+  await page.getByLabel('인증 앱의 6자리 코드').fill(totp((await page.getByTestId('totp-secret').innerText()).trim()));
+  await page.getByRole('button', { name: '등록 확인' }).click();
+  await expect(page).toHaveURL(`${app}/studio`);
+  return { context, page };
+}
+
+test('EXT-WEB-01: every public page opens without an account and none asks for one; the way back for earlier buyers is one footer link', async ({ page }) => {
+  for (const path of ['/', '/apps/mellow', '/projects', '/about', '/books', paidWorkbook, '/free-workbook', '/diaries', '/products/diary-000001', '/en', '/en/books', '/en/diaries', '/en/products/diary-000001', '/en/free-workbook']) {
+    const response = await page.goto(`${app}${path}`);
+    expect(response!.status(), path).toBe(200);
+    await expect(page.locator('a[href*="/login"]'), path).toHaveCount(0);
+    await expect(page.locator('header a[href*="/library"], header a[href*="/studio"], footer a[href*="/studio"]'), path).toHaveCount(0);
+    await expect(page.locator('footer [data-earlier-orders]'), path).toHaveCount(1);
+    expect(await page.locator('main').innerText(), path).not.toMatch(/계좌이체|입금 계좌|내 서재에서|bank transfer|My library/i);
+    expect(await page.evaluate(() => performance.getEntriesByType('resource').map((entry) => entry.name).filter((name) => /paddle/i.test(name))), path).toEqual([]);
+    expect(response!.headers()['x-robots-tag'] ?? '' + await page.locator('meta[name=robots]').getAttribute('content')).toContain('noindex');
+  }
+});
+
+test('EXT-WEB-02: a checked link becomes a safe outside button with its price and notes; nothing about the visitor goes along', async ({ page }) => {
+  await page.goto(`${app}/products/diary-000001`);
+  const button = page.locator('[data-offer]');
+  await expect(button).toHaveCount(1);
+  await expect(button).toHaveText('Gumroad에서 구매하기 ↗ (새 탭에서 열림)');
+  expect(await button.evaluate((a: HTMLAnchorElement) => [a.href, a.target, a.rel, a.referrerPolicy])).toEqual([`${shopUrl}?variant=Sage`, '_blank', 'noopener noreferrer', 'no-referrer']);
+  await expect(page.locator('[data-offer-price]')).toHaveText('$9.90');
+  await expect(page.locator('[data-offer-note]')).toHaveText('결제와 파일 다운로드는 Gumroad에서 진행됩니다.');
+  await page.context().route('https://example-shop.gumroad.com/**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: `<p id=ref>${route.request().headers().referer ?? 'none'}</p>` }));
+  const [popup] = await Promise.all([page.context().waitForEvent('page'), button.click()]);
+  await popup.waitForLoadState();
+  expect(popup.url()).toBe(`${shopUrl}?variant=Sage`);
+  await expect(popup.locator('#ref')).toHaveText('none');
+  expect(await popup.evaluate(() => window.opener)).toBeNull();
+  await page.goto(`${app}/en/products/diary-000001`);
+  await expect(page.locator('[data-offer]')).toHaveText('Buy on Gumroad ↗ (opens in a new tab)');
+  await expect(page.locator('[data-offer-note]')).toHaveText('Payment and file delivery are handled by Gumroad.');
+});
+
+test('EXT-WEB-03: without a usable link there is no button: not registered, unchecked, broken, stopped, other language', async ({ page }) => {
+  const cases: [string, string, string][] = [['/products/diary-000006', 'preparing', '판매 준비 중'], ['/products/diary-000003', 'preparing', '판매 준비 중'], ['/products/diary-000004', 'preparing', '판매 준비 중'], ['/products/diary-000002', 'stopped', '판매 중지'], ['/en/products/diary-000005', 'preparing', 'Not on sale yet'], [paidWorkbook, 'preparing', '판매 준비 중']];
+  for (const [path, offer, text] of cases) {
+    await page.goto(`${app}${path}`);
+    await expect(page.locator(`[data-offer-state="${offer}"] h3`), path).toHaveText(text);
+    await expect(page.locator('[data-offer]'), path).toHaveCount(0);
+    expect(await page.content(), path).not.toContain('gumroad.com/l/');
+  }
+  await page.goto(`${app}/products/diary-000005`);
+  await expect(page.locator('[data-offer]')).toContainText('판매처로 가기');
+});
+
+test('EXT-WEB-04: the free workbook downloads directly, signed out', async ({ page }) => {
+  await page.goto(`${app}/free-workbook`);
+  const href = await page.locator('main a[href$="test-free-workbook.pdf"]').first().getAttribute('href');
+  const file = await page.request.get(href!);
+  expect(file.status()).toBe(200);
+  expect((await file.body()).subarray(0, 5).toString()).toBe('%PDF-');
+});
+
+test('EXT-WEB-05: own orders and card payments are closed on the server too; the payment webhook is not there', async ({ browser, page }) => {
+  await page.goto(`${app}/checkout/diary-000001`);
+  await expect(page).toHaveURL(`${app}/products/diary-000001`);
+  for (const path of ['/api/webhooks/paddle']) expect((await page.request.post(`${app}${path}`, { data: '{}', headers: { 'paddle-signature': 'ts=1;h1=x' } })).status()).toBe(404);
+  await control({ sales: { admitted: ['00000000-0000-4000-8000-000000000001'] } });
+  const { context, page: member } = await signIn(browser, '/library');
+  await member.goto('/checkout/diary-000001');
+  await expect(member).toHaveURL(`${app}/products/diary-000001`);
+  await expect(member.locator('main form')).toHaveCount(0);
+  await context.close();
+  expect((await state()).rpc.filter((call: { name: string }) => /place_|card_/.test(call.name))).toEqual([]);
+});
+
+test('EXT-WEB-06: a new account is turned away and signed out; nothing stays in the browser', async ({ browser }) => {
+  const { context, page } = await signIn(browser, '/library');
+  await expect(page).toHaveURL(/\/login\?error=members_closed/);
+  await expect(page.getByRole('alert').filter({ hasText: '구매한 기록이 없습니다' })).toBeVisible();
+  expect((await context.cookies()).filter((cookie) => cookie.name.startsWith('sb-') && cookie.value)).toEqual([]);
+  await page.goto('/library');
+  await expect(page).toHaveURL(/\/login\?next=%2Flibrary/);
+  await expect(page.locator('h1')).toHaveText('이전에 구매하셨나요?');
+  await context.close();
+});
+
+test('EXT-WEB-07: an earlier buyer still has the library, the order, the refund request and account closure', async ({ browser }) => {
+  await control({ shop: { seed: 'two', seedRefunds: true } });
+  const seed = (await state()).shop.refundSeed as Record<string, string>;
+  await control({ sales: {}, compliance: { closureSwitch: true } });
+  const { context, page } = await signIn(browser, '/library');
+  await expect(page).toHaveURL(`${app}/library`);
+  await expect(page.locator('[data-library-order]')).toHaveCount(7);
+  await page.goto(`/orders/${seed.paid_open}`);
+  await page.locator('[data-refund-form]').getByRole('checkbox').check();
+  await page.getByRole('button', { name: '환불 요청하기' }).click();
+  await expect(page.locator('[data-refund-status="requested"]')).toBeVisible();
+  await page.goto('/account');
+  await expect(page.getByRole('link', { name: '회원 탈퇴 안내 보기' })).toBeVisible();
+  await page.getByRole('button', { name: /계정 메뉴/ }).click();
+  await expect(page.getByRole('menuitem', { name: '내 서재' })).toBeVisible();
+  await context.close();
+});
+
+test('EXT-WEB-08: Studio still needs the second factor; an operator links a product, checks it, and visitors then see the button', async ({ browser, page: visitor }) => {
+  await visitor.goto(`${app}/studio/links`);
+  await expect(visitor).toHaveURL(/\/login\?next=%2Fstudio%2Flinks/);
+  await expect(visitor.locator('h1')).toHaveText('운영자 로그인');
+  const { context, page } = await operator(browser);
+  await expect(page.locator('h1')).toHaveText('대시보드');
+  await expect(page.locator('[data-home-card="판매 링크"]')).toContainText('1');
+  const menu = page.locator('aside').getByRole('navigation', { name: '운영 메뉴' });
+  await expect(menu.getByRole('link', { name: '판매 링크' })).toBeVisible();
+  await expect(menu.getByRole('link', { name: /결제 관리|매출/ })).toHaveCount(0);
+  await page.goto('/studio/links?edit=diary-000006');
+  const form = page.locator('[data-offer-form]'), preview = page.locator('[data-offer-preview]');
+  await expect(preview).toHaveAttribute('data-offer-preview', 'preparing');
+  await form.getByLabel('판매 주소').fill('https://example.test/l/sample');
+  await expect(form).toContainText('이 판매처의 주소가 아닙니다');
+  await form.getByLabel('판매 주소').fill(shopUrl);
+  await expect(preview).toHaveAttribute('data-offer-preview', 'on_sale');
+  await expect(preview.locator('[data-offer]')).toContainText('Gumroad에서 구매하기');
+  await form.getByRole('button', { name: '저장' }).click();
+  await expect(page.locator('[data-offer-edit]')).toContainText('링크 확인 전');
+  await visitor.goto(`${app}/products/diary-000006`);
+  await expect(visitor.locator('[data-offer]')).toHaveCount(0);
+  await page.getByRole('button', { name: '직접 열어 확인했습니다' }).click();
+  await expect(page.getByRole('status').filter({ hasText: '주소가 열리는 것을 확인했습니다' })).toBeVisible();
+  await visitor.goto(`${app}/products/diary-000006`);
+  await expect(visitor.locator('[data-offer]')).toHaveAttribute('href', shopUrl);
+  await context.close();
+});
+
+test('EXT-WEB-09: the colours of a diary edition are linked in one step, each to its own version', async ({ browser }) => {
+  const { context, page } = await operator(browser);
+  await page.goto('/studio/links');
+  await page.getByRole('link', { name: '색상 한 번에 연결' }).last().click();
+  const form = page.locator('[data-edition-edit] [data-offer-form]');
+  await form.getByLabel(/판매처 상품 주소/).fill(shopUrl);
+  await form.getByRole('button', { name: /5개 색상에 저장/ }).click();
+  await expect(page.getByRole('status').filter({ hasText: '5개를 저장했습니다' })).toBeVisible();
+  const rows = (await state()).sales.offers.filter((row: { url: string }) => row.url.startsWith(`${shopUrl}?variant=%`));
+  expect(new Set(rows.map((row: { url: string }) => row.url)).size).toBe(5);
+  await page.goto('/studio/settings/site');
+  await expect(page.locator('[data-site-switch="own_orders"]')).toContainText('막혀 있음');
+  await page.getByLabel('호스팅 회사 이름').fill('Example Hosting');
+  await page.locator('section').filter({ hasText: '호스팅 서비스 제공자' }).getByRole('button', { name: '저장' }).click();
+  await expect(page.locator('footer')).toContainText('호스팅 서비스 제공자 Example Hosting');
+  for (const path of ['/studio', '/studio/links', '/studio/links?edit=diary-000001', '/studio/settings/site']) { await page.goto(path); for (const width of widths) { await page.setViewportSize({ width, height: 900 }); expect(await overflow(page), `${path} ${width}`).toBeLessThanOrEqual(0); } }
+  await context.close();
+});
+
+test('EXT-WEB-10: no sideways scrolling at any width, and the menu works on a phone', async ({ page }) => {
+  for (const path of ['/', '/diaries', '/products/diary-000001', '/products/diary-000002', '/en/products/diary-000001', '/login']) { await page.goto(`${app}${path}`); for (const width of widths) { await page.setViewportSize({ width, height: 844 }); expect(await overflow(page), `${path} ${width}`).toBeLessThanOrEqual(0); } }
+});
+
+test('EXT-WEB-11: a hosting test without a database: 55 diaries as “not on sale”, English open, Japanese, drafts, demo and Studio closed, never indexed', async ({ page }) => {
+  await page.goto(`${bare}/diaries`);
+  await expect(page.locator('main')).toContainText('판매 준비 중');
+  for (const slug of ['diary-000001', 'diary-000055']) { expect((await page.goto(`${bare}/products/${slug}`))!.status(), slug).toBe(200); await expect(page.locator('[data-offer-state="preparing"]')).toHaveCount(1); }
+  expect((await page.goto(`${bare}/en`))!.status()).toBe(200);
+  for (const path of ['/ja', '/terms', '/privacy', '/refund', '/license', '/en/privacy', '/demo/studio/populated', '/demo/login']) expect((await page.goto(`${bare}${path}`))!.status(), path).toBe(404);
+  await page.goto(`${bare}/studio`);
+  await expect(page).toHaveURL(/\/login/);
+  await expect(page.getByRole('button', { name: /Google/ })).toHaveCount(0);
+  await page.goto(bare);
+  expect(await page.locator('meta[name=robots]').getAttribute('content')).toContain('noindex');
+  expect(await (await page.request.get(`${bare}/robots.txt`)).text()).toMatch(/Disallow: \//);
+  expect((await page.request.post(`${bare}/`, { data: 'x' })).status()).toBe(403);
+  expect(await page.content()).not.toMatch(/\/Users\/|\/Volumes\//);
+  await expect(page.locator('footer')).toContainText('Netlify, Inc.');
+});

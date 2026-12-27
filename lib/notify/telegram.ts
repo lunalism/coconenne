@@ -7,13 +7,14 @@
 
 import { siteOriginFrom } from '../auth/policy.ts';
 import { studioOrderPath } from '../admin/paths.ts';
+import { isLocal, isService } from '../site/environment.ts';
 
 type Env = Record<string, string | undefined>;
 
 export type TelegramSettings = { ok: true; token: string; chatId: string; api: string; origin: string; timeoutMs: number; test: boolean };
 /**
  * Why sending is off. missing: no token or chat id. invalid: a value has the wrong shape (values are
- * never shown). not_production: anywhere but Vercel Production (local runs, previews, builds, tests),
+ * never shown). not_production: anywhere but the real site (local runs, previews, builds, tests),
  * unless the loopback test API is configured. no_origin: COCONENNE_SITE_URL is missing or not https.
  */
 export type TelegramOff = { ok: false; reason: 'missing' | 'invalid' | 'not_production' | 'no_origin' };
@@ -24,8 +25,8 @@ export const TELEGRAM_TIMEOUT_MS = 6000;
 const DEFAULT_API = 'https://api.telegram.org';
 
 /**
- * Sending needs TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, an https COCONENNE_SITE_URL and VERCEL_ENV=production.
- * TEST ONLY: COCONENNE_TELEGRAM_TEST_API (an http loopback URL, refused on Vercel) replaces the Telegram API
+ * Sending needs TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, an https COCONENNE_SITE_URL and the real site (isService).
+ * TEST ONLY: COCONENNE_TELEGRAM_TEST_API (an http loopback URL, refused on a deployment) replaces the Telegram API
  * and the production requirement, so browser tests talk to a local stand-in and never to Telegram.
  */
 export function telegramSettings(env: Env): TelegramSettings | TelegramOff {
@@ -36,12 +37,12 @@ export function telegramSettings(env: Env): TelegramSettings | TelegramOff {
   const testApi = env.COCONENNE_TELEGRAM_TEST_API?.trim();
   let test = false;
   if (testApi) {
-    if (env.VERCEL) return { ok: false, reason: 'invalid' };
+    if (!isLocal(env)) return { ok: false, reason: 'invalid' };
     let parsed: URL;
     try { parsed = new URL(testApi); } catch { return { ok: false, reason: 'invalid' }; }
     if (parsed.protocol !== 'http:' || !['127.0.0.1', 'localhost'].includes(parsed.hostname)) return { ok: false, reason: 'invalid' };
     test = true;
-  } else if (env.VERCEL_ENV !== 'production') {
+  } else if (!isService(env)) {
     return { ok: false, reason: 'not_production' };
   }
   let origin: string | null = null;

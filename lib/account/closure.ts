@@ -1,14 +1,17 @@
 // Closing an account (migration 19, DEC-102). Pure module with relative imports for node --test.
 // The database decides everything about the closure itself; this module decides whether this deployment may start one.
 
+import { isTestDeployment } from '../site/environment.ts';
+import { switchedOn } from '../site/switches.ts';
+
 type Env = Record<string, string | undefined>;
 
 /**
  * Two switches must both be on: this one (the deployment) and private.feature_switches.account_closure (the database).
- * A Vercel Preview never closes an account, whatever its settings say: it may be connected to the production database.
+ * A test deployment never closes an account, whatever its settings say: it may be connected to the production database.
  */
 export const closureEnabledFrom = (env: Env): boolean =>
-  env.COCONENNE_ACCOUNT_CLOSURE?.trim() === 'enabled' && env.VERCEL_ENV !== 'preview' && !!env.SUPABASE_SECRET_KEY?.trim();
+  env.COCONENNE_ACCOUNT_CLOSURE?.trim() === 'enabled' && !isTestDeployment(env) && switchedOn('closure', env) && !!env.SUPABASE_SECRET_KEY?.trim();
 
 export type ClosureOrder = {
   id: string; order_number: string; title: string; status: 'awaiting_payment' | 'paid' | 'refund_requested' | 'refunded'; price_krw: number;

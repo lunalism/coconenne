@@ -48,13 +48,13 @@ test('free workbook catalog: v1.1 of the free workbook (owner file), the 12 mont
   assert.deepEqual(koreanSeriesSource.map((entry) => entry.pages), [83, 95, 86, 95, 92, 95, 92, 95, 95, 92, 95, 92, 95]);
 });
 
-test('free workbook access: off unless both review paths are set; never on Vercel production', () => {
+test('free workbook access: off unless both review paths are set; never on a deployment', () => {
   assert.deepEqual(koreanFreeAccessFrom({}, app, current), { state: 'off', reason: 'unset' });
   assert.deepEqual(koreanFreeAccessFrom({ COCONENNE_KOREAN_FREE_REVIEW_FILE: file }, app, current), { state: 'off', reason: 'unset' });
   assert.deepEqual(koreanFreeAccessFrom({ COCONENNE_KOREAN_FREE_REVIEW_FILE: file, COCONENNE_KOREAN_FREE_REVIEW_PAGES: pages }, app, current), { state: 'preview', file, pages });
   assert.deepEqual(koreanFreeAccessFrom({ COCONENNE_KOREAN_FREE_REVIEW_FILE: file, COCONENNE_KOREAN_FREE_REVIEW_PAGES: pages, VERCEL_ENV: 'production' }, app, current),
     { state: 'off', reason: 'production' });
-  assert.equal(koreanFreeAccessFrom({ COCONENNE_KOREAN_FREE_REVIEW_FILE: file, COCONENNE_KOREAN_FREE_REVIEW_PAGES: pages, VERCEL_ENV: 'preview' }, app, current).state, 'preview');
+  assert.equal(koreanFreeAccessFrom({ COCONENNE_KOREAN_FREE_REVIEW_FILE: file, COCONENNE_KOREAN_FREE_REVIEW_PAGES: pages, VERCEL_ENV: 'preview' }, app, current).state, 'off');
 });
 
 test('free workbook access: refuses relative paths, non-PDF files and anything inside public/', () => {

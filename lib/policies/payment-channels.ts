@@ -15,6 +15,10 @@ export const paymentChannels: readonly Channel[] = [{
   },
 }];
 
+/** Each method's refund rule on its own line, without a statement about which methods can be used today. */
+export const channelLines = (locale: PolicyLocale): readonly string[] =>
+  paymentChannels.flatMap((channel) => channel.body[locale].map((line) => `${channel.name[locale]}: ${line}`));
+
 export const channelBlocks = (locale: PolicyLocale): readonly Block[] => [
   ...paymentChannels.flatMap((channel): Block[] => [{ list: channel.body[locale].map((line) => `${channel.name[locale]}: ${line}`) }]),
   locale === 'ko'

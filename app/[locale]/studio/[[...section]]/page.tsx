@@ -11,7 +11,15 @@ import {
 import { auditKinds } from '@/lib/admin/audit';
 import { expiryStatus } from '@/lib/admin/expiry';
 import type { StudioMetrics } from '@/lib/admin/metrics';
-import { studioOrderPath, studioPath, studioSections } from '@/lib/admin/paths';
+import { studioBase, studioOrderPath, studioPath, studioSections } from '@/lib/admin/paths';
+import { StudioHome } from '@/components/studio-offers';
+import type { OffersData } from '@/lib/admin/offers';
+import type { PolicyRow } from '@/lib/admin/policies';
+import { policyFacts, storedPolicyFacts } from '@/lib/admin/policy-facts';
+import { siteFacts } from '@/lib/admin/site-server';
+import { missingSeller, sellerFields } from '@/lib/commerce/seller';
+import { sellerInfo } from '@/lib/commerce/seller-server';
+import { salesMode } from '@/lib/site/switches';
 import { canonicalQuery, isEditSlug, listUrl, parseFilter, type ProductFilter } from '@/lib/admin/product-filters';
 import type { CategoryRow } from '@/lib/admin/products';
 import { lastPage, PAGE_SIZE, pageRows, parsePage, parseSort } from '@/lib/admin/list';
@@ -34,7 +42,8 @@ import { parseRefundDates, type RefundList } from '@/lib/admin/refunds';
 import { parseRefundFilter } from '@/lib/commerce/refunds';
 
 // Verifying a large private PDF streams it through SHA-256 inside this route's
-// server action; keep it well inside Vercel's duration limit (Hobby max 300 s).
+// server action; keep it well inside the host's duration limit (Vercel Hobby: 300 s). Hosts with a shorter limit
+// cannot do it: the check is off while products are sold elsewhere (lib/site/switches.ts, file_checks).
 export const maxDuration = 300;
 
 const descriptions: Record<string, string> = {
@@ -108,6 +117,9 @@ export default async function Studio({ params, searchParams }: { params: Promise
   // else, so the URL (a slug, a filter) reveals nothing to a caller who is not a verified operator.
   // Every query below runs as the operator, under row-level security, and studio_metrics re-checks is_admin().
   const { supabase, access } = await requireAdmin(slug ? `${studioPath('products')}/${slug}` : studioPath(active.key));
+  // Sold elsewhere: the front page is about products, links and texts, not about this site's own payments.
+  if (!active.key && salesMode() === 'external') return <StudioShell title="대시보드" path={studioBase} access={access} description="공개 상품, 판매 링크, 사업자 정보와 정책이 갖춰졌는지 한눈에 봅니다.">
+    <Suspense fallback={<StudioSkeleton section="" />}><ExternalHome supabase={supabase} /></Suspense></StudioShell>;
   const query = await searchParams;
   // Products: categories are read once here (filters need their kinds) and passed down; a non-canonical URL is replaced.
   let productContext: { categories: Awaited<ReturnType<typeof studioCategories>>; filter: ProductFilter; slug: string } | undefined;
@@ -126,6 +138,13 @@ export default async function Studio({ params, searchParams }: { params: Promise
   return <StudioShell title={active.name} path={studioPath(active.key)} access={access} problem={active.key === 'products' && slug ? undefined : errorMessage(query.error)} description={descriptions[active.key]}>
     {active.key === 'products' ? await StudioData(data) : <Suspense fallback={<StudioSkeleton section={active.key} />}><StudioData {...data} /></Suspense>}
   </StudioShell>;
+}
+
+async function ExternalHome({ supabase }: { supabase: Awaited<ReturnType<typeof requireAdmin>>['supabase'] }) {
+  const [offers, site, seller, stored] = await Promise.all([supabase.rpc('studio_external_offers'), siteFacts(), sellerInfo(), supabase.rpc('studio_policies')]);
+  const policies = stored.error ? policyFacts() : storedPolicyFacts(stored.data as PolicyRow[], studioBase);
+  return <StudioHome base={studioBase} site={site} offers={offers.error ? { ok: false, code: offers.error.code ?? 'unknown' } : { ok: true, data: offers.data as OffersData }}
+    seller={seller.known ? missingSeller(seller.values).map((key) => sellerFields[key].label) : null} policies={policies.map(({ title, published }) => ({ title, published }))} />;
 }
 
 /** Everything that reads data for a Studio section; runs as the operator under row-level security. */

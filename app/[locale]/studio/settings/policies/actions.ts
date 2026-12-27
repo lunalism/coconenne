@@ -8,7 +8,7 @@ import { adminForAction, requireAdmin } from '@/lib/auth/session';
 import { errorCode, errorMessage } from '@/lib/commerce/errors';
 import { isUuid } from '@/lib/commerce/labels';
 import { pendingKeys } from '@/lib/commerce/seller';
-import { isPolicyLocale, policies, policySlugs } from '@/lib/policies';
+import { isPolicyLocale, builtInPolicy, policySlugs } from '@/lib/policies';
 import { blankPolicy, contentProblems, parseContent, policyNames } from '@/lib/policies/content';
 
 // Every call passes the operator gate here and again in SQL (private.require_admin). Saving answers instead of
@@ -23,7 +23,7 @@ export async function startPolicy(form: FormData) {
   const slug = policySlugs.find((item) => item === form.get('slug')), locale = form.get('locale'), from = form.get('from');
   if (!slug || (locale !== 'ko' && locale !== 'en') || !isPolicyLocale(locale)) redirect(`${studioPoliciesPath}?error=CN_POLICY_INVALID`);
   const stored = uuid(from);
-  const content = stored ? null : from === 'built-in' ? policies[slug][0].text[locale] : blankPolicy(locale, locale === 'ko' ? policyNames[slug] : policies[slug][0].text.en.title);
+  const content = stored ? null : from === 'built-in' ? builtInPolicy(slug).text[locale] : blankPolicy(locale, locale === 'ko' ? policyNames[slug] : builtInPolicy(slug).text.en.title);
   const { data, error } = await supabase.rpc('studio_policy_start', { p_slug: slug, p_locale: locale, p_from: stored, p_content: content });
   if (error || typeof data !== 'string') redirect(`${studioPoliciesPath}?error=${errorCode(error)}`);
   revalidatePath(studioBase, 'layout');
@@ -38,7 +38,7 @@ export async function importPolicies() {
   const taken = new Set((data as { slug: string; locale: string; state: string }[]).filter((row) => row.state !== 'archived').map((row) => `${row.slug}:${row.locale}`));
   for (const slug of policySlugs) for (const locale of ['ko', 'en'] as const) {
     if (taken.has(`${slug}:${locale}`)) continue;
-    const { error: failed } = await supabase.rpc('studio_policy_start', { p_slug: slug, p_locale: locale, p_from: null, p_content: policies[slug][0].text[locale] });
+    const { error: failed } = await supabase.rpc('studio_policy_start', { p_slug: slug, p_locale: locale, p_from: null, p_content: builtInPolicy(slug).text[locale] });
     if (failed) redirect(`${studioPoliciesPath}?error=${errorCode(failed)}`);
   }
   revalidatePath(studioBase, 'layout');

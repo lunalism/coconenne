@@ -11,14 +11,14 @@
 //           request even if a page render somewhere still holds a cached answer.
 // Any failure (network, timeout, missing function before migration 17, malformed answer) throws inside the source;
 // loadLocaleAvailability then answers Korean-only (`source: 'fallback'`). It never opens a language by mistake.
-import { loadLocaleAvailability, parsePublication, staticPublicationSource, type LocaleAvailability, type LocalePublicationSource } from '@/lib/i18n/availability';
+import { loadLocaleAvailability, parsePublication, declaredPublicationSource, type LocaleAvailability, type LocalePublicationSource } from '@/lib/i18n/availability';
 import { supabaseConfig } from '@/lib/supabase/config';
 
 /** Cache tag of the publication read; invalidated by the Studio change action. */
 export const publicationTag = 'storefront-locales';
 const timeoutMs = 2500;
 
-/** Publication source for this deployment: the database when Supabase is configured, otherwise static (Korean only). */
+/** Publication source for this deployment: the database when Supabase is configured, otherwise what COCONENNE_PUBLIC_LOCALES declares (Korean only by default). */
 export function publicationSource(mode: 'cached' | 'fresh'): LocalePublicationSource {
   let settings: ReturnType<typeof supabaseConfig>;
   try {
@@ -26,7 +26,7 @@ export function publicationSource(mode: 'cached' | 'fresh'): LocalePublicationSo
   } catch {
     settings = null;
   }
-  if (!settings) return staticPublicationSource;
+  if (!settings) return declaredPublicationSource();
   const { url, publishableKey } = settings;
   return {
     name: 'database',

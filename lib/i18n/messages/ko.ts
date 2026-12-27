@@ -17,7 +17,7 @@ export const ko = {
     languages: '언어 선택',
     footer: {
       line: 'Chris가 만드는 앱과 글자, 기록의 도구.', explore: '둘러보기', store: '스토어', info: '안내', elsewhere: '외부 링크', books: '손글씨 교재', diaries: '다이어리', free: '무료 교재',
-      terms: '이용약관', privacy: '개인정보 처리방침', refund: '환불 정책', license: '이용 라이선스', contact: '문의', pending: '준비중',
+      terms: '이용약관', privacy: '개인정보 처리방침', refund: '환불 정책', license: '이용 라이선스', contact: '문의', pending: '준비중', earlier: '이전 구매 확인',
     },
     loading: '페이지를 불러오는 중입니다.',
   },
@@ -52,6 +52,10 @@ export const ko = {
     home: '홈으로',
   },
   login: {
+    earlier: { heading: '이전에 구매하셨나요?', lede: 'coconenne에서 직접 구매한 교재와 다이어리는 여기에서 계속 받을 수 있습니다. 구매할 때 쓴 Google 계정으로 확인해 주세요.', note: '이제 새로 가입하지 않아도 사이트의 모든 내용을 볼 수 있습니다. 새 회원은 받지 않습니다.' },
+    studio: { heading: '운영자 로그인', lede: '운영자로 등록된 Google 계정으로만 들어갈 수 있습니다.' },
+    membersClosed: '이 Google 계정으로 구매한 기록이 없습니다. 새 회원은 받지 않으므로 로그인하지 않았습니다. 다른 계정으로 구매하셨다면 그 계정을 골라 주세요.',
+    switchedOff: '지금은 이 로그인을 사용할 수 없습니다. 이전 구매에 관한 도움은 페이지 아래의 문의처로 연락해 주세요.',
     title: '로그인',
     heading: '내 서재로 들어가기',
     lede: 'Google 계정으로 로그인하고 구매한 교재와 이용 내역을 확인하세요.',

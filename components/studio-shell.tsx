@@ -2,7 +2,9 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { SignOut } from '@/components/sign-out';
 import { settingsNavFor, studioNavFor, studioBase } from '@/lib/admin/paths';
+import { hasOrders } from '@/lib/admin/site-server';
 import type { StudioAccess } from '@/lib/auth/session';
+import { salesMode } from '@/lib/site/switches';
 import s from '@/app/site.module.css';
 
 /**
@@ -12,15 +14,19 @@ import s from '@/app/site.module.css';
  * It authorizes nothing: callers must already have passed requireAdmin(). The local synthetic
  * review copy passes base="/demo/studio" and no access.
  */
-export function StudioShell({ title, description, path, access, problem, base = studioBase, badge, children }: {
+export async function StudioShell({ title, description, path, access, problem, base = studioBase, badge, children }: {
   title: string; description?: ReactNode; path: string; access?: StudioAccess; problem?: string;
   base?: string; badge?: string; children: ReactNode;
 }) {
-  const nav = studioNavFor(base);
-  const current = nav.find((item) => item.current(path));
-  const links = <ul>{nav.map((item) => <li key={item.href}>
+  const mode = salesMode(), all = studioNavFor(base, mode);
+  // Earlier orders have their own group, for as long as there are any (or while that cannot be told).
+  const earlier = all.filter((item) => item.earlier), nav = all.filter((item) => !item.earlier);
+  const showEarlier = earlier.length > 0 && (!access || await hasOrders());
+  const current = all.find((item) => item.current(path));
+  const list = (items: typeof all) => <ul>{items.map((item) => <li key={item.href}>
     <Link href={item.href} aria-current={item.current(path) ? 'page' : undefined}>{item.name}</Link>
   </li>)}</ul>;
+  const links = <>{list(nav)}{showEarlier && <div className={s.studioNavGroup} role="group" aria-label="기존 구매 관리"><p className={s.studioSideLabel}>기존 구매 관리</p>{list(earlier)}</div>}</>;
   const signOut = access ? <SignOut size="xs" /> : null;
   return <div className={s.studio}>
     <aside className={s.studioSide}>
@@ -44,7 +50,7 @@ export function StudioShell({ title, description, path, access, problem, base = 
         이 계정에 이 화면에서 승인하지 않은 인증 요소가 {access.unapproved_factors}개 있습니다. 직접 등록하지 않았다면 즉시 운영 설정에서 제거하세요. 해당 요소로는 운영 화면에 들어올 수 없습니다.
       </p>}
       {path.startsWith(`${base}/settings/`) && <nav aria-label="설정 메뉴" className={s.settingsTabs}><ul>
-        {settingsNavFor(base).map((item) => <li key={item.href}>
+        {settingsNavFor(base, mode).map((item) => <li key={item.href}>
           <Link href={item.href} aria-current={item.href === path || path.startsWith(`${item.href}/`) ? 'page' : undefined}>{item.name}</Link></li>)}
       </ul></nav>}
       {children}

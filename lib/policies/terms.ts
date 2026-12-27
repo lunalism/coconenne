@@ -1,7 +1,9 @@
+import { keepClause } from './reuse.ts';
 import type { PolicyVersion } from './types.ts';
 
-export const terms: readonly PolicyVersion[] = [{
-  version: 'terms-2026-12-27', status: 'draft', effective: null, modified: '2026-12-27',
+/** The own shop (COCONENNE Commerce): accounts, orders and bank transfer on this site. */
+const commerce: PolicyVersion = {
+  version: 'terms-2026-12-27', mode: 'commerce', status: 'draft', effective: null, modified: '2026-12-27',
   change: { ko: '처음 작성한 검토용 초안', en: 'First draft for review' },
   text: {
     ko: {
@@ -171,4 +173,126 @@ export const terms: readonly PolicyVersion[] = [{
       ],
     },
   },
-}];
+};
+
+/** Paid products are sold on outside stores; earlier direct purchases keep their rules. */
+const { ko, en } = commerce.text;
+const external: PolicyVersion = {
+  version: 'terms-2026-12-27-external', mode: 'external', status: 'draft', effective: null, modified: '2026-12-27',
+  change: { ko: '회원가입 없는 이용과 외부 판매처 구매에 맞춘 검토용 초안', en: 'Draft for review: visiting without an account and buying on outside stores' },
+  text: {
+    ko: {
+      title: ko.title,
+      description: 'coconenne 사이트를 보고, 무료 자료를 받고, 외부 판매처로 이동할 때 적용되는 약관입니다.',
+      summary: [
+        'coconenne은 Chris가 만드는 앱, 서체, 교재, 다이어리와 창작 활동을 소개하는 개인 크리에이티브 스튜디오입니다.',
+        '회원가입 없이 사이트를 보고 무료 교재를 받을 수 있습니다.',
+        '유료 상품은 Gumroad 같은 외부 판매처에서 삽니다. 결제와 파일 전달은 그곳에서 이루어집니다.',
+        '예전에 coconenne에서 직접 구매한 분은 내 서재, 다운로드, 환불을 계속 이용할 수 있습니다.',
+      ],
+      clauses: [
+        { id: 'purpose', title: '목적', body: ['이 약관은 코코넨네(coconenne, 이하 ‘coconenne’)가 coconenne.net에서 제공하는 작품 소개와 무료 자료를 이용할 때 coconenne과 이용자의 권리와 의무를 정합니다.'] },
+        { id: 'definitions', title: '용어의 뜻', body: [{ list: [
+          '사이트: coconenne.net과 그 안의 모든 페이지', '이용자: 사이트를 이용하는 모든 사람', '무료 교재: 결제 없이 받을 수 있는 PDF 교재',
+          '유료 상품: coconenne이 만들어 외부 판매처에서 파는 PDF 교재와 PDF 다이어리 등', '외부 판매처: Gumroad처럼 유료 상품의 결제와 전달이 이루어지는 다른 회사의 서비스',
+          '기존 구매자: 사이트에서 계좌이체로 직접 주문한 적이 있는 회원', '내 서재: 기존 구매자가 주문을 확인하고 파일을 받는 화면'] }] },
+        { id: 'operator', title: '사업자 정보', body: ['사이트를 운영하고 상품을 만드는 사업자는 다음과 같습니다.', { seller: 'identity' }, { seller: 'contact' }] },
+        keepClause(ko, 'changes', { body: [
+          '이 약관은 사이트 하단에서 언제든지 볼 수 있습니다.',
+          '약관을 바꿀 때는 시행일과 바뀐 내용을 시행 7일 전부터 사이트에 알립니다. 이용자에게 불리하거나 중요한 변경은 30일 전부터 알립니다.',
+          '바뀐 약관은 시행일 이후의 이용에 적용합니다. 이미 한 직접 주문에는 주문할 때의 약관을 적용하고, 새 약관이 이용자에게 더 유리하면 새 약관을 적용합니다.'] }),
+        { id: 'service', title: '사이트에서 제공하는 것', body: [{ list: [
+          '앱, 서체, 교재, 다이어리, 음악, 영상 등 작품과 프로젝트 소개', '유료 상품의 설명과 미리보기, 외부 판매처로 가는 링크', '무료 교재', '문의와 협업 안내', '기존 구매자의 내 서재와 고객지원'] },
+          '개발 중인 프로젝트의 기능과 일정은 바뀔 수 있습니다. 소개하는 앱의 설치와 결제에는 앱 마켓과 각 앱의 약관이 적용됩니다.',
+          '중요한 내용을 바꾸거나 그만둘 때는 미리 사이트에 알립니다.'] },
+        { id: 'content', title: '공개 콘텐츠 이용', body: [
+          '사이트의 글, 사진, 영상, 미리보기는 자유롭게 볼 수 있고 페이지 링크도 공유할 수 있습니다.',
+          '사진, 영상, 상품 이미지를 다른 곳에 옮겨 싣거나 영리 목적으로 쓰려면 먼저 문의해 주세요. 저작권법이 허용하는 인용은 허락 없이 할 수 있습니다.'] },
+        { id: 'free', title: '무료 자료', body: ['무료 교재는 가입하거나 이메일을 적지 않고 받을 수 있습니다. 개인 학습과 비영리 교육에 자유롭게 인쇄해 쓸 수 있으며, 자세한 범위는 [이용 라이선스](/license#free)에 있습니다.'] },
+        { id: 'external-stores', title: '외부 판매처에서 구매하기', body: [
+          '유료 상품은 Gumroad 등 외부 판매처에서 삽니다. 구매 버튼을 누르면 그 사이트가 열리고, 그곳에서 결제하고 파일을 받습니다. coconenne은 카드 정보를 받지 않습니다.',
+          { list: [
+            '결제, 계정, 파일을 다시 받는 방법에는 외부 판매처의 약관과 개인정보 처리방침이 적용됩니다.',
+            '사이트의 가격은 안내용이며 환율, 세금, 할인, 고른 옵션에 따라 실제 결제 금액과 다를 수 있습니다. 결제하기 전에 판매처의 최종 금액을 확인해 주세요.',
+            '색상이나 기간은 판매처에서 마지막으로 한 번 더 확인해 주세요.'] },
+          'coconenne은 상품의 내용과 설명에 책임을 지고 구매한 분의 문의에 답합니다. 외부 판매처에서 샀다는 이유로 법령이 정한 coconenne의 책임이 없어지지 않습니다.',
+          '환불은 [환불 정책](/refund), 파일 이용 범위는 [이용 라이선스](/license)를 따릅니다.'] },
+        { id: 'links', title: '다른 사이트로 가는 링크', body: ['사이트에는 앱 마켓, GitHub 등 다른 사이트로 가는 링크가 있습니다. 그 사이트는 해당 회사가 운영하며 그곳의 약관이 적용됩니다. 잘못되었거나 위험해 보이는 링크를 발견하면 알려 주세요. 확인한 뒤 고치거나 내리겠습니다.'] },
+        { id: 'membership', title: '회원가입과 로그인', body: [
+          '사이트를 이용하는 데 회원가입은 필요하지 않으며, 새 회원은 받지 않습니다.',
+          '이미 계정이 있는 분은 Google 계정으로 계속 로그인할 수 있습니다. 내 서재와 주문을 확인하거나, 계정을 관리하고 탈퇴할 때 이용합니다.'] },
+        keepClause(ko, 'google', { title: '기존 회원의 Google 로그인' }),
+        { id: 'own-orders', title: '기존 구매자', body: [
+          '사이트에서는 새 주문을 받지 않습니다. 이미 결제가 확인된 주문은 내 서재에서 계속 받을 수 있으며, 환불 기준과 이용 범위도 줄지 않습니다.',
+          '새 주문을 멈추기 전에 접수된 주문이 아직 처리 중이면 주문할 때 안내한 조건대로 끝까지 처리합니다.',
+          '직접 구매한 상품의 환불은 [환불 정책의 직접 구매 조항](/refund#direct)에 있습니다.'] },
+        keepClause(ko, 'library'), keepClause(ko, 'withdrawal'),
+        keepClause(ko, 'duties', { body: ['다음 행위를 하면 안 됩니다.', { list: [
+          '다른 사람의 계정을 허락 없이 쓰는 행위', '[이용 라이선스](/license)에서 허용하지 않은 파일의 공유, 배포, 판매', '사이트의 보안을 뚫거나 정상적인 운영을 방해하는 행위', '법령을 어기는 행위'] }] }),
+        keepClause(ko, 'restriction'), keepClause(ko, 'ip'),
+        keepClause(ko, 'interruption', { body: [
+          '점검이나 장애, 외부 서비스의 문제로 사이트가 잠시 멈출 수 있습니다. 예정된 점검은 미리 알립니다.',
+          '기존 구매자가 장애로 구매한 파일을 받지 못했다면 문의해 주세요. 파일을 제공할 수 없으면 [환불 정책](/refund#remedy)에 따라 환불합니다. Gumroad에서 산 파일을 받지 못했을 때도 알려 주시면 해결을 돕겠습니다.'] }),
+        keepClause(ko, 'liability'), keepClause(ko, 'disputes'), keepClause(ko, 'law'), keepClause(ko, 'effective'),
+      ],
+    },
+    en: {
+      title: en.title,
+      description: 'The terms that apply when you visit coconenne, download free material or follow a link to an outside store.',
+      summary: [
+        'coconenne is Chris’s personal creative studio. The site introduces the apps, typefaces, workbooks, diaries and other work made here.',
+        'You can browse the site and download free workbooks without an account.',
+        'You buy paid products on outside stores such as Gumroad, which take the payment and deliver the file.',
+        'If you bought directly from coconenne in the past, you can still use My library, download your files and ask for a refund.',
+      ],
+      clauses: [
+        { id: 'purpose', title: 'Purpose', body: ['These terms set out the rights and duties between you and 코코넨네 (coconenne, “we”) when you view our work and use the free material on coconenne.net.'] },
+        { id: 'definitions', title: 'Definitions', body: [{ list: [
+          'Site: coconenne.net and all of its pages', 'User: anyone who uses the site', 'Free workbook: a PDF workbook you can get without paying',
+          'Paid product: a PDF workbook, PDF diary or similar product that we make and sell on an outside store', 'Outside store: another company’s service, such as Gumroad, where you pay for and receive a paid product',
+          'Existing customer: a member who has ordered directly on the site and paid by bank transfer', 'My library: the page where existing customers see orders and download files'] }] },
+        { id: 'operator', title: 'Who we are', body: ['The business that runs the site and makes the products:', { seller: 'identity' }, { seller: 'contact' }] },
+        keepClause(en, 'changes', { body: [
+          'You can always find these terms at the bottom of the site.',
+          'When we change them, we’ll post the new terms and their effective date on the site at least 7 days ahead, or at least 30 days ahead if the change is important or works against you.',
+          'New terms apply to use from their effective date. Direct orders you’ve already placed keep the terms from that time, unless the new terms are better for you.'] }),
+        { id: 'service', title: 'What the site offers', body: [{ list: [
+          'Information about our apps, typefaces, workbooks, diaries, music, videos and projects', 'Descriptions and previews of paid products, with links to outside stores', 'Free workbooks', 'Contact for questions and collaboration', 'My library and support for existing customers'] },
+          'Features and dates of projects in development can change. The terms of the app store and of each app cover installing and paying for the apps we introduce.',
+          'We’ll tell you on the site before we change or end something important.'] },
+        { id: 'content', title: 'Using what’s on the site', body: [
+          'You’re free to view the text, photos, videos and previews on the site and to share links to its pages.',
+          'Please ask first if you’d like to republish photos, videos or product images, or use them commercially. You don’t need permission for quotations that copyright law allows.'] },
+        { id: 'free', title: 'Free material', body: ['You can download free workbooks without signing up or giving an email address. You can print them freely for personal study and non-profit education. The [license](/license#free) has the details.'] },
+        { id: 'external-stores', title: 'Buying on an outside store', body: [
+          'You buy paid products on Gumroad or another outside store. The buy button opens that store, where you pay and receive the file. We don’t receive your card details.',
+          { list: [
+            'The store’s terms and privacy policy cover payment, your account there and downloading again.',
+            'Prices on this site are for information. The amount you pay can differ because of exchange rates, tax, discounts and the option you choose. Please check the final amount at the store before you pay.',
+            'Please check the color or duration once more at the store.'] },
+          'We’re responsible for what our products contain and how we describe them, and we answer questions from the people who buy them. Buying on an outside store doesn’t remove any responsibility the law places on us.',
+          'The [refund policy](/refund) covers refunds, and the [license](/license) covers how you can use the files.'] },
+        { id: 'links', title: 'Links to other sites', body: ['The site links to app stores, GitHub and other sites. Other companies run them, and their terms apply there. If a link looks wrong or unsafe, tell us and we’ll check it, then correct or remove it.'] },
+        { id: 'membership', title: 'Accounts and signing in', body: [
+          'You don’t need an account to use the site, and we don’t accept new members.',
+          'If you already have an account, you can still sign in with Google to see My library and your orders, or to manage or close your account.'] },
+        keepClause(en, 'google', { title: 'Google sign-in for existing members' }),
+        { id: 'own-orders', title: 'Existing customers', body: [
+          'We don’t take new orders on the site. You can still download paid orders from My library, and neither your refund rights nor what you can do with the files is reduced.',
+          'If an order placed before we stopped is still open, we’ll complete it on the terms we gave you when you ordered.',
+          'Refunds for products bought directly are covered in [Direct purchases](/refund#direct) in the refund policy.'] },
+        keepClause(en, 'library'), keepClause(en, 'withdrawal'),
+        keepClause(en, 'duties', { body: ['Please don’t:', { list: [
+          'use someone else’s account without permission', 'share, distribute or sell files in ways the [license](/license) doesn’t allow', 'break the site’s security or disrupt how it runs', 'break the law'] }] }),
+        keepClause(en, 'restriction'), keepClause(en, 'ip'),
+        keepClause(en, 'interruption', { body: [
+          'The site may stop for a while because of maintenance, a fault or a problem at an outside provider. We’ll announce planned maintenance in advance.',
+          'If you’re an existing customer and an outage kept you from getting a file you bought, contact us. If we can’t deliver it, we’ll refund you under the [refund policy](/refund#remedy). If you can’t get a file you bought on Gumroad, tell us and we’ll help you sort it out.'] }),
+        keepClause(en, 'liability'), keepClause(en, 'disputes'), keepClause(en, 'law'), keepClause(en, 'effective'),
+      ],
+    },
+  },
+};
+
+/** Newest first. */
+export const terms: readonly PolicyVersion[] = [external, commerce];
