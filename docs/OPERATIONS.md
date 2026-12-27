@@ -33,6 +33,26 @@ Compare bank statement with pending orders; investigate mismatches. Confirm exac
 ## Refund handling
 Classify pre-receipt/simple-change-of-mind versus required-remedy case. Suspend new delivery under lock. Resolve active/ambiguous attempts without assumptions. Execute bank refund in authorized banking workflow, then confirm actual settlement reference and revoke entitlement. An application status update is not a money transfer.
 
+**Deadline (DEC-103):** Studio lists refunds by the day the transfer is due: 기한 초과, 오늘 마감, 1영업일 남음. A change of mind requested before a verified receipt cannot be refused. Each June, compare Studio → 설정 → 영업일 with the published almanac for the next year and mark the year; add temporary holidays when they are announced.
+
+**Refund account (bank transfer).** The site never asks for an account number.
+1. Prefer returning the money to the account it came from, as shown in the bank app.
+2. If that is impossible, write to the customer's sign-in address (for a closed account: the address in the refund view) from the support mailbox. Give the order number and ask for bank, account number and holder in a reply. Never ask for an ID card, a password or a verification code.
+3. The holder must match the depositor name. If not, ask why before sending.
+4. Send the money in the bank app, then record amount, time and a reference without the account number in Studio.
+5. Delete the message that holds the account number when the transfer has arrived; the refund record stays.
+A refund for another payment method goes through that provider and has its own procedure.
+
+**Closed account asks for a refund:** check the order number and the depositor name, and that the message comes from the address kept with the order. Then Studio → the order → 탈퇴한 회원의 환불 요청 등록, with the time the message arrived.
+
+## Account closure (DEC-102)
+Studio → 설정 → 개인정보·탈퇴 lists closures. “이어서 처리” finishes one whose sign-in details could not be removed; access is already over. An operator account cannot be closed: revoke its grant first, after another operator works.
+
+## Retention (DEC-104)
+- **Daily check:** press “지금 점검하기 (삭제 없음)”. It counts and deletes nothing. Put a dispute or an authority's request on hold with 보존 보류.
+- **Real destruction (each step needs the owner's approval):** settle the two proposed periods → take a backup → run the check and compare the count with the list → in the SQL editor set the `retention_destruction` switch on → `select private.retention_run('destroy', 'DESTROY', 200);` → read the counts → switch off. The log keeps counts and error codes only. A schedule may be considered after several clean manual runs.
+- **Backups:** a backup still holds destroyed records until it expires. After a restore, before opening the site: (1) keep the site closed; (2) re-apply closures made after the backup, from the closure list exported beforehand (user id and time only); (3) run the retention check again. “Due” is computed from the records' own dates, so records destroyed earlier are found again.
+
 ## Incident runbook
 Wrong entitlement: suspend affected access, preserve audit, assess delivered bytes and notify through approved support workflow.
 Duplicate confirmation: database idempotency should prevent; reconcile ledger, never delete financial history.

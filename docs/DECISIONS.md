@@ -149,3 +149,26 @@ Terms, privacy policy, refund policy and licence in Korean and English (`/terms`
 - **No business rule changed.** The notices beside ordering and downloading repeat the existing rule and link to the policies. There is no new checkbox, consent, migration or setting. The purchase and download notices the customer confirms are still the versions activated in Studio.
 - **Payment methods** are a separate list (`lib/policies/payment-channels.ts`), so another method's refund rules can be added without touching the rest. Bank transfer is the only one.
 - The pages stay out of search and the sitemap in every mode.
+
+## DEC-101 · 2026-12-27 · Owner brief; seller profile (migration 18)
+- One seller record feeds the footer, the policies, the order pages and the order detail. New fields: English name, representative and address, closed days, privacy officer, privacy email and phone. New fields start empty and show nothing until saved.
+- There is no business phone number yet. The number is never invented: while it is empty the site shows no phone line, Studio says 판매 준비 미완료, and the readiness list stays 미완료. A number of zeros only (the example) is refused. English pages show the international form.
+- Saving shows the change before and after first, and keeps a history operators can read. The audit log still holds field names only.
+
+## DEC-102 · 2026-12-27 · Owner decision (option A); account closure (migration 19)
+- Closing ends sign-in, 내 서재 and further downloads. Files already downloaded stay usable under the licence. Signing up again with the same Google account starts a new account; nothing is restored.
+- **Two steps.** The database records the closure and ends access on every device in one transaction; the server then soft-deletes the sign-in details in Supabase Auth. If the second step fails, access is over anyway and the removal is finished at the next sign-in or in Studio (이어서 처리).
+- **Open business never blocks a closure.** Unpaid orders are cancelled. A refund in progress continues. A deposit confirmed after the closure becomes a refund request at once (implementation choice). A former customer's request by message is recorded by the operator from the day it arrived.
+- **Safeguards:** Google sign-in within the last ten minutes, three confirmations, the orders must still be as shown, an operator account is refused (so the last operator cannot be lost), the account lock orders it against orders, payments, downloads and refunds. No foreign key cascades to transaction records.
+- **Existing buyers:** closure is the customer's own choice after these facts are shown; nothing changes for an account that stays open.
+
+## DEC-103 · 2026-12-27 · Owner brief; refund deadline and refusal (migration 20)
+- Three business days, first day not counted, Asia/Seoul; from the request for digital content (Act art. 18(2) items 2 and 3). A defect report is counted from the request but owed only if accepted. After a closure: from the closure, or from the arrival of the message.
+- Weekends and the holidays listed in the database are skipped. 2026 and 2027 follow the published almanac. A year not marked official skips weekends only, so an uncertain deadline can be early and never late. Temporary holidays are added in Studio → 설정 → 영업일.
+- A change of mind requested before the first verified receipt cannot be refused: no form, no function and no direct update. A reason for delay can be noted; it does not move the deadline.
+
+## DEC-104 · 2026-12-27 · Owner brief; retention and readiness (migration 21)
+- Each kind of record has its own purpose, basis, period and start in `private.retention_policies`. Two periods are proposals for the owner: the depositor name of an order never paid (one year) and audit records (undecided).
+- The check counts what is due and logs counts only. Destroying requires the database switch and a confirmation word in the SQL editor. Nothing schedules it.
+- 판매 준비 separates what the site checked itself from what the operator recorded. Outside states never complete themselves, and the page says that it does not certify legal compliance.
+- Free workbooks: non-profit education may print and hand out the copies a class needs (owner decision). The social-media scope for paid files is a draft for the owner's final review.

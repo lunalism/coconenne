@@ -330,6 +330,27 @@ It adds:
 
 **If it fails:** if the state file still shows the pre-check values, nothing changed; keep the error text. If it shows mixed values, do not re-run the file; send the output.
 
+### 1.15 Migrations 18–21 (seller profile, account closure, refund deadlines, retention; DEC-101 to DEC-104) — prepared, NOT applied
+Files, in this order, after migration 16: `20261228000000_seller_profile.sql`, `20261229000000_account_closure.sql`, `20261230000000_refund_deadlines.sql`, `20261231000000_retention_readiness.sql`. Check: `supabase/checks/compliance_state.sql` (read-only).
+
+They change no order, payment, consent, download or refund row. Both switches start off, and no Cron job is added.
+
+1. **Backup** of the database, then migration 16 with its own check (§1.14).
+2. **Pre-check:** `compliance_state.sql` → `false, false, false, false, false, false, false, null, null, null`.
+3. **Apply** 18, 19, 20, 21, each whole and once. Each is one transaction: a failure leaves nothing, and a second run is refused.
+4. **Check:** `compliance_state.sql` → `true, true, true, true, true, false, false, false, false, 0`.
+5. **Deploy the code after the migrations.** The code deployed before them keeps working: the seller form's ten fields and the refund calls are unchanged.
+6. **Turn on account closure (separate owner approval).** Try it first with a second Google account that has no purchase. Set `COCONENNE_ACCOUNT_CLOSURE=enabled` in Vercel **Production only** and redeploy, then:
+   ```sql
+   update private.feature_switches set enabled = true, changed_at = now() where name = 'account_closure';
+   ```
+   Off again: the same statement with `false`. It takes effect at once, without a deployment.
+7. **Destruction of expired records stays off.** Procedure: OPERATIONS, “Retention”.
+
+**Rollback:** the script (kept with the owner's release notes) returns the schema to the state before 18 and was rehearsed on PostgreSQL 17: apply, roll back (schema dump identical), apply again. It stops by itself once an account has been closed, a closure or message refund exists, a hold is open, or records were destroyed. After that, turn the switch off and fix forward.
+
+**Sign-in records at the provider:** a soft delete clears the email, name and Google id of the Auth user. Supabase's own Auth audit entries and logs may still hold the address. Check their retention in the dashboard before publishing the privacy policy.
+
 ## 2. Google Cloud OAuth client
 1. Google Cloud Console → **APIs & Services → OAuth consent screen**: user type External, app name `coconenne`, the owner's real support email and privacy policy URL, and scopes `openid`, `email`, `profile` only. Publish the app when ready. Testing mode limits sign-in to listed test users.
 2. **Credentials → Create credentials → OAuth client ID → Web application**:

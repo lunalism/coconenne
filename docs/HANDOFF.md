@@ -1,4 +1,12 @@
 # Handoff
+## 2026-12-27 · Account closure, refund deadlines, seller profile, retention (DEC-101 to DEC-104) — Preview only
+
+Branch `feature/store-compliance-integration` = `feature/legal-policies-integration` `fa8d941` + migrations 18–21 and their screens. Not merged into `main`, not in production; **no migration is applied to production**. Order and checks: SUPABASE_SETUP §1.15.
+- **Everything that removes data is off.** Closing an account needs `COCONENNE_ACCOUNT_CLOSURE=enabled` on the deployment *and* the `account_closure` switch in the database; a Vercel Preview is refused in the server code whatever its settings say. Destruction of expired records has its own database switch, no button and no schedule.
+- **Customer:** `/account` (settings), `/account/refunds`, `/account/close`, `/account/closed`, tabs shared with 내 서재. Korean only, like 내 서재.
+- **Studio:** 설정 → 판매자·고객지원 (17 fields, review before saving, history, Korean and English preview), 영업일, 개인정보·탈퇴, 판매 준비; refund deadlines on 요약, 환불 and the order page.
+- **Before migrations 16 and 18–21** the new pages degrade: account pages work without closure, the new Studio pages say they could not be loaded, and the seller form saves its first ten fields.
+- **Owner inputs still open:** business phone number, publication of the privacy officer, overseas-transfer details, effective dates, retention of unpaid depositors' names and of audit records, social-media sharing scope. Studio → 설정 → 판매 준비 lists them.
 ## 2026-12-27 · Policy pages (DEC-100) — drafts, Preview only
 
 Branch `feature/legal-policies-integration` = `feature/refund-integration` `f397afb` + the four policy pages in Korean and English. Not merged into `main`, not in production, no migration of its own (migration 16 is still waiting, see below).

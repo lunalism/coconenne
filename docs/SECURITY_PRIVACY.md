@@ -116,11 +116,17 @@ Sources:
 - Removing it would need changes on the provider side: for example a Supabase Auth hook, or a database cleanup that runs after each sign-in, or an approach Supabase supports for trimming JWT claims. Each needs design and testing, and a one-off cleanup of existing users would be overwritten at the next sign-in.
 - No live users were modified.
 
+### Closure and retention (DEC-102, DEC-104; not in production)
+- Closing an account deletes the profile name and removes email, name, Google id, factors and sessions in Supabase Auth (soft delete; the opaque id stays for order records). An address is kept apart only when a transaction exists.
+- Tokens issued before the closure are refused by every customer function and by row-level security, so an access token that has not expired yet opens nothing. A signed file URL already handed out works for at most 60 seconds.
+- A download still running when the account closes can finish, but its receipt can no longer be verified.
+- Not verified: how long Supabase keeps Auth audit entries, logs and backups; processing countries of the notification and mailbox providers; Vercel plan terms.
+
 ### Owner inputs still needed (see the draft privacy policy)
 - Business identity, the privacy officer and a contact channel.
 - Retention period for each record type, after checking the applicable law.
 - Supabase project region and Vercel function region (for overseas-transfer disclosure), and the legal classification of each provider (processor, overseas transfer).
-- Account-deletion procedure: today there is no self-service deletion, and orders block deleting the auth user.
+- Account closure: built (DEC-102), switched off, and not in production. In production today there is no self-service closure.
 - A rule for `evidence_ref` and payer labels, and a retention period for depositor names in `order_payments`.
 - Log retention settings, the effective date, and legal review.
 - Visitor analytics: Umami Cloud Hobby is chosen; still needed: region (US/EU), privacy wording, and when to enable it.

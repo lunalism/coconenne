@@ -57,6 +57,14 @@ Migration 11 (DEC-061, applied in production 2026-12-12, owner-reported): `order
 - `refund_notes`: append-only internal operator notes (≤1000); never shown to customers.
 - No refund bank account is stored (see COMMERCE).
 
+## Seller profile, closure, deadlines, retention (migrations 18–21; prepared, not applied)
+- `private.seller_settings` gains seven display fields; `private.seller_history` keeps each save before and after (immutable, operators only).
+- `private.feature_switches`: `account_closure`, `retention_destruction`. No API role can read or change them.
+- `private.account_closures`: one per user id; `access_ended` → `completed`; attempts and a short error code; counts at closure. `private.closed_account_identity`: email and name of a closed account that has transaction records, apart from every other table.
+- `refund_requests` gains `origin` (`customer`/`closure`/`operator`), `basis_at`, `hold_reason`, `hold_at`. The deadline is computed, never stored.
+- `private.holiday_years` (`official`/`preliminary`, source, checked date) and `private.holidays`.
+- `private.retention_policies`, `private.retention_holds`, `private.retention_runs` (immutable, counts only), `private.readiness_items` (states the operator recorded).
+
 ## Integrity
 Financial confirmations and refund corrections are append-only ledger events, never history deletion.
 One transaction couples confirmation, entitlement activation, business event and outbox.
