@@ -4,6 +4,7 @@ import { NativeSelect, Textarea, TextInput } from '@mantine/core';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { DrawerPending } from '@/components/studio-drawer';
 import { parseOrder, productDetails, type DetailField } from '@/lib/admin/products';
+import { isIssueSlug } from '@/lib/catalog';
 import s from '@/app/site.module.css';
 
 type CategoryKind = 'diary' | 'workbook' | 'font' | string;
@@ -97,6 +98,9 @@ export function ProductDetailsForm({ id, slug, action, defaults, categories, kin
   const short = (name: Field, extra: object = {}) => <TextInput {...common(name)} label={labels[name]} size="xs" inputMode={name === 'colour' ? undefined : 'numeric'}
     defaultValue={defaults[name]} maxLength={name === 'colour' ? 40 : 4} {...extra} />;
   const list = order.filter((name) => errors[name]);
+  // Visitors read the reviewed texts of these products from the code (lib/catalog.ts, lib/diary-intros.ts), not from here.
+  const fixedText = isIssueSlug(slug) ? '이 교재의 방문자 화면 제목과 소개는 홈페이지에 정해 둔 문구를 씁니다. 여기서 바꾼 글은 스튜디오에만 보입니다.'
+    : kinds[category] === 'diary' ? '시리즈로 묶인 다이어리는 방문자 화면에 시리즈 이름과 색상, 준비된 소개가 먼저 나옵니다. 그런 상품은 여기서 바꾼 제목과 소개가 보이지 않을 수 있습니다.' : '';
 
   return <form ref={form} id={id} data-scope={id} action={action} className={s.drawerForm} onSubmit={onSubmit} noValidate>
     {hidden}<DrawerPending scope={id} />
@@ -108,6 +112,7 @@ export function ProductDetailsForm({ id, slug, action, defaults, categories, kin
     {restored && problem && <p className={s.callout} data-tone="warn" role="status">서버가 저장하지 않았습니다. 입력한 값을 되살렸으니 확인한 뒤 다시 저장해 주세요.</p>}
     {categories.length > 0 && <NativeSelect {...common('category')} label="분류" data={categories} value={category}
       onChange={(event) => { setCategory(event.currentTarget.value); clear('category'); }} description="분류를 바꿔도 상품 주소는 바뀌지 않습니다. 다이어리 정보는 다이어리 분류에서만 저장됩니다." />}
+    {fixedText && <p className={s.meta} data-fixed-text>{fixedText}</p>}
     <TextInput {...common('title')} label="제목" defaultValue={defaults.title} required maxLength={200} description="바꿔도 주소와 기존 주문의 제목은 그대로입니다." />
     <Textarea {...common('description')} label="소개" defaultValue={defaults.description} maxLength={2000} autosize minRows={4} maxRows={12} description="공개하려면 필요합니다 · 최대 2,000자" />
     <div className={s.fieldRow}>

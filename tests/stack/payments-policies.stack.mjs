@@ -37,7 +37,7 @@ const rest = async (token, path, body) => {
 const visitor = async (path) => { const response = await fetch(`${appUrl}${path}`, { redirect: 'manual' }); return { status: response.status, text: (await response.text()).replace(/<!-- -->/g, '') }; };
 const eventually = async (what, check, ms = 12_000) => { const end = Date.now() + ms; for (;;) { const value = await check(); if (value) return value; if (Date.now() > end) assert.fail(`${what} did not happen`); await new Promise((r) => setTimeout(r, 150)); } };
 const status = async (order) => (await one('select status from public.orders where id = $1', [order])).status;
-const phase = (page, name) => page.locator(`[data-card-payment="${name}"]`).waitFor();
+const phase = (page, name, timeout) => page.locator(`[data-card-payment="${name}"]`).waitFor({ timeout });
 
 let slugs = 0;
 async function product() {
@@ -160,7 +160,8 @@ test('PAY-03 a declined payment, a closed window and a false “completed” fro
   assert.doesNotMatch(await page.locator('main').innerText(), /입금/);
   await page.getByRole('button', { name: '다시 결제하기' }).click();
   await press(page, 'pay');
-  await phase(page, 'delivered');
+  // The provider was asked a moment ago, and is asked at most every ten seconds per order (card_check_claim).
+  await phase(page, 'delivered', 15_000);
   assert.equal(paddle.of(order).length, 1);
   await buyer.context.close();
 });

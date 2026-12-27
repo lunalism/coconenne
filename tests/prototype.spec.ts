@@ -2347,6 +2347,7 @@ test('PRODUCT-01: Studio registers products singly and in bulk by category with 
     const drawerA = await openDrawer(rowA);
     await expect(drawerA.getByText('분류를 바꿔도 상품 주소는 바뀌지 않습니다')).toBeVisible();
     await drawerA.getByLabel('분류').selectOption('diary');
+    await expect(drawerA.locator('[data-fixed-text]')).toContainText('시리즈로 묶인 다이어리'); // visitors read the series texts
     await drawerA.getByRole('button', { name: '정보 저장' }).click();
     await expect.poll(async () => (await mockState()).shop.shopProducts.find((p: { slug: string }) => p.slug === 'handwriting-000001').category).toBe('diary');
     await page.goto('/diaries');
