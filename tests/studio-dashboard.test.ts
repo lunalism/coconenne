@@ -77,7 +77,7 @@ test('Synthetic review fixture: totals match their daily series and tables; empt
   assert.equal(m.payments.daily.reduce((sum, day) => sum + day.count, 0), m.payments.count);
   assert.equal(m.downloads.daily.reduce((sum, day) => sum + day.verified + day.unverified + day.pending, 0), m.downloads.total);
   assert.equal(m.downloads.verified + unverifiedTotal(m.downloads) + m.downloads.pending, m.downloads.total);
-  // studio_metrics has no refunded count (migration 5); refunded orders are the rest (DEC-083), shown as such in Studio.
+  // studio_metrics has no refunded count (migration 5); refunded orders are the rest (DEC-097), shown as such in Studio.
   const refunded = m.orders.created - (m.orders.awaiting_payment + m.orders.paid + m.orders.cancelled + m.orders.refund_requested);
   assert.ok(refunded >= 0 && refunded <= 1);
   assert.equal(m.products.reduce((sum, product) => sum + product.confirmed_krw, 0), m.payments.amount_krw);

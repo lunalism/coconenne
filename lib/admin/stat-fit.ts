@@ -1,4 +1,4 @@
-// Studio metric groups (DEC-084): how many columns a group may use, decided by the group's own width (CSS container
+// Studio metric groups (DEC-098): how many columns a group may use, decided by the group's own width (CSS container
 // queries in app/site.module.css), not the viewport, because the Studio sidebar takes 212 px from 901 px up.
 // The server estimates the one-line width each figure needs from its text, conservatively (measured with Pretendard
 // in Chromium and WebKit, 2026-12-14: ₩374,700 = 159 px and ₩123,456,789 = 228 px at 32 px; ₩12,480,000 = 182 px and

@@ -7,6 +7,7 @@ import { parseRange } from '../lib/admin/range.ts';
 import {
   currentRefund, kstLocalNow, parseRefundFilter, refundAmount, refundStateLabel, refundStateText, refundText, transferInstant,
 } from '../lib/commerce/refunds.ts';
+import { refundCopyIn } from '../lib/i18n/messages/refund.ts';
 
 test('REFUND-UI-01: customer and Studio status names are exactly the five stored states', () => {
   assert.deepEqual(refundStateLabel, {
@@ -110,4 +111,20 @@ test('REFUND-UI-06: count units are written once — count() already adds 건, s
   const doubled = files.flatMap((file) => [...readFileSync(file, 'utf8').matchAll(/\bcount\([^()]*(?:\([^()]*\))?[^()]*\)\)?\}(?:<\/span>)?\s?(건|회|명|개)/g)]
     .map((match) => `${file}: ${match[0]}`));
   assert.deepEqual(doubled, []);
+});
+
+test('REFUND-UI-06: refund wording exists in every language, never calls an approval a transfer, and names both reasons and five states', () => {
+  const shape = (value: unknown): unknown => (typeof value === 'function' ? 'fn' : Array.isArray(value) ? value.length
+    : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, shape(inner)])) : typeof value);
+  assert.equal(refundCopyIn.ko.state, refundStateLabel, 'Korean customers and Studio read the same status names');
+  for (const locale of ['en', 'ja'] as const) {
+    const copy = refundCopyIn[locale];
+    assert.deepEqual(shape(copy), shape(refundCopyIn.ko), locale);
+    assert.doesNotMatch(JSON.stringify(copy), /[가-힣]/, `${locale} has no Korean text`);
+    assert.doesNotMatch(JSON.stringify([copy.state, copy.stateText, copy.pause, copy.detail]), /SHA|migration|RLS|aal2|settlement/i);
+    assert.equal(new Set(Object.values(copy.state)).size, 5);
+  }
+  assert.match(refundCopyIn.en.stateText.approved, /hasn’t been sent yet/);
+  assert.match(refundCopyIn.ja.stateText.approved, /まだ送金前/);
+  for (const copy of Object.values(refundCopyIn)) assert.ok(copy.outcome('₩1,500').includes('₩1,500'));
 });

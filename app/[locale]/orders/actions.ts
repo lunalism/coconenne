@@ -90,7 +90,8 @@ export async function requestRefund(id: string, form: FormData) {
   if (paidForm && form.get('confirm') !== 'on') redirect(`${target}?error=CN_REFUND_CONFIRM_REQUIRED`);
   const note = refundText(form.get('note'), CUSTOMER_NOTE_MAX);
   if (note === 'invalid') redirect(`${target}?error=CN_REFUND_NOTE_INVALID`);
-  const { error } = await supabase.rpc('request_refund', { p_order: id, p_reason: String(form.get('reason') ?? ''), p_note: note });
+  // Without a note the argument is left out, so cancelling an unpaid order also works on a database before migration 16.
+  const { error } = await supabase.rpc('request_refund', { p_order: id, p_reason: String(form.get('reason') ?? ''), ...(note === null ? {} : { p_note: note }) });
   if (error) redirect(`${target}?error=${errorCode(error)}`);
   revalidatePath(target);
   redirect(target);

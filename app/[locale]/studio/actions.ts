@@ -401,7 +401,7 @@ export async function setLanguagePublication(_previous: LanguageChangeState, for
   return { status: 'changed', locale: request.locale, published };
 }
 
-// Refund management (migration 16, DEC-083). Each action re-runs requireAdmin() (grant + registered aal2 session) and
+// Refund management (migration 16, DEC-097). Each action re-runs requireAdmin() (grant + registered aal2 session) and
 // a studio_refund_* function that re-checks it in SQL, locks the order then the request, and allows only the next
 // state. Repeats return the current state; a conflicting decision is refused (CN_REFUND_STATE). No money moves here:
 // “송금 완료 기록” records a transfer the operator already made in the bank.

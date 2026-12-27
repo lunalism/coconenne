@@ -403,7 +403,7 @@ body:has([data-portfolio]) .footer { margin-top: 0; }
 .currentLine .scope { margin-right: 4px; }
 
 /* Statistic groups: one panel, columns equal to the number of items (two on phones). */
-/* Metric groups (DEC-084): columns follow the group's own width, not the viewport (the Studio sidebar takes 212 px from
+/* Metric groups (DEC-098): columns follow the group's own width, not the viewport (the Studio sidebar takes 212 px from
    901 px up). data-c4 / data-c2 (lib/admin/stat-fit.ts) give the smallest group width at which every figure fits on one
    line with all stats in one row, or two per row; below that, one per row. Figures never wrap, shrink or clip; a column
    may widen for a long figure (min-content) while the others share the rest. Layout rules only set the variables below;
@@ -1373,18 +1373,20 @@ a.swatchOption:hover .swatchDot { box-shadow: 0 0 0 2px #fffefb, 0 0 0 3px #9aa4
 
 /* Refund request and status (order page, migration 16). Native controls at 16 px so iOS does not zoom on focus;
    customer and operator text keeps its line breaks and wraps anywhere (long words, URLs). */
-.refundForm { display: grid; gap: 16px; max-width: 40rem; }
-.refundField { display: grid; gap: 6px; }
+.refundForm { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; max-width: 40rem; }
+.refundField { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
 .refundField label { font-weight: var(--weight-strong); }
 .refundField select, .refundField textarea {
   width: 100%; box-sizing: border-box; font: inherit; font-size: 16px; line-height: 1.5; color: inherit;
   padding: 10px 12px; border: 1px solid #c9cdc2; border-radius: 4px; background: #fff;
 }
-.refundField select { min-height: 46px; }
+.refundField select { min-height: 46px; overflow: hidden; text-overflow: ellipsis; } /* WebKit lets a long option's text widen the page */
 .refundField textarea { resize: vertical; min-height: 6.5em; }
 .refundField select:focus-visible, .refundField textarea:focus-visible { outline: 2px solid #385a2a; outline-offset: 2px; }
 .refundConfirm { display: grid; gap: 10px; padding: 14px 16px; border-left: 3px solid #668955; background: #f3f5ee; }
 .refundConfirm p { margin: 0; }
+.refundMore summary { cursor: pointer; min-height: 24px; color: var(--color-muted); font-size: 0.89rem; }
+.refundMore ul { margin: 8px 0 0; padding-left: 1.2em; display: grid; gap: 4px; font-size: 0.92rem; }
 .refundForm button { justify-self: start; min-height: 44px; }
 .refundFacts { display: grid; gap: 8px; margin: 14px 0 0; }
 .refundFacts div { display: grid; grid-template-columns: minmax(6.5rem, auto) 1fr; gap: 4px 14px; }

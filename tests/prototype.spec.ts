@@ -5665,7 +5665,8 @@ test('REFUND-01: refund requests, review, approval, rejection and manual settlem
     expect(await refundsOf(seed.paid_open)).toHaveLength(0);
     await form.getByRole('checkbox').check();
     await form.getByRole('button', { name: '환불 요청하기' }).click();
-    await expect(page.getByRole('heading', { level: 2, name: '환불 요청 접수' }).first()).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: '환불 요청 접수' })).toHaveCount(1); // named once (DEC-099)
+    await expect(page.locator('[data-order-status]')).toHaveText('주문 상태: 환불 처리 중');
     await expect(page.locator('[data-refund-status="requested"]')).toContainText('새 다운로드는 중지됩니다');
     await expect(page.locator('[data-refund-status="requested"]')).toContainText('두 번째 줄');
     await expect(page.getByRole('heading', { name: '파일 받기' })).toHaveCount(0);
@@ -5682,7 +5683,8 @@ test('REFUND-01: refund requests, review, approval, rejection and manual settlem
     await expect(page.locator('[data-rejection-reason]')).toContainText('열리지 않는 기기를 알려 주시면');
     await expect(page.getByRole('heading', { name: '파일 받기' })).toBeVisible();
     await page.goto(`/orders/${seed.completed}`);
-    await expect(page.getByRole('heading', { level: 2, name: '환불 완료' }).first()).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: '환불 완료' })).toHaveCount(1);
+    await expect(page.locator('[data-order-status]')).toHaveText('주문 상태: 환불된 주문');
     await expect(page.locator('[data-refund-amount]')).toHaveText('₩1,500');
     await expect(page.locator('[data-refund-completed]')).toContainText('KST');
     await expect(page.getByRole('heading', { name: '파일 받기' })).toHaveCount(0);
@@ -5862,5 +5864,40 @@ test('STAT-LAYOUT-01: metric groups (payments, refunds, downloads, visitors) kee
     await context.close();
     await control({ metricsPatch: null, umamiStats: null, shop: { refundMetricsPatch: null }, grant: null, resetMfa: true });
     await control({ shop: 'reset' });
+  }
+});
+
+test('REFUND-02: the request form adapts its hint to the reason, works from the keyboard, and the refund cards read in Korean, English and Japanese without overflow (local demo)', async ({ page, browserName }) => {
+  const words = {
+    ko: { reason: '사유', note: /설명/, submit: '환불 요청하기', states: ['환불 요청 접수', '환불 검토 중', '환불 승인 · 송금 대기', '환불 완료', '환불 요청 거절'] },
+    en: { reason: 'Reason', note: /Details/, submit: 'Request a refund', states: ['Refund requested', 'Refund under review', 'Refund approved, transfer pending', 'Refund complete', 'Refund request declined'] },
+    ja: { reason: '理由', note: /詳細/, submit: '返金をリクエスト', states: ['返金リクエスト受付', '返金を確認中', '返金承認・送金待ち', '返金完了', '返金リクエスト不承認'] },
+  } as const;
+  for (const [lang, t] of Object.entries(words)) {
+    await page.goto(`/demo/refunds?lang=${lang}`);
+    for (const state of t.states) await expect(page.getByRole('heading', { level: 2, name: state, exact: true })).toHaveCount(1);
+    if (lang !== 'ko') expect(await page.locator('[data-refund-form], [data-refund-status]').allInnerTexts().then((texts) => texts.join(' '))).not.toMatch(/[가-힣]/);
+    const form = page.locator('[data-refund-form]');
+    const note = form.getByLabel(t.note);
+    const before = await note.getAttribute('placeholder');
+    await form.getByLabel(t.reason, { exact: true }).selectOption('remedy');
+    await expect(note).not.toHaveAttribute('placeholder', before!);
+    for (const width of [320, 390, 768, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${lang} ${width}`).toBe(0);
+    }
+    if (browserName === 'chromium') { // WebKit follows the macOS setting for tabbing to every control
+      await form.getByLabel(t.reason, { exact: true }).focus();
+      await page.keyboard.press('Tab');
+      await expect(note).toBeFocused();
+      await page.keyboard.press('Tab');
+      await page.keyboard.press('Enter'); // opens “more details”
+      await expect(form.locator('details')).toHaveAttribute('open', '');
+      await page.keyboard.press('Tab');
+      await page.keyboard.press('Space');
+      await expect(form.getByRole('checkbox')).toBeChecked();
+      await page.keyboard.press('Tab');
+      await expect(form.getByRole('button', { name: t.submit })).toBeFocused();
+    }
   }
 });

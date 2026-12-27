@@ -17,7 +17,7 @@ import {
 import { orderStatus } from '@/lib/labels';
 import s from '@/app/site.module.css';
 
-// Studio → 환불 (migration 16, DEC-083). Renders data it is given and authorizes nothing: every action is a server
+// Studio → 환불 (migration 16, DEC-097). Renders data it is given and authorizes nothing: every action is a server
 // action that runs requireAdmin() and a studio_refund_* function, which re-checks the grant and aal2 in SQL.
 // Approval and the bank transfer are separate records: an approved refund is never shown as money sent.
 
