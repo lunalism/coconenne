@@ -139,3 +139,13 @@ Refund management (DEC-097, DEC-098) is merged onto the current storefront on `f
 - **Languages:** the refund form and status are their own components with Korean, English and Japanese wording (`lib/i18n/messages/refund.ts`). Order and library pages stay Korean-only (`koreanOnlySections`), so customers see only the Korean wording for now. The Japanese wording is an unreviewed draft. `/demo/refunds?lang=en` shows all states locally.
 - **Before migration 16:** a request without a note is sent without the note argument, so cancelling an unpaid order works on either database.
 - **Migration file:** the invisible characters in `private.refund_text_valid` are written as escapes, so copying the file cannot lose them. Same rule.
+
+## DEC-100 · 2026-12-27 · Owner brief, implementation choices
+Terms, privacy policy, refund policy and licence in Korean and English (`/terms`, `/privacy`, `/refund`, `/license`, and under `/en`), on `feature/legal-policies-integration`, for a Vercel Preview only. The texts are **drafts for the owner's review**, not approved policy and not legally reviewed.
+- **Drafts cannot reach production by accident:** a version has a status and an effective date (`lib/policies`). On a production deployment only a `published` version with an effective date is shown; until then the four pages answer 404 and the footer keeps saying 준비 중. Elsewhere a draft is shown under a visible notice.
+- **Publishing:** settle every passage marked 확인 중 (`to be confirmed`), set `status` and `effective`, release. A unit test refuses a published version that still has such a passage. A later change is a new entry on top; earlier published versions stay readable at `?version=`.
+- **Japanese** has no policy pages (404) until its text is written.
+- **Seller details** are read from Studio, never written in the text. A deployment without database settings says they could not be loaded.
+- **No business rule changed.** The notices beside ordering and downloading repeat the existing rule and link to the policies. There is no new checkbox, consent, migration or setting. The purchase and download notices the customer confirms are still the versions activated in Studio.
+- **Payment methods** are a separate list (`lib/policies/payment-channels.ts`), so another method's refund rules can be added without touching the rest. Bank transfer is the only one.
+- The pages stay out of search and the sitemap in every mode.

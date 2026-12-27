@@ -1,4 +1,12 @@
 # Handoff
+## 2026-12-27 · Policy pages (DEC-100) — drafts, Preview only
+
+Branch `feature/legal-policies-integration` = `feature/refund-integration` `f397afb` + the four policy pages in Korean and English. Not merged into `main`, not in production, no migration of its own (migration 16 is still waiting, see below).
+- Text and versions: `lib/policies/*.ts`. Page: `components/policy-page.tsx`. Links beside sign-in, free downloads, ordering, orders and 내 서재: `components/policy-links.tsx`.
+- To publish: owner approval, passages marked 확인 중 settled, `status: 'published'` and an effective date.
+- The refund policy describes the refund code on this branch; release the two together.
+- Not implemented, and the texts say so: closing an account on the site, automatic deletion of old records, an age check.
+
 ## 2026-12-27 · Refund management on the current storefront (DEC-099) — Preview only
 
 Branch `feature/refund-integration` = `main` `ef1bf29` + `feature/refund-management` `3546e4f` + follow-ups. Not merged into `main`, not in production. **Migration 16 is not applied**: apply it (SUPABASE_SETUP §1.14) before releasing this code.
