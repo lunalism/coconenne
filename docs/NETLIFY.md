@@ -17,6 +17,8 @@ Test only (DEC-110). The real site stays on Vercel. No domain, database or secre
 
 ## Commands
 ```sh
-netlify build --context deploy-preview
-netlify deploy --no-build --context deploy-preview   # a draft address, not the production deploy
+netlify deploy --context deploy-preview   # builds, then a draft address; not the production deploy
 ```
+Build and deploy in one command. `netlify build` followed by `netlify deploy --no-build` sends `.next` as it is: pages answer, but every file of `public/` is a 404 (seen 2026-12-27).
+
+A new Free team asks for a team sign-in on every address of the project (Project configuration → Visitor access). Real visitors see nothing until that is off.

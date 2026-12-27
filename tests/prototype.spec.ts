@@ -5644,6 +5644,8 @@ test('STUDIO-DL-01: downloads show who and how often — 사용자 column, activ
     // 360 px: no page overflow; the long email wraps inside its cell.
     await page.setViewportSize({ width: 360, height: 800 });
     // The server's HTML is what React expects: a <details> inside a <p> once made it redraw these pages (error 418).
+    // Leave the page that was open first: its own prefetches started before the recording and would be reported as errors.
+    await page.goto('about:blank');
     const broken: string[] = [];
     await watchPageErrors(page, broken);
     for (const path of ['/studio', '/studio/orders', '/studio/products', '/studio/downloads?view=activity']) {

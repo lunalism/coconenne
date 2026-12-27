@@ -1,5 +1,6 @@
 // Selling on outside platforms: switches, environment, addresses, prices and the Studio form (no database, no network).
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { minorAmount, offerGroups, offerStatus, parseOffer, probeOffer, type OfferProduct, type OfferRow } from '../lib/admin/offers.ts';
 import { settingsNavFor, studioNavFor, safeStudioPath } from '../lib/admin/paths.ts';
@@ -122,4 +123,13 @@ test('EXT-12: the Studio menu per way of selling', () => {
   assert.deepEqual(studioNavFor('/studio', 'external').filter((item) => item.earlier).map((item) => item.name), ['주문·입금', '환불', '다운로드']);
   assert.ok(!settingsNavFor('/studio', 'external').some((item) => /payment/.test(item.href)));
   assert.equal(safeStudioPath('/studio/settings/site'), '/studio/settings/site');
+});
+
+test('EXT-HOST: netlify.toml repeats the cache rules of next.config.ts for the files of public/', () => {
+  const config = readFileSync('next.config.ts', 'utf8');
+  const rules = Object.fromEntries([...readFileSync('netlify.toml', 'utf8').matchAll(/for = "([^"]+)"\n\s+\[headers\.values\]\n\s+Cache-Control = "([^"]+)"/g)].map((match) => [match[1], match[2]]));
+  const [day, year] = [...config.matchAll(/'Cache-Control', value: '([^']+)'/g)].map((match) => match[1]);
+  const icons = /:icon\(([^)]+)\)/.exec(config)![1].replaceAll('\\\\', '').split('|');
+  assert.ok(icons.length > 5);
+  assert.deepEqual(rules, { '/portfolio/*': year, '/og/*': day, ...Object.fromEntries(icons.map((icon) => [`/${icon}`, day])) });
 });
