@@ -109,3 +109,6 @@ Provider evaluation remains open. Compare a Node container with managed Next hos
 
 ## DEC-092 · 2026-12-27
 Owner requests production verification of the portfolio, finished film and About gallery. Supersedes Preview-only sequencing in DEC-090/091. No changes to commerce, database, indexing or language activation.
+
+## DEC-093 · 2026-12-27 · Owner
+The finished Mellow film is withdrawn from the site as a precaution: its last five seconds show Tokyo Tower at night, and no permission for promotional use has been confirmed (the tower's licence page asks for prior consent). This records no finding of infringement. Files, poster and every reference are removed; the player stays for the owner's replacement film (`lib/portfolio/film.ts`). Supersedes the film part of DEC-092. A new film needs its rights checked before it is published.

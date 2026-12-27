@@ -252,7 +252,7 @@ test('PF-08: four projects two by two: the timeline, the aquarium and the contro
   await expect(kit.getByRole('button', { name: '저장됨' })).toBeVisible();
 });
 
-test('PF-09: About: the journey opens one stop at a time from the keyboard; no résumé contact details; finished film is available', async ({ page }) => {
+test('PF-09: About: the journey opens one stop at a time from the keyboard; no résumé contact details; no film is shown while none is published', async ({ page }) => {
   await page.goto(`${app}/about`);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Hi, I’m Chris.');
   const stops = page.locator('main details');
@@ -265,12 +265,14 @@ test('PF-09: About: the journey opens one stop at a time from the keyboard; no r
   await expect(page.locator('[data-project]').first()).toHaveAttribute('data-project', 'mellow');
   await expect(page.locator('[data-project]')).toHaveCount(5);
   await page.goto(`${app}/apps/mellow`);
-  await expect(page.locator('#made, [data-film]')).toHaveCount(2);
-  if (await decodes(page)) {
-    await page.locator('[data-film] button').first().click();
-    await expect(page.locator('[data-film]')).toHaveAttribute('data-state', 'playing');
-    await page.goto(app);
-    await page.locator('[data-home-demo]').getByRole('button', { name: '완성', exact: true }).click();
-    await expect.poll(() => page.locator('[data-home-demo] video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(0);
+  // No finished film is published (DEC-093): the section is absent and the last tab shows the app's own review screen.
+  await expect(page.locator('#made, [data-film]')).toHaveCount(0);
+  await page.goto(app);
+  await page.locator('[data-home-demo]').getByRole('button', { name: '완성', exact: true }).click();
+  await expect(page.locator('[data-home-demo]').getByRole('img', { name: '완성한 영상을 확인하고 저장하는 화면' })).toBeVisible();
+  for (const path of ['/', '/about', '/projects', '/apps/mellow', '/en', '/en/about', '/en/apps/mellow']) {
+    const html = await (await page.request.get(app + path)).text();
+    expect(html, path).not.toMatch(/journey-(540|poster)/);
   }
+  expect((await page.request.get(`${app}/portfolio/journey-540.37682f14.mp4`)).status()).toBe(404);
 });

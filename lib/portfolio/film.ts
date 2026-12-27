@@ -1,8 +1,9 @@
-import { files } from './assets.ts';
-
+// The finished film of “Made with Mellow”. Without one, every place that would show it is absent or shows the app's own
+// screens: no empty player, no request. Pure module.
+//
+// To publish a new film: confirm the rights to everything it shows (docs/DECISIONS.md, DEC-093), add its silent,
+// metadata-free file and poster to public/portfolio, name them in lib/portfolio/assets.ts and set `completedFilm`.
+// It must be a genuine export from the app: the section says so.
 export type Film = { poster: string; width: number; height: number; video: Record<string, string> };
 
-// Only the silent, redacted web export is available to either player.
-export const completedFilm: Film = {
-  poster: files.poster, width: 540, height: 960, video: { 540: files.film },
-};
+export const completedFilm = null as Film | null;

@@ -461,8 +461,6 @@ export const footage = [
 ] as const;
 
 export const files = {
-  "film": "/portfolio/journey-540.37682f14.mp4",
-  "poster": "/portfolio/journey-poster.8ddcc726.webp",
   "qr": "/portfolio/app-store-qr.2c4d9447.svg",
   "badge-ko": "/portfolio/app-store-badge-ko.fc82d534.svg",
   "badge-en": "/portfolio/app-store-badge-en.a26fc5b3.svg",

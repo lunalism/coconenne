@@ -1,4 +1,8 @@
 # Handoff
+## 2026-12-27 · Film withdrawn (hotfix, DEC-093)
+
+Branch `hotfix/media-rights-audit` from `e055155`. Removed the 15-second film and its poster (homepage 완성 tab, Mellow “Made with Mellow”, About process gallery). The tab and the gallery show the app's own final review screen; the section is absent. To publish a replacement, follow the note in `lib/portfolio/film.ts`. The nine-second demonstration never contained the tower: Kamakura and Enoden footage, and a Tokyo street photograph. Earlier commits in this public repository and earlier Vercel deployments still hold the file; removing those needs the owner's decision. Fixes from the production check (About film off-screen pause, diary series wording, a Studio hydration error) wait uncommitted in `/Volumes/Data/dev/coconenne-portfolio`.
+
 ## 2026-12-27 · Portfolio production build (DEC-092)
 
 Owner requested production verification. Release from the portfolio Preview branch before separate English commerce and refund integration. Keep indexing off and locale gates unchanged. Four stripped photographs, published sample pages and a silent 540×960 15-second Mellow export with moving plate masks. The Tokyo night scene remains in the export, not in the interactive reel. No raw assets or paid PDFs. Before push, typecheck, Next build, 286 unit tests and local browser playback (home, film, pause, workbook selector) passed. Automated browser runners could not launch under the host sandbox. Verify production separately. Previous production af4dc89.
