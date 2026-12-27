@@ -55,7 +55,7 @@ export async function Shelf({ locale }: { locale: Locale }) {
     return locale === 'ko' && item.href.startsWith('/en/') ? <a key={key} className={s.item} href={item.href} hrefLang="en" data-shelf={key}>{body}</a>
       : <Link key={key} className={s.item} href={item.href} data-shelf={key}>{body}</Link>;
   })}</div>
-  <div className={s.diary}><div className={s.diaryText}><h3>{t.diary.name}</h3><p>{t.diary.text}</p>{diaries !== status.soon && <p className={s.facts} data-shelf="diaries"><b>{diaries}</b></p>}<Link className={s.link} href={localePath(locale, '/diaries')}>{t.diary.link}</Link></div>
+  <div className={s.diary}><div className={s.diaryText}><h3>{t.diary.name}</h3><p>{t.diary.text}</p>{(outside || diaries !== status.soon) && <p className={s.facts} data-shelf="diaries"><b>{diaries}</b></p>}<Link className={s.link} href={localePath(locale, '/diaries')}>{t.diary.link}</Link></div>
     <div className={s.covers5}>{diaryCovers.map((cover, i) => <Image key={cover.src} src={cover.src} alt={t.diary.alts[i]} width={900} height={1200} sizes="(max-width: 860px) 26vw, 200px" />)}</div></div></>;
 }
 

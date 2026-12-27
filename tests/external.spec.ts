@@ -243,6 +243,7 @@ test('EXT-WEB-15: without Studio’s own links the owner’s Gumroad listings op
   await expect(await at('/free-workbook')).toHaveCount(0);
   await expect(await at('/products/diary-000001')).toHaveCount(0);
   await expect(page.locator('[data-offer-state="preparing"] h3')).toHaveText('판매 준비 중');
+  for (const [path, text] of [['/', '판매 준비 중'], ['/en', 'Coming soon']]) { await page.goto(`${bare}${path}`); await expect(page.locator('[data-shelf=diaries]'), path).toHaveText(text); }
 });
 
 test('EXT-WEB-12: the approved home page keeps its three-cover shelf tile whole and centred', async ({ page }) => {
