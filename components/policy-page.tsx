@@ -4,12 +4,12 @@ import { notFound } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { PolicyToc } from '@/components/policy-toc';
 import { sellerInfo } from '@/lib/commerce/seller-server';
-import { mailtoHref, telHref, type SellerKey, type SellerValues } from '@/lib/commerce/seller';
+import { internationalPhone, mailtoHref, sellerFor, telHref, type SellerKey, type SellerValues } from '@/lib/commerce/seller';
 import { localePath } from '@/lib/i18n/config';
 import { currentLocale } from '@/lib/i18n/server';
 import { currentPolicy, isPolicyLocale, policies, policyByVersion, policyPath, policyShown, policySlugs, unsettled, type PolicyLocale, type PolicySlug } from '@/lib/policies';
 import { policyUi } from '@/lib/policies/ui';
-import type { Block } from '@/lib/policies/types';
+import type { Block, SellerPart } from '@/lib/policies/types';
 import { pageMetadata } from '@/lib/seo/metadata';
 import p from '@/app/policy.module.css';
 
@@ -106,19 +106,23 @@ function Inline({ text, locale }: { text: string; locale: PolicyLocale }) {
   return unsettled.test(text) ? <span className={p.unsettled} data-unsettled>{out}</span> : <>{out}</>;
 }
 
-const parties: Record<'identity' | 'contact', readonly SellerKey[]> = {
+const parties: Record<SellerPart, readonly SellerKey[]> = {
   identity: ['business_name', 'representative', 'business_number', 'mail_order_number', 'registration_authority', 'address'],
-  contact: ['support_email', 'support_phone', 'support_hours'],
+  contact: ['support_email', 'support_phone', 'support_hours', 'closed_days'],
+  privacy: ['privacy_officer', 'privacy_email', 'privacy_phone'],
 };
 
 /** The details saved in Studio, as saved. Nothing is filled in when they cannot be read. */
-function Seller({ part, locale, values }: { part: 'identity' | 'contact'; locale: PolicyLocale; values: SellerValues | null }) {
+function Seller({ part, locale, values: saved }: { part: SellerPart; locale: PolicyLocale; values: SellerValues | null }) {
+  const values = saved && sellerFor(locale, saved);
   const ui = policyUi[locale];
   const rows = parties[part].filter((key) => values?.[key]);
-  if (!values || rows.length === 0) return <p className={p.missing} data-policy-seller="missing">{part === 'identity' ? ui.noIdentity : ui.noContact}</p>;
+  if (!values || rows.length === 0) return <p className={p.missing} data-policy-seller="missing">{part === 'identity' ? ui.noIdentity : part === 'contact' ? ui.noContact : ui.noPrivacy}</p>;
   return <dl className={p.seller} data-policy-seller={part}>{rows.map((key) => {
     const value = values[key]!;
-    const href = key === 'support_email' ? mailtoHref(value) : key === 'support_phone' ? telHref(value) : null;
-    return <div key={key}><dt>{ui.seller[key]}</dt><dd lang={locale === 'ko' ? undefined : 'ko'}>{href ? <a href={href}>{value}</a> : value}</dd></div>;
+    const href = key === 'support_email' || key === 'privacy_email' ? mailtoHref(value) : key === 'support_phone' || key === 'privacy_phone' ? telHref(value) : null;
+    const shown = locale === 'en' && href?.startsWith('tel:') ? internationalPhone(value) : value;
+    const korean = locale !== 'ko' && /[가-힣]/.test(value);
+    return <div key={key}><dt>{ui.seller[key]}</dt><dd lang={korean ? 'ko' : undefined}>{href ? <a href={href}>{shown}</a> : shown}</dd></div>;
   })}</dl>;
 }

@@ -41,8 +41,8 @@ export async function SiteFooter({ locale }: { locale: Locale }) {
       </ul></div>
       <div><h2>{t.elsewhere}</h2><ul><li><a href={github} target="_blank" rel="noopener">GitHub</a></li></ul></div>
     </div>
-    {/* Seller and support details saved in Studio (migration 9); absent when unavailable. Korean in every storefront
-        language until a reviewed translation of the legal identification exists. */}
-    <div id="seller" className={s.sellerBox} lang="ko"><SellerFooter /></div>
+    {/* Seller and support details saved in Studio (migrations 9 and 18); absent when unavailable. English pages use English
+        labels and the English values that are saved; Japanese keeps the Korean block until it has a reviewed translation. */}
+    <div id="seller" className={s.sellerBox} lang={locale === 'en' ? 'en' : 'ko'}><SellerFooter locale={locale} /></div>
   </footer>;
 }

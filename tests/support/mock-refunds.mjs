@@ -2,6 +2,7 @@
 // request_refund and the studio_refund_* functions, mirroring the SQL rules (state machine, full amount, KST transfer
 // time window, immutability of final rows, operator-only functions). Synthetic data only; nothing leaves the process.
 import { randomUUID } from 'node:crypto';
+import { deadlineOf, dueCounts, inDueState } from '../../lib/demo/business-days.ts';
 
 const MAX_NOTE = 500;
 const MAX_OPERATOR = 1000;
@@ -18,7 +19,7 @@ const pick = (row) => Object.fromEntries(customerColumns.map((key) => [key, row[
 const newRequest = (order, user, reason, note, at = new Date().toISOString()) => ({
   id: randomUUID(), order_id: order.id, user_id: user, reason, customer_note: note, state: 'requested', amount_krw: order.payment?.amount_krw ?? order.price_krw,
   receipts_at_request: receiptsOf(order).length, requested_at: at, review_started_at: null, approved_at: null, rejected_at: null,
-  rejection_reason: null, completed_at: null, migrated: false, settlement: null, notes: [],
+  rejection_reason: null, completed_at: null, migrated: false, settlement: null, notes: [], origin: 'customer', basis_at: null, hold_reason: null, hold_at: null,
 });
 
 /** Customer request (public.request_refund). Returns the answer to send, or an error code. */
@@ -41,8 +42,15 @@ export function requestRefund(shop, order, user, args, audit) {
 }
 
 /** Handles refund reads and operator functions. Returns true if handled. */
-export function handleRefunds({ shop, path, request, url, send, response, operator, user, args, audit, err }) {
+export function handleRefunds({ shop, path, request, url, send, response, operator, user, args, holidays, audit, err }) {
   shop.refunds ??= [];
+  // Deadline facts as migration 20 adds them (same rule as the review copy, lib/demo/business-days.ts).
+  const due = (row) => {
+    const deadline = deadlineOf(row, new Date(), holidays);
+    return { origin: row.origin, hold_reason: row.hold_reason, deadline,
+      needs_check: ACTIVE.includes(row.state) && (deadline.conditional || !deadline.certain || !!shop.shopOrders.find((o) => o.id === row.order_id)?.customer_closed) };
+  };
+  const customerOf = (order) => ({ id: order.user_id, name: order.customer_name ?? 'TEST ONLY 고객', email: order.customer_email ?? 'reader@example.test', closed: !!order.customer_closed });
   if (path === '/rest/v1/refund_requests' && request.method === 'GET') {
     const mine = (row) => operator || row.user_id === user;
     let rows = shop.refunds.filter(mine);
@@ -69,28 +77,28 @@ export function handleRefunds({ shop, path, request, url, send, response, operat
 
   if (name === 'studio_refunds') {
     const state = a.p_state ?? 'open';
-    if (!['open', 'all', 'requested', 'reviewing', 'approved', 'rejected', 'completed'].includes(state)) return err('CN_FILTER_INVALID'), true;
+    if (!['open', 'all', 'requested', 'reviewing', 'approved', 'rejected', 'completed', 'overdue', 'due_today', 'due_next', 'needs_check'].includes(state)) return err('CN_FILTER_INVALID'), true;
     if ((a.p_from == null) !== (a.p_to == null)) return err('CN_RANGE_INVALID'), true;
     const q = String(a.p_search ?? '').trim().toLowerCase();
     const kstDay = (at) => new Date(Date.parse(at) + 9 * 3600_000).toISOString().slice(0, 10);
-    const counts = { requested: 0, reviewing: 0, approved: 0, rejected: 0, completed: 0, all: shop.refunds.length };
+    const counts = { requested: 0, reviewing: 0, approved: 0, rejected: 0, completed: 0, all: shop.refunds.length, ...dueCounts(shop.refunds.map(due)) };
     for (const row of shop.refunds) counts[row.state] += 1;
     const rows = shop.refunds.map((row) => {
       const order = orderOf(row);
       const receipts = receiptsOf(order);
       return {
         id: row.id, order_id: row.order_id, order_number: order.order_number, title: order.title_snapshot, colour: order.colour ?? null, order_status: order.status,
-        customer: { id: row.user_id, name: order.customer_name ?? 'TEST ONLY 고객', email: order.customer_email ?? 'reader@example.test' },
+        customer: customerOf(order), ...due(row),
         amount_krw: row.amount_krw, paid_amount_krw: order.payment?.amount_krw ?? null, reason: row.reason, customer_note: row.customer_note, state: row.state,
         requested_at: row.requested_at, review_started_at: row.review_started_at, approved_at: row.approved_at, rejected_at: row.rejected_at,
         rejection_reason: row.rejection_reason, completed_at: row.completed_at, migrated: row.migrated, receipts_at_request: row.receipts_at_request,
         receipts: receipts.length, first_receipt_at: receipts.map((r) => r.received_at).sort()[0] ?? null, attempts: (order.attempts ?? []).length,
         earlier_requests: shop.refunds.filter((other) => other.order_id === row.order_id && other.requested_at < row.requested_at).length,
       };
-    }).filter((row) => (state === 'all' || (state === 'open' ? ACTIVE.includes(row.state) : row.state === state))
+    }).filter((row) => (state === 'all' || (state === 'open' ? ACTIVE.includes(row.state) : row.state === state || inDueState(row, state)))
       && (!q || [row.order_number, row.customer.name, row.customer.email].some((v) => String(v).toLowerCase().includes(q)))
       && (a.p_from == null || (kstDay(row.requested_at) >= a.p_from && kstDay(row.requested_at) <= a.p_to)))
-      .sort((x, y) => (state === 'open' ? x.requested_at.localeCompare(y.requested_at) : y.requested_at.localeCompare(x.requested_at)));
+      .sort((x, y) => (!['all', 'rejected', 'completed'].includes(state) ? x.deadline.due_on.localeCompare(y.deadline.due_on) || x.requested_at.localeCompare(y.requested_at) : y.requested_at.localeCompare(x.requested_at)));
     const offset = a.p_offset ?? 0; const limit = a.p_limit ?? 50;
     return send(response, 200, { total: rows.length, counts, rows: rows.slice(offset, offset + limit) }), true;
   }
@@ -103,14 +111,14 @@ export function handleRefunds({ shop, path, request, url, send, response, operat
     return send(response, 200, {
       order: { id: order.id, order_number: order.order_number, title: order.title_snapshot, status: order.status, price_krw: order.price_krw,
         created_at: order.created_at, paid_at: order.paid_at, refunded_at: order.refunded_at ?? null, colour: order.colour ?? null },
-      customer: { id: order.user_id, name: order.customer_name ?? 'TEST ONLY 고객', email: order.customer_email ?? 'reader@example.test' },
+      customer: customerOf(order),
       payment: order.paid_at ? { amount_krw: order.payment?.amount_krw ?? order.price_krw, confirmed_at: order.paid_at } : null,
       downloads: { attempts: attempts.length, receipts: receipts.length, first_receipt_at: receipts[0] ?? null, last_receipt_at: receipts.at(-1) ?? null,
         failed: attempts.filter((x) => x.state === 'failed').length, ambiguous: attempts.filter((x) => x.state === 'ambiguous').length,
         expired: attempts.filter((x) => ['issued', 'transferring'].includes(x.state) && Date.parse(x.expires_at) <= nowMs).length,
         active_until: attempts.filter((x) => x.state === 'transferring' && Date.parse(x.expires_at) > nowMs).map((x) => x.expires_at).sort().at(-1) ?? null },
       consents: [{ kind: 'purchase', document_id: order.consent_doc ?? 'mock-purchase-v1', title: 'TEST ONLY 구매 안내', recorded_at: order.created_at }],
-      requests: shop.refunds.filter((row) => row.order_id === order.id).map(({ user_id, ...row }) => row),
+      requests: shop.refunds.filter((row) => row.order_id === order.id).map((row) => { const { user_id, needs_check, ...rest } = { ...row, ...due(row) }; return rest; }),
     }), true;
   }
   if (name === 'studio_refund_metrics') {
@@ -126,12 +134,33 @@ export function handleRefunds({ shop, path, request, url, send, response, operat
       approved_waiting: approved.length, approved_oldest: approved.map((r) => r.approved_at).sort()[0] ?? null,
       completed_count: completed.length, completed_amount_krw: completed.reduce((sum, r) => sum + r.amount_krw, 0),
       rejected_count: shop.refunds.filter((r) => r.state === 'rejected' && inRange(r.rejected_at)).length,
+      ...dueCounts(shop.refunds.map(due)), calendar_ready: true,
       ...(shop.refundMetricsPatch ?? {}),
     }), true;
   }
 
+  if (name === 'studio_refund_open_closed') {
+    const order = shop.shopOrders.find((o) => o.id === a.p_order);
+    if (!order?.customer_closed) return err('CN_ACCOUNT_NOT_CLOSED'), true;
+    if (order.status !== 'paid') return err('CN_REFUND_STATE'), true;
+    if (a.p_reason === 'change' && receiptsOf(order).length > 0) return err('CN_CHANGE_OF_MIND_RESTRICTED'), true;
+    const made = { ...newRequest(order, order.user_id, a.p_reason, null), origin: 'operator', basis_at: a.p_received_at };
+    if (!note(made, a.p_note)) return err('CN_REFUND_NOTE_INVALID'), true;
+    shop.refunds.push(made);
+    Object.assign(order, { status: 'refund_requested', refund_reason: a.p_reason, refund_requested_at: made.requested_at });
+    audit('refund_requested', { refund: made.id, origin: 'operator' });
+    return send(response, 200, made.id), true;
+  }
   const row = find();
   if (!row) return err('CN_REFUND_NOT_FOUND'), true;
+  if (name === 'studio_refund_hold') {
+    if (!ACTIVE.includes(row.state)) return err('CN_REFUND_STATE'), true;
+    const reason = text(a.p_reason, 500);
+    if (reason === 'invalid') return err('CN_REFUND_NOTE_INVALID'), true;
+    Object.assign(row, { hold_reason: reason, hold_at: reason ? now : null });
+    audit('refund_hold_noted', { refund: row.id, set: !!reason });
+    return send(response, 200, true), true;
+  }
   const order = orderOf(row);
   if (name === 'studio_refund_note') {
     const t = text(a.p_note, MAX_OPERATOR);
@@ -160,6 +189,7 @@ export function handleRefunds({ shop, path, request, url, send, response, operat
     if (!reason || reason === 'invalid') return err('CN_REJECTION_REASON_REQUIRED'), true;
     if (row.state === 'rejected') return send(response, 200, 'rejected'), true;
     if (!['requested', 'reviewing'].includes(row.state)) return err('CN_REFUND_STATE'), true;
+    if (row.reason === 'change' && row.receipts_at_request === 0) return err('CN_REFUND_REJECT_NOT_ALLOWED'), true;
     if (note(row, a.p_note) === 'invalid') return err('CN_REFUND_NOTE_INVALID'), true;
     Object.assign(row, { state: 'rejected', rejected_at: now, rejection_reason: reason });
     if (order.status === 'refund_requested') order.status = 'paid';

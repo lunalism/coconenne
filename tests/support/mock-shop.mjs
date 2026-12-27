@@ -319,7 +319,7 @@ function route(ctx) {
     return true;
   }
   // Refund management (migration 16): refund_requests reads and the studio_refund_* functions (tests/support/mock-refunds.mjs).
-  if (handleRefunds({ shop, path, request, url, send, response, operator, user, args: path.startsWith('/rest/v1/rpc/') ? args() : {}, audit,
+  if (handleRefunds({ shop, path, request, url, send, response, operator, user, holidays: ctx.holidays, args: path.startsWith('/rest/v1/rpc/') ? args() : {}, audit,
     err: (code) => err(send, response, code) })) return true;
   if (!path.startsWith('/rest/v1/rpc/')) return false;
   const name = path.slice('/rest/v1/rpc/'.length);
@@ -481,6 +481,8 @@ function route(ctx) {
       if (a.p_revision !== shop.seller.revision) return err(send, response, 'CN_SELLER_STALE'), true;
       const changed = sellerKeys.filter((key) => shop.seller.values[key] !== values[key]);
       if (changed.length === 0) return send(response, 200, { revision: shop.seller.revision, changed: [] }), true;
+      const only = (from) => Object.fromEntries(changed.map((key) => [key, from[key]]));
+      (shop.sellerHistory ??= []).push({ revision: shop.seller.revision + 1, changed, before: only(shop.seller.values), after: only(values), saved_at: now() });
       shop.seller = { values: { ...values }, revision: shop.seller.revision + 1, updated_at: now() };
       audit('seller_settings_updated', { fields: changed, revision: shop.seller.revision });
       return send(response, 200, { revision: shop.seller.revision, changed }), true;

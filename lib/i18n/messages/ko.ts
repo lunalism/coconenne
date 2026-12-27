@@ -11,6 +11,7 @@ export const ko = {
     nav: { mellow: 'Mellow', projects: '프로젝트', books: '교재와 다이어리', journal: 'Journal', about: '소개', library: '내 서재', studio: '스튜디오' },
     login: '로그인',
     logout: '로그아웃',
+    accountSettings: '계정 설정',
     member: '회원',
     accountMenu: '계정 메뉴: {name}',
     languages: '언어 선택',

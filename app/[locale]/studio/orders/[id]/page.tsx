@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation';
-import { cancelUnpaid, confirmPayment, markLateRefunded, recordLateDeposit, refundAddNote, refundApprove, refundBeginReview, refundComplete, refundReject, retryTransferNotice } from '@/app/[locale]/studio/actions';
+import { cancelUnpaid, confirmPayment, markLateRefunded, recordLateDeposit, refundAddNote, refundApprove, refundBeginReview, refundComplete, refundHold, refundOpenClosed, refundReject, retryTransferNotice } from '@/app/[locale]/studio/actions';
 import { RefundPanel } from '@/components/studio-refunds';
 import type { RefundDetail } from '@/lib/admin/refunds';
 import { orderReviews } from '@/lib/admin/expiry';
@@ -64,7 +64,8 @@ export default async function StudioOrder({ params, searchParams }: {
       saved={saved} outcome={query.notice} reviews={reviews}
       refund={<RefundPanel detail={refund} saved={query.saved}
         actions={{ review: (r) => refundBeginReview.bind(null, id, r), approve: (r) => refundApprove.bind(null, id, r), reject: (r) => refundReject.bind(null, id, r),
-          complete: (r) => refundComplete.bind(null, id, r), note: (r) => refundAddNote.bind(null, id, r) }} />}
+          complete: (r) => refundComplete.bind(null, id, r), note: (r) => refundAddNote.bind(null, id, r),
+          hold: (r) => refundHold.bind(null, id, r), open: refundOpenClosed.bind(null, id) }} />}
       cancelUnpaid={cancelUnpaid.bind(null, id)} lateDeposit={recordLateDeposit.bind(null, id)} lateRefunded={markLateRefunded.bind(null, id)} listHref={href(studioPath('orders'), { status: 'awaiting_payment', open: '1' })} />
   </StudioShell>;
 }

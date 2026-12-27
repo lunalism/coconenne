@@ -10,7 +10,11 @@
 export const sellerKeys = [
   'business_name', 'representative', 'business_number', 'address', 'mail_order_number', 'registration_authority',
   'support_phone', 'support_email', 'support_hours', 'confirmation_timing',
+  // Migration 18: English names, days off and the privacy contact.
+  'business_name_en', 'representative_en', 'address_en', 'closed_days', 'privacy_officer', 'privacy_email', 'privacy_phone',
 ] as const;
+/** The fields a database before migration 18 knows. */
+export const firstSellerKeys = sellerKeys.slice(0, 10);
 export type SellerKey = (typeof sellerKeys)[number];
 export type SellerValues = Record<SellerKey, string | null>;
 
@@ -32,18 +36,31 @@ export const sellerFields: Record<SellerKey, Field> = {
   address: { label: '사업장 주소', publicLabel: '주소', max: 200, required: true, hint: '사업자등록증의 사업장 소재지' },
   mail_order_number: { label: '통신판매업 신고번호', publicLabel: '통신판매업 신고번호', max: 60, required: true, hint: '신고증에 적힌 그대로' },
   registration_authority: { label: '신고 기관', publicLabel: '신고 기관', max: 60, required: true, hint: '통신판매업 신고를 받은 기관' },
-  support_phone: { label: '고객 문의 전화', publicLabel: '전화', max: 13, required: true, hint: '국내 번호', example: '02-000-0000' },
+  support_phone: { label: '고객 문의 전화', publicLabel: '전화', max: 14, required: true, hint: '국내 번호', example: '02-000-0000' },
   support_email: { label: '고객 문의 이메일', publicLabel: '이메일', max: 254, required: true, hint: '고객이 문의할 주소' },
   support_hours: { label: '문의 응대 시간 (선택)', publicLabel: '문의 시간', max: 200, required: false, hint: '적지 않으면 표시하지 않습니다' },
   confirmation_timing: { label: '입금 확인 시점 안내 (선택)', publicLabel: '입금 확인', max: 200, required: false, hint: '보장 시간이 아니라 안내 문구. 적지 않으면 표시하지 않습니다' },
+  business_name_en: { label: '영문 상호 (선택)', publicLabel: 'Business name', max: 100, required: false, hint: '영어 화면에 표시합니다. 적지 않으면 한글 상호가 나옵니다' },
+  representative_en: { label: '영문 대표자명 (선택)', publicLabel: 'Representative', max: 60, required: false, hint: '영어 화면에 표시합니다' },
+  address_en: { label: '영문 주소 (선택)', publicLabel: 'Address', max: 200, required: false, hint: '영어 화면에 표시합니다' },
+  closed_days: { label: '휴무일 안내 (선택)', publicLabel: '휴무', max: 200, required: false, hint: '적지 않으면 표시하지 않습니다' },
+  privacy_officer: { label: '개인정보 보호책임자', publicLabel: '개인정보 보호책임자', max: 60, required: false, hint: '저장하면 개인정보처리방침에 공개됩니다' },
+  privacy_email: { label: '개인정보 문의 이메일', publicLabel: '개인정보 문의 이메일', max: 254, required: false, hint: '저장하면 개인정보처리방침에 공개됩니다' },
+  privacy_phone: { label: '개인정보 문의 전화 (선택)', publicLabel: '개인정보 문의 전화', max: 14, required: false, hint: '저장하면 개인정보처리방침에 공개됩니다', example: '02-000-0000' },
 };
+const phoneKeys: readonly SellerKey[] = ['support_phone', 'privacy_phone'];
+const emailKeys: readonly SellerKey[] = ['support_email', 'privacy_email'];
 
 export const emptySeller = (): SellerValues => Object.fromEntries(sellerKeys.map((key) => [key, null])) as SellerValues;
 
 // Control characters and invisible formatting characters (zero-width, bidi overrides). Same set as SQL.
 const forbidden = /[\u0001-\u001f\u007f-\u009f​-‏‪-‮⁠-⁤⁦-⁩﻿]/u;
 const BUSINESS = /^[0-9]{3}-[0-9]{2}-[0-9]{5}$/;
-const PHONE = /^(0[0-9]{1,2}-[0-9]{3,4}-[0-9]{4}|1[0-9]{3}-[0-9]{4})$/;
+// 02, area codes, mobile, 070, 0505 and the 15xx/16xx/18xx business numbers.
+const PHONE = /^(0[0-9]{1,3}-[0-9]{3,4}-[0-9]{4}|1[0-9]{3}-[0-9]{4})$/;
+/** An example number (every digit after the first group is 0) is never a real contact: refused here and in SQL. */
+const EXAMPLE_PHONE = /^[01][0-9]*(-0+)+$/;
+const validPhone = (value: string) => PHONE.test(value) && !EXAMPLE_PHONE.test(value);
 const EMAIL = /^[A-Za-z0-9._%+-]{1,64}@([A-Za-z0-9-]{1,63}\.)+[A-Za-z]{2,63}$/;
 const MAIL_ORDER = /^[0-9A-Za-z가-힣() .-]+$/u;
 
@@ -69,6 +86,7 @@ export function formatPhone(value: string): string {
   const d = value;
   if (d.startsWith('02') && (d.length === 9 || d.length === 10)) return `02-${d.slice(2, d.length - 4)}-${d.slice(-4)}`;
   if (d.startsWith('1') && d.length === 8) return `${d.slice(0, 4)}-${d.slice(4)}`;
+  if (d.startsWith('050') && (d.length === 11 || d.length === 12)) return `${d.slice(0, 4)}-${d.slice(4, d.length - 4)}-${d.slice(-4)}`;
   if (d.startsWith('0') && (d.length === 10 || d.length === 11)) return `${d.slice(0, 3)}-${d.slice(3, d.length - 4)}-${d.slice(-4)}`;
   return value;
 }
@@ -78,7 +96,7 @@ export function normalizeSellerField(key: SellerKey, raw: unknown): string | nul
   const text = cleanSellerText(raw);
   if (text === null) return null;
   if (key === 'business_number') return formatBusinessNumber(text);
-  if (key === 'support_phone') return formatPhone(text);
+  if (phoneKeys.includes(key)) return formatPhone(text);
   return text;
 }
 
@@ -89,15 +107,17 @@ export function sellerFieldError(key: SellerKey, value: string | null): string |
   if (forbidden.test(value)) return '보이지 않는 제어 문자는 넣을 수 없습니다.';
   if (chars(value) > field.max) return `${field.max}자 이내로 입력해 주세요.`;
   if (key === 'business_number' && !BUSINESS.test(value)) return '숫자 10자리로 입력해 주세요 (예: 000-00-00000).';
-  if (key === 'support_phone' && !PHONE.test(value)) return '국내 전화번호 형식으로 입력해 주세요 (예: 02-000-0000, 010-0000-0000, 1500-0000).';
-  if (key === 'support_email' && !EMAIL.test(value)) return '이메일 주소 형식이 올바르지 않습니다 (예: help@example.com).';
+  if (phoneKeys.includes(key) && !PHONE.test(value)) return '국내 전화번호 형식으로 입력해 주세요 (예: 02-000-0000, 070-0000-0000, 1500-0000).';
+  if (phoneKeys.includes(key) && !validPhone(value)) return '예시 번호는 저장할 수 없습니다. 실제로 받는 번호를 입력해 주세요.';
+  if (key.endsWith('_en') && /[ㄱ-ㅎㅏ-ㅣ가-힣]/u.test(value)) return '영문 칸에는 한글을 넣을 수 없습니다.';
+  if (emailKeys.includes(key) && !EMAIL.test(value)) return '이메일 주소 형식이 올바르지 않습니다 (예: help@example.com).';
   if (key === 'mail_order_number' && (!/[0-9]/.test(value) || !MAIL_ORDER.test(value))) return '숫자를 포함해 한글·영문·숫자·하이픈·괄호·마침표로 입력해 주세요.';
   return null;
 }
 
 export type SellerParse = { ok: true; values: SellerValues } | { ok: false; values: SellerValues; errors: Partial<Record<SellerKey, string>> };
 
-/** Normalize and validate every field (the form posts all ten; a missing input counts as empty). */
+/** Normalize and validate every field (the form posts every field; a missing input counts as empty). */
 export function parseSeller(input: Partial<Record<SellerKey, unknown>>): SellerParse {
   const values = emptySeller();
   const errors: Partial<Record<SellerKey, string>> = {};
@@ -131,7 +151,30 @@ export const changedSeller = (a: SellerValues, b: SellerValues): SellerKey[] => 
 /** mailto: only for a valid address (the pattern allows no ?, &, spaces or colons, so nothing can be injected). */
 export const mailtoHref = (email: string | null): string | null => (email && EMAIL.test(email) && chars(email) <= 254 ? `mailto:${email}` : null);
 /** tel: digits only, for a valid Korean number. */
-export const telHref = (phone: string | null): string | null => (phone && PHONE.test(phone) ? `tel:${phone.replace(/-/g, '')}` : null);
+export const telHref = (phone: string | null): string | null => (phone && validPhone(phone) ? `tel:${phone.replace(/-/g, '')}` : null);
+
+/** For readers abroad: 02-000-0003 → +82 2-123-4567. Business numbers (15xx…) have no international form and stay as they are. */
+export const internationalPhone = (phone: string): string => (phone.startsWith('0') ? `+82 ${phone.slice(1)}` : phone);
+
+/** The values a page in one language shows: English pages use the English fields that are saved and international phone numbers. */
+export function sellerFor(locale: string, values: SellerValues): SellerValues {
+  if (locale !== 'en') return values;
+  return { ...values, business_name: values.business_name_en ?? values.business_name, representative: values.representative_en ?? values.representative,
+    address: values.address_en ?? values.address };
+}
+
+/** What still keeps the seller details from being complete. Shown to the operator only. */
+export type SellerReadiness = { ready: boolean; missing: SellerKey[] };
+export const sellerReadiness = (values: SellerValues): SellerReadiness => { const missing = missingSeller(values); return { ready: missing.length === 0, missing }; };
+
+/** One save in the change history (public.studio_seller_history; operators only). */
+export type SellerHistoryRow = { revision: number; saved_at: string; changed: SellerKey[]; before: Partial<SellerValues>; after: Partial<SellerValues> };
+export function sellerHistory(data: unknown): SellerHistoryRow[] {
+  if (!Array.isArray(data)) return [];
+  const known = (key: unknown): key is SellerKey => (sellerKeys as readonly unknown[]).includes(key);
+  return data.filter((row) => row && typeof row === 'object' && Array.isArray(row.changed)).map((row) => ({ revision: Number(row.revision), saved_at: String(row.saved_at),
+    changed: row.changed.filter(known), before: row.before ?? {}, after: row.after ?? {} }));
+}
 
 /** Result of one Studio save (useActionState). values: what the form should show next (saved or as submitted). */
 export type SellerSaveState =
@@ -142,6 +185,6 @@ export type SellerSaveState =
   | { status: 'invalid'; values: SellerValues; errors: Partial<Record<SellerKey, string>> }
   | { status: 'error'; values: SellerValues; code: string };
 
-/** The form's ten inputs (missing input → empty). Values are strings as typed; parseSeller normalizes them. */
+/** The form's inputs (missing input → empty). Values are strings as typed; parseSeller normalizes them. */
 export const sellerFormInput = (form: { get(name: string): unknown }) =>
   Object.fromEntries(sellerKeys.map((key) => [key, typeof form.get(key) === 'string' ? form.get(key) : ''])) as Record<SellerKey, string>;

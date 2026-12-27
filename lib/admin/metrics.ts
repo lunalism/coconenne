@@ -90,4 +90,6 @@ export function readiness(product: ProductMetrics, notices: StudioMetrics['notic
 export type RefundMetrics = {
   awaiting_review: number; awaiting_review_oldest: string | null; approved_waiting: number; approved_oldest: string | null;
   completed_count: number; completed_amount_krw: number; rejected_count: number;
+  /** Migration 20: open requests by legal deadline, now. Absent before it. */
+  due_today?: number; due_next?: number; overdue?: number; needs_check?: number; calendar_ready?: boolean;
 };

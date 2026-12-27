@@ -43,7 +43,7 @@ export const trainingPolicy: TrainingPolicy = 'unspecified';
 export const trainingAgents = crawlers.filter((crawler) => crawler.purpose === 'training' || crawler.purpose === 'training-token').map((crawler) => crawler.agent);
 
 /** Sections no crawler needs (all behind sign-in or server-only). Listed for every storefront language prefix. */
-const privateSections = ['/studio', '/checkout', '/library', '/orders', '/demo'];
+const privateSections = ['/studio', '/account', '/checkout', '/library', '/orders', '/demo'];
 export function privatePaths(): string[] {
   const prefixed = locales.filter((code) => code !== defaultLocale).flatMap((code) => privateSections.map((section) => `/${code}${section}`));
   return ['/api/', '/auth/', ...privateSections, ...prefixed];

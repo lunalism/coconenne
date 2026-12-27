@@ -52,7 +52,7 @@ export function isTranslatedPath(path: string): boolean {
  * show a notice linking to the same Korean address instead of the page, so no purchase, consent, download or order
  * screen runs in an untranslated or half-translated form.
  */
-export const koreanOnlySections: readonly string[] = ['checkout', 'library', 'orders'];
+export const koreanOnlySections: readonly string[] = ['account', 'checkout', 'library', 'orders'];
 
 /** Internal route segments the proxy rewrites to (never public addresses; see lib/i18n/routing.ts). */
 export const koreanOnlySegment = 'korean-only';
@@ -65,7 +65,7 @@ export const unavailableSegment = 'unavailable';
  * payload, which would print section names such as the Studio's on every 404 (AUTH-01). Add new sections here.
  */
 export const koreanSections: readonly string[] = [
-  'about', 'apps', 'books', 'checkout', 'demo', 'diaries', 'fonts', 'free-workbook', 'library', 'license', 'login', 'orders', 'privacy', 'products', 'projects', 'refund', 'studio', 'terms',
+  'about', 'account', 'apps', 'books', 'checkout', 'demo', 'diaries', 'fonts', 'free-workbook', 'library', 'license', 'login', 'orders', 'privacy', 'products', 'projects', 'refund', 'studio', 'terms',
 ];
 
 /** Explicit language choice (set only by the language switcher). Not security relevant. */

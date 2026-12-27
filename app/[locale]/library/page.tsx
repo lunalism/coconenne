@@ -1,5 +1,7 @@
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
 import type { ReactNode } from 'react';
+import { AccountTabs } from '@/components/account-tabs';
 import { KeepColours } from '@/components/ko-text';
 import { ActionLink, Intro } from '@/components/storefront';
 import { PolicyLinks } from '@/components/policy-links';
@@ -22,11 +24,14 @@ export default async function Library() {
     .order('created_at', { ascending: false })
     .overrideTypes<Row[], { merge: false }>();
   if (error) throw new Error(`Library query failed: ${error.message}`);
+  // A closed account sees nothing here (RLS). Say why instead of showing an empty library.
+  if (data.length === 0 && (await supabase.rpc('account_closure_state')).data === 'access_ended') redirect('/account/closed?state=pending');
   // Refund requests (migration 16; RLS: own orders). Missing before the migration: the order status alone is shown.
   const { data: refundData, error: refundError } = await supabase.from('refund_requests').select('order_id, state, requested_at, completed_at, amount_krw')
     .overrideTypes<{ order_id: string; state: RefundState; requested_at: string; completed_at: string | null; amount_krw: number }[], { merge: false }>();
   if (refundError && !['PGRST205', '42P01'].includes(refundError.code)) throw new Error(`Refund query failed: ${refundError.message}`);
   return <><Intro label={viewer.name ?? viewer.email ?? '회원'} title="내 서재">입금 상태, 전체 파일 수신 횟수와 최근 수신 시각을 확인하세요.</Intro>
+    <AccountTabs now="library" />
     <div className={s.stack}>
       {data.length === 0 && <div className={s.card}><p>서재에 표시할 주문이 없습니다.</p><ActionLink href="/books" light>교재 둘러보기</ActionLink></div>}
       {data.map((order) => {

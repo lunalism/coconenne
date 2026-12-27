@@ -4,6 +4,7 @@
 // credentials. It does not talk to Google or Supabase. Tokens are ES256 JWTs
 // signed with a throwaway key served from a JWKS endpoint, so the app's real
 // signature verification path (getClaims) runs.
+import { closureOf, freshCompliance, handleClosureService, handleCompliance } from './mock-compliance.mjs';
 import { seedRefundOrders } from './mock-refunds.mjs';
 import { createHash, generateKeyPairSync, randomUUID, sign } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -68,6 +69,7 @@ const freshMfa = () => ({
 });
 Object.assign(state, freshMfa());
 state.shop = freshShop();
+state.compliance = freshCompliance();
 const WINDOW_MS = 15 * 60 * 1000;
 const MAX_ATTEMPTS = 5;
 const audit = (actor, kind, detail = {}) => state.audit.push({
@@ -200,7 +202,7 @@ createServer(async (request, response) => {
     locales: [...state.locales.values()], publicObjects: state.publicObjects.size,
   });
   if (path === '/__control' && request.method === 'POST') {
-    const { resetMfa, deleteFactors, ageThrottle, ageReplacement, shop, locales, publicObjects, ...rest } = JSON.parse(body);
+    const { resetMfa, deleteFactors, ageThrottle, ageReplacement, ageSessions, compliance, shop, locales, publicObjects, ...rest } = JSON.parse(body);
     if (publicObjects === 'reset') { state.publicObjects = new Map(); state.publicReads = []; }
     // TEST ONLY: 'reset' (Korean only), or { en: true, ja: false } set directly (no operator, no audit: a fixture).
     if (locales === 'reset') state.locales = freshLocales();
@@ -213,8 +215,12 @@ createServer(async (request, response) => {
     // TEST ONLY: end every signed-in session (as an expired login), or expire a batch's run lease.
     if (rest.expireSessions) { for (const session of state.sessions.values()) session.revoked = true; delete rest.expireSessions; }
     if (rest.expireLease) { const b = state.shop.batches.get(rest.expireLease); if (b && b.holder) b.lease_until = new Date(Date.now() - 1000).toISOString(); delete rest.expireLease; }
+    // TEST ONLY closure, calendar and retention state: 'reset', or fields such as { closureSwitch, closureFail }; and sign-ins made 11 minutes older.
+    if (compliance === 'reset') state.compliance = freshCompliance();
+    else if (compliance && typeof compliance === 'object') Object.assign(state.compliance, compliance);
+    if (ageSessions) for (const session of state.sessions.values()) session.created -= 11 * 60_000;
     // TEST ONLY checkout state: 'reset', or { seed: 'two' | 'one' | 'none', product?: boolean, purchaseConsent?, failCreate?: titles, loseCreate?: titles }.
-    if (shop === 'reset') state.shop = freshShop();
+    if (shop === 'reset') { state.shop = freshShop(); if (!compliance) state.compliance = freshCompliance(); }
     else if (shop && typeof shop === 'object') {
       if (shop.seed) seedShop(state.shop, { pdfSha, pdfBytes: pdf.length, accounts: shop.seed, product: shop.product !== false });
       for (const key of ['purchaseConsent', 'failCreate', 'loseCreate', 'loseSeries', 'loseStatus', 'sellerFail', 'noticeFail', 'faults', 'putDelayMs', 'losePut', 'failPut', 'failVerify', 'refundMetricsPatch']) if (key in shop) state.shop[key] = shop[key];
@@ -240,7 +246,7 @@ createServer(async (request, response) => {
       // TEST ONLY: move an order's stored payment deadline (offset ms from now), as time passing would.
       if (shop.orderDue) { const o = state.shop.shopOrders.find((x) => x.id === shop.orderDue.order); if (o) o.payment_due_at = new Date(Date.now() + shop.orderDue.offsetMs).toISOString(); }
       // TEST ONLY: synthetic orders of the mock customer in every refund state (browser suite and local owner preview).
-      if (shop.seedRefunds) state.shop.refundSeed = seedRefundOrders(state.shop, '00000000-0000-4000-8000-000000000001');
+      if (shop.seedRefunds) state.shop.refundSeed = seedRefundOrders(state.shop, state.compliance.account.id);
       // TEST ONLY: one run of the scheduled cancellation, as pg_cron runs it (no session, no page).
       if (shop.runExpiry) runExpiry(state.shop, (order, kind, detail) => audit(null, kind, { ...detail, order }));
     }
@@ -273,13 +279,13 @@ createServer(async (request, response) => {
     state.exchanges.push({ pkce });
     if (!pkce) return send(response, 400, { error: 'invalid_grant', error_description: 'PKCE verification failed', code: 'bad_code_verifier' });
     const user = {
-      id: '00000000-0000-4000-8000-000000000001', aud: 'authenticated', role: 'authenticated', email: 'reader@example.test',
+      id: state.compliance.account.id, aud: 'authenticated', role: 'authenticated', email: 'reader@example.test',
       app_metadata: { provider: pending.provider, providers: [pending.provider] }, user_metadata: googleMetadata,
-      identities: [], created_at: new Date().toISOString(),
+      identities: [], created_at: state.compliance.account.created_at,
     };
     const id = randomUUID();
     const access = token(user, id, pending.provider);
-    state.sessions.set(id, { id, tokens: new Set([access]), user, revoked: false, aal: 'aal1', factor_id: null, provider: pending.provider });
+    state.sessions.set(id, { id, created: Date.now(), tokens: new Set([access]), user, revoked: false, aal: 'aal1', factor_id: null, provider: pending.provider });
     return send(response, 200, {
       access_token: access, token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600,
       refresh_token: randomUUID(), user,
@@ -357,6 +363,7 @@ createServer(async (request, response) => {
     return send(response, 405, { msg: 'method not allowed' });
   }
 
+  if (handleClosureService({ compliance: state.compliance, sessions: state.sessions, path, request, body, send, response, audit })) return;
   if (path === '/auth/v1/logout') {
     const session = bearer(request);
     if (session) session.revoked = true;
@@ -549,9 +556,15 @@ createServer(async (request, response) => {
     const session = bearer(request);
     if (!session || session.revoked) return send(response, 401, { message: 'JWT invalid' });
     const operator = isAdmin(session);
+    const closed = closureOf(state.compliance, session.user.id);
+    if (path === '/rest/v1/rpc/studio_access' && closed) return send(response, 200, { granted: false });
+    if (handleCompliance({ compliance: state.compliance, shop: state.shop, sessions: state.sessions, grant: state.grant, path, body, send, response, session, operator, audit })) {
+      if (path.startsWith('/rest/v1/rpc/')) state.rpc.push({ name: path.slice('/rest/v1/rpc/'.length), args: JSON.parse(body || '{}') });
+      return;
+    }
     if (path === '/rest/v1/rpc/is_admin') return send(response, 200, operator);
     if (handleSession({ shop: state.shop, path, request, url, body, send, response, session, operator, downloadConsent: state.consent,
-      legacyProducts: state.products, audit, record: (name, args) => state.rpc.push({ name, args }) })) return;
+      legacyProducts: state.products, holidays: state.compliance.holidays, audit, record: (name, args) => state.rpc.push({ name, args }) })) return;
     if (path === '/rest/v1/rpc/studio_access') {
       state.rpc.push({ name: 'studio_access', args: {} });
       if (state.accessError) return send(response, 500, { code: 'XX000', message: 'TEST ONLY access failure' });

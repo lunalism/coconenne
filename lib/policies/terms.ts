@@ -46,8 +46,11 @@ export const terms: readonly PolicyVersion[] = [{
           '이용자가 위의 의무를 어기면 위반의 정도에 맞게 서비스 이용을 제한할 수 있습니다. 제한하기 전에 이유를 알리고 설명할 기회를 드립니다. 급히 막아야 할 때는 먼저 제한하고 바로 알립니다.',
           '이용을 제한하더라도 환불받을 권리와 법령이 정한 권리는 그대로입니다.'] },
         { id: 'withdrawal', title: '회원 탈퇴', body: [
-          '언제든지 탈퇴할 수 있습니다. 지금은 사이트 안에 탈퇴 버튼이 없어, 가입한 이메일 주소로 문의처에 요청하면 본인임을 확인한 뒤 처리합니다.',
-          '탈퇴하면 내 서재에서 파일을 다시 받을 수 없으니 필요한 파일을 먼저 저장해 주세요. 진행 중인 주문이나 환불이 있으면 그 처리를 마친 뒤 탈퇴를 처리합니다.',
+          '언제든지 [계정 설정](/account)에서 직접 탈퇴할 수 있습니다. 화면을 이용하기 어려우면 가입한 이메일 주소로 문의처에 요청해 주세요. 본인임을 확인한 뒤 처리합니다.',
+          '탈퇴하면 로그인과 내 서재 이용이 바로 끝나고, 구매한 상품을 더 받을 수 없습니다. 필요한 파일을 먼저 저장해 주세요. 이미 받은 파일은 [이용 라이선스](/license)에 따라 개인적으로 계속 쓸 수 있습니다.',
+          '같은 Google 계정으로 다시 가입하면 새 계정이 만들어지며, 이전 구매가 자동으로 돌아오지 않습니다.',
+          '진행 중인 주문이나 환불이 있어도 탈퇴할 수 있습니다. 입금 알림이 없는 미입금 주문은 취소합니다. 환불은 탈퇴한 뒤에도 계속 처리하며, 탈퇴한 뒤에 입금이 확인된 주문은 환불합니다.',
+          '탈퇴해도 환불과 구제를 요청할 법령상 권리는 사라지지 않습니다. 주문번호와 함께 문의해 주세요.',
           '법령에 따라 보관해야 하는 거래 기록은 탈퇴한 뒤에도 정해진 기간 동안 보관합니다. 자세한 내용은 [개인정보 처리방침](/privacy#retention)에 있습니다.'] },
         { id: 'orders', title: '디지털 상품 주문', body: [
           '주문하기 전에 상품의 구성, 가격, 미리보기, 구매 안내를 확인할 수 있습니다. 주문 내용과 금액을 확인한 뒤 주문 버튼을 누르면 주문이 접수됩니다.',
@@ -124,8 +127,11 @@ export const terms: readonly PolicyVersion[] = [{
           'If you break these rules, we may restrict your use of the service in proportion to what happened. We’ll tell you why and give you a chance to respond first. If we have to act urgently, we’ll restrict first and tell you right away.',
           'A restriction doesn’t take away your right to a refund or any right the law gives you.'] },
         { id: 'withdrawal', title: 'Closing your account', body: [
-          'You can close your account at any time. There’s no button for this on the site yet, so email our support contact from the address you signed up with. We’ll confirm it’s you and close the account.',
-          'After that you can’t download files from My library, so save the ones you need first. If an order or refund is in progress, we’ll finish it before closing the account.',
+          'You can close your account yourself at any time in [Account settings](/account) (in Korean for now). If you can’t use that page, email our support contact from the address you signed up with. We’ll confirm it’s you and close the account.',
+          'Sign-in and My library end right away, and you can’t download your purchases again, so save the files you need first. You can keep using files you’ve already downloaded personally, under the [license](/license).',
+          'If you sign up again with the same Google account, you get a new account. Earlier purchases don’t come back automatically.',
+          'You can close your account even if an order or refund is in progress. We cancel unpaid orders for which you haven’t told us that you’ve paid. We carry on with refunds after you leave, and refund any order whose payment is confirmed after that.',
+          'Closing your account doesn’t take away your legal right to a refund or remedy. Contact us with your order number.',
           'We keep the transaction records the law requires for the set period, even after you leave. See the [privacy policy](/privacy#retention).'] },
         { id: 'orders', title: 'Ordering digital products', body: [
           'Before you order, you can see what’s in the product, its price, a preview and the purchase notice. Your order is placed when you check the details and amount and press the order button.',

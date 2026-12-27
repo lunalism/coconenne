@@ -1,18 +1,20 @@
 'use client';
 
-import { TextInput } from '@mantine/core';
-import { useActionState, useEffect, useState } from 'react';
+import { Button, TextInput } from '@mantine/core';
+import { useActionState, useEffect, useRef, useState } from 'react';
 import { PendingButton } from '@/components/pending-button';
 import { SellerDetails, SellerFooterLines, SupportContact } from '@/components/seller-info';
 import { exactKst } from '@/lib/admin/list';
 import { errorMessage } from '@/lib/commerce/errors';
 import {
   changedSeller, hasAnySeller, missingSeller, parseSeller, sellerFieldError, sellerFields, sellerKeys,
-  type SellerKey, type SellerSaveState, type SellerValues,
+  type SellerHistoryRow, type SellerKey, type SellerSaveState, type SellerValues,
 } from '@/lib/commerce/seller';
 import s from '@/app/site.module.css';
 
-export type SellerSettingsResult = { ok: true; values: SellerValues; revision: number; updated_at: string | null } | { ok: false; code: string };
+export type SellerSettingsResult = { ok: true; values: SellerValues; revision: number; updated_at: string | null;
+  /** Migration 18; absent before it. */
+  history?: SellerHistoryRow[] } | { ok: false; code: string };
 type SaveAction = (state: SellerSaveState, form: FormData) => Promise<SellerSaveState>;
 
 const asDraft = (values: SellerValues) => Object.fromEntries(sellerKeys.map((key) => [key, values[key] ?? ''])) as Record<SellerKey, string>;
@@ -23,10 +25,14 @@ const size: Record<SellerKey, string> = {
   business_name: s.sellerFull, representative: s.sellerFull, business_number: s.sellerShort, mail_order_number: s.sellerShort,
   registration_authority: s.sellerShort, address: s.sellerFull, support_phone: s.sellerShort, support_email: s.sellerLong,
   support_hours: s.sellerFull, confirmation_timing: s.sellerFull,
+  business_name_en: s.sellerFull, representative_en: s.sellerFull, address_en: s.sellerFull, closed_days: s.sellerFull,
+  privacy_officer: s.sellerShort, privacy_phone: s.sellerShort, privacy_email: s.sellerLong,
 };
 const groups: { title: string; keys: SellerKey[] }[] = [
   { title: '사업자 정보', keys: ['business_name', 'representative', 'business_number', 'mail_order_number', 'registration_authority', 'address'] },
-  { title: '고객 지원', keys: ['support_phone', 'support_email', 'support_hours', 'confirmation_timing'] },
+  { title: '고객 지원', keys: ['support_phone', 'support_email', 'support_hours', 'closed_days', 'confirmation_timing'] },
+  { title: '영문 표기', keys: ['business_name_en', 'representative_en', 'address_en'] },
+  { title: '개인정보 문의처', keys: ['privacy_officer', 'privacy_email', 'privacy_phone'] },
 ];
 
 /**
@@ -44,8 +50,13 @@ export function SellerSettingsView({ result, action }: { result: SellerSettingsR
   const [draft, setDraft] = useState<Record<SellerKey, string>>(() => asDraft(initial ?? parseSeller({}).values));
   const [savedAt, setSavedAt] = useState(result.ok ? result.updated_at : null);
   const [touched, setTouched] = useState<Partial<Record<SellerKey, boolean>>>({});
+  const [reviewing, setReviewing] = useState(false);
+  const [language, setLanguage] = useState<'ko' | 'en'>('ko');
+  const reviewTitle = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { if (reviewing) reviewTitle.current?.focus(); }, [reviewing]);
 
   useEffect(() => {
+    if (state.status !== 'idle') setReviewing(false);
     if (state.status === 'saved' || state.status === 'unchanged') {
       setSaved(state.values);
       setRevision(state.revision);
@@ -88,6 +99,9 @@ export function SellerSettingsView({ result, action }: { result: SellerSettingsR
       아래 항목은 <strong>모두 공개 정보</strong>입니다. ‘공개 정보 저장’을 누르면 사이트 하단, 주문 화면, 주문 상세의 문의 안내에 바로 표시됩니다.
       저장해도 상품 공개, 구매·다운로드 안내 활성화, 가격과 입금 계좌는 바뀌지 않습니다. 고객이 이미 동의한 구매 안내 문구와 주문 기록도 그대로입니다.
     </p>
+    {!saved.support_phone && <div className={s.note} role="note" data-phone-missing>
+      <strong>판매 준비 미완료 · 사업용 전화번호가 없습니다</strong>
+      <p>인터넷 판매자는 전화번호를 표시해야 합니다. 번호가 정해지면 아래 ‘고객 문의 전화’에 적어 주세요. 저장하기 전까지 고객 화면에는 전화 항목이 나오지 않습니다.</p></div>}
     {missing.length > 0
       ? <p className={s.meta} data-missing>아직 입력하지 않은 필수 공개 항목: <span className={s.missingValue}>{names(missing)}</span></p>
       : <p className={s.meta}>필수 공개 항목을 모두 입력했습니다.</p>}
@@ -101,17 +115,27 @@ export function SellerSettingsView({ result, action }: { result: SellerSettingsR
               label={<>{sellerFields[key].label} <span className={s.publicTag}>공개</span></>}
               description={sellerFields[key].example ? `${sellerFields[key].hint} · 예 ${sellerFields[key].example}` : sellerFields[key].hint}
               error={fieldError(key)} maxLength={sellerFields[key].max + 20} autoComplete="off" spellCheck={false}
-              inputMode={key === 'business_number' || key === 'support_phone' ? 'tel' : key === 'support_email' ? 'email' : undefined}
-              onChange={(event) => { const value = event.currentTarget.value; setDraft((current) => ({ ...current, [key]: value })); }}
+              inputMode={key === 'business_number' || key.endsWith('_phone') ? 'tel' : key.endsWith('_email') ? 'email' : undefined}
+              onChange={(event) => { const value = event.currentTarget.value; setReviewing(false); setDraft((current) => ({ ...current, [key]: value })); }}
               onBlur={() => setTouched((current) => ({ ...current, [key]: true }))} />)}
           </div>
         </fieldset>)}
         <div className={s.sellerActions}>
-          <PendingButton disabled={disabled} pendingLabel="저장 중…">공개 정보 저장</PendingButton>
+          {/* A change that can be saved is shown before and after first. Without one, saving only reports that. */}
+          {pendingChanges.length > 0 && invalid.length === 0 && !reviewing
+            ? <Button type="button" disabled={disabled} onClick={() => setReviewing(true)}>변경 내용 확인</Button>
+            : !reviewing && <PendingButton disabled={disabled} pendingLabel="저장 중…">공개 정보 저장</PendingButton>}
           <span className={s.meta} role="status" aria-live="polite">
             {pendingChanges.length > 0 ? `저장하지 않은 변경 ${pendingChanges.length}개 · 아직 고객에게 보이지 않습니다` : '저장된 내용과 같습니다'}
           </span>
         </div>
+        {reviewing && <section className={`${s.card} ${s.diffList}`} aria-labelledby="seller-review" data-seller-review>
+          <h2 id="seller-review" ref={reviewTitle} tabIndex={-1} className={s.sectionTitle}>저장하기 전에 확인해 주세요</h2>
+          <SellerDiff changed={pendingChanges} before={saved} after={preview} />
+          <p className={s.meta}>저장하면 사이트 하단, 정책, 주문 화면에 바로 공개됩니다.</p>
+          <div className={s.inline}><PendingButton disabled={disabled} pendingLabel="저장 중…">공개 정보 저장</PendingButton>
+            <Button type="button" variant="default" disabled={pending} onClick={() => setReviewing(false)}>계속 고치기</Button></div>
+        </section>}
         {disabled && <p className={s.meta}>검토용 합성 화면에서는 저장되지 않습니다.</p>}
       </form>
       <section aria-labelledby="seller-preview" className={s.sellerPreview}>
@@ -124,14 +148,28 @@ export function SellerSettingsView({ result, action }: { result: SellerSettingsR
         </div>
         <div className={s.previewFrame}>
           <h3 className={s.drawerSub}>사이트 하단</h3>
-          <SellerFooterLines values={previewValid} />
+          <div className={s.refundTabs} role="group" aria-label="미리보기 언어">{(['ko', 'en'] as const).map((item) => <Button key={item} type="button" size="compact-sm"
+            variant={language === item ? 'light' : 'default'} aria-pressed={language === item} onClick={() => setLanguage(item)}>{item === 'ko' ? '한국어 화면' : '영어 화면'}</Button>)}</div>
+          <div lang={language} data-footer-preview={language}><SellerFooterLines values={previewValid} locale={language} /></div>
         </div>
       </section>
     </div>
+    {result.history && result.history.length > 0 && <details data-seller-history><summary>변경 이력 {result.history.length}건</summary>
+      <div className={s.diffList}>{result.history.map((row) => <section key={row.revision} className={s.card}><h3>{exactKst(row.saved_at)}</h3>
+        <SellerDiff changed={row.changed} before={row.before} after={row.after} /></section>)}</div></details>}
     <p className={s.footnote}>
         {revision === 0 ? '아직 저장한 적이 없습니다 · ' : savedAt ? `마지막 저장 ${exactKst(savedAt)} · ` : '저장됨 (시각은 새로 고침하면 표시됩니다) · '}
       저장 기록은 감사 기록에 남지만, 감사 기록에는 바뀐 항목 이름만 저장하고 입력한 값은 저장하지 않습니다.
       다른 화면에서 먼저 저장했다면 덮어쓰지 않고 새로 고침을 안내합니다.
     </p>
   </div>;
+}
+
+/** Field by field, what was there and what replaces it. */
+function SellerDiff({ changed, before, after }: { changed: readonly SellerKey[]; before: Partial<SellerValues>; after: Partial<SellerValues> }) {
+  const shown = (value: string | null | undefined) => value ?? <span className={s.meta}>비어 있음</span>;
+  return <div className={s.scroll}><table className={s.table}>
+    <thead><tr><th scope="col">항목</th><th scope="col">바꾸기 전</th><th scope="col">바꾼 뒤</th></tr></thead>
+    <tbody>{changed.map((key) => <tr key={key}><th scope="row">{sellerFields[key].label.replace(' (선택)', '')}</th><td>{shown(before[key])}</td><td>{shown(after[key])}</td></tr>)}</tbody>
+  </table></div>;
 }

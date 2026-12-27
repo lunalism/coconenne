@@ -32,6 +32,7 @@ test('policies: every link leads to a page or clause that exists', () => {
       if (target.startsWith('https://')) continue;
       const [path, hash] = target.split('#');
       const other = path ? policySlugs.find((candidate) => `/${candidate}` === path) : slug;
+      if (path === '/account') continue; // Korean only, like My library
       if (!other) { assert.ok(isTranslatedPath(path), `${slug}: ${target}`); continue; }
       if (hash) assert.ok(policies[other][0].text[locale].clauses.some(({ id }) => id === hash), `${slug}: ${target}`);
     }
@@ -76,8 +77,12 @@ test('policies: wording that must hold', () => {
   assert.match(ko('refund'), /3영업일/);
   assert.match(ko('refund'), /받은 날부터 3개월 이내, 문제를 안 날 또는 알 수 있었던 날부터 30일 이내/);
   assert.match(ko('refund'), /이미 받은 기록이 있다는 이유만으로 거절하지 않습니다/);
-  assert.match(ko('privacy'), /지금은 자동으로 지우는 기능이 없습니다/);
-  assert.match(ko('terms'), /지금은 사이트 안에 탈퇴 버튼이 없어/);
+  assert.match(ko('refund'), /토요일과 일요일, 공휴일은 빼고 셉니다/);
+  assert.match(ko('refund'), /받은 것이 확인되기 전에 요청한 환불은 거절하지 않습니다/);
+  assert.match(ko('privacy'), /정해진 시각에 자동으로 지우지 않습니다/);
+  assert.match(ko('terms'), /\[계정 설정\]\(\/account\)에서 직접 탈퇴할 수 있습니다/);
+  assert.match(ko('terms'), /이미 받은 파일은 .* 계속 쓸 수 있습니다/);
+  assert.match(ko('license'), /개인 학습과 비영리 교육을 위해 자유롭게 인쇄하고 수업에 필요한 만큼 무료로 나누어 사용할 수 있습니다/);
   // Business details come from Studio, never from these files.
   for (const file of ['terms', 'privacy', 'refund', 'license']) assert.doesNotMatch(readFileSync(new URL(`../lib/policies/${file}.ts`, import.meta.url), 'utf8'), /\d{3}-\d{2}-\d{5}|@(?!supabase\.com|vercel\.com)[a-z]+\.|01\d-\d{3,4}-\d{4}/);
 });

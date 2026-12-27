@@ -3,8 +3,10 @@
 import { revalidatePath, updateTag } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { cleanLabel } from '@/lib/admin/labels';
-import { productsReturnUrl, studioBase, studioOrderPath, studioPath, studioPaymentAccountsPath, studioNoticesPath, studioSecurityPath, studioSellerPath, studioLanguagesPath } from '@/lib/admin/paths';
+import { productsReturnUrl, studioBase, studioOrderPath, studioPath, studioPaymentAccountsPath, studioNoticesPath, studioSecurityPath, studioSellerPath, studioLanguagesPath, studioHolidaysPath, studioPrivacyPath, studioReadinessPath } from '@/lib/admin/paths';
 import { languageChangeRequest, languageErrorCode, type LanguageChangeState } from '@/lib/admin/languages';
+import { finishClosure } from '@/lib/account/closure-server';
+import { isReadinessKey, readinessStates } from '@/lib/admin/readiness';
 import { requireAdmin } from '@/lib/auth/session';
 import { publicationTag } from '@/lib/i18n/publication';
 import { errorCode } from '@/lib/commerce/errors';
@@ -15,7 +17,7 @@ import {
   cleanNoticeBody, cleanNoticeNote, cleanNoticeTitle, isNoticeKind, noticeDraftErrors, noticeNoteError,
   type NoticeActivateState, type NoticeDraftState,
 } from '@/lib/commerce/notices';
-import { parseSeller, sellerFormInput, sellerKeys, type SellerKey, type SellerSaveState } from '@/lib/commerce/seller';
+import { firstSellerKeys, parseSeller, sellerFormInput, sellerKeys, type SellerKey, type SellerSaveState } from '@/lib/commerce/seller';
 import { verifyStoredAsset } from '@/lib/admin/assets';
 import { createServiceClient } from '@/lib/supabase/service';
 import { deliverTransferNotice } from '@/lib/notify/operator';
@@ -303,7 +305,12 @@ export async function saveSellerSettings(_previous: SellerSaveState, form: FormD
   if (!parsed.ok) return { status: 'invalid', values: parsed.values, errors: parsed.errors };
   const revision = Number(form.get('revision'));
   if (!Number.isInteger(revision) || revision < 0) return { status: 'error', values: parsed.values, code: 'CN_SELLER_FIELDS' };
-  const { data, error } = await supabase.rpc('studio_seller_settings_save', { p_values: parsed.values, p_revision: revision });
+  let { data, error } = await supabase.rpc('studio_seller_settings_save', { p_values: parsed.values, p_revision: revision });
+  // Before migration 18 the database knows only the first ten fields. Save those when nothing else was entered.
+  if (error && errorCode(error) === 'CN_SELLER_FIELDS' && sellerKeys.every((key) => firstSellerKeys.includes(key) || parsed.values[key] === null)) {
+    ({ data, error } = await supabase.rpc('studio_seller_settings_save', {
+      p_values: Object.fromEntries(firstSellerKeys.map((key) => [key, parsed.values[key]])), p_revision: revision }));
+  }
   if (error) return { status: 'error', values: parsed.values, code: errorCode(error) };
   const result = data as { revision: number; changed: string[] };
   const changed = result.changed.filter((key): key is SellerKey => (sellerKeys as readonly string[]).includes(key));
@@ -480,4 +487,94 @@ export async function refundAddNote(order: string, refund: string, form: FormDat
   const { error } = await supabase.rpc('studio_refund_note', { p_refund: refund, p_note: note });
   if (error) redirect(`${back}?error=${errorCode(error)}#refund`);
   refundDone(back, 'paid_refund_note');
+}
+
+/** Why an open request is not finished yet (internal). Empty text clears it; the deadline never moves. */
+export async function refundHold(order: string, refund: string, form: FormData) {
+  const back = refundBack(order);
+  const { supabase } = await requireAdmin(back);
+  if (!isUuid(refund)) redirect(`${back}?error=CN_REFUND_NOT_FOUND#refund`);
+  const reason = refundText(form.get('hold'), 500);
+  if (reason === 'invalid') redirect(`${back}?error=CN_REFUND_NOTE_INVALID#refund`);
+  const { error } = await supabase.rpc('studio_refund_hold', { p_refund: refund, p_reason: reason });
+  if (error) redirect(`${back}?error=${errorCode(error)}#refund`);
+  refundDone(back, 'paid_refund_hold');
+}
+
+/** A refund asked for by message after the customer's account was closed (they can no longer press the button). */
+export async function refundOpenClosed(order: string, form: FormData) {
+  const back = refundBack(order);
+  const { supabase } = await requireAdmin(back);
+  if (form.get('checked') !== 'on') redirect(`${back}?error=CN_CHECK_REQUIRED#refund`);
+  const at = transferInstant(form.get('received_at'));
+  if (at === null) redirect(`${back}?error=CN_RECEIVED_TIME_INVALID#refund`);
+  const note = refundText(form.get('note'), 500);
+  if (note === 'invalid') redirect(`${back}?error=CN_REFUND_NOTE_INVALID#refund`);
+  const { error } = await supabase.rpc('studio_refund_open_closed', { p_order: order, p_reason: String(form.get('reason') ?? ''), p_received_at: at, p_note: note });
+  if (error) redirect(`${back}?error=${errorCode(error)}#refund`);
+  refundDone(back, 'paid_refund_opened');
+}
+
+// Studio → 설정 → 영업일, 개인정보·탈퇴, 판매 준비 (migrations 19–21). Same gate as everything above. None of these deletes
+// personal data: the check only counts, and destruction has no function an operator session can call.
+const settingsDone = (path: string, error: unknown, saved: string): never => {
+  if (error) redirect(`${path}?error=${errorCode(error)}`);
+  revalidatePath(studioBase, 'layout');
+  redirect(`${path}?saved=${saved}`);
+};
+const field = (form: FormData, name: string) => String(form.get(name) ?? '').trim();
+const isDay = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value));
+
+export async function addHoliday(form: FormData) {
+  const { supabase } = await requireAdmin(studioHolidaysPath);
+  const day = field(form, 'day');
+  if (!isDay(day)) redirect(`${studioHolidaysPath}?error=CN_HOLIDAY_INVALID`);
+  const { error } = await supabase.rpc('studio_holiday_add', { p_day: day, p_name: field(form, 'name'), p_kind: field(form, 'kind') });
+  settingsDone(studioHolidaysPath, error, 'added');
+}
+export async function removeHoliday(day: string) {
+  const { supabase } = await requireAdmin(studioHolidaysPath);
+  if (!isDay(day)) redirect(`${studioHolidaysPath}?error=CN_HOLIDAY_INVALID`);
+  const { error } = await supabase.rpc('studio_holiday_remove', { p_day: day });
+  settingsDone(studioHolidaysPath, error, 'removed');
+}
+export async function confirmHolidayYear(year: number, form: FormData) {
+  const { supabase } = await requireAdmin(studioHolidaysPath);
+  if (form.get('checked') !== 'on') redirect(`${studioHolidaysPath}?error=CN_CHECK_REQUIRED`);
+  const { error } = await supabase.rpc('studio_holiday_year_confirm', { p_year: Number(year), p_source: field(form, 'source') });
+  settingsDone(studioHolidaysPath, error, 'confirmed');
+}
+
+export async function checkRetention() {
+  const { supabase } = await requireAdmin(studioPrivacyPath);
+  const { error } = await supabase.rpc('studio_retention_check');
+  settingsDone(studioPrivacyPath, error, 'checked');
+}
+export async function holdRetention(form: FormData) {
+  const { supabase } = await requireAdmin(studioPrivacyPath);
+  const { error } = await supabase.rpc('studio_retention_hold', { p_order_number: field(form, 'order'), p_reason: field(form, 'reason') });
+  settingsDone(studioPrivacyPath, error, 'held');
+}
+export async function releaseRetention(hold: string) {
+  const { supabase } = await requireAdmin(studioPrivacyPath);
+  if (!isUuid(hold)) redirect(`${studioPrivacyPath}?error=CN_HOLD_INVALID`);
+  const { error } = await supabase.rpc('studio_retention_release', { p_hold: hold });
+  settingsDone(studioPrivacyPath, error, 'released');
+}
+/** Retries the second step of a closure whose access already ended. Refused on Previews (finishClosure). */
+export async function finishClosureNow(closure: string) {
+  const { supabase } = await requireAdmin(studioPrivacyPath);
+  if (!isUuid(closure)) redirect(`${studioPrivacyPath}?error=CN_ACCOUNT_NOT_CLOSED`);
+  const { data, error } = await supabase.rpc('studio_closure_user', { p_closure: closure });
+  if (error || typeof data !== 'string') redirect(`${studioPrivacyPath}?error=${errorCode(error)}`);
+  if (!await finishClosure(data)) redirect(`${studioPrivacyPath}?error=CN_CLOSURE_REMOVE_FAILED`);
+  settingsDone(studioPrivacyPath, null, 'finished');
+}
+
+export async function setReadiness(key: string, form: FormData) {
+  const { supabase } = await requireAdmin(studioReadinessPath);
+  const state = field(form, 'state');
+  if (!isReadinessKey(key) || !(state in readinessStates)) redirect(`${studioReadinessPath}?error=CN_READINESS_INVALID`);
+  const { error } = await supabase.rpc('studio_readiness_set', { p_key: key, p_state: state, p_note: field(form, 'note') || null });
+  settingsDone(studioReadinessPath, error, 'updated');
 }

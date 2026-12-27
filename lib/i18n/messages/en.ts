@@ -8,6 +8,7 @@ export const en = {
     nav: { mellow: 'Mellow', projects: 'Projects', books: 'Books & Diaries', journal: 'Journal', about: 'About', library: 'My Library', studio: 'Studio' },
     login: 'Sign in',
     logout: 'Sign out',
+    accountSettings: 'Account settings',
     member: 'Member',
     accountMenu: 'Account menu: {name}',
     languages: 'Language',

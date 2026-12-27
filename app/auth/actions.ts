@@ -21,7 +21,8 @@ export async function signInWithGoogle(form: FormData) {
   (await cookies()).set(nextCookie, next, { ...authCookieOptions(), path: '/auth/callback', maxAge: 600 });
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider: 'google',
-    options: { redirectTo: new URL('/auth/callback', origin).toString() },
+    // Signing in again before closing an account: Google shows its account chooser instead of returning at once.
+    options: { redirectTo: new URL('/auth/callback', origin).toString(), ...(form.get('again') === '1' ? { queryParams: { prompt: 'select_account' } } : {}) },
   });
   if (error || !data.url || new URL(data.url).origin !== settings.url) redirect(login('error=oauth'));
   redirect(data.url);

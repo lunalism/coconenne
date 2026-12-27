@@ -3,6 +3,7 @@ import { connection } from 'next/server';
 import { LanguageFacts, Prose } from '@/components/catalog-bits';
 import { PolicyLinks } from '@/components/policy-links';
 import { FreePdfLink } from '@/components/free-pdf-link';
+import { FreeUseNote } from '@/components/free-use-note';
 import { Ko } from '@/components/ko-text';
 import { PreviewGallery } from '@/components/preview-gallery';
 import { StoreTabs } from '@/components/store-tabs';
@@ -94,6 +95,7 @@ export default async function FreeWorkbook() {
         {url ? <section className={s.card}><h2>무료로 받기</h2>
           <p className={s.meta}><Ko text="로그인 없이 바로 받을 수 있습니다." /></p>
           <div className={s.inline} style={{ marginTop: 16 }}><DownloadButton url={url} placement="top" label={download} /></div>
+          <FreeUseNote locale="ko" />
           <PolicyLinks locale="ko" show={['license']} />
         </section> : <section className={s.note} aria-labelledby="free-status"><h3 id="free-status">배포 준비 중</h3>
           <p><Ko text="파일 배포를 준비하고 있습니다. 준비가 끝나면 이 페이지에서 바로 받을 수 있습니다." /></p></section>}

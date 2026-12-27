@@ -376,7 +376,8 @@ body:has([data-portfolio]) .footer { margin-top: 0; }
 .segmented > a:first-child { border-radius: 5px 0 0 5px; }
 .segmented > a[aria-current="true"], .customRange > summary[aria-current="true"] { background: #e8ede1; color: var(--color-accent); font-weight: var(--weight-strong); }
 .segmented > a:hover, .customRange > summary:hover { background: var(--color-surface); }
-.customForm { position: absolute; z-index: 5; top: calc(100% + 6px); right: 0; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; padding: 12px; min-width: 18rem;
+/* Opens to the right, clear of the sidebar (in Safari the sidebar took the clicks). */
+.customForm { position: absolute; z-index: 5; top: calc(100% + 6px); left: 0; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; padding: 12px; min-width: 18rem;
   background: #fffefb; border: 1px solid var(--color-border); border-radius: 8px; box-shadow: 0 6px 18px rgba(40, 38, 30, 0.12); }
 .customForm label, .toolbarSelect { display: grid; gap: 2px; font-size: 0.75rem; color: var(--color-muted); }
 .customForm input, .toolbarSelect select { font: inherit; font-size: 0.8125rem; color: var(--color-text); padding: 4px 8px; border: 1px solid #cfd3c4; border-radius: 4px; background: #fffefb; min-height: 32px; }
@@ -639,7 +640,7 @@ th[aria-sort="ascending"] .sortLink, th[aria-sort="descending"] .sortLink { colo
 .amount { font-variant-numeric: tabular-nums; font-weight: var(--weight-strong); }
 .accountNumber { font-variant-numeric: tabular-nums; letter-spacing: 0.02em; font-weight: var(--weight-strong); }
 .choiceList { display: grid; gap: 10px; margin-top: 8px; }
-.agree { display: flex; gap: 8px; align-items: flex-start; line-height: 1.55; }
+.agree { display: flex; gap: 8px; align-items: flex-start; line-height: 1.55; word-break: keep-all; overflow-wrap: anywhere; }
 .agree input { margin-top: 0.3em; flex: none; }
 .copy { display: inline-flex; align-items: baseline; gap: 6px; }
 .copyButton { font: inherit; font-size: 0.8125rem; line-height: 1.2; padding: 3px 9px; border: 1px solid #b9bfae; border-radius: 4px; background: #fff; color: var(--color-text); cursor: pointer; }
@@ -1446,3 +1447,14 @@ a.swatchOption:hover .swatchDot { box-shadow: 0 0 0 2px #fffefb, 0 0 0 3px #9aa4
 .policyLinks a { display: inline-block; padding-block: 5px; text-decoration: underline; text-underline-offset: 3px; }
 .loginBlock .policyLinks { margin-top: 10px; }
 .loginBlock .policyLinks ul { justify-content: center; }
+
+/* Customer account pages and Studio → 판매 준비 (DEC-102, DEC-104). */
+.accountTabs { margin: 0 0 20px; }
+.refundOps select { min-height: 38px; padding: 6px 10px; border: 1px solid #b9bfae; border-radius: 6px; background: #fff; font: inherit; color: var(--color-text); max-width: 100%; }
+/* Before-and-after tables scroll inside their own column, so a narrow page never does. */
+.closeOrders { display: grid; gap: 14px; }
+.holdForm { display: grid; grid-template-columns: minmax(0, 14rem) minmax(0, 1fr) auto; gap: 12px; align-items: end; }
+@media (max-width: 767px) { .holdForm { grid-template-columns: minmax(0, 1fr); justify-items: start; } .holdForm > label { width: 100%; } }
+.diffList { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.readinessList > li { padding: 10px 0; border-bottom: 1px solid #e2e4dc; }
+.readinessHead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }

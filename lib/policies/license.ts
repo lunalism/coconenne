@@ -10,8 +10,9 @@ export const license: readonly PolicyVersion[] = [{
       summary: [
         '구매한 파일은 본인의 모든 기기에서 쓰고, 인쇄하고, 필기하고, 백업할 수 있습니다.',
         '구매한 파일을 가족이나 친구를 포함한 다른 사람에게 주거나 인터넷에 올릴 수 없습니다.',
-        '무료 교재를 소개할 때는 파일 대신 다운로드 페이지의 링크를 공유해 주세요.',
-        '학교, 학원, 회사에서 여러 사람이 쓰려면 먼저 문의해 주세요.',
+        '무료 교재는 개인 학습과 비영리 교육을 위해 자유롭게 인쇄하고 수업에 필요한 만큼 무료로 나누어 사용할 수 있습니다.',
+        '직접 쓰고 꾸민 화면이나 사진은 블로그와 SNS에 올려도 됩니다. 빈 양식 전체나 원본 파일은 올릴 수 없습니다.',
+        '구매한 상품을 여러 사람이 쓰거나, 무료 교재를 유료 수업에 쓰려면 먼저 문의해 주세요.',
       ],
       clauses: [
         { id: 'scope', title: '적용 범위', body: [
@@ -23,17 +24,32 @@ export const license: readonly PolicyVersion[] = [{
           ['본인이 쓸 인쇄', '가능', '가능'],
           ['필기와 개인용 편집', '가능', '가능'],
           ['개인 백업', '가능', '가능 (공개되지 않은 곳)'],
-          ['비영리 교육에서 사용', '가능', '먼저 문의'],
+          ['학교, 도서관, 비영리 모임에서 인쇄해 나누기', '가능 (무료로, 필요한 만큼)', '먼저 문의'],
+          ['학원과 유료 강의에서 사용', '먼저 문의', '먼저 문의'],
+          ['직접 쓰거나 꾸민 모습을 SNS와 블로그에 올리기', '가능', '가능'],
           ['다른 사람에게 파일 전달', '불가 (페이지 링크 공유는 가능)', '불가'],
           ['인터넷에 파일 올리기', '불가', '불가'],
           ['판매하거나 다른 상품으로 만들기', '불가', '불가'],
         ] }] },
         { id: 'free', title: '무료 교재', body: [
-          '개인 학습과 비영리 교육에 쓸 수 있고, 필요한 만큼 인쇄할 수 있습니다. 비영리 교육에서는 수업에 쓸 인쇄물을 나눠 줄 수 있습니다.',
+          '개인 학습과 비영리 교육을 위해 자유롭게 인쇄하고 수업에 필요한 만큼 무료로 나누어 사용할 수 있습니다. 따로 허락받지 않아도 됩니다.',
+          { label: '무료 교재 사용 예', head: ['이런 경우', '가능 여부'], rows: [
+            ['선생님이 30부를 인쇄해 반 학생들에게 나눠 주기', '가능'],
+            ['도서관, 공공기관, 복지관의 무료 프로그램에서 나눠 주기', '가능'],
+            ['돈을 받지 않는 스터디 모임에서 함께 쓰기', '가능'],
+            ['다 쓴 교재의 사진과 후기를 올리기', '가능'],
+            ['학원 수업, 유료 강의와 유료 모임에서 쓰기', '먼저 문의'],
+            ['인쇄물이나 파일을 팔기, 유료 상품에 넣기', '불가'],
+          ] },
           '다른 사람에게 소개할 때는 [무료 교재 페이지](/free-workbook)의 링크를 알려 주세요. 누구나 가입하지 않고 받을 수 있습니다.',
-          '원본 PDF를 다른 곳에 올리거나 파일로 나눠 주는 것, 판매하거나 유료 상품에 넣는 것은 허용하지 않습니다.'] },
+          '원본 PDF를 다른 곳에 다시 올리거나 파일로 나눠 주는 것, 저작권과 출처 표시를 지우는 것, 고친 파일을 자신이 만든 것처럼 배포하는 것은 허용하지 않습니다.'] },
         { id: 'paid', title: '구매한 교재와 다이어리', body: ['구매한 분은 다음과 같이 쓸 수 있습니다.', { list: [
           '본인의 휴대전화, 태블릿, 컴퓨터에서 사용. 기기 수는 제한하지 않습니다.', '본인이 쓸 인쇄. 여러 번 인쇄해도 됩니다.', '손글씨, 사진, 스티커를 넣거나 본인이 쓰기 편하게 고치기', '본인만 볼 수 있는 저장 공간이나 클라우드에 백업'] }] },
+        { id: 'sharing', title: 'SNS와 블로그에 올리기', body: ['구매한 교재와 다이어리를 쓰는 모습을 자유롭게 보여 주세요. 다음은 허락 없이 올려도 됩니다.', { list: [
+          '직접 쓴 손글씨 사진과 공부 인증 사진', '꾸민 다이어리 화면', '블로그와 SNS 후기', '유튜브와 브이로그에서 쓰는 과정을 보여 주는 장면'] },
+          '상품 이름이나 coconenne을 함께 적어 주시면 고맙지만 의무는 아닙니다.',
+          '다른 사람이 구매하지 않고도 쓸 수 있게 되는 게시물은 올릴 수 없습니다. 다음이 그런 경우입니다.', { list: [
+          '원본 PDF나 받을 수 있는 링크', '빈 양식 전체나 상품을 대신할 만큼 많은 페이지', '그대로 인쇄해 쓸 수 있는 고해상도 스캔', '양식만 뽑아낸 템플릿']}] },
         { id: 'not-allowed', title: '허용하지 않는 이용', body: ['구매한 파일로 다음 행위를 할 수 없습니다. 원본뿐 아니라 고친 파일, 일부 페이지, 아직 쓰지 않은 내지도 마찬가지입니다.', { list: [
           '가족, 친구를 포함한 다른 사람에게 파일이나 인쇄물을 주거나 함께 쓰는 행위. 공동구매한 뒤 파일을 나누는 것도 포함합니다.', '공개 클라우드, 카페, 메신저 대화방, SNS 등에 파일을 올리거나 받을 수 있는 링크를 공유하는 행위', '파일이나 인쇄물을 팔거나 빌려주거나 다시 배포하는 행위', '디자인이나 문구를 뽑아 다른 교재, 템플릿, 상품을 만드는 행위', '브랜드나 이용 안내를 지우고 자신이 만든 것처럼 표시하는 행위'] }] },
         { id: 'organizations', title: '학교, 학원, 회사', body: ['구매한 상품을 수업이나 업무에서 여러 사람이 쓰려면 별도의 허락이 필요합니다. 사용할 곳, 인원, 상품을 적어 문의해 주세요. 정해진 가격이나 조건은 없으며, 내용을 확인한 뒤 안내합니다.', { seller: 'contact' }] },
@@ -51,8 +67,9 @@ export const license: readonly PolicyVersion[] = [{
       summary: [
         'You can use files you buy on all of your own devices, and print, write on and back them up.',
         'You can’t give files you buy to other people, including family and friends, or put them online.',
-        'To recommend a free workbook, please share the link to its download page instead of the file.',
-        'For use by a group at a school, academy or company, contact us first.',
+        'You can freely print free workbooks for personal study and non-profit education, and hand out as many copies as your class needs at no charge.',
+        'You can post photos and screens of pages you’ve written on or decorated. You can’t post complete blank pages or the original file.',
+        'Contact us first if a group will use a product you bought, or if you’d like to use a free workbook in paid classes.',
       ],
       clauses: [
         { id: 'scope', title: 'What this covers', body: [
@@ -64,17 +81,32 @@ export const license: readonly PolicyVersion[] = [{
           ['Printing for yourself', 'Yes', 'Yes'],
           ['Writing on it and personal edits', 'Yes', 'Yes'],
           ['Personal backup', 'Yes', 'Yes (somewhere private)'],
-          ['Non-profit education', 'Yes', 'Ask first'],
+          ['Printing and handing out at schools, libraries and non-profit groups', 'Yes (free of charge, as many as needed)', 'Ask first'],
+          ['Commercial academies and paid classes', 'Ask first', 'Ask first'],
+          ['Posting pages you’ve written on or decorated on social media and blogs', 'Yes', 'Yes'],
           ['Giving the file to someone else', 'No (you can share the page link)', 'No'],
           ['Putting the file online', 'No', 'No'],
           ['Selling it or turning it into another product', 'No', 'No'],
         ] }] },
         { id: 'free', title: 'Free workbooks', body: [
-          'You can use them for personal study and non-profit education, and print as many copies as you need. In non-profit education, you can hand out printed copies for the class.',
+          'You can freely print them for personal study and non-profit education, and hand out as many copies as your class needs at no charge. You don’t need to ask.',
+          { label: 'Examples for free workbooks', head: ['Situation', 'Allowed?'], rows: [
+            ['A teacher prints 30 copies for their class', 'Yes'],
+            ['Handing out copies in a free program at a library, public body or community center', 'Yes'],
+            ['Using it together in a study group that charges nothing', 'Yes'],
+            ['Posting photos and a review of your finished workbook', 'Yes'],
+            ['Classes at a commercial academy, paid courses and paid groups', 'Ask first'],
+            ['Selling copies or the file, or including it in a paid product', 'No'],
+          ] },
           'To recommend one, share the link to the [free workbook page](/free-workbook). Anyone can download it there without signing up.',
-          'You can’t upload the original PDF elsewhere, pass it on as a file, sell it or include it in a paid product.'] },
+          'You can’t upload the original PDF elsewhere, pass it on as a file, remove the copyright or source notice, or distribute an edited version as your own.'] },
         { id: 'paid', title: 'Workbooks and diaries you buy', body: ['As the buyer, you can:', { list: [
           'use the file on your own phones, tablets and computers, with no limit on the number', 'print it for yourself, as many times as you like', 'add handwriting, photos and stickers, or adapt it for your own use', 'back it up to storage or a cloud that only you can see'] }] },
+        { id: 'sharing', title: 'Posting on social media and blogs', body: ['Please feel free to show how you use the workbooks and diaries you buy. You don’t need to ask before posting:', { list: [
+          'photos of your own handwriting and study progress', 'diary pages you’ve decorated', 'reviews on blogs and social media', 'scenes in videos and vlogs that show how you use it'] },
+          'It’s kind of you to mention the product or coconenne, but you don’t have to.',
+          'You can’t post anything that lets other people use the product without buying it, such as:', { list: [
+          'the original PDF or a link to download it', 'complete blank pages, or enough pages to replace the product', 'high-resolution scans that can be printed and used', 'templates extracted from it']}] },
         { id: 'not-allowed', title: 'What isn’t allowed', body: ['You can’t do the following with a file you’ve bought. This also goes for edited files, single pages and blank pages.', { list: [
           'Give the file or printed copies to other people, including family and friends, or share the use of it. That includes splitting a group purchase.', 'Upload the file to a public cloud, online community, group chat or social media, or share a link that lets others download it', 'Sell, rent out or redistribute the file or printed copies', 'Take the designs or text to make another workbook, template or product', 'Remove the brand or license notice and present the file as your own work'] }] },
         { id: 'organizations', title: 'Schools, academies and companies', body: ['If several people will use a product you buy in a class or at work, you need separate permission. Tell us where it will be used, by how many people, and which product. There’s no set price or standard terms; we’ll reply once we’ve looked at your request.', { seller: 'contact' }] },

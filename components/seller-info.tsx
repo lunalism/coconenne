@@ -1,4 +1,4 @@
-import { hasAnySeller, mailtoHref, sellerFields, telHref, type SellerKey, type SellerValues } from '@/lib/commerce/seller';
+import { hasAnySeller, internationalPhone, mailtoHref, sellerFields, sellerFor, telHref, type SellerKey, type SellerValues } from '@/lib/commerce/seller';
 import s from '@/app/site.module.css';
 
 // Presentational only (no data access): used by the public pages with saved values and by the Studio
@@ -7,7 +7,16 @@ import s from '@/app/site.module.css';
 
 const identity: SellerKey[] = ['business_name', 'representative', 'business_number', 'mail_order_number', 'registration_authority', 'address'];
 
-function Value({ field, values }: { field: SellerKey; values: SellerValues }) {
+// The seller's legal identification exists in Korean; English pages use English labels and the English values saved in Studio.
+const english: Partial<Record<SellerKey, string>> = {
+  business_name: 'Business name', representative: 'Representative', business_number: 'Business registration no.', mail_order_number: 'Mail-order business report no.',
+  registration_authority: 'Reported to', address: 'Address', support_phone: 'Phone', support_email: 'Email', support_hours: 'Support hours', closed_days: 'Closed',
+};
+const labelIn = (locale: string, key: SellerKey) => (locale === 'en' && english[key]) || sellerFields[key].publicLabel;
+/** The company that runs the servers this site is served from (displayed as the E-commerce Act's decree art. 11-4 asks). */
+const hosting = { ko: '호스팅 서비스 제공자 Vercel Inc.', en: 'Hosting provider Vercel Inc.' };
+
+function Value({ field, values, locale = 'ko' }: { field: SellerKey; values: SellerValues; locale?: string }) {
   const value = values[field];
   if (field === 'support_email') {
     const href = mailtoHref(value);
@@ -15,7 +24,7 @@ function Value({ field, values }: { field: SellerKey; values: SellerValues }) {
   }
   if (field === 'support_phone') {
     const href = telHref(value);
-    return href ? <a href={href}>{value}</a> : <>{value}</>;
+    return href ? <a href={href}>{locale === 'en' ? internationalPhone(value!) : value}</a> : <>{value}</>;
   }
   return <>{value}</>;
 }
@@ -24,21 +33,24 @@ function Value({ field, values }: { field: SellerKey; values: SellerValues }) {
  * Footer block: seller identification and support contacts that are set, one line each group. Nothing
  * set yet → an honest “판매자 정보 준비 중”. Unset fields are simply absent (never a placeholder value).
  */
-export function SellerFooterLines({ values }: { values: SellerValues }) {
+export function SellerFooterLines({ values: saved, locale = 'ko' }: { values: SellerValues; locale?: string }) {
+  const values = sellerFor(locale, saved);
   if (!hasAnySeller(values)) return <p className={s.sellerFooter} data-seller="empty">판매자 정보 준비 중</p>;
   // One text node per label and value (template strings), so the server HTML reads exactly as shown.
   const registered = values.mail_order_number
-    ? `${sellerFields.mail_order_number.publicLabel} ${values.mail_order_number}${values.registration_authority ? ` (${values.registration_authority})` : ''}`
-    : values.registration_authority ? `${sellerFields.registration_authority.publicLabel} ${values.registration_authority}` : null;
+    ? `${labelIn(locale, 'mail_order_number')} ${values.mail_order_number}${values.registration_authority ? ` (${values.registration_authority})` : ''}`
+    : values.registration_authority ? `${labelIn(locale, 'registration_authority')} ${values.registration_authority}` : null;
   const first = (['business_name', 'representative', 'business_number'] as const).filter((key) => values[key])
-    .map((key) => <span key={key}>{`${sellerFields[key].publicLabel} ${values[key]}`}</span>);
+    .map((key) => <span key={key}>{`${labelIn(locale, key)} ${values[key]}`}</span>);
   const contact = (['support_phone', 'support_email'] as const).filter((key) => values[key])
-    .map((key) => <span key={key}>{`${sellerFields[key].publicLabel} `}<Value field={key} values={values} /></span>);
+    .map((key) => <span key={key}>{`${labelIn(locale, key)} `}<Value field={key} values={values} locale={locale} /></span>);
   return <address className={s.sellerFooter} data-seller="set">
     {first.length > 0 && <p>{first}</p>}
     {registered && <p><span>{registered}</span></p>}
-    {values.address && <p><span>{`${sellerFields.address.publicLabel} ${values.address}`}</span></p>}
-    {(contact.length > 0 || values.support_hours) && <p>{contact}{values.support_hours && <span>{`${sellerFields.support_hours.publicLabel} ${values.support_hours}`}</span>}</p>}
+    {values.address && <p><span>{`${labelIn(locale, 'address')} ${values.address}`}</span></p>}
+    {(contact.length > 0 || values.support_hours) && <p>{contact}{(['support_hours', 'closed_days'] as const).filter((key) => values[key])
+      .map((key) => <span key={key}>{`${labelIn(locale, key)} ${values[key]}`}</span>)}</p>}
+    <p><span>{locale === 'en' ? hosting.en : hosting.ko}</span></p>
   </address>;
 }
 
@@ -48,7 +60,7 @@ export function SellerFooterLines({ values }: { values: SellerValues }) {
  * caller can fall back to its existing wording.
  */
 export function SupportContact({ values, confirmation = false, title = '문의' }: { values: SellerValues; confirmation?: boolean; title?: string }) {
-  const rows = (['support_email', 'support_phone', 'support_hours'] as const).filter((key) => values[key]);
+  const rows = (['support_email', 'support_phone', 'support_hours', 'closed_days'] as const).filter((key) => values[key]);
   const timing = confirmation && values.confirmation_timing;
   if (rows.length === 0 && !timing) return null;
   return <dl className={s.summary} aria-label={title}>

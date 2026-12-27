@@ -25,6 +25,9 @@ import { RefundPanel, RefundStats, RefundsView } from '@/components/studio-refun
 import { parseRefundDates } from '@/lib/admin/refunds';
 import { parseRefundFilter } from '@/lib/commerce/refunds';
 import { demoRefundDetail, demoRefundMetrics, demoRefunds } from '@/lib/demo/refund-fixtures';
+import { HolidaysView, PrivacyView, ReadinessView } from '@/components/studio-compliance';
+import { demoHolidays } from '@/lib/demo/business-days';
+import { demoClosures, demoReadiness, demoRetention } from '@/lib/demo/compliance-fixtures';
 import s from '@/app/site.module.css';
 
 export const metadata = { title: '운영 화면 검토 (합성 데이터)', robots: { index: false, follow: false } };
@@ -46,7 +49,7 @@ export default async function DemoStudio({ params, searchParams }: {
   const base = `/demo/studio/${scenario}`;
   // Two-level pages: settings (security, payment accounts) and product registration (single, bulk).
   const pair = section.length === 2 ? `${section[0]}/${section[1]}` : '';
-  const nested: Record<string, string> = { 'settings/security': '보안 설정', 'settings/payment-accounts': '입금 계좌', 'settings/categories': '상품 분류', 'settings/seller': '판매자·고객지원', 'settings/notices': '구매·다운로드 안내', 'settings/languages': '언어 관리', 'products/new': '상품 등록', 'products/bulk': '여러 상품 등록' };
+  const nested: Record<string, string> = { 'settings/security': '보안 설정', 'settings/payment-accounts': '입금 계좌', 'settings/categories': '상품 분류', 'settings/seller': '판매자·고객지원', 'settings/notices': '구매·다운로드 안내', 'settings/languages': '언어 관리', 'settings/holidays': '영업일', 'settings/privacy': '개인정보·탈퇴', 'settings/readiness': '판매 준비', 'products/new': '상품 등록', 'products/bulk': '여러 상품 등록' };
   const settings = pair === 'settings/security';
   // products/<slug>: the product list with that product's drawer open (same URL pattern as /studio, DEC-072).
   const editSlug = section.length === 2 && section[0] === 'products' && !(pair in nested) && isEditSlug(section[1]) ? section[1] : '';
@@ -90,6 +93,17 @@ export default async function DemoStudio({ params, searchParams }: {
   if (active.key === 'settings/payment-accounts') body = <PaymentAccountsView result={fixture.accounts} />;
   if (active.key === 'settings/seller') body = <SellerSettingsView result={fixture.seller} />;
   if (active.key === 'settings/notices') body = <NoticesView result={fixture.notices} />;
+  // Refund calendar, retention and readiness (migrations 19–21): synthetic, and read-only like everything here.
+  const missing = { ok: false as const, code: 'PGRST202' };
+  const populated = scenario === 'populated';
+  if (active.key === 'settings/holidays') body = <HolidaysView result={scenario === 'error' ? missing : { ok: true, data: demoHolidays() }} />;
+  if (active.key === 'settings/privacy') body = <PrivacyView retention={scenario === 'error' ? missing : { ok: true, data: demoRetention(populated, now) }}
+    closures={scenario === 'error' ? missing : { ok: true, data: demoClosures(populated, now) }} />;
+  if (active.key === 'settings/readiness') {
+    const metrics = demoRefundMetrics(scenario as Scenario, range, now);
+    body = <ReadinessView result={scenario === 'error' ? missing : { ok: true, data: demoReadiness(populated, now, base,
+      fixture.seller.ok ? fixture.seller.values : null, metrics.ok ? metrics.metrics : null) }} />;
+  }
   // Storefront languages (migration 17): populated = English public, changed by a synthetic operator; empty = Korean only.
   if (active.key === 'settings/languages') body = <LanguagesView result={scenario === 'error' ? { ok: false, code: 'PGRST202' } : { ok: true, rows: languageRows([
     { locale: 'ko', published: true, revision: 0, updated_at: '2026-12-16T00:00:00Z', updated_by: null },

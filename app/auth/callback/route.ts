@@ -4,6 +4,7 @@ import { seeOther } from '@/lib/auth/http';
 import { localeOfPath, localePath } from '@/lib/i18n/config';
 import { servedLocalesNow } from '@/lib/i18n/publication';
 import { nextCookie, safeNextPath } from '@/lib/auth/policy';
+import { finishClosure } from '@/lib/account/closure-server';
 import { verifiedViewer } from '@/lib/auth/session';
 import { siteOrigin } from '@/lib/supabase/config';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
@@ -29,9 +30,18 @@ export async function GET(request: NextRequest) {
   if (!code || params.has('error')) return seeOther(login(`error=oauth&next=${encodeURIComponent(next)}`));
   const { error } = await supabase.auth.exchangeCodeForSession(code);
   if (error) return seeOther(login(`error=exchange&next=${encodeURIComponent(next)}`));
-  if (!await verifiedViewer(supabase)) {
+  const viewer = await verifiedViewer(supabase);
+  if (!viewer) {
     await supabase.auth.signOut({ scope: 'local' });
     return seeOther(login('error=google_only'));
+  }
+  // A closed account whose sign-in details were not removed yet: finish that instead of signing in. The next sign-in then
+  // starts a new, empty account. Before migration 19 the function does not exist and nobody can be closed.
+  const { data: closure } = await supabase.rpc('account_closure_state');
+  if (closure === 'access_ended' || closure === 'completed') {
+    const done = await finishClosure(viewer.id);
+    await supabase.auth.signOut({ scope: 'local' });
+    return seeOther(`/account/closed?state=${done ? 'again' : 'pending'}`);
   }
   return seeOther(next);
 }

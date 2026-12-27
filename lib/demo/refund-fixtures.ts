@@ -9,10 +9,14 @@
 import type { RefundMetrics } from '../admin/metrics.ts';
 import type { RefundDates, RefundDetail, RefundList, RefundListRow } from '../admin/refunds.ts';
 import type { StudioRange } from '../admin/range.ts';
-import { activeRefundStates, type RefundListState } from '../commerce/refunds.ts';
+import { activeRefundStates, refundDueStates, type RefundListState } from '../commerce/refunds.ts';
+import { deadlineOf, demoHolidays, dueCounts, inDueState } from './business-days.ts';
 import { refundFixtureData, type Scenario } from './studio-fixtures.ts';
 
+const holidays = demoHolidays();
 const kstDay = (at: string) => new Date(Date.parse(at) + 9 * 3600_000).toISOString().slice(0, 10);
+
+const inDue: readonly string[] = refundDueStates;
 
 /** Every synthetic request as a Studio list row, newest first. */
 export function demoRefundRows(scenario: Scenario, now = new Date()): RefundListRow[] {
@@ -21,7 +25,9 @@ export function demoRefundRows(scenario: Scenario, now = new Date()): RefundList
     const order = orders.find((o) => o.id === r.order_id)!;
     const tries = attempts.filter((a) => a.order_id === order.id);
     const receipts = tries.filter((a) => a.state === 'receipt_verified').map((a) => a.received_at!).sort();
+    const deadline = deadlineOf(r, now, holidays);
     return {
+      origin: 'customer', hold_reason: null, deadline, needs_check: activeRefundStates.includes(r.state) && (deadline.conditional || !deadline.certain),
       id: r.id, order_id: order.id, order_number: order.order_number, title: order.title_snapshot, colour: null, order_status: order.status,
       customer: order.customer, amount_krw: order.price_krw, paid_amount_krw: order.price_krw, reason: r.reason, customer_note: r.customer_note, state: r.state,
       requested_at: r.requested_at, review_started_at: r.review_started_at, approved_at: r.approved_at, rejected_at: r.rejected_at,
@@ -35,14 +41,14 @@ export function demoRefundRows(scenario: Scenario, now = new Date()): RefundList
 export function demoRefunds(scenario: Scenario, state: RefundListState, search: string, dates: RefundDates, now = new Date()): RefundList {
   if (scenario === 'error') return { ok: false, code: 'CN_TEST_ONLY_ERROR' };
   const all = demoRefundRows(scenario, now);
-  const counts = { requested: 0, reviewing: 0, approved: 0, rejected: 0, completed: 0, all: all.length };
+  const counts = { requested: 0, reviewing: 0, approved: 0, rejected: 0, completed: 0, all: all.length, ...dueCounts(all) };
   for (const row of all) counts[row.state] += 1;
   const q = search.toLowerCase();
-  const picked = all.filter((row) => (state === 'all' || (state === 'open' ? activeRefundStates.includes(row.state) : row.state === state))
+  const picked = all.filter((row) => (state === 'all' || (state === 'open' ? activeRefundStates.includes(row.state) : row.state === state || inDueState(row, state)))
     && (!q || [row.order_number, row.customer.name ?? '', row.customer.email ?? ''].some((v) => v.toLowerCase().includes(q)))
     && (!dates || (kstDay(row.requested_at) >= dates.from && kstDay(row.requested_at) <= dates.to)));
-  // Open requests oldest first (the work queue), the other tabs newest first, as studio_refunds.
-  if (state === 'open') picked.reverse();
+  // Open requests by deadline (the work queue), the other tabs newest first, as studio_refunds.
+  if (state === 'open' || inDue.includes(state)) picked.sort((a, b) => a.deadline!.due_on.localeCompare(b.deadline!.due_on) || a.requested_at.localeCompare(b.requested_at));
   return { ok: true, total: picked.length, counts, rows: picked };
 }
 
@@ -58,6 +64,7 @@ export function demoRefundMetrics(scenario: Scenario, range: Pick<StudioRange, '
     approved_waiting: approved.length, approved_oldest: approved.map((r) => r.approved_at!).sort()[0] ?? null,
     completed_count: completed.length, completed_amount_krw: completed.reduce((sum, r) => sum + r.amount_krw, 0),
     rejected_count: rows.filter((r) => r.state === 'rejected' && inRange(r.rejected_at)).length,
+    ...dueCounts(rows), calendar_ready: true,
   } };
 }
 
@@ -81,7 +88,7 @@ export function demoRefundDetail(row: RefundListRow, scenario: Scenario = 'popul
       requested_at: r.requested_at, review_started_at: r.review_started_at, approved_at: r.approved_at, rejected_at: r.rejected_at,
       rejection_reason: r.rejection_reason, completed_at: r.completed_at, migrated: false,
       settlement: r.completed_at ? { amount_krw: row.amount_krw, transferred_at: r.completed_at, evidence_ref: 'SYNTHETIC-TRANSFER-REF', recorded_at: r.completed_at } : null,
-      notes: [],
+      notes: [], origin: 'customer' as const, hold_reason: null, deadline: deadlineOf(r, now, holidays),
     })),
   };
 }

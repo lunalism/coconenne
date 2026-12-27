@@ -13,7 +13,7 @@ export const privacy: readonly PolicyVersion[] = [{
         '가입할 때 Google에서 이름과 이메일 주소를 받습니다. 비밀번호, 전화번호, 주소, 카드 정보는 받지 않습니다.',
         '주문하면 주문, 입금자명, 다운로드 기록이 남습니다. 거래 기록은 법령에 따라 5년 동안 보관합니다.',
         '광고 쿠키와 방문 분석 도구를 사용하지 않으며, 개인정보를 팔지 않습니다.',
-        '내 정보를 보거나 고치거나 지우고 싶으면 문의처로 요청해 주세요. 10일 안에 답합니다.',
+        '계정 설정에서 직접 탈퇴할 수 있습니다. 그 밖에 내 정보를 보거나 고치거나 지우고 싶으면 문의처로 요청해 주세요. 10일 안에 답합니다.',
       ],
       clauses: [
         { id: 'purposes', title: '처리 목적과 항목', body: [
@@ -32,21 +32,23 @@ export const privacy: readonly PolicyVersion[] = [{
         { id: 'google', title: 'Google 로그인 정보', body: [
           '로그인하면 Google이 이름, 이메일 주소와 확인 여부, 계정 식별자, 프로필 사진 주소를 보냅니다. coconenne은 이 정보를 회원 확인과 내 서재 제공에만 씁니다.',
           '프로필 사진은 화면이나 서비스에 쓰지 않습니다. 다만 사진 주소는 로그인 서비스를 맡은 Supabase의 계정 정보와 로그인 쿠키에 함께 저장됩니다.',
-          'Google 비밀번호는 coconenne에 전달되지 않습니다. 연결은 Google 계정의 보안 설정에서 언제든지 끊을 수 있으며, 연결을 끊어도 이미 저장된 회원 정보가 바로 지워지지는 않습니다. 지우려면 [탈퇴를 요청](#rights)해 주세요.'] },
+          'Google 비밀번호는 coconenne에 전달되지 않습니다. 연결은 Google 계정의 보안 설정에서 언제든지 끊을 수 있으며, 연결을 끊어도 이미 저장된 회원 정보가 바로 지워지지는 않습니다. 지우려면 [계정 설정](/account)에서 탈퇴해 주세요.'] },
         { id: 'retention', title: '보유 기간', body: [
           '목적을 이루면 지체 없이 지웁니다. 법령이 보관하도록 정한 기록은 그 기간 동안 보관합니다.',
           { label: '보유 기간', head: ['정보', '기간', '근거'], rows: [
             ['회원 정보', '탈퇴할 때까지', '이용계약'],
+            ['거래 기록이 있는 탈퇴 회원의 이름과 이메일 주소', '마지막 거래 기록의 보관 기간이 끝날 때까지', '전자상거래법 제6조'],
+            ['입금하지 않고 취소된 주문의 입금자명', '확인 중: 취소된 날부터 1년(예정)', '문의와 오입금 확인'],
             ['계약, 청약철회, 환불 기록', '5년', '전자상거래법 시행령 제6조'],
             ['대금 결제와 상품 제공 기록(입금 확인, 다운로드, 안내 확인 기록)', '5년', '전자상거래법 시행령 제6조'],
             ['소비자 불만과 분쟁 처리 기록', '3년', '전자상거래법 시행령 제6조'],
             ['로그인 세션', '로그아웃하거나 만료될 때까지', '이용계약'],
             ['호스팅·데이터베이스 업체의 접속 기록', '확인 중: 이용 중인 요금제의 보관 기간', '안전한 운영'],
           ] },
-          '구매한 적이 있는 회원이 탈퇴하면, 거래 기록과 그 거래의 당사자를 확인하는 데 필요한 정보만 위 기간 동안 보관합니다.'] },
+          '구매한 적이 있는 회원이 탈퇴하면, 거래 기록과 그 거래의 당사자를 확인하는 데 필요한 이름과 이메일 주소만 위 기간 동안 보관합니다. 구매한 적이 없으면 이름과 이메일 주소를 보관하지 않습니다.'] },
         { id: 'destruction', title: '파기 절차와 방법', body: [
-          '보유 기간이 끝난 정보는 운영자가 확인해 되살릴 수 없는 방법으로 데이터베이스에서 지웁니다. 지금은 자동으로 지우는 기능이 없습니다.',
-          '법령에 따라 보관하는 정보는 다른 회원 정보와 나누어 관리하고, 보관 목적으로만 씁니다.'] },
+          '보유 기간이 끝난 정보는 운영자가 점검해 데이터베이스에서 지웁니다. 지금은 정해진 시각에 자동으로 지우지 않습니다.',
+          '탈퇴하면 로그인 정보를 지우고, 법령에 따라 보관하는 이름과 이메일 주소는 다른 회원 정보와 나누어 저장해 보관 목적으로만 씁니다.'] },
         { id: 'third-party', title: '제3자 제공', body: [
           '개인정보를 다른 회사나 사람에게 팔거나 제공하지 않습니다. 법령에 따라 수사기관 등이 적법한 절차로 요구하는 경우는 예외입니다.'] },
         { id: 'processors', title: '처리 위탁', body: [
@@ -66,7 +68,7 @@ export const privacy: readonly PolicyVersion[] = [{
             ['Telegram Messenger Inc.', '확인 중', '주문번호, 상품명, 주문 금액', '‘입금했습니다’를 누를 때 네트워크로 전송', '운영자 알림. 기간은 확인 중'],
             ['Microsoft', '확인 중', '이메일 주소와 문의 내용', '이메일로 문의할 때', '문의 답변. 답변을 마친 뒤 3년'],
           ] },
-          '이전을 원하지 않으면 로그인과 주문을 하지 않거나 [탈퇴를 요청](#rights)할 수 있습니다. 이 업체들 없이는 사이트를 운영할 수 없어, 이전을 거부하면 회원 서비스와 주문을 이용할 수 없습니다.'] },
+          '이전을 원하지 않으면 로그인과 주문을 하지 않거나 [계정 설정](/account)에서 탈퇴할 수 있습니다. 이 업체들 없이는 사이트를 운영할 수 없어, 이전을 거부하면 회원 서비스와 주문을 이용할 수 없습니다.'] },
         { id: 'external', title: '글꼴을 제공하는 외부 서버', body: [
           '글자를 표시하려고 이용자의 브라우저가 글꼴 파일을 외부 서버에서 직접 받습니다. 이때 IP 주소와 브라우저 정보가 해당 서버에 전달됩니다. coconenne은 이 정보를 받거나 보관하지 않습니다.',
           { list: ['jsDelivr (cdn.jsdelivr.net): 한국어·영어 글꼴', 'Google Fonts (fonts.googleapis.com, fonts.gstatic.com): 일본어 글꼴. 언어 선택 메뉴가 있는 화면에서도 받습니다.'] },
@@ -84,13 +86,13 @@ export const privacy: readonly PolicyVersion[] = [{
           '모든 통신을 HTTPS로 암호화합니다.', '로그인 쿠키는 브라우저 스크립트가 읽을 수 없게 저장합니다.', '회원은 자신의 주문만 볼 수 있도록 데이터베이스에서 접근을 제한합니다.',
           '운영 화면은 지정된 운영자만 두 단계 인증을 거쳐 이용하며, 주요 작업을 기록합니다.', '유료 파일은 공개되지 않은 저장소에 두고, 잠시만 쓸 수 있는 주소로 제공합니다.'] }] },
         { id: 'rights', title: '이용자의 권리와 행사 방법', body: [
-          '이용자는 언제든지 자신의 개인정보를 보거나, 고치거나, 지우거나, 처리를 멈추도록 요구하고, 회원에서 탈퇴할 수 있습니다. 주문과 다운로드 내역은 내 서재에서 바로 볼 수 있습니다.',
+          '이용자는 언제든지 자신의 개인정보를 보거나, 고치거나, 지우거나, 처리를 멈추도록 요구하고, 회원에서 탈퇴할 수 있습니다. 주문과 다운로드 내역은 내 서재에서 바로 볼 수 있고, 탈퇴는 [계정 설정](/account)에서 직접 할 수 있습니다.',
           '그 밖의 요청은 가입한 이메일 주소로 아래 문의처에 보내 주세요. 본인임을 확인하고 요청받은 날부터 10일 안에 처리 결과나 처리하지 못하는 이유를 알립니다. 대리인이 요청할 때는 위임받은 사실을 확인합니다.',
           { seller: 'contact' },
           '법령에 따라 보관해야 하는 거래 기록은 요청하더라도 그 기간에는 지울 수 없습니다.',
           '개인정보만으로 자동화된 결정을 내리지 않습니다.'] },
         { id: 'children', title: '만 14세 미만 아동', body: ['만 14세 미만 아동을 대상으로 한 서비스가 아니며, 가입할 때 나이를 따로 확인하지 않습니다. 만 14세 미만 아동의 정보가 저장된 것을 알게 되면 법정대리인에게 확인한 뒤 지우는 등 필요한 조치를 합니다. 법정대리인은 아동의 개인정보에 대해 위와 같은 권리를 행사할 수 있습니다.'] },
-        { id: 'officer', title: '개인정보 보호책임자', body: ['개인정보 보호책임자는 사업자의 대표자입니다. 개인정보에 관한 문의와 불만은 아래로 보내 주세요.', { seller: 'identity' }, { seller: 'contact' }] },
+        { id: 'officer', title: '개인정보 보호책임자', body: ['개인정보 보호책임자는 사업자의 대표자입니다. 개인정보에 관한 문의와 불만은 아래로 보내 주세요.', { seller: 'privacy' }] },
         { id: 'remedies', title: '권익침해 구제', body: ['개인정보 침해에 대한 상담이나 분쟁 조정이 필요하면 아래 기관에 문의할 수 있습니다.', { list: [
           '개인정보침해신고센터: 국번 없이 118, [privacy.kisa.or.kr](https://privacy.kisa.or.kr)', '개인정보분쟁조정위원회: 1833-6972, [kopico.go.kr](https://www.kopico.go.kr)'] }] },
         { id: 'changes', title: '변경과 시행일', body: ['이 방침을 바꿀 때는 시행일과 바뀐 내용을 시행 7일 전부터 사이트에 알립니다. 이용자의 권리에 중요한 변경은 30일 전부터 알립니다. 시행일과 변경 이력은 이 페이지 끝에 적습니다.'] },
@@ -103,7 +105,7 @@ export const privacy: readonly PolicyVersion[] = [{
         'When you sign up, we receive your name and email address from Google. We don’t collect passwords, phone numbers, postal addresses or card details.',
         'Orders leave a record of the order, the payer’s name and your downloads. Korean law requires us to keep transaction records for 5 years.',
         'We don’t use advertising cookies or visitor analytics, and we don’t sell personal data.',
-        'To see, correct or delete your data, write to our support contact. We’ll answer within 10 days.',
+        'You can close your account yourself in Account settings. To see, correct or delete other data, write to our support contact. We’ll answer within 10 days.',
       ],
       clauses: [
         { id: 'purposes', title: 'What we process and why', body: [
@@ -122,21 +124,23 @@ export const privacy: readonly PolicyVersion[] = [{
         { id: 'google', title: 'Data from Google sign-in', body: [
           'When you sign in, Google sends your name, your email address and whether it’s verified, your account ID and the address of your profile photo. We use this only to identify you and provide My library.',
           'We don’t use or show your profile photo. Its address is still stored in your account record at Supabase, which runs our sign-in, and in the sign-in cookie.',
-          'We never receive your Google password. You can disconnect coconenne in your Google account’s security settings at any time. That doesn’t delete the member data we already hold; to delete it, [ask us to close your account](#rights).'] },
+          'We never receive your Google password. You can disconnect coconenne in your Google account’s security settings at any time. That doesn’t delete the member data we already hold; to delete it, close your account in [Account settings](/account).'] },
         { id: 'retention', title: 'How long we keep it', body: [
           'We delete data without delay once its purpose is met. Records the law tells us to keep are kept for the set period.',
           { label: 'Retention periods', head: ['Data', 'Period', 'Basis'], rows: [
             ['Member data', 'Until you close your account', 'Our contract'],
+            ['Name and email address of a former member with transaction records', 'Until the last transaction record’s period ends', 'Article 6, E-Commerce Act'],
+            ['Payer’s name on orders canceled without payment', 'To be confirmed: 1 year from cancellation (planned)', 'Answering questions, tracing mistaken payments'],
             ['Records of contracts, withdrawals and refunds', '5 years', 'Article 6, Enforcement Decree of Korea’s E-Commerce Act'],
             ['Records of payment and delivery (payment checks, downloads, notices confirmed)', '5 years', 'Same as above'],
             ['Records of complaints and disputes', '3 years', 'Same as above'],
             ['Sign-in sessions', 'Until you sign out or they expire', 'Our contract'],
             ['Access logs at our hosting and database providers', 'To be confirmed: the period set by our plan', 'Safe operation'],
           ] },
-          'If you’ve bought something and close your account, we keep only the transaction records and what’s needed to identify who made them, for the periods above.'] },
+          'If you’ve bought something and close your account, we keep only the transaction records, and the name and email address needed to identify who made them, for the periods above. If you’ve never bought anything, we don’t keep your name or email address.'] },
         { id: 'destruction', title: 'How we delete it', body: [
-          'When a period ends, the operator checks the data and deletes it from the database so that it can’t be recovered. There’s no automatic deletion yet.',
-          'Data kept because the law requires it is managed separately from other member data and used only for that purpose.'] },
+          'When a period ends, the operator checks the data and deletes it from the database. Nothing is deleted automatically on a schedule yet.',
+          'When you close your account, we delete your sign-in details. A name and email address kept because the law requires it are stored apart from other member data and used only for that purpose.'] },
         { id: 'third-party', title: 'Sharing with others', body: ['We don’t sell or give personal data to other companies or people, except where the law requires it, such as a lawful request from an investigating authority.'] },
         { id: 'processors', title: 'Companies that process data for us', body: [
           'These companies process personal data on our behalf so that we can run the service.',
@@ -155,7 +159,7 @@ export const privacy: readonly PolicyVersion[] = [{
             ['Telegram Messenger Inc.', 'To be confirmed', 'Order number, product name, order amount', 'Over the network when you press “I’ve paid”', 'Notice to the operator. Period to be confirmed'],
             ['Microsoft', 'To be confirmed', 'Email address and message', 'When you email us', 'Answering you. 3 years after we’ve answered'],
           ] },
-          'If you don’t want these transfers, you can choose not to sign in or order, or [ask us to close your account](#rights). We can’t run the site without these companies, so membership and ordering aren’t available if you refuse.'] },
+          'If you don’t want these transfers, you can choose not to sign in or order, or close your account in [Account settings](/account). We can’t run the site without these companies, so membership and ordering aren’t available if you refuse.'] },
         { id: 'external', title: 'Outside servers that provide fonts', body: [
           'To display text, your browser downloads font files directly from outside servers, which receive your IP address and browser details. We don’t receive or keep that data.',
           { list: ['jsDelivr (cdn.jsdelivr.net): Korean and English typeface', 'Google Fonts (fonts.googleapis.com, fonts.gstatic.com): Japanese typeface, also loaded on pages with the language menu'] },
@@ -173,13 +177,13 @@ export const privacy: readonly PolicyVersion[] = [{
           'All traffic is encrypted with HTTPS.', 'Sign-in cookies can’t be read by scripts in the browser.', 'The database lets members see only their own orders.',
           'Only the designated operator can use the admin pages, with two-step verification, and important actions are logged.', 'Paid files are kept in private storage and delivered through addresses that work only briefly.'] }] },
         { id: 'rights', title: 'Your rights and how to use them', body: [
-          'At any time you can ask to see, correct or delete your personal data, ask us to stop processing it, or close your account. Your orders and downloads are always visible in My library.',
+          'At any time you can ask to see, correct or delete your personal data, ask us to stop processing it, or close your account. Your orders and downloads are always visible in My library, and you can close your account yourself in [Account settings](/account).',
           'For anything else, email the contact below from the address you signed up with. We’ll confirm it’s you and, within 10 days, tell you what we’ve done or why we can’t. If someone asks on your behalf, we’ll check that you authorized them.',
           { seller: 'contact' },
           'We can’t delete transaction records while the law requires us to keep them, even if you ask.',
           'We make no automated decisions based on personal data.'] },
         { id: 'children', title: 'Children under 14', body: ['The service isn’t aimed at children under 14, and we don’t check your age when you sign up. If we learn that we hold data about a child under 14, we’ll check with a parent or guardian and delete it or take other steps as needed. A parent or guardian can use the rights above for the child.'] },
-        { id: 'officer', title: 'Privacy officer', body: ['The representative of the business is the privacy officer. Send privacy questions and complaints here:', { seller: 'identity' }, { seller: 'contact' }] },
+        { id: 'officer', title: 'Privacy officer', body: ['The representative of the business is the privacy officer. Send privacy questions and complaints here:', { seller: 'privacy' }] },
         { id: 'remedies', title: 'Outside help', body: ['For advice or mediation about a privacy problem in Korea, you can contact:', { list: [
           'Personal Information Infringement Report Center: 118 (in Korea), [privacy.kisa.or.kr](https://privacy.kisa.or.kr)', 'Personal Information Dispute Mediation Committee: 1833-6972, [kopico.go.kr](https://www.kopico.go.kr)'] }] },
         { id: 'changes', title: 'Changes and effective date', body: ['When we change this policy, we’ll post what changes and when on the site at least 7 days ahead, or 30 days ahead if it matters to your rights. The effective date and past changes are at the end of this page.'] },

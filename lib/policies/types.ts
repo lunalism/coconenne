@@ -5,6 +5,8 @@ export type PolicySlug = (typeof policySlugs)[number];
 export const policyLocales = ['ko', 'en'] as const;
 export type PolicyLocale = (typeof policyLocales)[number];
 
+export type SellerPart = 'identity' | 'contact' | 'privacy';
+
 /**
  * One block of a clause. A string is a paragraph; `[label](/path)` inside any text is a link (site paths, https and #anchors).
  * `seller` prints the details saved in Studio → 판매자·고객지원, so no business detail is copied into these files.
@@ -14,7 +16,7 @@ export type Block =
   | { list: readonly string[] }
   | { steps: readonly string[] }
   | { head: readonly string[]; rows: readonly (readonly string[])[]; label: string }
-  | { seller: 'identity' | 'contact' };
+  | { seller: SellerPart };
 
 export type Clause = { id: string; title: string; body: readonly Block[] };
 export type PolicyText = { title: string; description: string; summary: readonly string[]; clauses: readonly Clause[] };

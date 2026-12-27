@@ -8,6 +8,7 @@ export const ja = {
     nav: { mellow: 'Mellow', projects: 'プロジェクト', books: '教材とダイアリー', journal: 'Journal', about: 'プロフィール', library: '本棚', studio: 'スタジオ' },
     login: 'ログイン',
     logout: 'ログアウト',
+    accountSettings: 'アカウント設定',
     member: '会員',
     accountMenu: 'アカウントメニュー：{name}',
     languages: '言語',

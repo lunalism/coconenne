@@ -1102,8 +1102,9 @@ test('DL-01: paid PDF larger than 4.5 MB goes browser -> signed Storage URL, nev
   await page.getByRole('button', { name: '교재 파일 받기' }).click();
   await expect(page.locator('main').getByRole('status')).toContainText('전체 파일을 수신했습니다', { timeout: 15_000 });
   const state = await (await fetch(`${mock}/__state`)).json();
-  // The header's per-page grant lookup (studio_access, display only) is not part of the download flow.
-  const calls = state.rpc.filter((call: { name: string }) => call.name !== 'studio_access');
+  // The header's per-page grant lookup (studio_access, display only) and the closed-account check at sign-in
+  // (account_closure_state, migration 19) are not part of the download flow.
+  const calls = state.rpc.filter((call: { name: string }) => !['studio_access', 'account_closure_state'].includes(call.name));
   expect(calls.map((call: { name: string }) => call.name)).toEqual(['issue_download', 'begin_download', 'finish_download']);
   expect(calls[0].args.p_consent_document).toBe('mock-download-v1');
   expect(calls[2].args.p_bytes).toBe(6 * 1024 * 1024);
@@ -4445,7 +4446,7 @@ test('SELLER-01: Studio 판매자·고객지원 — operator-only editor with pr
   // Synthetic details (TEST ONLY; not a real business, person, number or address).
   const typed = {
     business_name: '합성상점  코코', representative: '합성 대표자', business_number: '0000000001', mail_order_number: '제0000-합성-00001호',
-    registration_authority: '합성구청', address: '합성시 예시구 테스트로 1', support_phone: '020000000', support_email: 'help@example',
+    registration_authority: '합성구청', address: '합성시 예시구 테스트로 1', support_phone: '020000001', support_email: 'help@example',
     support_hours: '합성 응대 시간 문구', confirmation_timing: '합성 입금 확인 안내 문구',
   };
   const labels: Record<string, string> = {
@@ -4465,19 +4466,28 @@ test('SELLER-01: Studio 판매자·고객지원 — operator-only editor with pr
     expect([out.status(), out.headers().location]).toEqual([307, '/login?next=%2Fstudio%2Fsettings%2Fseller']);
 
     const { context, page } = await operatorPage(browser, app, '/studio/settings/seller');
+    const field = (key: string) => page.locator(`main form [name="${key}"]`); // “상호” is also part of “영문 상호”
+    const saveSeller = async () => {
+      await page.getByRole('button', { name: '변경 내용 확인' }).click();
+      await expect(page.getByRole('heading', { name: '저장하기 전에 확인해 주세요' })).toBeFocused();
+      await page.getByRole('button', { name: '공개 정보 저장' }).click();
+    };
     await page.goto('/studio/settings/seller');
     await expect(page.getByRole('navigation', { name: '설정 메뉴' }).getByRole('link', { name: '판매자·고객지원' })).toHaveAttribute('aria-current', 'page');
     await expect(page.locator('[data-missing]')).toContainText('상호, 대표자, 사업자등록번호');
-    await expect(page.getByText('공개', { exact: true })).toHaveCount(10); // every field is marked public
+    await expect(page.getByText('공개', { exact: true })).toHaveCount(17); // every field is marked public
     const scope = page.locator('[data-preview-state]');
     await expect(scope).toHaveAttribute('data-preview-state', 'empty');
     await expect(scope).toContainText('공개된 판매자 정보 없음');
     await expect(page.locator('main')).toContainText('아직 저장한 적이 없습니다');
-    for (const [key, value] of Object.entries(typed)) await page.getByLabel(labels[key]).fill(value);
+    for (const [key, value] of Object.entries(typed)) {
+      await expect(field(key)).toHaveAccessibleName(new RegExp(`^${labels[key].replace(/[()]/g, '\\$&')}`));
+      await field(key).fill(value);
+    }
     // The preview shows the draft as customers would see it, formatted; it is not public yet.
     const preview = page.getByRole('region', { name: /고객에게 보이는 모습/ });
     await expect(preview).toContainText('000-00-00001');
-    await expect(preview).toContainText('02-000-0000');
+    await expect(preview).toContainText('02-000-0001');
     await expect(preview).toContainText('합성상점 코코');
     await expect(preview).toContainText('형식을 확인할 항목은 미리보기에서 뺐습니다: 고객 문의 이메일');
     await expect(page.getByText(/저장하지 않은 변경 10개/)).toBeVisible();
@@ -4487,19 +4497,20 @@ test('SELLER-01: Studio 판매자·고객지원 — operator-only editor with pr
     // Invalid email: refused before any database call, values kept, the field marked; nothing public changes.
     await page.getByRole('button', { name: '공개 정보 저장' }).click();
     await expect(page.locator('main').getByRole('alert')).toContainText('형식을 확인할 항목이 있습니다: 고객 문의 이메일');
-    await expect(page.getByLabel(labels.support_email)).toHaveAttribute('aria-invalid', 'true');
-    await expect(page.getByLabel(labels.representative)).toHaveValue('합성 대표자');
+    await expect(field('support_email')).toHaveAttribute('aria-invalid', 'true');
+    await expect(field('representative')).toHaveValue('합성 대표자');
     expect((await mockState()).rpc.filter((call: { name: string }) => call.name === 'studio_seller_settings_save')).toHaveLength(0);
     expect(await publicFooter()).toContain('판매자 정보 준비 중');
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.screenshot({ path: info.outputPath('studio-seller-invalid-1440.png'), fullPage: true });
 
     // Valid save: pending, then success; inputs show the canonical values; the audit lists field names only.
-    await page.getByLabel(labels.support_email).fill('help@example.test');
-    await page.getByRole('button', { name: '공개 정보 저장' }).click();
+    await field('support_email').fill('help@example.test');
+    // A change that can be saved is shown before and after first (DEC-101); nothing is sent until it is confirmed.
+    await saveSeller();
     await expect(page.getByRole('status').filter({ hasText: '공개 정보를 저장했습니다' })).toBeVisible();
-    await expect(page.getByLabel(labels.business_number)).toHaveValue('000-00-00001');
-    await expect(page.getByLabel(labels.business_name)).toHaveValue('합성상점 코코');
+    await expect(field('business_number')).toHaveValue('000-00-00001');
+    await expect(field('business_name')).toHaveValue('합성상점 코코');
     await expect(page.getByText('저장된 내용과 같습니다')).toBeVisible();
     await expect(page.getByText('필수 공개 항목을 모두 입력했습니다.')).toBeVisible();
     // After the save the preview is what customers see now, not an unpublished draft.
@@ -4519,15 +4530,15 @@ test('SELLER-01: Studio 판매자·고객지원 — operator-only editor with pr
     await page.reload();
     await expect(page.locator('main')).toContainText(`마지막 저장 ${seoulText(stored)} ·`);
     await expect(scope).toHaveAttribute('data-preview-state', 'public');
-    await page.getByLabel(labels.support_hours).fill('합성 임시 수정');
+    await field('support_hours').fill('합성 임시 수정');
     await expect(scope).toHaveText('저장 전 미리보기 · 바뀐 1개 항목은 아직 공개되지 않음');
-    await page.getByLabel(labels.support_hours).fill(typed.support_hours ?? '');
+    await field('support_hours').fill(typed.support_hours ?? '');
     await expect(scope).toHaveAttribute('data-preview-state', 'public');
     const afterSave = await mockState();
     const auditRow = afterSave.audit.filter((row: { kind: string }) => row.kind === 'seller_settings_updated');
     expect(auditRow).toHaveLength(1);
     expect(auditRow[0].detail.fields).toHaveLength(10);
-    for (const value of ['합성상점', 'help@example.test', '000-00-00001', '02-000-0000', '테스트로']) expect(JSON.stringify(afterSave.audit)).not.toContain(value);
+    for (const value of ['합성상점', 'help@example.test', '000-00-00001', '02-000-0001', '테스트로']) expect(JSON.stringify(afterSave.audit)).not.toContain(value);
     // Saving touched nothing else: products, prices, notices.
     expect(afterSave.shop.shopProducts.map((p: { slug: string; status: string; price_krw: number }) => [p.slug, p.status, p.price_krw])).toEqual([['bimoji-monthly-01', 'published', 1500]]);
     expect(afterSave.shop.purchaseConsent).toBe(true);
@@ -4539,7 +4550,7 @@ test('SELLER-01: Studio 판매자·고객지원 — operator-only editor with pr
       expect(html).toContain(text);
     }
     expect(html).toContain('href="mailto:help@example.test"');
-    expect(html).toContain('href="tel:020000000"');
+    expect(html).toContain('href="tel:020000001"');
     expect(html).not.toContain('판매자 정보 준비 중');
     for (const viewport of [{ width: 1440, height: 900 }, { width: 360, height: 740 }]) {
       await page.setViewportSize(viewport);
@@ -4569,20 +4580,20 @@ test('SELLER-01: Studio 판매자·고객지원 — operator-only editor with pr
     // Stale form: another save happened elsewhere; this one is refused and the typed value kept.
     await page.goto('/studio/settings/seller');
     await control({ shop: { seller: { support_email: 'other@example.test' } } });
-    await page.getByLabel(labels.support_hours).fill('합성 응대 시간 변경');
-    await page.getByRole('button', { name: '공개 정보 저장' }).click();
+    await field('support_hours').fill('합성 응대 시간 변경');
+    await saveSeller();
     await expect(page.locator('main').getByRole('alert')).toContainText('다른 화면에서 판매자 정보가 저장되었습니다');
-    await expect(page.getByLabel(labels.support_hours)).toHaveValue('합성 응대 시간 변경');
+    await expect(field('support_hours')).toHaveValue('합성 응대 시간 변경');
     // Save failure (server error): an alert, nothing saved, the value kept.
     await page.reload();
     await control({ shop: { sellerFail: 'save' } });
-    await page.getByLabel(labels.support_hours).fill('');
-    await page.getByRole('button', { name: '공개 정보 저장' }).click();
+    await field('support_hours').fill('');
+    await saveSeller();
     await expect(page.locator('main').getByRole('alert')).toContainText('아무것도 저장되지 않았습니다');
     expect((await mockState()).shop.seller.values.support_hours).toBe('합성 응대 시간 문구');
     await control({ shop: { sellerFail: null } });
     // Clearing an optional field leaves it unset (not shown anywhere).
-    await page.getByRole('button', { name: '공개 정보 저장' }).click();
+    await saveSeller();
     await expect(page.getByRole('status').filter({ hasText: '바뀐 항목: 문의 응대 시간' })).toBeVisible();
     expect(await publicFooter()).not.toContain('문의 시간');
     // The order still has its payment snapshot and consent version; only the current contact changed.
@@ -4595,7 +4606,7 @@ test('SELLER-01: Studio 판매자·고객지원 — operator-only editor with pr
     // Studio at 360 px: one column, inputs full width, no horizontal overflow.
     await page.setViewportSize({ width: 360, height: 740 });
     await page.goto('/studio/settings/seller');
-    const widths = await Promise.all(['business_number', 'support_phone', 'business_name'].map(async (key) => (await page.getByLabel(labels[key]).boundingBox())!.width));
+    const widths = await Promise.all(['business_number', 'support_phone', 'business_name'].map(async (key) => (await field(key).boundingBox())!.width));
     expect(Math.max(...widths) - Math.min(...widths)).toBeLessThan(2);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
     await page.screenshot({ path: info.outputPath('studio-seller-360.png'), fullPage: true });

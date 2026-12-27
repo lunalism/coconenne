@@ -53,7 +53,8 @@ export type CustomerTotals = {
 
 /** How a missing name or email is shown: said plainly, never guessed from the other field. */
 export const identityText = (customer: Pick<DownloadCustomer, 'name' | 'email'>) => ({
-  name: customer.name ?? '이름 없음', email: customer.email ?? '이메일 없음', missingName: customer.name === null, missingEmail: customer.email === null,
+  // After an account is closed the sign-in address is a one-way code without '@' (never shown).
+  name: customer.name ?? '이름 없음', email: customer.email && !customer.email.includes('@') ? '탈퇴한 회원' : customer.email ?? '이메일 없음', missingName: customer.name === null, missingEmail: customer.email === null,
 });
 
 /** The scope line above the customer totals: every active filter, in words. */

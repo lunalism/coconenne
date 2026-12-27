@@ -1,7 +1,8 @@
 'use client';
 
 import { Avatar, Menu, UnstyledButton } from '@mantine/core';
-import { defaultLocale, type Locale } from '@/lib/i18n/config';
+import Link from 'next/link';
+import { defaultLocale, localePath, type Locale } from '@/lib/i18n/config';
 import { fill, messages } from '@/lib/i18n/messages';
 import s from '@/app/site.module.css';
 
@@ -27,6 +28,7 @@ export function AccountMenu({ name, email, locale = defaultLocale }: { name: str
         {email && <p className={s.accountEmail}>{email}</p>}
       </div>
       <Menu.Divider />
+      <Menu.Item component={Link} href={localePath(locale, '/account')}>{shell.accountSettings}</Menu.Item>
       <form method="post" action="/auth/logout">
         {locale !== defaultLocale && <input type="hidden" name="locale" value={locale} />}
         <Menu.Item component="button" type="submit">{shell.logout}</Menu.Item>

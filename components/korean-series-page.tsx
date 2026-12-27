@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { LanguageFacts, Prose } from '@/components/catalog-bits';
 import { PolicyLinks } from '@/components/policy-links';
 import { FreePdfLink } from '@/components/free-pdf-link';
+import { FreeUseNote } from '@/components/free-use-note';
 import { PreviewGallery } from '@/components/preview-gallery';
 import { FreeGuideSections } from '@/components/free-guide';
 import type { FreeGuide } from '@/lib/i18n/catalog/free-guides';
@@ -59,6 +60,7 @@ export function KoreanSeriesPage({ locale, entry, download, guide }: { locale: L
             <h2 id="korean-download">{c.koreanSeries.downloadTitle}</h2>
             <p className={s.meta}>{fill(c.koreanSeries.downloadText, { pages: entry.pages })}</p>
             <div className={s.inline} style={{ marginTop: 16 }}><FreePdfLink url={download.url} placement="top">{fill(c.koreanSeries.download, { size: download.size })}</FreePdfLink></div>
+            <FreeUseNote locale={locale} />
             <PolicyLinks locale={locale} show={['license']} />
           </section> : <section className={s.note} aria-labelledby="korean-status" data-sale-status="preview" role="status">
             <h3 id="korean-status">{free ? c.koreanSeries.freeStatusTitle : c.koreanSeries.statusTitle}</h3>

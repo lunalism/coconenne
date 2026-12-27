@@ -94,13 +94,16 @@ export function kstLocalNow(now = new Date()) {
 }
 
 /** Studio → 환불 list filter from the URL: state (default: open requests), search and page. Unknown values are dropped. */
-export type RefundListState = 'open' | 'all' | RefundState;
+/** By legal deadline (migration 20). */
+export type RefundDueState = 'overdue' | 'due_today' | 'due_next' | 'needs_check';
+export const refundDueStates: readonly RefundDueState[] = ['overdue', 'due_today', 'due_next', 'needs_check'];
+export type RefundListState = 'open' | 'all' | RefundState | RefundDueState;
 export type RefundFilter = { state: RefundListState; search: string; page: number };
 export function parseRefundFilter(query: Record<string, unknown>): RefundFilter {
   const raw = typeof query.state === 'string' ? query.state : '';
-  const state: RefundListState = raw === 'all' || (refundStates as readonly string[]).includes(raw) ? raw as RefundListState : 'open';
+  const state: RefundListState = raw === 'all' || (refundStates as readonly string[]).includes(raw) || (refundDueStates as readonly string[]).includes(raw) ? raw as RefundListState : 'open';
   const q = typeof query.q === 'string' ? query.q.trim().slice(0, 100) : '';
   const page = typeof query.page === 'string' && /^[1-9]\d{0,4}$/.test(query.page) ? Number(query.page) : 1;
   return { state, search: q, page };
 }
-export const refundListLabel: Record<RefundListState, string> = { open: '처리 중', all: '전체', ...refundStateLabel };
+export const refundListLabel: Record<RefundListState, string> = { open: '처리 중', all: '전체', overdue: '기한 초과', due_today: '오늘 마감', due_next: '1영업일 남음', needs_check: '추가 확인 필요', ...refundStateLabel };

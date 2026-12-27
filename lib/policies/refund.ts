@@ -42,13 +42,14 @@ export const refund: readonly PolicyVersion[] = [{
         { id: 'request', title: '환불을 요청하는 방법', body: [{ steps: ['내 서재에서 해당 주문의 상세 화면을 엽니다.', '‘환불 및 구제 요청’에서 사유를 고르고, 문제가 있으면 설명을 적습니다.', '안내를 확인하고 ‘환불 요청하기’를 누릅니다.'] },
           '로그인할 수 없거나 화면에서 요청되지 않으면 주문번호와 함께 아래로 알려 주세요. 문의로 요청해도 똑같이 처리합니다.', { seller: 'contact' }] },
         { id: 'processing', title: '처리 기한과 송금', body: [
-          '환불 대상이면 환불을 요청한 날부터 3영업일 안에 돈을 돌려드립니다. 늦어지면 늦어진 기간에 대해 법령에 따른 지연배상금(연 15%)을 더해 드립니다.',
+          '환불 대상이면 환불을 요청한 날부터 3영업일 안에 돈을 돌려드립니다. 요청한 다음 날부터 세며, 토요일과 일요일, 공휴일은 빼고 셉니다. 늦어지면 늦어진 기간에 대해 법령에 따른 지연배상금(연 15%)을 더해 드립니다.',
           '화면의 ‘환불 승인’은 환불하기로 확인했다는 뜻이고, 아직 송금 전입니다. 실제로 송금한 뒤에 ‘환불 완료’로 바뀝니다.',
-          '환불할 수 없으면 이유를 주문 상세에 적습니다. 결과에 동의하지 않으면 다시 문의하거나 [분쟁 해결](#disputes)을 이용할 수 있습니다.'] },
+          '파일을 받은 것이 확인되기 전에 요청한 환불은 거절하지 않습니다. 환불할 수 없는 경우에는 이유를 주문 상세에 적습니다. 결과에 동의하지 않으면 다시 문의하거나 [분쟁 해결](#disputes)을 이용할 수 있습니다.'] },
         { id: 'methods', title: '결제 방법별 환불', body: channelBlocks('ko') },
         { id: 'access', title: '환불과 파일 이용', body: [
           '환불을 요청하면 처리가 끝날 때까지 그 주문의 새 다운로드가 멈춥니다. 요청이 받아들여지지 않으면 다시 받을 수 있습니다.',
-          '환불이 끝나면 그 주문의 파일을 더 받을 수 없습니다. 이미 받은 파일은 지우고 사용하지 말아 주세요. 주문과 환불 기록은 법령에 따라 보관합니다.'] },
+          '환불이 끝나면 그 주문의 파일을 더 받을 수 없습니다. 이미 받은 파일은 지우고 사용하지 말아 주세요. 주문과 환불 기록은 법령에 따라 보관합니다.',
+          '환불을 처리하는 동안 탈퇴해도 환불은 계속 진행합니다. 탈퇴한 뒤에도 주문번호와 함께 문의하면 환불을 요청할 수 있습니다.'] },
         { id: 'preview', title: '주문하기 전에 확인할 것', body: [
           '상품을 구매하기 전에 미리보기와 [이용 라이선스](/license)를 확인해 주세요. 판매하는 상품의 페이지에서 실제 PDF의 일부를 볼 수 있습니다.',
           '파일이 기기에서 잘 열리는지 궁금하면 [무료 교재](/free-workbook)를 먼저 받아 보세요.'] },
@@ -95,13 +96,14 @@ export const refund: readonly PolicyVersion[] = [{
         { id: 'request', title: 'How to ask for a refund', body: [{ steps: ['Open the order from My library.', 'Under “환불 및 구제 요청” (Refund or remedy request), choose a reason. If something is wrong, describe it.', 'Read the notice and press “환불 요청하기” (Request a refund).'] },
           'The order page is in Korean for now. If you can’t sign in, or can’t make the request there, send us your order number. We’ll handle it in the same way.', { seller: 'contact' }] },
         { id: 'processing', title: 'Timing and payment', body: [
-          'If you’re entitled to a refund, we’ll return your money within 3 business days of your request. If we’re late, we’ll add the compensation the law sets for the delay (15% a year).',
+          'If you’re entitled to a refund, we’ll return your money within 3 business days of your request, counting from the next day and leaving out weekends and Korean public holidays. If we’re late, we’ll add the compensation the law sets for the delay (15% a year).',
           '“환불 승인” (Refund approved) on the order page means we’ve agreed to the refund but haven’t sent the money yet. It changes to “환불 완료” (Refund complete) only after we’ve made the transfer.',
-          'If we can’t give a refund, the order page says why. If you disagree, contact us again or use [dispute resolution](#disputes).'] },
+          'We don’t refuse a refund you ask for before we’ve confirmed that the file reached you. In other cases, if we can’t give a refund, the order page says why. If you disagree, contact us again or use [dispute resolution](#disputes).'] },
         { id: 'methods', title: 'Refunds by payment method', body: channelBlocks('en') },
         { id: 'access', title: 'Refunds and access to the file', body: [
           'When you ask for a refund, new downloads for that order stop until it’s settled. If the request is declined, you can download again.',
-          'Once the refund is complete, you can’t download the file from that order anymore. Please delete any copy you have and stop using it. We keep the order and refund records as the law requires.'] },
+          'Once the refund is complete, you can’t download the file from that order anymore. Please delete any copy you have and stop using it. We keep the order and refund records as the law requires.',
+          'If you close your account while a refund is in progress, the refund goes ahead. You can also ask for a refund after closing your account by sending us your order number.'] },
         { id: 'preview', title: 'Before you order', body: [
           'Please check the preview and the [license](/license) before you buy. The page of each product on sale shows pages from the actual PDF.',
           'To see whether our files open well on your device, try a [free workbook](/free-workbook) first.'] },

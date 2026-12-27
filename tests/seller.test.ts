@@ -4,14 +4,15 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   changedSeller, emptySeller, formatBusinessNumber, formatPhone, hasAnySeller, mailtoHref, missingSeller, normalizeSellerField,
-  parseSeller, publicSeller, sellerFieldError, sellerFormInput, sellerKeys, telHref,
+  firstSellerKeys, internationalPhone, parseSeller, publicSeller, sellerFor, sellerHistory, sellerFieldError, sellerFormInput, sellerKeys, telHref,
 } from '../lib/commerce/seller.ts';
 import { safeStudioPath, settingsNavFor, studioSellerPath } from '../lib/admin/paths.ts';
 
 const SELLER = {
   business_name: '합성상점 코코', representative: '합성 대표자', business_number: '000-00-00001', address: '합성시 예시구 테스트로 1',
-  mail_order_number: '제0000-합성-00001호', registration_authority: '합성구청', support_phone: '02-000-0000',
+  mail_order_number: '제0000-합성-00001호', registration_authority: '합성구청', support_phone: '02-000-0001',
   support_email: 'help@example.test', support_hours: null, confirmation_timing: null,
+  business_name_en: null, representative_en: null, address_en: null, closed_days: null, privacy_officer: null, privacy_email: null, privacy_phone: null,
 };
 
 test('SELLER-UNIT-01: numbers are formatted to the canonical Korean forms; anything else is left for validation to refuse', () => {
@@ -34,7 +35,8 @@ test('SELLER-UNIT-02: validation matches the SQL rules (lengths, Korean formats,
   for (const key of sellerKeys) assert.equal(sellerFieldError(key, null), null, `${key} may be unset`);
   for (const [key, value] of Object.entries(SELLER)) assert.equal(sellerFieldError(key as keyof typeof SELLER, value), null, key);
   for (const [key, value] of [
-    ['business_number', '000-00-0000'], ['support_phone', '+82-2-000-0000'], ['support_phone', '02-000-000'], ['support_phone', 'tel:020000000'],
+    ['business_number', '000-00-0000'], ['support_phone', '+82-2-000-0000'], ['support_phone', '02-000-000'], ['support_phone', '02-000-0000'], ['support_phone', '010-0000-0000'], ['privacy_phone', '1500-0000'],
+    ['business_name_en', '코코'], ['privacy_email', 'privacy@'], ['support_phone', 'tel:020000000'],
     ['support_email', 'help@'], ['support_email', 'a b@example.test'], ['support_email', 'help@example.test?cc=x@example.test'],
     ['support_email', 'javascript:alert(1)'], ['support_email', 'help@example.t'], ['mail_order_number', '제호'], ['mail_order_number', '<b>1</b>'],
     ['business_name', 'a‮b'], ['business_name', 'a​b'], ['business_name', 'x'.repeat(101)], ['address', 'x'.repeat(201)],
@@ -43,16 +45,16 @@ test('SELLER-UNIT-02: validation matches the SQL rules (lengths, Korean formats,
   // Lengths count characters, not UTF-16 units or bytes.
   assert.equal(sellerFieldError('business_name', '가'.repeat(100)), null);
   assert.equal(sellerFieldError('business_name', '𠀀'.repeat(100)), null);
-  for (const value of ['010-0000-0000', '031-000-0000', '1500-0000', '02-0000-0000']) assert.equal(sellerFieldError('support_phone', value), null, value);
+  for (const value of ['010-0000-0001', '031-000-0001', '1500-0001', '02-0000-0001', '070-0000-0001', '0505-000-0001']) assert.equal(sellerFieldError('support_phone', value), null, value);
   assert.equal(sellerFieldError('support_email', 'help+orders@mail.example.co.kr'), null);
   assert.equal(sellerFieldError('mail_order_number', '2026-합성테스트-0001'), null);
 });
 
-test('SELLER-UNIT-03: a form parses to all ten fields; empty stays unset; errors are per field and nothing is invented', () => {
+test('SELLER-UNIT-03: a form parses to every field; empty stays unset; errors are per field and nothing is invented', () => {
   const form = new FormData();
   form.set('business_name', ' 합성상점 코코 ');
   form.set('business_number', '0000000001');
-  form.set('support_phone', '020000000');
+  form.set('support_phone', '020000001');
   form.set('support_email', 'not-an-email');
   form.set('unknown', 'ignored');
   const input = sellerFormInput(form);
@@ -62,12 +64,12 @@ test('SELLER-UNIT-03: a form parses to all ten fields; empty stays unset; errors
   assert.deepEqual(Object.keys(parsed.ok ? {} : parsed.errors), ['support_email']);
   assert.equal(parsed.values.business_name, '합성상점 코코');
   assert.equal(parsed.values.business_number, '000-00-00001');
-  assert.equal(parsed.values.support_phone, '02-000-0000');
+  assert.equal(parsed.values.support_phone, '02-000-0001');
   assert.equal(parsed.values.support_hours, null);
   assert.equal(parsed.values.confirmation_timing, null);
   const ok = parseSeller(SELLER);
   assert.deepEqual(ok, { ok: true, values: SELLER });
-  assert.deepEqual(missingSeller(emptySeller()), sellerKeys.filter((key) => key !== 'support_hours' && key !== 'confirmation_timing'));
+  assert.deepEqual(missingSeller(emptySeller()), firstSellerKeys.filter((key) => key !== 'support_hours' && key !== 'confirmation_timing'));
   assert.deepEqual(missingSeller(SELLER), []);
   assert.equal(hasAnySeller(emptySeller()), false);
   assert.deepEqual(changedSeller(SELLER, { ...SELLER, support_email: 'other@example.test' }), ['support_email']);
@@ -86,9 +88,9 @@ test('SELLER-UNIT-04: the public filter keeps known, valid display fields only; 
   for (const bad of ['javascript:alert(1)', 'help@example.test?subject=x', 'a@b@example.test', 'help@example.test\nBcc:x@example.test', null]) {
     assert.equal(mailtoHref(bad), null, String(bad));
   }
-  assert.equal(telHref('02-000-0000'), 'tel:020000000');
-  assert.equal(telHref('1500-0000'), 'tel:15000000');
-  for (const bad of ['javascript:1', '02-000-0000;ext', '+82-2-000-0000', null]) assert.equal(telHref(bad), null, String(bad));
+  assert.equal(telHref('02-000-0001'), 'tel:020000001');
+  assert.equal(telHref('1500-0001'), 'tel:15000001');
+  for (const bad of ['javascript:1', '02-000-0001;ext', '+82-2-000-0001', '02-000-0000', null]) assert.equal(telHref(bad), null, String(bad));
 });
 
 test('SELLER-UNIT-05: the settings page is in the settings menu and survives the second-factor step', () => {
@@ -96,4 +98,12 @@ test('SELLER-UNIT-05: the settings page is in the settings menu and survives the
   assert.deepEqual(settingsNavFor('/studio').find((item) => item.href === studioSellerPath), { href: '/studio/settings/seller', name: '판매자·고객지원' });
   assert.equal(safeStudioPath('/studio/settings/seller'), '/studio/settings/seller');
   assert.equal(safeStudioPath('/studio/settings/seller/x'), '/studio');
+});
+
+test('SELLER-UNIT-06: English pages use saved English values and international numbers; the history keeps known fields only', () => {
+  const both = { ...SELLER, business_name_en: 'Synthetic Shop' };
+  assert.deepEqual([sellerFor('en', both).business_name, sellerFor('en', both).representative, sellerFor('ko', both).business_name], ['Synthetic Shop', '합성 대표자', '합성상점 코코']);
+  assert.deepEqual(['02-000-0001', '010-0000-0001', '1500-0001'].map(internationalPhone), ['+82 2-000-0001', '+82 10-0000-0001', '1500-0001']);
+  assert.deepEqual(sellerHistory([{ revision: 2, saved_at: 'x', changed: ['address', 'other'], before: {}, after: {} }]), [{ revision: 2, saved_at: 'x', changed: ['address'], before: {}, after: {} }]);
+  assert.deepEqual(sellerHistory(null), []);
 });
