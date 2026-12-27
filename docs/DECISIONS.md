@@ -106,3 +106,6 @@ No production credentials, domains or legal commitments were authorized by the d
 Next.js declares Node.js >=20.9 and supports React 19. Mantine 9.9.0 declares React and React DOM ^19.2.0 and matching Hooks 9.9.0. Node 24 supplies SQLite and native TypeScript stripping for the store tests. The standalone Node distribution was needed on this Mac for Next.js native SWC. The app-bundled Node rejected the native module due to different signing teams. Build and type checks exercise the pinned combination. [Next.js installation](https://nextjs.org/docs/app/getting-started/installation) · [Mantine App Router setup](https://mantine.dev/guides/next/) · [Mantine package metadata](https://registry.npmjs.org/@mantine%2fcore/9.9.0)
 
 Provider evaluation remains open. Compare a Node container with managed Next hosting for runtime and delivery limits, then compare managed Postgres, private object storage with an authenticated gateway, and email-verification auth options. Evaluate cost, residency, backups, session revocation, transfer timeouts and larger-file behavior before selecting providers.
+
+## DEC-092 · 2026-12-27
+Owner requests production verification of the portfolio, finished film and About gallery. Supersedes Preview-only sequencing in DEC-090/091. No changes to commerce, database, indexing or language activation.

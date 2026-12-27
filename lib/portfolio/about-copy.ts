@@ -16,7 +16,7 @@ export const about: Record<'ko' | 'en' | 'ja', AboutCopy> = {
   ko: {
     hello: 'Hi, I’m Chris.',
     intro: [ '기술을 다루고, 무언가를 만들고, 일상의 작은 순간들을 기록합니다.', '글로벌 기업의 IT 현장에서 시작해 모터스포츠의 세계를 경험했고, 지금은 coconenne라는 이름으로 직접 사용하고 싶은 제품을 만들고 있습니다.' ],
-    photo: 'Chris가 찍은 가마쿠라. 바다로 내려가는 언덕길',
+    photo: '서킷 피트레인에서 한 손을 든 Chris',
     journey: {
       title: '지금까지 걸어온 길', text: '눌러서 펼쳐 보세요.',
       stops: [
@@ -55,7 +55,7 @@ export const about: Record<'ko' | 'en' | 'ja', AboutCopy> = {
   en: {
     hello: 'Hi, I’m Chris.',
     intro: [ 'I work with technology, make things, and keep a record of small everyday moments.', 'I started out in IT at global companies and went on to work in motorsport. Now, under the name coconenne, I make products I want to use myself.' ],
-    photo: 'Kamakura, photographed by Chris: a road running downhill to the sea',
+    photo: 'Chris raising a hand in the pit lane',
     journey: {
       title: 'The road so far', text: 'Open a stop to read more.',
       stops: [
@@ -94,7 +94,7 @@ export const about: Record<'ko' | 'en' | 'ja', AboutCopy> = {
   ja: {
     hello: 'Hi, I’m Chris.',
     intro: [ '技術を扱い、ものをつくり、日々の小さな瞬間を記録しています。', 'グローバル企業のITの現場から始まり、モータースポーツの世界を経験しました。いまはcoconenneという名前で、自分が使いたいものをつくっています。' ],
-    photo: 'Chrisが撮った鎌倉。海へと下る坂道',
+    photo: 'ピットレーンで片手を上げるChris',
     journey: {
       title: 'これまでの道のり', text: '押すと詳しく読めます。',
       stops: [

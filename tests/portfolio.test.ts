@@ -36,7 +36,7 @@ test('PORT-02 no published picture or video carries EXIF, location or sound', ()
   for (const name of names) {
     const data = readFileSync(join(dir, name)), text = data.toString('latin1');
     total += data.length;
-    assert.ok(data.length < 1_500_000, `${name}: ${data.length} bytes`);
+    assert.ok(data.length < (name.startsWith('journey-540.') ? 2_000_000 : 1_500_000), `${name}: ${data.length} bytes`);
     assert.doesNotMatch(text, /Exif\0\0|<x:xmpmeta|com\.apple\.quicktime|\xa9xyz|GPSLatitude/, name);
     if (name.endsWith('.webp')) assert.doesNotMatch(text.slice(0, 64), /EXIF|XMP /, name);
     if (name.endsWith('.mp4')) {
@@ -44,12 +44,12 @@ test('PORT-02 no published picture or video carries EXIF, location or sound', ()
       assert.ok(text.indexOf('moov') < text.indexOf('mdat'), `${name}: starts before it is complete`);
     }
   }
-  assert.ok(total < 12_000_000, String(total));
+  assert.ok(total < 15_000_000, String(total));
 });
 
-test('PORT-03 the finished film and the third scene are not published as video', () => {
+test('PORT-03 only the finished film supplements the two reel scenes', () => {
   assert.equal(footage.length, 2);
-  assert.deepEqual(names.filter((name) => name.endsWith('.mp4')).filter((name) => !/^scene-(kamakura|enoden)(-take)?-\d+\./.test(name)), []);
+  assert.deepEqual(names.filter((name) => name.endsWith('.mp4')).filter((name) => !/^scene-(kamakura|enoden)(-take)?-\d+\./.test(name)), [files.film.slice(11)]);
 });
 
 test('PORT-04 menu: one entry per section, store catalogs together, no anchors', () => {
@@ -86,12 +86,10 @@ test('PORT-06 copy: complete in every language, only the announced projects, no 
   assert.equal(mellow.ko.cta.title, '오늘의 몇 초부터.');
 });
 
-test('PORT-07 no film is published; the local review film is refused on every Vercel deployment and for any other host', () => {
-  const base = 'http://127.0.0.1:8392/_review/film';
-  assert.equal(completedFilm({}), null);
-  assert.equal(completedFilm({ COCONENNE_FILM_REVIEW: base })?.video[540], `${base}-540.mp4`);
-  for (const env of [{ VERCEL: '1' }, { VERCEL_ENV: 'preview' }, { VERCEL_ENV: 'production' }]) assert.equal(completedFilm({ COCONENNE_FILM_REVIEW: base, ...env }), null);
-  for (const other of ['https://example.com/film', 'http://127.0.0.1.example.com/film', 'http://localhost@example.com/film', 'file:///film']) assert.equal(completedFilm({ COCONENNE_FILM_REVIEW: other }), null, other);
+test('PORT-07 only the local published derivative and poster are used', () => {
+  assert.deepEqual(completedFilm.video, { 540: files.film });
+  assert.match(files.film, /^\/portfolio\/journey-540\.[a-f0-9]{8}\.mp4$/);
+  assert.equal(completedFilm.poster, files.poster);
 });
 
 test('PORT-08 a Preview deployment names the settings it lacks, never values; production and local say nothing', () => {

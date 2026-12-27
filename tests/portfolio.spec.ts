@@ -77,7 +77,7 @@ test('PF-03: the three moments: nothing loads before play; nine seconds, pause, 
   await expect(reel).toHaveAttribute('data-ready', '');
   await page.waitForTimeout(600);
   expect(media).toEqual([]);
-  await expect(page.locator('video, audio')).toHaveCount(0);
+  await expect(page.locator('video[src], audio')).toHaveCount(0);
   await play.click();
   await expect(play).toHaveText('일시정지');
   await expect.poll(at, { timeout: 12_000 }).toBeGreaterThan(.08);
@@ -252,7 +252,7 @@ test('PF-08: four projects two by two: the timeline, the aquarium and the contro
   await expect(kit.getByRole('button', { name: '저장됨' })).toBeVisible();
 });
 
-test('PF-09: About: the journey opens one stop at a time from the keyboard; no résumé contact details; no film section without a film', async ({ page }) => {
+test('PF-09: About: the journey opens one stop at a time from the keyboard; no résumé contact details; finished film is available', async ({ page }) => {
   await page.goto(`${app}/about`);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Hi, I’m Chris.');
   const stops = page.locator('main details');
@@ -265,5 +265,12 @@ test('PF-09: About: the journey opens one stop at a time from the keyboard; no r
   await expect(page.locator('[data-project]').first()).toHaveAttribute('data-project', 'mellow');
   await expect(page.locator('[data-project]')).toHaveCount(5);
   await page.goto(`${app}/apps/mellow`);
-  await expect(page.locator('#made, [data-film]')).toHaveCount(0);
+  await expect(page.locator('#made, [data-film]')).toHaveCount(2);
+  if (await decodes(page)) {
+    await page.locator('[data-film] button').first().click();
+    await expect(page.locator('[data-film]')).toHaveAttribute('data-state', 'playing');
+    await page.goto(app);
+    await page.locator('[data-home-demo]').getByRole('button', { name: '완성', exact: true }).click();
+    await expect.poll(() => page.locator('[data-home-demo] video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(0);
+  }
 });

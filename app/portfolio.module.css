@@ -600,3 +600,16 @@
   .labGrid { grid-template-columns: minmax(0, 1fr); }
   .step { min-height: 0; }
 }
+
+.homeMovie { display: block; width: 100%; aspect-ratio: 660 / 1434; object-fit: contain; background: #101112; cursor: auto; }
+.circuit { margin: 28px 0 0; max-width: 380px; }
+.circuit img { width: 100%; aspect-ratio: 4/5; object-fit: cover; object-position: 50% 70%; }
+.album figure:first-child img { aspect-ratio: 3/2; }
+.process { margin-top: 36px; }
+.choices { display: flex; gap: 8px 24px; flex-wrap: wrap; }
+.choices button { color: var(--muted); min-height: 44px; border-bottom: 2px solid transparent; cursor: pointer; }
+.choices button[aria-pressed=true] { color: var(--accent); border-color: currentColor; }
+.examples { display: flex; margin-top: 20px; gap: clamp(12px, 2vw, 28px); overflow-x: auto; scroll-snap-type: x mandatory; }
+.examples figure { flex: 1 0 min(65vw, 200px); margin: 0; padding: 18px; scroll-snap-align: start; background: #fff; text-align: center; }
+.examples img, .examples video { display: block; width: 100%; height: clamp(240px, 30vw, 380px); object-fit: contain; }
+.examples figcaption { margin-top: 14px; font-size: 14px; }

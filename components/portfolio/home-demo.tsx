@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type MouseEvent } from 'react';
+import { completedFilm } from '@/lib/portfolio/film';
 import { flushSync } from 'react-dom';
 import { Img, preload } from '@/components/portfolio/img';
 import type { Picture } from '@/lib/portfolio/assets';
@@ -38,10 +39,23 @@ export function HomeDemo({ text, screens, photos }: { text: DemoText; screens: r
   const art = useRef<HTMLDivElement>(null), dialog = useRef<HTMLDialogElement>(null), steps = useRef<(HTMLButtonElement | null)[]>([]);
   const said = fill(text.of, { n: index + 1, name: text.steps[index] });
 
+  const movie = useRef<HTMLVideoElement>(null);
+  const finished = index === count - 1 && !open;
+  useEffect(() => {
+    const el = movie.current;
+    if (!finished || !el) return;
+    const observer = new IntersectionObserver(([entry]) => { if (!entry.isIntersecting) el.pause(); });
+    observer.observe(el);
+    return () => { observer.disconnect(); el.pause(); };
+  }, [finished]);
+
   const near = (at = index) => { for (const by of [1, count - 1]) void preload(screens[(at + by) % count], screenSizes); };
   async function show(target: number, direction: number) {
     const next = (target + count) % count;
-    if (next === index) return next;
+    if (next === index) {
+      if (movie.current) void movie.current.play().catch(() => {});
+      return next;
+    }
     setIndex(next);
     setStatus(fill(text.of, { n: next + 1, name: text.steps[next] }));
     const mine = ++turn.current;
@@ -53,6 +67,7 @@ export function HomeDemo({ text, screens, photos }: { text: DemoText; screens: r
   }
   const go = (by: 1 | -1) => { void show(index + by, by); };
   const keys = (event: KeyboardEvent) => {
+    if (event.target === movie.current) return;
     const target = ({ ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: count - 1 } as Record<string, number>)[event.key];
     if (target === undefined || event.altKey || event.ctrlKey || event.metaKey) return;
     event.preventDefault();
@@ -121,12 +136,15 @@ export function HomeDemo({ text, screens, photos }: { text: DemoText; screens: r
             <span className={s.cap} lang="en">{photos[photo].place}</span>
           </button>
         </div>)}
-        <button type="button" className={s.phone} aria-label={text.zoom} aria-haspopup="dialog" onClick={() => { setOpen(true); dialog.current?.showModal(); }}>
+        {finished ? <div className={s.phone}>
+          <video className={s.homeMovie} ref={movie} src={completedFilm.video[540]} poster={completedFilm.poster}
+            aria-label={text.steps[index]} muted playsInline controls autoPlay />
+        </div> : <button type="button" className={s.phone} aria-label={text.zoom} aria-haspopup="dialog" onClick={() => { setOpen(true); dialog.current?.showModal(); }}>
           <span className={s.glass} data-glass>{layers.map((layer, i) => <span key={layer.key} className={`${s.layer} ${i ? s.enter : ''}`} style={{ '--dir': layer.direction } as React.CSSProperties}
             onAnimationEnd={() => setLayers((old) => old.slice(-1))}>
             <Img picture={screens[layer.screen]} alt={text.alts[layer.screen]} sizes={screenSizes} eager priority={!layer.key} />
           </span>)}</span>
-        </button>
+        </button>}
       </div>
       <div className={s.steps}>
         <Arrow by={-1} label={text.prev} onGo={go} />

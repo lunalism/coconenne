@@ -1,4 +1,8 @@
 # Handoff
+## 2026-12-27 · Portfolio production build (DEC-092)
+
+Owner requested production verification. Release from the portfolio Preview branch before separate English commerce and refund integration. Keep indexing off and locale gates unchanged. Four stripped photographs, published sample pages and a silent 540×960 15-second Mellow export with moving plate masks. The Tokyo night scene remains in the export, not in the interactive reel. No raw assets or paid PDFs. Before push, typecheck, Next build, 286 unit tests and local browser playback (home, film, pause, workbook selector) passed. Automated browser runners could not launch under the host sandbox. Verify production separately. Previous production af4dc89.
+
 
 Updated 2026-12-27 (Asia/Seoul), session 64 (sessions 61 and 63 are on `feature/english-workbook-commerce`).
 

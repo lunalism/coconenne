@@ -32,7 +32,7 @@ const photos = ['kamakura', 'tokyo', 'kasukabe'] as const;
 /** Mellow, Chris's iPhone app: what it is, a try in the browser, the story, the facts (DEC-090). */
 export default async function MellowPage() {
   const locale = await currentLocale(), m = mellow[locale], t = portfolio[locale], [title, description] = m.meta;
-  const { store } = t.hero, app = appScreens(locale), film = completedFilm(process.env);
+  const { store } = t.hero, app = appScreens(locale), film = completedFilm;
   // The save step has no screen of its own: it is the app's final review screen.
   const screens = m.lab.alts.map((alt, i) => ({ picture: app[Math.min(i, app.length - 1)], alt }));
   return <div className={s.root} data-portfolio>

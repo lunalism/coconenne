@@ -3,6 +3,62 @@
 export type Picture = { width: number; height: number; avif: Record<string, string>; webp: Record<string, string> };
 
 const table = {
+  "pit-lane": {
+    "width": 1200,
+    "height": 1600,
+    "avif": {
+      "360": "/portfolio/pit-lane-360.9cfed7af.avif",
+      "640": "/portfolio/pit-lane-640.b065572f.avif",
+      "960": "/portfolio/pit-lane-960.4769ddd0.avif"
+    },
+    "webp": {
+      "360": "/portfolio/pit-lane-360.221ff761.webp",
+      "640": "/portfolio/pit-lane-640.6a3f9c8d.webp",
+      "960": "/portfolio/pit-lane-960.4e330369.webp"
+    }
+  },
+  "circuit": {
+    "width": 1132,
+    "height": 1698,
+    "avif": {
+      "360": "/portfolio/circuit-360.e5b52f46.avif",
+      "640": "/portfolio/circuit-640.e69f8143.avif",
+      "960": "/portfolio/circuit-960.124f1231.avif"
+    },
+    "webp": {
+      "360": "/portfolio/circuit-360.cdf9a1d9.webp",
+      "640": "/portfolio/circuit-640.6d028fd0.webp",
+      "960": "/portfolio/circuit-960.01af45c7.webp"
+    }
+  },
+  "kasukabe-day": {
+    "width": 1164,
+    "height": 775,
+    "avif": {
+      "360": "/portfolio/kasukabe-day-360.8781a54c.avif",
+      "640": "/portfolio/kasukabe-day-640.84b55fd5.avif",
+      "960": "/portfolio/kasukabe-day-960.57be14a8.avif"
+    },
+    "webp": {
+      "360": "/portfolio/kasukabe-day-360.c261993f.webp",
+      "640": "/portfolio/kasukabe-day-640.5c60d273.webp",
+      "960": "/portfolio/kasukabe-day-960.4ad412f2.webp"
+    }
+  },
+  "kasukabe-friends": {
+    "width": 1132,
+    "height": 1698,
+    "avif": {
+      "360": "/portfolio/kasukabe-friends-360.329ad06f.avif",
+      "640": "/portfolio/kasukabe-friends-640.34718955.avif",
+      "960": "/portfolio/kasukabe-friends-960.0adc9b82.avif"
+    },
+    "webp": {
+      "360": "/portfolio/kasukabe-friends-360.7fee8a3e.webp",
+      "640": "/portfolio/kasukabe-friends-640.f9c511d5.webp",
+      "960": "/portfolio/kasukabe-friends-960.431e641c.webp"
+    }
+  },
   "kamakura": {
     "width": 1536,
     "height": 2048,
@@ -405,6 +461,8 @@ export const footage = [
 ] as const;
 
 export const files = {
+  "film": "/portfolio/journey-540.37682f14.mp4",
+  "poster": "/portfolio/journey-poster.8ddcc726.webp",
   "qr": "/portfolio/app-store-qr.2c4d9447.svg",
   "badge-ko": "/portfolio/app-store-badge-ko.fc82d534.svg",
   "badge-en": "/portfolio/app-store-badge-en.a26fc5b3.svg",

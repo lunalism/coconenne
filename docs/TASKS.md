@@ -1,4 +1,8 @@
 # Work queue
+## 2026-12-27 · Portfolio production build (DEC-092)
+
+Owner requested production verification. Release from the portfolio Preview branch before separate English commerce and refund integration. Keep indexing off and locale gates unchanged. Four stripped photographs, published sample pages and a silent 540×960 15-second Mellow export with moving plate masks. The Tokyo night scene remains in the export, not in the interactive reel. No raw assets or paid PDFs. Before push, typecheck, Next build, 286 unit tests and local browser playback (home, film, pause, workbook selector) passed. Automated browser runners could not launch under the host sandbox. Verify production separately. Previous production af4dc89.
+
 Updated 2026-12-11 (session 7). `4ceae4d` (sessions 4–5) is deployed to https://coconenne.net (Vercel status: success; live checks in HANDOFF session 6). Live Google login and logout were observed by the owner in Chrome. Session 7 (uncommitted, together with the session 6 HANDOFF notes): Korean display titles and interior previews (DEC-038). Session 8: comparison-caption fix. Session 9: Pretendard interim UI typeface with centralized font tokens (DEC-039). Session 10: preview viewer (fit page, thumbnails, arrow keys). The free-workbook page moved to `/free-workbook`; `/samples` redirects permanently (DEC-040). Session 11: header nav order and sign-in state (DEC-041), and commit/deploy of sessions 6–11 (`c5c2c54`, Vercel success). Session 12 (uncommitted): full-height page frame and the login page.
 
 | Scope | State |
