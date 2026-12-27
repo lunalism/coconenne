@@ -131,7 +131,7 @@
 .wipe input { width: clamp(130px, 13vw, 200px); height: 44px; margin: 0; accent-color: var(--accent); cursor: ew-resize; touch-action: pan-y; }
 .shelf { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 40px 28px; }
 .item .tile { height: clamp(290px, 28vw, 400px); }
-.tile .cover { height: 78%; width: auto; aspect-ratio: 900 / 1273; box-shadow: 0 1px 3px #0003, 0 10px 22px -8px #0004; }
+.tile .cover { height: 78%; width: auto; max-width: none; /* Safari squeezed the width */ aspect-ratio: 900 / 1273; box-shadow: 0 1px 3px #0003, 0 10px 22px -8px #0004; }
 .tile.warm { background: #f0eadf; }
 .tile.cool { background: #e3ebef; }
 .tile .fan { height: 60%; width: 100%; display: flex; justify-content: center; }
