@@ -39,3 +39,12 @@ end and deletes nothing. The path is printed; remove it by hand when the logs ar
   `full_name` and `avatar_url`).
 - **Stubs:** the gateway (API key check and routing), Storage (tables, and a signed URL that serves no file).
 - **From Supabase's public scripts, not from a live project:** the roles and grants in `hosted-bootstrap.sql`.
+
+## Payments and policies
+
+    node --test --test-concurrency=1 tests/stack/payments-policies.stack.mjs
+
+Same setup, plus `STACK_PADDLE_PORT` (default 9614). `fake-paddle.mjs` stands in for the payment provider: its API, signed
+messages and a window with buttons in place of the provider's script. It proves this site's side only; the provider's own
+sandbox is a separate check. The site talks to it through `COCONENNE_PADDLE_TEST_API`, which is ignored on Vercel and
+accepts nothing but `http://127.0.0.1`.

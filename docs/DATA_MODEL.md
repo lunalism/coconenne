@@ -75,3 +75,9 @@ Index user/order histories, entitlement ownership and attempt status/expiry; pag
 ## Retention and versions
 Deletion/anonymization plan must distinguish statutory financial records from optional analytics. Exact periods are a launch-time verified policy, not invented here.
 No production database dump committed. Assets are immutable; entitlement pins purchase-time version, future corrections use explicit grants/version policy.
+
+## Policies and card payments (migrations 22 and 23; prepared, not applied)
+- `private.policy_documents`: one row per version and per open draft (`draft`/`review`/`scheduled`/`published`/`archived`), content as checked JSON blocks, seller identity fixed at publication. `public.order_policies`: what applied to each order; immutable, readable by its customer.
+- `private.seller_settings.pending_shown`: empty details announced as coming soon.
+- `orders.payment_method` (`bank_transfer`/`card`) and `payment_environment` (`sandbox`/`live`, card only).
+- `private.card_transactions` (one usable per order), `card_adjustments`, `card_events` (inbox), `card_products`, `card_settings`. No name, e-mail, address or card number. No API role reads them directly.

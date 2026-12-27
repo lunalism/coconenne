@@ -351,6 +351,22 @@ They change no order, payment, consent, download or refund row. Both switches st
 
 **Sign-in records at the provider:** a soft delete clears the email, name and Google id of the Auth user. Supabase's own Auth audit entries and logs may still hold the address. Check their retention in the dashboard before publishing the privacy policy.
 
+### 1.16 Migrations 22 and 23 (policies in Studio, card payments; DEC-105, DEC-106) — prepared, NOT applied
+22 needs 18. 23 needs 16, 19 and 22. The final schema is the same whichever permitted order is used. Each file runs whole, once, in one transaction; a failure leaves nothing and a second run is refused (rehearsed on PostgreSQL 17 with synthetic rows).
+
+| Release | Migrations, in order | What changes for customers | Switches |
+|---|---|---|---|
+| A · policies and seller details | 18, 22 | Policy pages once the owner publishes | none; nothing is published by the migration |
+| B · refunds and closure | 16, 19, 20, 21 | Refund progress and account pages | closure and destruction stay off |
+| C · card payments | 23 | none | both card switches off |
+| D · live payments | a later release | card choice at checkout | needs the provider's approval |
+
+1. Back up first: the free plan has no automatic backup.
+2. Run `supabase/checks/compliance_state.sql` and `supabase/checks/policies_payments_state.sql` before and after each file and compare with the expected values in their headers.
+3. Before 19: `select has_table_privilege('postgres', 'auth.audit_log_entries', 'DELETE');`. If false, closures finish with `audit_log_kept` (DEC-108).
+4. Deploy the application after its migrations. The code also runs before them: missing functions mean the texts in the code, no card choice, and Studio pages that say what is missing.
+5. Rollback scripts for A, B and C are kept with the owner, outside this repository. Each refuses to run once records exist that must be kept; then turn the switch off and leave the tables.
+
 ## 2. Google Cloud OAuth client
 1. Google Cloud Console → **APIs & Services → OAuth consent screen**: user type External, app name `coconenne`, the owner's real support email and privacy policy URL, and scopes `openid`, `email`, `profile` only. Publish the app when ready. Testing mode limits sign-in to listed test users.
 2. **Credentials → Create credentials → OAuth client ID → Web application**:

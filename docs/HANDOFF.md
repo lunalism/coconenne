@@ -1,4 +1,13 @@
 # Handoff
+## 2026-12-27 · Policies written in Studio, card payments in the test environment (DEC-105 to DEC-108) — Preview only
+
+Branch `feature/paddle-policy-cms-integration` = `feature/store-compliance-integration` `dd75a56` + migrations 22 and 23. Not merged into `main`, not in production; **no migration is applied to production**. Order, checks and releases: SUPABASE_SETUP §1.16.
+- **Policies:** Studio → 설정 → 정책 및 약관 imports the eight texts from the code as drafts, then edits, compares, previews, publishes, schedules and keeps every version. A published version cannot be changed. Visitors see it at the next request, without a deployment. Until something is published, or before migration 22, the site shows the texts in `lib/policies`.
+- **Empty details:** the operator chooses which empty details visitors see as “(준비중)” / “(Coming soon)”. Policies hold tokens such as `{{support.phone}}`, so a saved number appears without publishing again. Identity (name, registration, address) is fixed at publication.
+- **Card payments:** [PAYMENTS](PAYMENTS.md). Built and tested against a local stand-in for the provider. **The provider's own sandbox has not been used yet: no keys exist here.**
+- **Previews only read** unless `COCONENNE_ISOLATED_DATABASE=confirmed` (every POST answers 403).
+- **Closure (migration 19 changed before it was applied anywhere):** Supabase Auth's audit log keeps the e-mail of a deleted account. Completing a closure now removes that person's rows, or records `audit_log_kept` when the database refuses.
+- **Next:** the owner's sandbox keys and a separate test database, then one real test purchase and refund; the open owner inputs below.
 ## 2026-12-27 · Account closure, refund deadlines, seller profile, retention (DEC-101 to DEC-104) — Preview only
 
 Branch `feature/store-compliance-integration` = `feature/legal-policies-integration` `fa8d941` + migrations 18–21 and their screens. Not merged into `main`, not in production; **no migration is applied to production**. Order and checks: SUPABASE_SETUP §1.15.

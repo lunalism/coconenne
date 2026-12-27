@@ -44,7 +44,8 @@ export function SellerFooterLines({ values: saved, pending = [], locale = 'ko' }
   const first = (['business_name', 'representative', 'business_number'] as const).filter((key) => values[key])
     .map((key) => <span key={key}>{`${labelIn(locale, key)} ${values[key]}`}</span>);
   const contact = (['support_phone', 'support_email', 'support_hours', 'closed_days'] as const).filter((key) => values[key] || pending.includes(key))
-    .map((key) => <span key={key} data-pending={values[key] ? undefined : key}>{`${labelIn(locale, key)} `}{values[key] ? <Value field={key} values={values} locale={locale} /> : pendingText(locale)}</span>);
+    .map((key) => <span key={key} data-pending={values[key] ? undefined : key}>{!values[key] || key === 'support_hours' || key === 'closed_days' ? `${labelIn(locale, key)} ${values[key] ?? pendingText(locale)}`
+      : <>{`${labelIn(locale, key)} `}<Value field={key} values={values} locale={locale} /></>}</span>);
   return <address className={s.sellerFooter} data-seller="set">
     {first.length > 0 && <p>{first}</p>}
     {registered && <p><span>{registered}</span></p>}

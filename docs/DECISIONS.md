@@ -172,3 +172,18 @@ Terms, privacy policy, refund policy and licence in Korean and English (`/terms`
 - The check counts what is due and logs counts only. Destroying requires the database switch and a confirmation word in the SQL editor. Nothing schedules it.
 - 판매 준비 separates what the site checked itself from what the operator recorded. Outside states never complete themselves, and the page says that it does not certify legal compliance.
 - Free workbooks: non-profit education may print and hand out the copies a class needs (owner decision). The social-media scope for paid files is a draft for the owner's final review.
+
+## DEC-105 · 2026-12-27 · Owner brief; policies are written in Studio (migration 22)
+- Structured blocks, never HTML. One open draft per policy and language; each save names the revision it started from. Published versions are immutable, and bringing an old text back makes a new version.
+- A schedule opens by the clock when a page is read; no job runs. A change that customers must be told about needs seven days between publication and effect, one that needs new consent thirty (proposal; the first version is exempt).
+- Every order records the versions in force and the seller details' revision (`order_policies`).
+- Korean and English are separate documents; the list says when the English one was last compared with an older Korean version.
+## DEC-106 · 2026-12-27 · Owner brief; card and wallet payments through Paddle, sandbox only (migration 23)
+- Bank transfer stays. One provider product per category; the price travels with each transaction, so 55 products need no 55 registrations.
+- Delivery only on a completed, matching transaction reported by the provider. Messages are stored before they are answered; repeats, late and unordered messages change nothing.
+- Test payments never enter real sales. Currencies are never added together or converted.
+- The checkout names no payment brand that has not been confirmed for the account.
+- Chosen layout: both methods side by side on the product page, details below (A). The alternative, a separate payment step (B), costs one more page and hides the refund rule until later.
+## DEC-107 · 2026-12-27 · Owner brief; a Preview never writes to a database that is not confirmed as separate
+## DEC-108 · 2026-12-27 · Proposal; remove a closed account's sign-in log rows
+- They hold the e-mail address. Alternative: turn off “write audit logs to the database” in the Supabase dashboard. The owner decides before migration 19 is applied.

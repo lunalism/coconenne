@@ -122,6 +122,13 @@ Sources:
 - A download still running when the account closes can finish, but its receipt can no longer be verified.
 - Not verified: how long Supabase keeps Auth audit entries, logs and backups; processing countries of the notification and mailbox providers; Vercel plan terms.
 
+### Providers: what was confirmed and what was not (public documents read 2026-12-27)
+- **Supabase:** the primary database and its backups stay in the project's region, which cannot be changed later; system logs, telemetry and support records may be processed elsewhere. Staff access is limited to people with a business need. The region of this project and its Auth audit-log setting are visible only in the dashboard: **not verified**.
+- **Vercel:** the Terms limit the Hobby plan to personal or non-commercial use; runtime logs are kept one hour (Hobby) or one day (Pro). The documented log fields do not list the visitor's IP address, and do not say that it is absent.
+- **Telegram:** an order notice carries no customer name or contact (see Operator notifications).
+- **Paddle:** the seller to buyers outside the United States and Canada is Paddle.com Market Limited (England and Wales); Korea is not named. Its data processing addendum calls the store the controller and Paddle the processor; Paddle's own privacy notice covers its use of buyer data. The store sends the order id and number, the product title and the price, never a name or an e-mail.
+- The privacy policy must name the recipients, countries and retention once card payment is offered.
+
 ### Owner inputs still needed (see the draft privacy policy)
 - Business identity, the privacy officer and a contact channel.
 - Retention period for each record type, after checking the applicable law.

@@ -63,3 +63,11 @@ Restore test: restore DB and asset metadata into isolated environment; verify gr
 
 ## Reporting
 Use actual confirmed receipt/refund ledger; CSV defaults aggregate. Audit identifiable exports. Show Korea time in operator screens and UTC in raw infrastructure evidence with explicit label.
+
+## Card payments (DEC-106; not in production)
+- **Studio → 결제 → 지급 확인 필요** should be empty. 금액·상품 불일치: compare with the provider's dashboard and refund there. 닫힌 주문에 결제됨: refund in full.
+- **처리하지 못한 알림:** press 다시 처리. If the site was unreachable, 결제사에서 상태 다시 확인 on the order asks the provider directly.
+- **Stop card payment:** set `PADDLE_CHECKOUT_ENABLED` to empty and redeploy, or turn the database switch off (immediate). Open refunds still complete, because messages need the keys: keep them until none is pending.
+- **Keys expire.** Replace the key before its date; a new webhook secret needs the old destination removed.
+## Policies in Studio (DEC-105)
+Publishing cannot be undone, only followed by a new version. After changing the business name, address or registration, publish new versions; the list says when that is needed.

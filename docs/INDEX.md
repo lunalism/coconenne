@@ -6,6 +6,7 @@ Updated 2026-12-11, Asia/Seoul. The repository contains the storefront, the Supa
 | [PRD](PRD.md) | Requirements and product scope |
 | [DESIGN](DESIGN.md) | Routes, screen behavior and C/D hybrid concepts |
 | [COMMERCE](COMMERCE.md) | Order, payment, refunds and notifications |
+| [PAYMENTS](PAYMENTS.md) | Card and wallet payments: flow, switches, test keys, limits |
 | [DOWNLOADS](DOWNLOADS.md) | Receipt evidence, counting and concurrency |
 | [ADMIN](ADMIN.md) | Operator screens, permissions and reports |
 | [ANALYTICS](ANALYTICS.md) | Graph catalog, metric definitions and event contracts |

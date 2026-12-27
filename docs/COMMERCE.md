@@ -22,6 +22,8 @@ Implemented subset (2026-12-11, Supabase functions in ARCHITECTURE): order `awai
 6. Worker sends notification outside transaction; failure cannot revoke paid access or roll back payment.
 7. Customer gets download from the authenticated library, not a permanent attachment/link in chat.
 
+Card and wallet payment (test environment only, not in production): [PAYMENTS](PAYMENTS.md).
+
 ## Refund policy intent
 Owner: before first successful download, allow cancellation/refund; after successful receipt, restrict simple change-of-mind refunds. No blanket ban on statutory remedies.
 - Before payment: cancel order; if money arrives later, reconcile and handle refund explicitly (implemented for cancelled orders: `studio_late_deposit`, DEC-061).
