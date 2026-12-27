@@ -6,7 +6,7 @@ Same branch, not merged, nothing in production changed. A separate Supabase test
 - **Product texts:** titles and introductions of the 12 workbooks and the diaries in a series come from the code, as in production. Studio now says so in the edit form. Sale links, prices, sale state, covers, policies, seller details and languages change without a deploy.
 - **Sign-ups:** “Allow new users to sign up” off is not enough to rely on alone: the Email provider of a new project is on. Turn both off and check with a sign-up attempt (`signup_disabled`, `email_provider_disabled`).
 - **Languages:** with a database connected, English is open only after it is published in Studio → 설정 → 언어 관리.
-- **Speed:** from Korea the first answer takes about 0.7 to 0.9 s longer than on Vercel, because functions run in Ohio and the database is in Seoul. Another region needs a paid plan. Short caching of public pages is the free way and is not built.
+- **Speed:** from Korea the first answer takes about 0.5 to 1.0 s longer than on Vercel, because functions run in Ohio and the database is in Seoul. Another region needs a paid plan. Short caching of public pages is the free way and is not built.
 - **Next:** docs/NETLIFY.md, and the owner's decision on speed before the domain moves.
 ## 2026-12-27 · Creative studio, ready for a Netlify move (DEC-111 to DEC-113) — not released
 

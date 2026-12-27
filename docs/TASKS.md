@@ -5,7 +5,7 @@
 |---|---|---|
 | STG-01 | Done: test database, sign-in, second factor, Studio on Netlify | Owner reviews |
 | STG-02 | Not checked: a wrong 6-digit code on the real service, recovery of a lost authenticator, a physical iPhone | Owner, with the checklist |
-| STG-03 | Open: 0.7–0.9 s slower from Korea | Owner decides: short caching, a paid region, or stay on Vercel |
+| STG-03 | Open: 0.5–1.0 s slower from Korea | Owner decides: short caching, a paid region, or stay on Vercel |
 | STU-03 | Done with STG-01 | |
 
 ## 2026-12-27 · Creative studio on Netlify (DEC-111 to DEC-113)
