@@ -1117,7 +1117,7 @@ test('DL-01: paid PDF larger than 4.5 MB goes browser -> signed Storage URL, nev
   expect(saved.suggestedFilename()).toBe('coconenne-CN-261211-TEST0001.pdf');
   expect((await import('node:fs')).statSync((await saved.path())!).size).toBe(6 * 1024 * 1024);
   // DEC-082: each 'PDF 저장' click is reported once for the verified attempt (client reported; never a new attempt).
-  const rpcCalls = async () => (await (await fetch(`${mock}/__state`)).json()).rpc.filter((call: { name: string }) => call.name !== 'studio_access');
+  const rpcCalls = async () => (await (await fetch(`${mock}/__state`)).json()).rpc.filter((call: { name: string }) => !['studio_access', 'account_closure_state'].includes(call.name));
   const saves = async () => (await rpcCalls()).filter((call: { name: string }) => call.name === 'record_download_save');
   await expect.poll(async () => (await saves()).length).toBe(1);
   const again = page.waitForEvent('download', { timeout: 10_000 });

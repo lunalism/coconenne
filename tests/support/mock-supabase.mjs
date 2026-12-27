@@ -13,6 +13,9 @@ import { base32Secret, verifyTotp } from './totp.mjs';
 import { testCoverFile, testCoverSvg } from './diary-fixture.mjs';
 import { freshShop, handlePublic, handleSession, activePurchaseDoc, noticeDocs, runExpiry, seedShop, storedObject } from './mock-shop.mjs';
 
+// A browser that leaves a page drops its open requests. That ends the request, not this server; anything else still does.
+process.on('unhandledRejection', (error) => { if (error?.code !== 'ECONNRESET') throw error; });
+
 const port = Number(process.env.MOCK_SUPABASE_PORT ?? 54329);
 const base = `http://127.0.0.1:${port}`;
 const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
