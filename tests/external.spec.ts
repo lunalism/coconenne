@@ -216,3 +216,21 @@ test('EXT-WEB-12: the approved home page keeps its three-cover shelf tile whole 
     expect(left, `whole at ${width}`).toBeGreaterThanOrEqual(-6);
   }
 });
+
+test('EXT-WEB-13: the line break a free Netlify deploy writes into <head> does not make React redraw the page; the comment and badge tag stay', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  let changed = false;
+  await page.route(`${bare}/about`, async (route) => {
+    const response = await route.fetch(), html = await response.text();
+    const body = html.replace('<meta charSet="utf-8"/>', '<meta charSet="utf-8"/>\n<!-- hosting comment -->').replace('</html>', '</html><script data-hosting-badge></script>');
+    changed = body !== html && body.includes('<!-- hosting comment -->');
+    await route.fulfill({ response, body });
+  });
+  await page.goto(`${bare}/about`);
+  await page.waitForLoadState('networkidle');
+  expect(changed).toBe(true);
+  expect(errors).toEqual([]);
+  expect(await page.evaluate(() => document.head.innerHTML.includes('hosting comment'))).toBe(true);
+  await expect(page.locator('[data-hosting-badge]')).toHaveCount(1);
+});

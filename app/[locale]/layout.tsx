@@ -19,6 +19,7 @@ import { googleFontsCss, googleFontsFiles, kleeOneStylesheet, pretendardPreload 
 import { currentAvailability, currentMessages } from '@/lib/i18n/server';
 import { iconLinks } from '@/lib/brand/icons';
 import { canonicalOrigin } from '@/lib/seo/policy';
+import { headWhitespaceFix, siteEnvironment } from '@/lib/site/environment';
 import { theme } from '@/components/theme';
 import s from '../site.module.css';
 
@@ -57,6 +58,7 @@ export default async function Layout({ children }: { children: React.ReactNode }
   return <html lang={localeSettings[locale].htmlLang} {...mantineHtmlProps}>
     <head>
       <ColorSchemeScript forceColorScheme="light" />
+      {siteEnvironment().host === 'netlify' && <script dangerouslySetInnerHTML={{ __html: headWhitespaceFix }} />}
       {/* Fonts (lib/i18n/fonts.ts, DEC-083): Pretendard from its pinned CDN, Klee One from Google Fonts. */}
       <link rel="preconnect" href="https://cdn.jsdelivr.net" crossOrigin="anonymous" />
       <link rel="preload" href={pretendardPreload} as="font" type="font/woff2" crossOrigin="anonymous" />

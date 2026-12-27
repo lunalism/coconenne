@@ -63,3 +63,10 @@ export const buildMarks = (env: Env) => ({
   COCONENNE_BUILD_HOST: env.VERCEL ? 'vercel' : env.NETLIFY ? 'netlify' : '',
   COCONENNE_BUILD_CONTEXT: env.NETLIFY ? env.CONTEXT ?? '' : '',
 });
+
+/**
+ * Netlify's public deploys on the free plan get a comment written into <head>, with a line break before it. React does not
+ * expect that text, gives up on the server's page and draws all of it again (error 418), which also removes Netlify's
+ * badge. This removes the blank text only, before React starts; the comment and the badge stay as Netlify writes them.
+ */
+export const headWhitespaceFix = "Array.from(document.head.childNodes).forEach(function(n){n.nodeType===3&&!n.data.trim()&&n.remove()})";

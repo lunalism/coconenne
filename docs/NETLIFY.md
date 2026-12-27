@@ -8,6 +8,8 @@ Test only (DEC-110). The real site stays on Vercel. No domain, database or secre
 - A Netlify deploy is open to anyone with its address: drafts, unpublished languages and the demo are off there.
 - Without a database: 55 diaries from `lib/commerce/static-catalogue.ts`, all “판매 준비 중”. `COCONENNE_PUBLIC_LOCALES=en` opens English.
 
+- A public deploy on the free plan gets a comment (with a line break before it) and a badge from Netlify. The line break in `<head>` made React redraw every page (error 418) and dropped the badge; `headWhitespaceFix` removes that blank text only (EXT-WEB-13). The badge itself is never hidden or changed. Draft deploys have neither.
+
 ## Limits that matter
 | Host limit | Consequence here |
 |---|---|
