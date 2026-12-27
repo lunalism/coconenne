@@ -937,3 +937,11 @@ Local only; synthetic data. Nothing ran against production, a hosted Supabase pr
 - Trade-off: Studio → 상품 no longer shows a skeleton while its data loads; the progress bar shows instead.
 - Preview write block, on the real build with `VERCEL_ENV=preview`: pages 200; six kinds of POST 403.
 - **Not verified:** the official Paddle sandbox and its real checkout window; KakaoPay, Naver Pay and Korean cards; hosted Supabase settings; Google sign-in with a real account; physical devices and Safari itself.
+
+## Outside sales and the Netlify test (DEC-109, DEC-110, 2026-12-27)
+Synthetic data only; nothing ran against production. Application code `3662e6d`; the stack test setting is in `55e35a5`.
+- Unit and PGlite: 380/380. PostgreSQL 17 concurrency: 7/7 and 41/41. Real Auth server, PostgREST and PostgreSQL: 30/30.
+- Full browser suite in both sale modes: Chromium 142 passed, 2 skipped by design; WebKit 142 passed, 2 skipped by design.
+- Public Netlify address (`8ad1908`): `tests/portfolio.spec.ts` 18/20 in two engines. The two failures are PF-07, which expects four policy links; the test deploy hides unpublished policies.
+- Finished film on Netlify (WebKit, desktop and phone size, three places): play, pause, end, play again, status 206, nothing fetched before the first press.
+- Not checked: Safari itself, a physical iPhone, sign-in and Studio on Netlify, the same commit on Vercel (its Preview needs a sign-in).

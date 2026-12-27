@@ -24,3 +24,10 @@ netlify deploy --context deploy-preview   # builds, then a draft address; not th
 Build and deploy in one command. `netlify build` followed by `netlify deploy --no-build` sends `.next` as it is: pages answer, but every file of `public/` is a 404 (seen 2026-12-27).
 
 A new Free team asks for a team sign-in on every address of the project (Project configuration → Visitor access). Real visitors see nothing until that is off.
+
+## Result, 2026-12-27
+- Project `coconenne-studio-preview`, Free, no database and no secret. Four drafts and two public deploys (30 credits by the published rate).
+- Runs on Node.js 26 with Next.js 16 through adapter 5.16.13, in `us-east-2`. From Korea every page is answered by a function there, because the pages are dynamic.
+- Checked there: pages in Korean and English, 404s, POST refused (403), no indexing, pictures, covers, partial video requests (206), the finished film in three places, `tests/portfolio.spec.ts` against the public address.
+- Not checked there: sign-in, Studio, policies from the database, 내 서재 (no database is connected on purpose).
+- The badge: fixed at the lower right, 202 × 64 px, on every page of a public Free deploy; nobody can hide it on Free.
