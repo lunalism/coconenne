@@ -1,4 +1,4 @@
-import { hasAnySeller, internationalPhone, mailtoHref, sellerFields, sellerFor, telHref, type SellerKey, type SellerValues } from '@/lib/commerce/seller';
+import { hasAnySeller, internationalPhone, mailtoHref, pendingText, sellerFields, sellerFor, telHref, type SellerKey, type SellerValues } from '@/lib/commerce/seller';
 import s from '@/app/site.module.css';
 
 // Presentational only (no data access): used by the public pages with saved values and by the Studio
@@ -31,25 +31,25 @@ function Value({ field, values, locale = 'ko' }: { field: SellerKey; values: Sel
 
 /**
  * Footer block: seller identification and support contacts that are set, one line each group. Nothing
- * set yet → an honest “판매자 정보 준비 중”. Unset fields are simply absent (never a placeholder value).
+ * set yet → an honest “판매자 정보 (준비중)”. An unset field is absent, or says “(준비중)” where the owner chose that (never a
+ * placeholder value).
  */
-export function SellerFooterLines({ values: saved, locale = 'ko' }: { values: SellerValues; locale?: string }) {
+export function SellerFooterLines({ values: saved, pending = [], locale = 'ko' }: { values: SellerValues; pending?: readonly string[]; locale?: string }) {
   const values = sellerFor(locale, saved);
-  if (!hasAnySeller(values)) return <p className={s.sellerFooter} data-seller="empty">판매자 정보 준비 중</p>;
+  if (!hasAnySeller(values)) return <p className={s.sellerFooter} data-seller="empty">{locale === 'en' ? 'Business details' : '판매자 정보'} {pendingText(locale)}</p>;
   // One text node per label and value (template strings), so the server HTML reads exactly as shown.
   const registered = values.mail_order_number
     ? `${labelIn(locale, 'mail_order_number')} ${values.mail_order_number}${values.registration_authority ? ` (${values.registration_authority})` : ''}`
     : values.registration_authority ? `${labelIn(locale, 'registration_authority')} ${values.registration_authority}` : null;
   const first = (['business_name', 'representative', 'business_number'] as const).filter((key) => values[key])
     .map((key) => <span key={key}>{`${labelIn(locale, key)} ${values[key]}`}</span>);
-  const contact = (['support_phone', 'support_email'] as const).filter((key) => values[key])
-    .map((key) => <span key={key}>{`${labelIn(locale, key)} `}<Value field={key} values={values} locale={locale} /></span>);
+  const contact = (['support_phone', 'support_email', 'support_hours', 'closed_days'] as const).filter((key) => values[key] || pending.includes(key))
+    .map((key) => <span key={key} data-pending={values[key] ? undefined : key}>{`${labelIn(locale, key)} `}{values[key] ? <Value field={key} values={values} locale={locale} /> : pendingText(locale)}</span>);
   return <address className={s.sellerFooter} data-seller="set">
     {first.length > 0 && <p>{first}</p>}
     {registered && <p><span>{registered}</span></p>}
     {values.address && <p><span>{`${labelIn(locale, 'address')} ${values.address}`}</span></p>}
-    {(contact.length > 0 || values.support_hours) && <p>{contact}{(['support_hours', 'closed_days'] as const).filter((key) => values[key])
-      .map((key) => <span key={key}>{`${labelIn(locale, key)} ${values[key]}`}</span>)}</p>}
+    {contact.length > 0 && <p>{contact}</p>}
     <p><span>{locale === 'en' ? hosting.en : hosting.ko}</span></p>
   </address>;
 }

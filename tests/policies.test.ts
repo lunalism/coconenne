@@ -11,7 +11,7 @@ const strings = (block: Block): string[] => typeof block === 'string' ? [block] 
   : 'rows' in block ? [block.label, ...block.head, ...block.rows.flat()] : [];
 const all = (text: PolicyText) => [text.title, text.description, ...text.summary, ...text.clauses.flatMap((clause) => [clause.title, ...clause.body.flatMap(strings)])];
 const shape = (block: Block) => typeof block === 'string' ? 'p' : 'list' in block ? `ul${block.list.length}` : 'steps' in block ? `ol${block.steps.length}`
-  : 'rows' in block ? `table${block.head.length}x${block.rows.length}` : `seller-${block.seller}`;
+  : 'rows' in block ? `table${block.head.length}x${block.rows.length}` : 'seller' in block ? `seller-${block.seller}` : 'heading' in block ? 'h3' : 'note';
 const versions = policySlugs.flatMap((slug) => policies[slug].map((entry) => [slug, entry] as const));
 
 test('policies: Korean and English have the same clauses in the same order, with the same blocks', () => {

@@ -1,14 +1,15 @@
 import 'server-only';
 import { cache } from 'react';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
-import { publicSeller, type SellerValues } from '@/lib/commerce/seller';
+import { pendingSeller, publicSeller, type PendingKey, type SellerValues } from '@/lib/commerce/seller';
 
 /**
- * known: the saved display fields (each null until the owner saves it in Studio).
+ * known: the saved display fields (each null until the owner saves it in Studio), and which empty ones the owner chose to
+ *   announce as “(준비중)” (migration 22; none before it).
  * unavailable: Supabase is not configured, or the read failed (for example before migration 9): callers
  * render nothing about the seller rather than guessing, and the rest of the page works as before.
  */
-export type SellerState = { known: true; values: SellerValues } | { known: false };
+export type SellerState = { known: true; values: SellerValues; pending: readonly PendingKey[] } | { known: false };
 
 /**
  * Public seller and support details (public.seller_info, migration 9), read per request with the
@@ -19,10 +20,16 @@ export type SellerState = { known: true; values: SellerValues } | { known: false
 export const sellerInfo = cache(async (): Promise<SellerState> => {
   const supabase = await createSupabaseServerClient();
   if (!supabase) return { known: false };
-  const { data, error } = await supabase.rpc('seller_info');
+  const current = await supabase.rpc('seller_public');
+  if (!current.error) {
+    const row = current.data as { values?: unknown; pending?: unknown } | null;
+    return { known: true, values: publicSeller(row?.values), pending: pendingSeller(row?.pending) };
+  }
+  // A database before migration 22 has only the earlier function. Any other failure is a failed read, not an empty detail.
+  const { data, error } = ['PGRST202', '42883'].includes(current.error.code) ? await supabase.rpc('seller_info') : current;
   if (error) {
     console.error(`Seller info query failed: ${error.code ?? 'unknown'}`);
     return { known: false };
   }
-  return { known: true, values: publicSeller(Array.isArray(data) ? data[0] : data) };
+  return { known: true, values: publicSeller(Array.isArray(data) ? data[0] : data), pending: [] };
 });

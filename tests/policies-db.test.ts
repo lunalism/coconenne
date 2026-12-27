@@ -60,7 +60,7 @@ test('POLICY-DB-02: a schedule opens by the clock without any job, can be cancel
   assert.equal((await s.get(id)).version, null);
   await s.publish(id, soon);
   await s.db.exec(`alter table private.policy_documents disable trigger policy_documents_guard; update private.policy_documents set publish_at = now() - interval '1 second'; alter table private.policy_documents enable trigger policy_documents_guard`);
-  assert.equal((await s.db.query(`select state from private.policy_documents`)).rows[0].state, 'scheduled');
+  assert.equal((await s.db.query<{ state: unknown }>(`select state from private.policy_documents`)).rows[0].state, 'scheduled');
   assert.equal((await s.page()).upcoming?.version, 1); // visible, and in force only from its day
   assert.equal((await s.page()).current, null);
   await fails(s.move(id, 'draft'), 'CN_POLICY_STATE');

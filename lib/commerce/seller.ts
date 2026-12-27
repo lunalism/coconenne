@@ -143,6 +143,14 @@ export function publicSeller(row: unknown): SellerValues {
   return values;
 }
 
+/** Empty details that may be announced as “(준비중)”. Who the seller is never can: that must be entered. */
+export const pendingKeys = ['support_phone', 'support_email', 'support_hours', 'closed_days', 'privacy_phone', 'privacy_email', 'card_payment'] as const;
+export type PendingKey = (typeof pendingKeys)[number];
+export const pendingLabel: Record<PendingKey, string> = { support_phone: '고객 문의 전화', support_email: '고객 문의 이메일', support_hours: '문의 응대 시간', closed_days: '휴무일 안내',
+  privacy_phone: '개인정보 문의 전화', privacy_email: '개인정보 문의 이메일', card_payment: '카드·간편결제' };
+export const pendingSeller = (value: unknown): PendingKey[] => (Array.isArray(value) ? pendingKeys.filter((key) => value.includes(key)) : []);
+export const pendingText = (locale: string) => (locale === 'en' ? '(Coming soon)' : '(준비중)');
+
 /** Required fields that are still unset, in form order. */
 export const missingSeller = (values: SellerValues): SellerKey[] => sellerKeys.filter((key) => sellerFields[key].required && values[key] === null);
 export const hasAnySeller = (values: SellerValues) => sellerKeys.some((key) => values[key] !== null);

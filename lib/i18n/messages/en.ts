@@ -14,7 +14,7 @@ export const en = {
     languages: 'Language',
     footer: {
       line: 'Apps, letters and diaries made by Chris.', explore: 'Explore', store: 'Store', info: 'Information', elsewhere: 'Elsewhere', books: 'Workbooks', diaries: 'Diaries', free: 'Free workbooks',
-      terms: 'Terms of Service', privacy: 'Privacy Policy', refund: 'Refund Policy', license: 'License', contact: 'Contact', pending: 'not ready yet',
+      terms: 'Terms of Service', privacy: 'Privacy Policy', refund: 'Refund Policy', license: 'License', contact: 'Contact', pending: 'Coming soon',
     },
     loading: 'Loading the page…',
   },

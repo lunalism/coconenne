@@ -60,7 +60,7 @@ export function PrivacyView({ retention, closures, saved, actions }: { retention
       {closures.data.rows.length > 0 && <div className={s.scroll}><table className={s.table}>
         <thead><tr><th scope="col">탈퇴 시각</th><th scope="col">상태</th><th scope="col">남은 일</th><th scope="col">처리</th></tr></thead>
         <tbody>{closures.data.rows.map((row) => <tr key={row.id} data-closure={row.state}><td>{exactKst(row.requested_at)}</td>
-          <td>{row.state === 'completed' ? <Pill tone="ok">완료</Pill> : <><Pill tone="danger">로그인 정보 삭제 필요</Pill> <span className={s.meta}>시도 {row.attempts}회{row.last_error ? ` · ${row.last_error}` : ''}</span></>}</td>
+          <td>{row.state === 'completed' ? <><Pill tone="ok">완료</Pill>{row.last_error === 'audit_log_kept' && <span className={s.meta}> 인증 서버 로그에 이메일이 남아 있을 수 있음</span>}</> : <><Pill tone="danger">로그인 정보 삭제 필요</Pill> <span className={s.meta}>시도 {row.attempts}회{row.last_error ? ` · ${row.last_error}` : ''}</span></>}</td>
           <td>{[row.awaiting ? `입금 확인 ${row.awaiting}건` : '', row.refunds ? `환불 ${row.refunds}건` : ''].filter(Boolean).join(' · ') || '없음'}</td>
           <td>{row.state === 'completed' ? '—' : <form action={actions?.finish(row.id)}><PendingButton size="compact-sm" disabled={off} pendingLabel="처리 중…">이어서 처리</PendingButton></form>}</td></tr>)}</tbody></table></div>}
       <p className={s.meta}>탈퇴하면 이용은 바로 끝나고, 이어서 로그인 정보를 지웁니다. 두 번째 단계가 실패하면 여기에서 이어서 처리할 수 있습니다.</p>

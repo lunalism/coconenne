@@ -312,6 +312,19 @@ begin
   return found;
 end $$;
 
+-- A soft delete leaves the Auth server's own log alone: auth.audit_log_entries keeps the email of every sign-in, and the
+-- deletion entry itself names it. Removes the entries about this one account. A hosted project may not allow it (the
+-- table belongs to Supabase); then false, and the closure is not held up.
+create or replace function private.auth_log_forget(p_user uuid)
+returns boolean language plpgsql security definer set search_path = '' as $$
+begin
+  delete from auth.audit_log_entries e
+    where e.payload ->> 'actor_id' = p_user::text or e.payload -> 'traits' ->> 'user_id' = p_user::text;
+  return true;
+exception when insufficient_privilege or undefined_table or undefined_column then
+  return false;
+end $$;
+
 -- Secret key only. Success is what auth.users shows, not what the caller says.
 create or replace function public.account_closure_finish(p_user uuid, p_error text default null)
 returns text language plpgsql security definer set search_path = '' as $$
@@ -326,7 +339,9 @@ begin
     return 'completed';
   end if;
   if exists (select 1 from auth.users u where u.id = p_user and u.deleted_at is not null) then
-    update private.account_closures set state = 'completed', completed_at = now(), last_error = null where user_id = p_user;
+    -- The identity is gone either way; 'audit_log_kept' records that Auth's own log still names the person.
+    update private.account_closures set state = 'completed', completed_at = now(),
+      last_error = case when private.auth_log_forget(p_user) then null else 'audit_log_kept' end where user_id = p_user;
     insert into public.audit_events (actor, kind, detail) values (null, 'account_identity_removed', jsonb_build_object('closure', c.id));
     return 'completed';
   end if;

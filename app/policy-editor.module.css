@@ -1,0 +1,43 @@
+/* Studio → 정책 및 약관: contents, writing and preview side by side; one at a time below 1200 px. */
+.editor { display: grid; gap: 14px; min-width: 0; }
+.bar { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px; padding: 10px 0; background: var(--color-bg, #faf9f4); border-bottom: 1px solid var(--color-border); }
+.buttons { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.panes { display: none; gap: 6px; }
+.layout { display: grid; grid-template-columns: 12rem minmax(0, 1fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+.layout > * { min-width: 0; }
+.outline { position: sticky; top: 64px; max-height: calc(100vh - 80px); overflow-y: auto; font-size: 0.85rem; }
+.outline ol { list-style: none; margin: 0 0 10px; padding: 0; }
+.outline button[type="button"][aria-current], .outline li button { width: 100%; text-align: left; border: 0; background: none; padding: 7px 8px; font: inherit; color: var(--color-text); cursor: pointer; }
+.outline li button:hover { background: var(--color-surface); }
+.outline li button[aria-current] { background: #e8ede1; font-weight: var(--weight-strong); }
+.flag { color: #8f2a1b; font-size: 0.78rem; }
+.main { display: grid; gap: 14px; }
+.main > section, .main > details[open] { display: grid; gap: 12px; }
+.main details > * + * { margin-top: 10px; }
+.main summary { cursor: pointer; font-weight: var(--weight-strong); }
+.row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 12px; }
+.toolbar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px; background: var(--color-surface); }
+.insert { display: inline-flex; align-items: center; gap: 6px; font-size: 0.85rem; }
+.insert select { min-height: 28px; font: inherit; }
+.block { display: grid; gap: 4px; padding-left: 10px; border-left: 2px solid var(--color-border); }
+.tableEdit { display: grid; gap: 8px; }
+.tableEdit table { border-collapse: collapse; width: 100%; }
+.tableEdit th, .tableEdit td { padding: 2px; vertical-align: top; }
+.tableEdit input, .tableEdit textarea { width: 100%; min-width: 8rem; font: inherit; font-size: 0.85rem; padding: 5px 7px; border: 1px solid var(--color-border); background: #fffefb; }
+.problems { margin: 0; padding-left: 1.2em; color: #8f2a1b; font-size: 0.88rem; }
+.preview { position: sticky; top: 64px; display: grid; gap: 8px; }
+.frame { height: calc(100vh - 150px); min-height: 420px; overflow: auto; border: 1px solid var(--color-border); background: #fffefb; }
+.frame iframe { display: block; width: 1100px; height: 100%; border: 0; }
+.frame[data-device="mobile"] iframe { width: 390px; margin-inline: auto; }
+.when { display: grid; gap: 8px; border: 1px solid var(--color-border); padding: 12px 14px; margin: 0; }
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+.pair ul, .pair ol { margin: 0; padding-left: 1.2em; }
+.pair p { margin: 0; }
+.pair > div { display: grid; gap: 8px; align-content: start; overflow-wrap: anywhere; }
+@media (max-width: 1199px) {
+  .panes { display: flex; }
+  .layout { grid-template-columns: minmax(0, 1fr); }
+  .outline, .preview { position: static; max-height: none; }
+  .layout[data-pane="outline"] > :not(.outline), .layout[data-pane="edit"] > :not(.main), .layout[data-pane="preview"] > :not(.preview) { display: none; }
+}
+@media (max-width: 650px) { .bar { position: static; } .pair { grid-template-columns: minmax(0, 1fr); } }

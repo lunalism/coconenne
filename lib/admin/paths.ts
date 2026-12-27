@@ -33,6 +33,9 @@ export const studioPaymentAccountsPath = `${studioSettingsPath}/payment-accounts
 export const studioCategoriesPath = `${studioSettingsPath}/categories`;
 export const studioSellerPath = `${studioSettingsPath}/seller`;
 export const studioNoticesPath = `${studioSettingsPath}/notices`;
+export const studioPoliciesPath = `${studioSettingsPath}/policies`;
+export const studioPolicyPath = (id: string) => `${studioPoliciesPath}/${id}`;
+export const studioPaymentsSettingsPath = `${studioSettingsPath}/payments`;
 export const studioLanguagesPath = `${studioSettingsPath}/languages`;
 export const studioHolidaysPath = `${studioSettingsPath}/holidays`;
 export const studioPrivacyPath = `${studioSettingsPath}/privacy`;
@@ -40,8 +43,10 @@ export const studioReadinessPath = `${studioSettingsPath}/readiness`;
 export const studioSettingsPages = [
   { key: 'security', name: '보안' },
   { key: 'payment-accounts', name: '입금 계좌' },
+  { key: 'payments', name: '카드·간편결제' },
   { key: 'categories', name: '상품 분류' },
   { key: 'seller', name: '판매자·고객지원' },
+  { key: 'policies', name: '정책 및 약관' },
   { key: 'notices', name: '구매·다운로드 안내' },
   { key: 'languages', name: '언어 관리' },
   { key: 'holidays', name: '영업일' },
@@ -68,7 +73,10 @@ export const studioNav = studioNavFor(studioBase);
 export function safeStudioPath(value: unknown): string {
   if (typeof value !== 'string') return studioBase;
   if (value === studioSecurityPath || value === studioPaymentAccountsPath || value === studioCategoriesPath || value === studioSellerPath || value === studioNoticesPath
-    || value === studioLanguagesPath || value === studioHolidaysPath || value === studioPrivacyPath || value === studioReadinessPath) return value;
+    || value === studioLanguagesPath || value === studioHolidaysPath || value === studioPrivacyPath || value === studioReadinessPath
+    || value === studioPoliciesPath || value === studioPaymentsSettingsPath) return value;
+  // One policy version (lower-case UUID only), so a new login returns to the text being written.
+  if (/^\/studio\/settings\/policies\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value)) return value;
   if (value === `${studioPath('products')}/new` || value === `${studioPath('products')}/bulk` || value === `${studioPath('products')}/series`) return value;
   // One product's edit route (a slug, never one of the fixed pages above), so a reload or a new login reopens its drawer.
   if (/^\/studio\/products\/[a-z0-9-]{1,63}$/.test(value) && !['new', 'bulk', 'series'].includes(value.slice('/studio/products/'.length))) return value;

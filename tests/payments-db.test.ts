@@ -161,7 +161,7 @@ test('CARD-07: approval moves no money; the provider\u2019s approval completes t
   await s.adjust(txn, { id: id('adj', 2) });
   assert.equal(await s.status(order), 'refunded');
   assert.deepEqual((await s.db.query(`select state, approved_by is not null as decided from public.refund_requests`)).rows[0], { state: 'completed', decided: true });
-  assert.equal((await s.db.query(`select count(*)::int n from public.refund_settlements`)).rows[0].n, 0);
+  assert.equal((await s.db.query<{ n: unknown }>(`select count(*)::int n from public.refund_settlements`)).rows[0].n, 0);
   // A payment message that arrives now does not bring the file back.
   await s.event('transaction.completed', s.facts(order, txn, 'completed'));
   assert.equal(await s.status(order), 'refunded');
@@ -183,7 +183,7 @@ test('CARD-08: a refund that arrives before the payment message, partial refunds
   assert.equal(await s.status(next.order), 'paid');
   await s.adjust(next.txn, { total: 734 });
   assert.equal(await s.status(next.order), 'refunded');
-  assert.equal((await s.db.query(`select count(*)::int n from public.refund_requests`)).rows[0].n, 0); // nobody asked here, so no request is made up
+  assert.equal((await s.db.query<{ n: unknown }>(`select count(*)::int n from public.refund_requests`)).rows[0].n, 0); // nobody asked here, so no request is made up
   await s.db.close();
 });
 
@@ -201,7 +201,7 @@ test('CARD-09: a dispute ends downloads, winning it gives them back, and a refun
   await s.adjust(txn, { action: 'chargeback' });
   await s.adjust(txn, { action: 'chargeback_reverse' });
   assert.equal(await s.status(order), 'refund_requested');
-  assert.equal((await s.db.query(`select state from public.refund_requests`)).rows[0].state, 'requested');
+  assert.equal((await s.db.query<{ state: unknown }>(`select state from public.refund_requests`)).rows[0].state, 'requested');
   await s.db.close();
 });
 
@@ -239,17 +239,17 @@ test('CARD-11: paying after cancelling reopens the order, unless another order o
   assert.equal((await s.event('transaction.completed', s.facts(order, txn, 'completed'))).outcome, 'order_closed');
   assert.deepEqual([await s.status(order), await s.status(bank)], ['cancelled', 'awaiting_payment']);
   await s.adjust(txn);
-  assert.equal((await s.db.query(`select problem from private.card_transactions where id = $1`, [txn])).rows[0].problem, null);
+  assert.equal((await s.db.query<{ problem: unknown }>(`select problem from private.card_transactions where id = $1`, [txn])).rows[0].problem, null);
   const b = google(other);
   await s.db.query(`update private.feature_switches set enabled = true where name = 'account_closure'`);
   const mine = await s.place(b);
   const paying = await s.attach(mine);
   const seen = await s.one<{ fingerprint: string }>(b, `select public.account_closure_overview()`);
   await s.one(b, `select public.close_account(array['access', 'restore', 'records'], $1)`, [seen.fingerprint]);
-  assert.equal((await s.db.query(`select email from private.closed_account_identity where user_id = $1`, [other])).rows[0].email, 'other@example.test');
+  assert.equal((await s.db.query<{ email: unknown }>(`select email from private.closed_account_identity where user_id = $1`, [other])).rows[0].email, 'other@example.test');
   await s.event('transaction.completed', s.facts(mine, paying, 'completed'));
   assert.equal(await s.status(mine), 'refund_requested');
-  assert.equal((await s.db.query(`select origin from public.refund_requests where order_id = $1`, [mine])).rows[0].origin, 'closure');
+  assert.equal((await s.db.query<{ origin: unknown }>(`select origin from public.refund_requests where order_id = $1`, [mine])).rows[0].origin, 'closure');
   await s.db.close();
 });
 
@@ -258,7 +258,7 @@ test('CARD-12: test payments never enter the shop\u2019s records or figures; cur
   const who = google(reader), staff = await s.operator();
   const { order } = await s.bought(who);
   assert.equal(await s.status(order), 'paid');
-  assert.equal((await s.db.query(`select count(*)::int n from public.payment_confirmations`)).rows[0].n, 0);
+  assert.equal((await s.db.query<{ n: unknown }>(`select count(*)::int n from public.payment_confirmations`)).rows[0].n, 0);
   type Sales = { gross: number; orders: number; provider: { payout: { currency: string; earnings: number }[] }; methods: unknown[]; days: unknown[] };
   const sales = (environment: string) => s.one<Sales>(staff, `select public.studio_sales('2027-01-01', '2027-01-31', $1)`, [environment]);
   assert.deepEqual([(await sales('live')).gross, (await sales('live')).orders], [0, 0]);

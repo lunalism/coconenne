@@ -7,7 +7,7 @@ import { SellerDetails, SellerFooterLines, SupportContact } from '@/components/s
 import { exactKst } from '@/lib/admin/list';
 import { errorMessage } from '@/lib/commerce/errors';
 import {
-  changedSeller, hasAnySeller, missingSeller, parseSeller, sellerFieldError, sellerFields, sellerKeys,
+  changedSeller, hasAnySeller, missingSeller, parseSeller, pendingKeys, pendingLabel, sellerFieldError, sellerFields, sellerKeys,
   type SellerHistoryRow, type SellerKey, type SellerSaveState, type SellerValues,
 } from '@/lib/commerce/seller';
 import s from '@/app/site.module.css';
@@ -42,7 +42,9 @@ const groups: { title: string; keys: SellerKey[] }[] = [
  * see it, but nothing typed here is public until “공개 정보 저장” succeeds. The local review copy passes
  * synthetic values and no action (everything disabled).
  */
-export function SellerSettingsView({ result, action }: { result: SellerSettingsResult; action?: SaveAction }) {
+export function SellerSettingsView({ result, action, pending: announced, savePending }: { result: SellerSettingsResult; action?: SaveAction;
+  /** Empty details shown as “(준비중)” (migration 22); absent before it. */
+  pending?: readonly string[]; savePending?: (form: FormData) => Promise<void> }) {
   const [state, formAction, pending] = useActionState<SellerSaveState, FormData>(action ?? (async (current) => current), { status: 'idle' });
   const initial = result.ok ? result.values : null;
   const [saved, setSaved] = useState<SellerValues | null>(initial);
@@ -101,7 +103,7 @@ export function SellerSettingsView({ result, action }: { result: SellerSettingsR
     </p>
     {!saved.support_phone && <div className={s.note} role="note" data-phone-missing>
       <strong>판매 준비 미완료 · 사업용 전화번호가 없습니다</strong>
-      <p>인터넷 판매자는 전화번호를 표시해야 합니다. 번호가 정해지면 아래 ‘고객 문의 전화’에 적어 주세요. 저장하기 전까지 고객 화면에는 전화 항목이 나오지 않습니다.</p></div>}
+      <p>인터넷 판매자는 전화번호를 표시해야 합니다. 번호가 정해지면 아래 ‘고객 문의 전화’에 적어 주세요. 저장하기 전까지 고객 화면에는 {announced?.includes('support_phone') ? '“전화 (준비중)”으로 나옵니다' : '전화 항목이 나오지 않습니다'}.</p></div>}
     {missing.length > 0
       ? <p className={s.meta} data-missing>아직 입력하지 않은 필수 공개 항목: <span className={s.missingValue}>{names(missing)}</span></p>
       : <p className={s.meta}>필수 공개 항목을 모두 입력했습니다.</p>}
@@ -150,10 +152,15 @@ export function SellerSettingsView({ result, action }: { result: SellerSettingsR
           <h3 className={s.drawerSub}>사이트 하단</h3>
           <div className={s.refundTabs} role="group" aria-label="미리보기 언어">{(['ko', 'en'] as const).map((item) => <Button key={item} type="button" size="compact-sm"
             variant={language === item ? 'light' : 'default'} aria-pressed={language === item} onClick={() => setLanguage(item)}>{item === 'ko' ? '한국어 화면' : '영어 화면'}</Button>)}</div>
-          <div lang={language} data-footer-preview={language}><SellerFooterLines values={previewValid} locale={language} /></div>
+          <div lang={language} data-footer-preview={language}><SellerFooterLines values={previewValid} pending={announced} locale={language} /></div>
         </div>
       </section>
     </div>
+    {announced && <form action={savePending} className={s.card} data-pending-form>
+      <h2 className={s.sectionTitle}>비어 있을 때 “(준비중)”으로 알리기</h2>
+      <p className={s.meta}>고른 항목은 비어 있으면 고객 화면에 “(준비중)”(영어는 “(Coming soon)”)으로 나옵니다. 고르지 않은 항목은 비어 있으면 나오지 않습니다. 이렇게 알려도 판매 준비에서는 입력하지 않은 항목으로 셉니다.</p>
+      <div className={s.stack}>{pendingKeys.map((key) => <label key={key} className={s.agree}><input type="checkbox" name={key} defaultChecked={announced.includes(key)} disabled={!savePending} /> {pendingLabel[key]}</label>)}</div>
+      <PendingButton size="sm" variant="default" disabled={!savePending} pendingLabel="저장 중…">표시 방법 저장</PendingButton></form>}
     {result.history && result.history.length > 0 && <details data-seller-history><summary>변경 이력 {result.history.length}건</summary>
       <div className={s.diffList}>{result.history.map((row) => <section key={row.revision} className={s.card}><h3>{exactKst(row.saved_at)}</h3>
         <SellerDiff changed={row.changed} before={row.before} after={row.after} /></section>)}</div></details>}

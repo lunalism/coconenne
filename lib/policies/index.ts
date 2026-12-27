@@ -1,22 +1,21 @@
-// The policy pages and their versions. Pure module: relative imports only (node --test).
+// The policy texts this deployment was built with. Pure module: relative imports only (node --test).
 //
-// To publish: after the owner approves the text, settle every “확인 중 / to be confirmed” item, then set
-// `status: 'published'` and `effective` to the day the release goes live. To change a published policy, add a new
-// version in front of the old one and keep the old one: it stays readable at ?version=<id>.
+// Policies are now written and published in Studio → 설정 → 정책 및 약관 (migration 22). These texts are the starting point
+// Studio imports, and what a review deployment shows until a version is published there (lib/policies/server.ts).
+// Do not publish by editing them.
 import type { Locale } from '../i18n/config.ts';
+import { unsettled } from './content.ts';
 import { license } from './license.ts';
 import { privacy } from './privacy.ts';
 import { refund } from './refund.ts';
 import { terms } from './terms.ts';
 import { policyLocales, policySlugs, type PolicyLocale, type PolicySlug, type PolicyVersion } from './types.ts';
 
+export { unsettled };
 export { policyLocales, policySlugs, type PolicyLocale, type PolicySlug, type PolicyVersion };
 
 /** Newest first. */
 export const policies: Record<PolicySlug, readonly PolicyVersion[]> = { terms, privacy, refund, license };
-
-/** Marks a fact that is not settled yet. A published version must not contain it (tests/policies.test.ts). */
-export const unsettled = /확인 중|to be confirmed/i;
 
 export const isPolicyLocale = (locale: Locale): locale is PolicyLocale => (policyLocales as readonly string[]).includes(locale);
 
@@ -34,4 +33,3 @@ export const policyByVersion = (slug: PolicySlug, version: string, versions = po
   versions.find((entry) => entry.version === version && entry.status === 'published') ?? null;
 
 export const policyPath = (slug: PolicySlug) => `/${slug}`;
-export const policyShown = (slug: PolicySlug, locale: Locale) => isPolicyLocale(locale) && currentPolicy(slug) !== null;

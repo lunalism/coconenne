@@ -8,13 +8,16 @@ export type PolicyLocale = (typeof policyLocales)[number];
 export type SellerPart = 'identity' | 'contact' | 'privacy';
 
 /**
- * One block of a clause. A string is a paragraph; `[label](/path)` inside any text is a link (site paths, https and #anchors).
+ * One block of a clause. A string is a paragraph; `[label](/path)` inside any text is a link (site paths, https and #anchors),
+ * `**text**` is bold and `{{support.phone}}` prints a saved detail (lib/policies/content.ts). `note` is an information box.
  * `seller` prints the details saved in Studio → 판매자·고객지원, so no business detail is copied into these files.
  */
 export type Block =
   | string
   | { list: readonly string[] }
   | { steps: readonly string[] }
+  | { heading: string }
+  | { note: string }
   | { head: readonly string[]; rows: readonly (readonly string[])[]; label: string }
   | { seller: SellerPart };
 

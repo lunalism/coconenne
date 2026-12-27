@@ -45,7 +45,7 @@ export function StudioShell({ title, description, path, access, problem, base = 
       </p>}
       {path.startsWith(`${base}/settings/`) && <nav aria-label="설정 메뉴" className={s.settingsTabs}><ul>
         {settingsNavFor(base).map((item) => <li key={item.href}>
-          <Link href={item.href} aria-current={item.href === path ? 'page' : undefined}>{item.name}</Link></li>)}
+          <Link href={item.href} aria-current={item.href === path || path.startsWith(`${item.href}/`) ? 'page' : undefined}>{item.name}</Link></li>)}
       </ul></nav>}
       {children}
     </div>

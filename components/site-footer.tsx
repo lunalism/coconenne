@@ -6,7 +6,8 @@ import { defaultLocale, localePath, type Locale } from '@/lib/i18n/config';
 import { freeWorkbookPath } from '@/lib/i18n/free-links';
 import { messages } from '@/lib/i18n/messages';
 import { journalVisible } from '@/lib/journal';
-import { policyPath, policyShown, policySlugs } from '@/lib/policies';
+import { policyPath, policySlugs } from '@/lib/policies';
+import { policyLinks } from '@/lib/policies/server';
 import { github } from '@/lib/portfolio/copy';
 import s from '@/app/site.module.css';
 
@@ -14,7 +15,8 @@ import s from '@/app/site.module.css';
 export async function SiteFooter({ locale }: { locale: Locale }) {
   const { nav, footer: t } = messages[locale].shell;
   const to = (href: string) => localePath(locale, href);
-  // A policy is linked once it can be read in this language and deployment (lib/policies); until then it is named as not ready.
+  // A policy is linked once it can be read in this language (lib/policies/server.ts); until then it is named as not ready.
+  const shown = await policyLinks(locale);
   const policyLabels = { terms: t.terms, privacy: t.privacy, refund: t.refund, license: t.license };
   return <footer className={s.footer}>
     <div className={s.footerTop}>
@@ -35,7 +37,7 @@ export async function SiteFooter({ locale }: { locale: Locale }) {
         <li><Link href={to(await freeWorkbookPath(locale))}>{t.free}</Link></li><li><Link href={to('/library')}>{nav.library}</Link></li>
       </ul></div>
       <div><h2>{t.info}</h2><ul>
-        {policySlugs.map((slug) => <li key={slug}>{policyShown(slug, locale) ? <Link href={to(policyPath(slug))}>{policyLabels[slug]}</Link>
+        {policySlugs.map((slug) => <li key={slug}>{shown[slug] ? <Link href={to(policyPath(slug))}>{policyLabels[slug]}</Link>
           : <>{policyLabels[slug]} <span>({t.pending})</span></>}</li>)}
         <li><a href="#seller">{t.contact}</a></li>
       </ul></div>
