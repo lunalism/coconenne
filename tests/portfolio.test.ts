@@ -36,7 +36,7 @@ test('PORT-02 no published picture or video carries EXIF, location or sound', ()
   for (const name of names) {
     const data = readFileSync(join(dir, name)), text = data.toString('latin1');
     total += data.length;
-    assert.ok(data.length < 1_500_000, `${name}: ${data.length} bytes`);
+    assert.ok(data.length < (/^mellow-film-\d+\./.test(name) ? 4_000_000 : 1_500_000), `${name}: ${data.length} bytes`);
     assert.doesNotMatch(text, /Exif\0\0|<x:xmpmeta|com\.apple\.quicktime|\xa9xyz|GPSLatitude/, name);
     if (name.endsWith('.webp')) assert.doesNotMatch(text.slice(0, 64), /EXIF|XMP /, name);
     if (name.endsWith('.mp4')) {
@@ -47,9 +47,9 @@ test('PORT-02 no published picture or video carries EXIF, location or sound', ()
   assert.ok(total < 15_000_000, String(total));
 });
 
-test('PORT-03 the only videos are the three reel scenes; no train cab, no finished film is published', () => {
+test('PORT-03 the only videos are the three reel scenes and the finished film of the owner', () => {
   assert.equal(footage.length, 3);
-  assert.deepEqual(names.filter((name) => name.endsWith('.mp4')).filter((name) => !/^scene-(kamakura|surf|shore)(-take)?-\d+\./.test(name)), []);
+  assert.deepEqual(names.filter((name) => name.endsWith('.mp4')).filter((name) => !/^(scene-(kamakura|surf|shore)(-take)?|mellow-film)-\d+\./.test(name)), []);
 });
 
 test('PORT-04 menu: one entry per section, store catalogs together, no anchors', () => {
@@ -86,11 +86,12 @@ test('PORT-06 copy: complete in every language, only the announced projects, no 
   assert.equal(mellow.ko.cta.title, '오늘의 몇 초부터.');
 });
 
-test('PORT-07 the withdrawn film is gone: no file, no poster, no reference (DEC-093)', () => {
-  assert.equal(completedFilm, null);
+test('PORT-07 the withdrawn film stays gone; the approved one is a single silent file for every place (DEC-093, DEC-096)', () => {
   assert.deepEqual(names.filter((name) => /^journey/.test(name)), []);
+  assert.deepEqual(Object.values(completedFilm!.video), [files.film]);
+  assert.deepEqual(names.filter((name) => /^mellow-film/.test(name)).sort(), [files.film, files['film-poster']].map((path) => path.split('/').at(-1)!).sort());
   assert.deepEqual(names.filter((name) => /^kasukabe-(day|friends)/.test(name)), [], 'the two withdrawn About photographs (DEC-095)');
-  assert.doesNotMatch(JSON.stringify(files), /journey|\.mp4/);
+  assert.doesNotMatch(JSON.stringify(files), /journey/);
 });
 
 test('PORT-08 a Preview deployment names the settings it lacks, never values; production and local say nothing', () => {

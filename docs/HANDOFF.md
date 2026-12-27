@@ -1,15 +1,15 @@
 # Handoff
-## 2026-12-27 · Owner decisions and scroll position (DEC-095, not in production)
+## 2026-12-27 · Owner decisions, scroll position, the 20-second film (DEC-095, DEC-096)
 
-Branch `feature/portfolio-home-mellow-preview`, on top of `main`, together with the fixes in the next section. Needs the owner's approval before merging. No migration, setting or data change.
+Released to production with the owner's approval, together with the fixes in the next section. No migration, setting or data change.
 - Pages with the text wrapper (workbooks, diaries, free workbooks, FUMIUNE) kept the previous page's scroll position. Fixed; `tests/scroll.spec.ts` clicks real links after scrolling in Chromium and WebKit at 1440, 390 and 320 px in three languages.
 - About: two photographs replaced, their files deleted.
-- The film players hid their own video (`opacity: 0` from the short scenes' rule). Fixed; no film is published.
-- The finished film waits for the railway company's answer. The local review build is not in this repository.
+- The film players hid their own video (`opacity: 0` from the short scenes' rule). Fixed.
+- The 20-second film is on the homepage (last tab), Mellow and About, from one file (DEC-096).
 
-## 2026-12-27 · Fixes from the production check (not in production)
+## 2026-12-27 · Fixes from the production check (released with DEC-096)
 
-Branch `feature/portfolio-home-mellow-preview`, on top of `main`. Needs the owner's approval before merging. No migration, setting or data change.
+No migration, setting or data change.
 - Studio: `<details>` help inside `<p>` made React redraw `/studio` and `/studio/downloads` (error 418). Those lines are now `<div>`s; STUDIO-DL-01 fails on any page error.
 - Diaries are on sale, so the series note no longer says the series is being prepared (ko, en, ja).
 - When a finished film is published again, the About player stops off screen and when another film starts.

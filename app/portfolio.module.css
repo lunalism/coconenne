@@ -604,6 +604,7 @@
   .step { min-height: 0; }
 }
 
+.homeMovie { opacity: 1; display: block; width: 100%; aspect-ratio: 660 / 1434; object-fit: contain; background: #101112; cursor: auto; }
 .circuit { margin: 28px 0 0; max-width: 380px; }
 .circuit img { width: 100%; aspect-ratio: 4/5; object-fit: cover; object-position: 50% 70%; }
 .process { margin-top: 36px; }

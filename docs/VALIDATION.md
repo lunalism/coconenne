@@ -12,6 +12,10 @@ Application build/tests/browser layout/transaction races/provider delivery/real 
 Local clone synchronization: blocked by session filesystem write permissions.
 Legal compliance not certified; final terms/current requirements to be verified at launch.
 
+## 2026-12-27 The 20-second film (DEC-096)
+- Typecheck, build, unit 286/286. Portfolio spec in Chromium, Google Chrome and WebKit; images, structured data, SEO and scroll specs. PF-03 in Google Chrome failed under load, then 4 of 4 alone.
+- Plates checked in frames across every masked range; 600 frames, no sound track, no location or device data. Production results are in the release report.
+
 ## 2026-12-27 Scroll position, About photographs (DEC-095)
 Local production build; the Preview pages themselves are sign-in protected.
 - **Typecheck, build, unit:** pass, 286/286.

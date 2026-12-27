@@ -104,7 +104,7 @@ export const mellow = {
     film: {
       title: 'Made with Mellow.',
       text: '몇 초의 순간들이 모여,\n하나의 이야기가 됩니다.',
-      facts: '3 clips. 15 seconds. One memory.',
+      facts: '4 clips. 20 seconds. One memory.',
       parts: [ 'Kamakura', 'Enoden', 'Tokyo' ],
       note: '이 영상은 Mellow에서 직접 편집하고 저장했습니다. 웹에서는 소리 없이 재생됩니다.',
       alt: 'Mellow로 만든 여행 영상', play: '영상 재생', pause: '일시정지', resume: '이어서 보기', again: '처음부터', seek: '재생 위치', failed: '영상을 불러오지 못했습니다.'
@@ -261,7 +261,7 @@ export const mellow = {
     film: {
       title: 'Made with Mellow.',
       text: 'A few little moments,\none story to remember.',
-      facts: '3 clips. 15 seconds. One memory.',
+      facts: '4 clips. 20 seconds. One memory.',
       parts: [ 'Kamakura', 'Enoden', 'Tokyo' ],
       note: 'Edited and saved in Mellow. It plays without sound here.',
       alt: 'A travel video made in Mellow', play: 'Play the video', pause: 'Pause', resume: 'Keep watching', again: 'From the start', seek: 'Playback position', failed: 'The video did not load.'
@@ -405,7 +405,7 @@ export const mellow = {
     film: {
       title: 'Made with Mellow.',
       text: '小さな瞬間が集まって、\nひとつの物語になります。',
-      facts: '3 clips. 15 seconds. One memory.',
+      facts: '4 clips. 20 seconds. One memory.',
       parts: [ 'Kamakura', 'Enoden', 'Tokyo' ],
       note: 'この動画はMellowで編集して保存しました。ここでは音なしで再生されます。',
       alt: 'Mellowでつくった旅の動画', play: '動画を再生', pause: '一時停止', resume: '続きを見る', again: '最初から', seek: '再生位置', failed: '動画を読み込めませんでした。'
