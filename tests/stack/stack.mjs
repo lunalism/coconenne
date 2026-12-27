@@ -140,7 +140,7 @@ export async function startStack({ appEnv = {} } = {}) {
     // 5. The built app, as in production, with account closure enabled.
     run('app', process.execPath, [join(repo, 'node_modules', 'next', 'dist', 'bin', 'next'), 'start', '--hostname', '127.0.0.1', '--port', String(ports.app)], {
       NODE_ENV: 'production', NEXT_TELEMETRY_DISABLED: '1', SUPABASE_URL: gatewayUrl, SUPABASE_PUBLISHABLE_KEY: keys.anon, SUPABASE_SECRET_KEY: keys.service,
-      COCONENNE_SITE_URL: appUrl, COCONENNE_ACCOUNT_CLOSURE: 'enabled', COCONENNE_DEMO: '0', ...appEnv }, repo);
+      COCONENNE_SITE_URL: appUrl, COCONENNE_ACCOUNT_CLOSURE: 'enabled', COCONENNE_DEMO: '0', COCONENNE_SALES_MODE: 'commerce', ...appEnv }, repo);
     await until('App', () => fetch(`${appUrl}/login`).then((r) => r.ok));
     return { work, db: pool, asPostgres: db, keys, accounts, google: fake, gateway, migrations, stop,
       stopAuth: () => end('auth'), startAuth, authRunning: () => authUp().catch(() => false) };
