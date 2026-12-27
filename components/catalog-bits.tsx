@@ -19,7 +19,7 @@ import s from '@/app/site.module.css';
 
 /**
  * Page text wrapper: Korean keeps its word-boundary wrapping (.koProse, DEC-081); English and Japanese use their
- * own line breaking (.localeProse). Both are display: contents, so the layout is the same.
+ * own line breaking (.localeProse). Neither changes the layout.
  */
 export function Prose({ locale, children }: { locale: Locale; children: React.ReactNode }) {
   return <div className={locale === defaultLocale ? s.koProse : s.localeProse}>{children}</div>;

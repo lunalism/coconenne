@@ -1270,6 +1270,9 @@ a.swatchOption:hover .swatchDot { box-shadow: 0 0 0 2px #fffefb, 0 0 0 3px #9aa4
    only when it would otherwise overflow (break-word; unlike `anywhere`, it does not shrink min-content widths).
    .keep spans (components/ko-text.tsx) hold colour names, dates, page labels and verb + auxiliary pairs together. */
 .koProse { display: contents; word-break: keep-all; overflow-wrap: break-word; text-wrap: pretty; } /* pretty: no one-word last lines (“… / 줄.”) */
+/* As a page's outermost element the wrapper is a real block (same layout: a plain block inside <main>). With no box of
+   its own Next.js cannot measure the new page and keeps the previous page's scroll position (DEC-095). */
+.shell > .koProse, .shell > .localeProse { display: block; }
 /* English and Japanese catalog pages (i18n Phase 2): the language's own line breaking (Japanese: strict, per base.css). */
 .localeProse { display: contents; overflow-wrap: break-word; text-wrap: pretty; }
 /* Language facts card: what is taught, the explanation language and the PDF's languages. */

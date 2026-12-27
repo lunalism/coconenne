@@ -74,3 +74,7 @@ h1, h2, h3 { line-height: 1.3; font-weight: var(--weight-strong); word-break: ke
 p, li { word-break: keep-all; overflow-wrap: break-word; }
 p { line-height: 1.7; }
 ::selection { background: #dce7d5; color: #232e1c; }
+
+/* At the moment a link's page replaces the old one (components/navigation-progress.tsx): Next.js leaves the scroll position alone when the new page's first element is already
+   in view, so a short scroll (within the header's height) would survive. This padding is part of that check. */
+html[data-page-change] { scroll-padding-top: 50%; }

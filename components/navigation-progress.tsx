@@ -1,7 +1,7 @@
 'use client';
 
 import { usePathname, useSearchParams } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useInsertionEffect, useRef, useState } from 'react';
 import { defaultLocale, type Locale } from '@/lib/i18n/config';
 import { messages } from '@/lib/i18n/messages';
 import s from '@/app/site.module.css';
@@ -30,6 +30,13 @@ export function NavigationProgress({ locale = defaultLocale }: { locale?: Locale
   const [visible, setVisible] = useState(false);
   const from = useRef<string | null>(null);
   const timer = useRef<number | undefined>(undefined);
+  const fresh = useRef(false);
+
+  // A page opened through a link starts at the very top. Insertion effects run in the same commit, before Next.js decides
+  // whether to scroll, so app/base.css can take part in that decision; the mark is gone right after. Not set for
+  // back/forward or a #target. (Set at the click instead, WebKit would move the page being left.)
+  useInsertionEffect(() => { if (fresh.current) document.documentElement.dataset.pageChange = ''; }, [pathname]);
+  useEffect(() => { fresh.current = false; delete document.documentElement.dataset.pageChange; }, [pathname]);
 
   useEffect(() => {
     const finish = () => {
@@ -39,8 +46,9 @@ export function NavigationProgress({ locale = defaultLocale }: { locale?: Locale
       setVisible(false);
     };
     const onStart = (event: Event) => {
-      const { url } = (event as CustomEvent<{ url: string }>).detail;
+      const { url, navigationType } = (event as CustomEvent<{ url: string; navigationType: string }>).detail;
       const target = new URL(url, window.location.href);
+      fresh.current = navigationType !== 'traverse' && !target.hash;
       if (target.origin !== window.location.origin || `${target.pathname}${target.search}` === here()) { finish(); return; }
       if (from.current === null) from.current = here();
       // Keep the first start time across rapid clicks: the delay is not extended.
