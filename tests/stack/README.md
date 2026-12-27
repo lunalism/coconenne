@@ -48,3 +48,10 @@ Same setup, plus `STACK_PADDLE_PORT` (default 9614). `fake-paddle.mjs` stands in
 messages and a window with buttons in place of the provider's script. It proves this site's side only; the provider's own
 sandbox is a separate check. The site talks to it through `COCONENNE_PADDLE_TEST_API`, which is ignored on Vercel and
 accepts nothing but `http://127.0.0.1`.
+
+## Creative studio
+
+    node --test --test-concurrency=1 tests/stack/creative-studio.stack.mjs
+
+The site as it runs by default (`COCONENNE_SALES_MODE=external`): only the operator signs in, Auth is restarted with
+sign-ups off (`GOTRUE_DISABLE_SIGNUP`, the dashboard's "Allow new users to sign up"), and a refused account leaves no row.

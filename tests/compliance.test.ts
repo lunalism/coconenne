@@ -10,10 +10,11 @@ import { deadlineOf, demoHolidays } from '../lib/demo/business-days.ts';
 import { demoReadinessFacts } from '../lib/demo/compliance-fixtures.ts';
 
 test('CLOSE-UNIT-01: a Preview never closes accounts; every other deployment needs the exact switch and the secret key', () => {
-  const on = { COCONENNE_ACCOUNT_CLOSURE: 'enabled', SUPABASE_SECRET_KEY: 'x' };
+  const on = { COCONENNE_SALES_MODE: 'commerce', COCONENNE_ACCOUNT_CLOSURE: 'enabled', SUPABASE_SECRET_KEY: 'x' };
+  assert.equal(closureEnabledFrom({ ...on, COCONENNE_SALES_MODE: 'external' }), false); // the creative studio has no members
   assert.equal(closureEnabledFrom(on), true);
   assert.equal(closureEnabledFrom({ ...on, VERCEL_ENV: 'production' }), true);
-  for (const env of [{ ...on, VERCEL_ENV: 'preview' }, { ...on, SUPABASE_SECRET_KEY: '' }, { ...on, COCONENNE_ACCOUNT_CLOSURE: '1' }, { SUPABASE_SECRET_KEY: 'x' }, {}]) assert.equal(closureEnabledFrom(env), false);
+  for (const env of [{ ...on, VERCEL_ENV: 'preview' }, { ...on, SUPABASE_SECRET_KEY: '' }, { ...on, COCONENNE_ACCOUNT_CLOSURE: '1' }, { COCONENNE_SALES_MODE: 'commerce', SUPABASE_SECRET_KEY: 'x' }, {}]) assert.equal(closureEnabledFrom(env), false);
 });
 
 test('CLOSE-UNIT-02: the review step groups orders by what happens to them', () => {

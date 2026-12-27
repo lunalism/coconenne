@@ -5,7 +5,7 @@ import { seedDiaries } from './support/diary-fixture.mjs';
 import { mockOffer } from './support/mock-sales.mjs';
 import { totp } from './support/totp.mjs';
 
-const app = 'http://127.0.0.1:3282', bare = 'http://127.0.0.1:3283', mock = 'http://127.0.0.1:54329', shopUrl = 'https://example-shop.gumroad.com/l/sample';
+const app = 'http://127.0.0.1:3282', bare = 'http://127.0.0.1:3283', earlier = 'http://127.0.0.1:3284', mock = 'http://127.0.0.1:54329', shopUrl = 'https://example-shop.gumroad.com/l/sample';
 const control = (body: object) => fetch(`${mock}/__control`, { method: 'POST', body: JSON.stringify(body) });
 const state = async () => (await fetch(`${mock}/__state`)).json();
 const overflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -20,11 +20,11 @@ test.beforeEach(async () => {
 });
 test.afterAll(async () => { await control({ shop: 'reset', compliance: 'reset', locales: 'reset', consent: false, grant: null, resetMfa: true, expireSessions: true, sales: 'reset' }); });
 
-async function signIn(browser: Browser, next: string) {
-  const context = await browser.newContext({ baseURL: app, viewport: { width: 1200, height: 900 } }), page = await context.newPage();
+async function signIn(browser: Browser, next: string, base = app) {
+  const context = await browser.newContext({ baseURL: base, viewport: { width: 1200, height: 900 } }), page = await context.newPage();
   await page.goto(`/login?next=${encodeURIComponent(next)}`);
   await page.getByRole('button', { name: 'Google로 계속하기' }).click();
-  await page.waitForURL((url) => url.port === '3282' && !url.pathname.startsWith('/auth/'));
+  await page.waitForURL((url) => url.origin === base && !url.pathname.startsWith('/auth/'));
   await page.waitForLoadState('networkidle');
   return { context, page };
 }
@@ -39,14 +39,15 @@ async function operator(browser: Browser) {
   return { context, page };
 }
 
-test('EXT-WEB-01: every public page opens without an account and none asks for one; the way back for earlier buyers is one footer link', async ({ page }) => {
-  for (const path of ['/', '/apps/mellow', '/projects', '/about', '/books', paidWorkbook, '/free-workbook', '/diaries', '/products/diary-000001', '/en', '/en/books', '/en/diaries', '/en/products/diary-000001', '/en/free-workbook']) {
+test('EXT-WEB-01: every public page opens without an account and none asks for one or names one', async ({ page }) => {
+  for (const path of ['/', '/apps/mellow', '/projects', '/about', '/books', paidWorkbook, '/free-workbook', '/diaries', '/products/diary-000001', '/en', '/en/books', '/en/diaries', '/en/products/diary-000001', '/en/free-workbook', '/en/books/korean-handwriting-01']) {
     const response = await page.goto(`${app}${path}`);
     expect(response!.status(), path).toBe(200);
-    await expect(page.locator('a[href*="/login"]'), path).toHaveCount(0);
-    await expect(page.locator('header a[href*="/library"], header a[href*="/studio"], footer a[href*="/studio"]'), path).toHaveCount(0);
-    await expect(page.locator('footer [data-earlier-orders]'), path).toHaveCount(1);
-    expect(await page.locator('main').innerText(), path).not.toMatch(/계좌이체|입금 계좌|내 서재에서|bank transfer|My library/i);
+    await expect(page.locator('a[href*="/login"], a[href*="/account"], a[href*="/orders"], a[href*="/checkout"]'), path).toHaveCount(0);
+    await expect(page.locator('header a[href*="/library"], header a[href*="/studio"], footer a[href*="/library"], footer a[href*="/studio"]'), path).toHaveCount(0);
+    await expect(page.locator('footer [data-earlier-orders]'), path).toHaveCount(0);
+    expect(await page.content(), path).not.toMatch(/\/studio|이전 구매/);
+    expect(await page.locator('main').innerText(), path).not.toMatch(/계좌이체|입금 계좌|내 서재|주문하기|장바구니|bank transfer|My library|Not (yet )?on sale/i);
     expect(await page.evaluate(() => performance.getEntriesByType('resource').map((entry) => entry.name).filter((name) => /paddle/i.test(name))), path).toEqual([]);
     expect(response!.headers()['x-robots-tag'] ?? '' + await page.locator('meta[name=robots]').getAttribute('content')).toContain('noindex');
   }
@@ -72,7 +73,7 @@ test('EXT-WEB-02: a checked link becomes a safe outside button with its price an
 });
 
 test('EXT-WEB-03: without a usable link there is no button: not registered, unchecked, broken, stopped, other language', async ({ page }) => {
-  const cases: [string, string, string][] = [['/products/diary-000006', 'preparing', '판매 준비 중'], ['/products/diary-000003', 'preparing', '판매 준비 중'], ['/products/diary-000004', 'preparing', '판매 준비 중'], ['/products/diary-000002', 'stopped', '판매 중지'], ['/en/products/diary-000005', 'preparing', 'Not on sale yet'], [paidWorkbook, 'preparing', '판매 준비 중']];
+  const cases: [string, string, string][] = [['/products/diary-000006', 'preparing', '판매 준비 중'], ['/products/diary-000003', 'preparing', '판매 준비 중'], ['/products/diary-000004', 'preparing', '판매 준비 중'], ['/products/diary-000002', 'stopped', '판매 중지'], ['/en/products/diary-000005', 'preparing', 'Coming soon']];
   for (const [path, offer, text] of cases) {
     await page.goto(`${app}${path}`);
     await expect(page.locator(`[data-offer-state="${offer}"] h3`), path).toHaveText(text);
@@ -81,6 +82,9 @@ test('EXT-WEB-03: without a usable link there is no button: not registered, unch
   }
   await page.goto(`${app}/products/diary-000005`);
   await expect(page.locator('[data-offer]')).toContainText('판매처로 가기');
+  // This workbook has no published row in the database: the owner's checked listing answers.
+  await page.goto(`${app}${paidWorkbook}`);
+  await expect(page.locator('[data-offer]')).toHaveAttribute('href', /chrisholic\.gumroad\.com\/l\/bimoji-japanese-handwriting\?variant=1/);
 });
 
 test('EXT-WEB-04: the free workbook downloads directly, signed out', async ({ page }) => {
@@ -95,32 +99,30 @@ test('EXT-WEB-05: own orders and card payments are closed on the server too; the
   await page.goto(`${app}/checkout/diary-000001`);
   await expect(page).toHaveURL(`${app}/products/diary-000001`);
   for (const path of ['/api/webhooks/paddle']) expect((await page.request.post(`${app}${path}`, { data: '{}', headers: { 'paddle-signature': 'ts=1;h1=x' } })).status()).toBe(404);
-  await control({ sales: { admitted: ['00000000-0000-4000-8000-000000000001'] } });
-  const { context, page: member } = await signIn(browser, '/library');
-  await member.goto('/checkout/diary-000001');
-  await expect(member).toHaveURL(`${app}/products/diary-000001`);
-  await expect(member.locator('main form')).toHaveCount(0);
+  const { context, page: operatorPage } = await operator(browser);
+  await operatorPage.goto('/checkout/diary-000001');
+  await expect(operatorPage).toHaveURL(`${app}/products/diary-000001`);
+  await expect(operatorPage.locator('main form')).toHaveCount(0);
   await context.close();
   expect((await state()).rpc.filter((call: { name: string }) => /place_|card_/.test(call.name))).toEqual([]);
 });
 
-test('EXT-WEB-06: a new account is turned away and signed out; nothing stays in the browser', async ({ browser }) => {
-  const { context, page } = await signIn(browser, '/library');
+test('EXT-WEB-06: an account that is no operator is turned away and signed out, also at an address of members; nothing stays in the browser', async ({ browser }) => {
+  const { context, page } = await signIn(browser, '/studio');
   await expect(page).toHaveURL(/\/login\?error=members_closed/);
-  await expect(page.getByRole('alert').filter({ hasText: '구매한 기록이 없습니다' })).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: '운영자로 등록된 Google 계정이 아니어서' })).toBeVisible();
   expect((await context.cookies()).filter((cookie) => cookie.name.startsWith('sb-') && cookie.value)).toEqual([]);
-  await page.goto('/library');
-  await expect(page).toHaveURL(/\/login\?next=%2Flibrary/);
-  await expect(page.locator('h1')).toHaveText('이전에 구매하셨나요?');
+  await page.goto('/studio');
+  await expect(page).toHaveURL(/\/login\?next=%2Fstudio/);
   await context.close();
 });
 
-test('EXT-WEB-07: an earlier buyer still has the library, the order, the refund request and account closure', async ({ browser }) => {
+test('EXT-WEB-07: switched back on, an earlier buyer has the library, the order, the refund request and account closure', async ({ browser }) => {
   await control({ shop: { seed: 'two', seedRefunds: true } });
   const seed = (await state()).shop.refundSeed as Record<string, string>;
   await control({ sales: {}, compliance: { closureSwitch: true } });
-  const { context, page } = await signIn(browser, '/library');
-  await expect(page).toHaveURL(`${app}/library`);
+  const { context, page } = await signIn(browser, '/library', earlier);
+  await expect(page).toHaveURL(`${earlier}/library`);
   await expect(page.locator('[data-library-order]')).toHaveCount(7);
   await page.goto(`/orders/${seed.paid_open}`);
   await page.locator('[data-refund-form]').getByRole('checkbox').check();
@@ -182,7 +184,7 @@ test('EXT-WEB-09: the colours of a diary edition are linked in one step, each to
 });
 
 test('EXT-WEB-10: no sideways scrolling at any width, and the menu works on a phone', async ({ page }) => {
-  for (const path of ['/', '/diaries', '/products/diary-000001', '/products/diary-000002', '/en/products/diary-000001', '/login']) { await page.goto(`${app}${path}`); for (const width of widths) { await page.setViewportSize({ width, height: 844 }); expect(await overflow(page), `${path} ${width}`).toBeLessThanOrEqual(0); } }
+  for (const path of ['/', '/diaries', '/products/diary-000001', '/products/diary-000002', '/en/products/diary-000001', '/en/books/korean-handwriting-07', '/login?next=%2Fstudio']) { await page.goto(`${app}${path}`); for (const width of widths) { await page.setViewportSize({ width, height: 844 }); expect(await overflow(page), `${path} ${width}`).toBeLessThanOrEqual(0); } }
 });
 
 test('EXT-WEB-11: a hosting test without a database: 55 diaries as “not on sale”, English open, Japanese, drafts, demo and Studio closed, never indexed', async ({ page }) => {
@@ -200,6 +202,47 @@ test('EXT-WEB-11: a hosting test without a database: 55 diaries as “not on sal
   expect((await page.request.post(`${bare}/`, { data: 'x' })).status()).toBe(403);
   expect(await page.content()).not.toMatch(/\/Users\/|\/Volumes\//);
   await expect(page.locator('footer')).toContainText('Netlify, Inc.');
+});
+
+test('EXT-WEB-14: what members had is gone on the server: pages in every language, sign-in, actions, files and hooks; also for the signed-in operator', async ({ browser, page }) => {
+  const order = '00000000-0000-4000-8000-000000000009';
+  const closed = ['/library', `/library/${order}/history`, `/orders/${order}`, '/account', '/account/refunds', '/account/close', '/account/closed', '/login', '/login?next=%2Flibrary', '/login?next=%2Faccount', '/login?next=https%3A%2F%2Fexample.test%2Fstudio'];
+  const { context, page: operatorPage } = await operator(browser);
+  for (const path of [...closed, '/en/library', '/en/account', '/en/login', `/en/orders/${order}`, '/en/checkout/diary-000001']) {
+    expect((await page.request.get(`${app}${path}`, { maxRedirects: 0 })).status(), path).toBe(404);
+    expect((await operatorPage.request.get(`${app}${path}`, { maxRedirects: 0 })).status(), `operator ${path}`).toBe(404);
+  }
+  for (const path of ['orders', `orders/${order}`, 'refunds', 'downloads', 'payments', 'sales', 'settings/payment-accounts', 'settings/payments', 'settings/notices', 'settings/holidays', 'settings/privacy']) {
+    expect((await operatorPage.request.get(`${app}/studio/${path}`, { maxRedirects: 0 })).status(), path).toBe(404);
+    expect((await page.request.get(`${app}/studio/${path}`, { maxRedirects: 0 })).status(), `signed out ${path}`).toBe(307);
+  }
+  for (const path of ['/api/downloads', '/api/webhooks/paddle', '/api/studio/payments']) expect((await page.request.post(`${app}${path}`, { data: '{}' })).status(), path).toBeGreaterThanOrEqual(400);
+  await operatorPage.goto('/studio');
+  const menu = operatorPage.locator('aside').getByRole('navigation', { name: '운영 메뉴' });
+  await expect(menu.getByRole('link')).not.toHaveCount(0);
+  expect(await menu.innerText()).not.toMatch(/주문|환불|다운로드|결제|매출|회원/);
+  await operatorPage.goto('/studio/settings/readiness');
+  expect(await operatorPage.locator('main').innerText()).not.toMatch(/회원 탈퇴|처리할 환불|계좌이체/);
+  for (const link of await menu.getByRole('link').evaluateAll((all) => all.map((a) => a.getAttribute('href')!))) expect((await operatorPage.request.get(`${app}${link}`)).status(), link).toBe(200);
+  await context.close();
+  expect((await state()).rpc.filter((call: { name: string }) => /place_|card_|refund_request|report_transfer/.test(call.name) && call.name !== 'studio_card_settings')).toEqual([]);
+});
+
+test('EXT-WEB-15: without Studio’s own links the owner’s Gumroad listings open at the right month, on 24 workbooks and nothing else', async ({ page }) => {
+  const at = async (path: string) => { expect((await page.goto(`${bare}${path}`))!.status(), path).toBe(200); return page.locator('[data-offer]'); };
+  for (const month of [1, 7, 12]) {
+    const two = String(month).padStart(2, '0'), name = ['January', 'July', 'December'][[1, 7, 12].indexOf(month)];
+    await expect(await at(`/books/bimoji-monthly-${two}`)).toHaveAttribute('href', `https://chrisholic.gumroad.com/l/bimoji-japanese-handwriting?variant=${encodeURIComponent(`${month}월호`)}`);
+    await expect(page.locator('[data-offer-price]')).toHaveText('$3.99');
+    await expect(await at(`/en/books/korean-handwriting-${two}`)).toHaveAttribute('href', `https://chrisholic.gumroad.com/l/korean-handwriting-365-en?variant=${name}`);
+  }
+  await page.goto(`${bare}/books`);
+  await expect(page.locator('main a[href^="/books/bimoji-monthly-"]').filter({ hasText: '$3.99' })).toHaveCount(12);
+  await page.goto(`${bare}/en/books`);
+  await expect(page.locator('main a[href*="/books/korean-handwriting-"]').filter({ hasText: '$3.99' })).toHaveCount(12);
+  await expect(await at('/free-workbook')).toHaveCount(0);
+  await expect(await at('/products/diary-000001')).toHaveCount(0);
+  await expect(page.locator('[data-offer-state="preparing"] h3')).toHaveText('판매 준비 중');
 });
 
 test('EXT-WEB-12: the approved home page keeps its three-cover shelf tile whole and centred', async ({ page }) => {

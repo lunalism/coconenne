@@ -3,26 +3,34 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { minorAmount, offerGroups, offerStatus, parseOffer, probeOffer, type OfferProduct, type OfferRow } from '../lib/admin/offers.ts';
-import { settingsNavFor, studioNavFor, safeStudioPath } from '../lib/admin/paths.ts';
+import { isShopStudioPath, settingsNavFor, studioNavFor, safeStudioPath } from '../lib/admin/paths.ts';
 import { justCreated, signInOpen } from '../lib/auth/admission.ts';
 import { cardOffer, checkOfferUrl, offerPrice, offersFor, offerView, publicOffers, withVariant, type Offer } from '../lib/commerce/offers.ts';
 import { staticCatalogue } from '../lib/commerce/static-catalogue.ts';
+import { databaseRefusal, isRealDatabase } from '../lib/site/database-guard.ts';
+import { registeredFor, registeredOffers } from '../lib/commerce/registered-offers.ts';
+import { findIssue } from '../lib/catalog.ts';
+import { findKoreanIssue } from '../lib/i18n/catalog/korean-series.ts';
 import { buildMarks, draftsShown, isLocal, isService, isTestDeployment, siteEnvironment } from '../lib/site/environment.ts';
-import { switchedOn, switchesFrom } from '../lib/site/switches.ts';
+import { closedSections, switchedOn, switchesFrom } from '../lib/site/switches.ts';
 
 const page = 'https://example-shop.gumroad.com/l/sample';
 
-test('EXT-01: outside sales are the default; own orders and every way to pay are off, earlier customers keep their pages', () => {
+test('EXT-01: outside sales are the default; own orders, every way to pay and everything for members are off; only the operator signs in', () => {
   const on = switchesFrom({});
-  for (const name of ['new_members', 'visitor_login', 'own_orders', 'bank_transfer', 'card_checkout', 'file_checks'] as const) assert.equal(on[name], false, name);
-  for (const name of ['member_login', 'admin_login', 'external_links', 'free_downloads', 'library', 'refunds', 'closure'] as const) assert.equal(on[name], true, name);
+  for (const name of ['new_members', 'visitor_login', 'own_orders', 'bank_transfer', 'card_checkout', 'file_checks', 'member_login', 'library', 'refunds', 'closure', 'shop_studio'] as const) assert.equal(on[name], false, name);
+  for (const name of ['admin_login', 'external_links', 'free_downloads'] as const) assert.equal(on[name], true, name);
   const own = switchesFrom({ COCONENNE_SALES_MODE: 'commerce' });
-  assert.ok(own.own_orders && own.bank_transfer && own.new_members && !own.external_links);
+  assert.ok(own.own_orders && own.bank_transfer && own.new_members && own.library && own.shop_studio && !own.external_links);
+  // The screens for earlier members are switched off, not gone.
+  const back = switchesFrom({ COCONENNE_SWITCHES: 'member_login=on,library=on,refunds=on,closure=on,shop_studio=on' });
+  assert.ok(back.library && back.refunds && back.closure && back.shop_studio && !back.own_orders && !back.new_members);
+  assert.ok(!switchedOn('library', { COCONENNE_SWITCHES: 'library=on' }), 'no library without a member login');
 });
 
 test('EXT-02: single switches change alone; a payment way cannot be on without orders, nor new members without the member login', () => {
-  assert.equal(switchedOn('library', { COCONENNE_SWITCHES: ' library = off , nonsense=on, refunds=maybe' }), false);
-  assert.equal(switchedOn('refunds', { COCONENNE_SWITCHES: 'refunds=maybe' }), true);
+  assert.equal(switchedOn('free_downloads', { COCONENNE_SWITCHES: ' free_downloads = off , nonsense=on, external_links=maybe' }), false);
+  assert.equal(switchedOn('external_links', { COCONENNE_SWITCHES: 'external_links=maybe' }), true);
   const on = switchesFrom({ COCONENNE_SWITCHES: 'card_checkout=on,bank_transfer=on,new_members=on,member_login=off' });
   assert.ok(!on.card_checkout && !on.bank_transfer && !on.new_members);
 });
@@ -123,6 +131,47 @@ test('EXT-12: the Studio menu per way of selling', () => {
   assert.deepEqual(studioNavFor('/studio', 'external').filter((item) => item.earlier).map((item) => item.name), ['주문·입금', '환불', '다운로드']);
   assert.ok(!settingsNavFor('/studio', 'external').some((item) => /payment/.test(item.href)));
   assert.equal(safeStudioPath('/studio/settings/site'), '/studio/settings/site');
+  assert.equal(studioNavFor('/studio', 'external', false).some((item) => item.earlier), false);
+  assert.ok(!settingsNavFor('/studio', 'external', false).some((item) => /notices|holidays|privacy|payment/.test(item.href)));
+  for (const path of ['/studio/orders', '/studio/orders/1', '/studio/refunds?state=overdue', '/studio/downloads', '/studio/payments', '/studio/sales', '/studio/settings/holidays', '/studio/settings/privacy']) assert.ok(isShopStudioPath(path), path);
+  for (const path of ['/studio', '/studio/products', '/studio/links', '/studio/settings/policies', '/studio/settings/security', '/studio/audit']) assert.ok(!isShopStudioPath(path), path);
+});
+
+test('EXT-14: the owner’s Gumroad listings: 24 workbooks, each opened at its own month; Studio’s offers win', () => {
+  assert.equal(registeredOffers.size, 24);
+  assert.equal(new Set([...registeredOffers.values()].map(([offer]) => offer.url)).size, 24);
+  for (const [slug, [offer]] of registeredOffers) {
+    const month = Number(slug.slice(-2)), option = new URL(offer.url!).searchParams.get('variant');
+    assert.deepEqual(checkOfferUrl('gumroad', offer.url), { ok: true, url: offer.url }, slug);
+    assert.ok(findIssue(slug) || findKoreanIssue(slug), slug);
+    assert.equal(option, findIssue(slug) ? `${month}월호` : new Intl.DateTimeFormat('en-US', { month: 'long', timeZone: 'UTC' }).format(Date.UTC(2027, month - 1, 1)), slug);
+    assert.equal(offerPrice(offer, 'ko'), '$3.99');
+  }
+  const own: Offer = { ...registeredOffers.get('bimoji-monthly-01')![0], url: page }, published = new Set(['bimoji-monthly-01', 'bimoji-monthly-02']);
+  assert.equal(registeredFor(null, published).size, 24);
+  const merged = registeredFor(new Map([['bimoji-monthly-01', [own]]]), published);
+  assert.equal(merged.get('bimoji-monthly-01')![0].url, page);
+  assert.ok(!merged.has('bimoji-monthly-02'), 'published, and Studio offers nothing for it');
+  assert.ok(merged.has('bimoji-monthly-06') && merged.has('korean-handwriting-01'));
+  assert.ok(![...registeredOffers.keys()].some((slug) => /diary|free/.test(slug)));
+});
+
+test('EXT-15: a test deploy uses another database only once it is named as separate', () => {
+  const other = 'https://other.example.test', netlify = { host: 'netlify', context: 'deploy-preview' }, live = { host: 'netlify', context: 'production' }, none = { host: '', context: '' };
+  assert.equal(isRealDatabase(other), false);
+  assert.equal(databaseRefusal(other, {}, netlify), 'not_confirmed');
+  assert.equal(databaseRefusal(other, { COCONENNE_ISOLATED_DATABASE: 'confirmed' }, netlify), null);
+  assert.equal(databaseRefusal(other, { KUBERNETES_SERVICE_HOST: '10.0.0.1' }, none), 'not_confirmed');
+  assert.equal(databaseRefusal(other, {}, live), 'not_confirmed');
+  assert.equal(databaseRefusal(other, {}, none), null);
+  assert.equal(databaseRefusal(other, { VERCEL: '1', VERCEL_ENV: 'production' }), null);
+  assert.equal(databaseRefusal(other, { VERCEL: '1', VERCEL_ENV: 'preview' }), null);
+  assert.equal(databaseRefusal(other, { COCONENNE_SERVICE: 'production' }, live), null);
+});
+
+test('EXT-16: the addresses of members, orders and checkout do not exist; the own shop has them all', () => {
+  assert.deepEqual([...closedSections(switchesFrom({}))].sort(), ['account', 'checkout', 'library', 'orders']);
+  assert.deepEqual([...closedSections(switchesFrom({ COCONENNE_SALES_MODE: 'commerce' }))], []);
 });
 
 test('EXT-HOST: netlify.toml repeats the cache rules of next.config.ts for the files of public/', () => {

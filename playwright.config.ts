@@ -3,8 +3,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { defineConfig } from '@playwright/test';
 
-// The preserved own shop is tested as COCONENNE_SALES_MODE=commerce on every server below, except 3282 and 3283, which sell on
-// outside platforms as the site does by default (tests/external.spec.ts).
+// The preserved own shop is tested as COCONENNE_SALES_MODE=commerce on every server below, except 3282 to 3284, which sell on
+// outside platforms (tests/external.spec.ts). 3284 has the switches for earlier members turned back on.
 process.env.COCONENNE_SALES_MODE = 'commerce';
 
 const demoDir = process.env.COCONENNE_TEST_DEMO_DIR ?? mkdtempSync(join(tmpdir(), 'coconenne-browser-'));
@@ -135,6 +135,15 @@ export default defineConfig({
         PADDLE_CHECKOUT_ENABLED: 'true', PADDLE_ENVIRONMENT: 'sandbox',
       },
       url: 'http://127.0.0.1:3282',
+    },
+    // Outside sales with everything for earlier members and orders switched back on (COCONENNE_SWITCHES).
+    {
+      command: 'pnpm start --port 3284',
+      env: {
+        COCONENNE_SALES_MODE: 'external', COCONENNE_SWITCHES: 'member_login=on,library=on,refunds=on,closure=on,shop_studio=on', COCONENNE_OFFER_CHECK: 'off', COCONENNE_DEMO: '0',
+        SUPABASE_URL: 'http://127.0.0.1:54329', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_mock', SUPABASE_SECRET_KEY: 'sb_secret_mock', COCONENNE_SITE_URL: 'http://127.0.0.1:3284', COCONENNE_ACCOUNT_CLOSURE: 'enabled',
+      },
+      url: 'http://127.0.0.1:3284',
     },
     // A hosting test: outside sales, no database at all, as an open test deployment (lib/site/environment.ts: SITE_ID).
     {

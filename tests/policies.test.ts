@@ -100,19 +100,19 @@ test('policies: a review deployment shows the drafts written for the way product
   }
 });
 
-test('policies for outside stores: existing customers keep their rules, and nothing is claimed that is not so', () => {
+test('policies of the creative studio: no members or orders, and nothing is claimed that is not so', () => {
   const words = (slug: PolicySlug, locale: 'ko' | 'en') => all(inMode(slug, 'external').text[locale]).join('\n');
   const everything = (['ko', 'en'] as const).flatMap((locale) => policySlugs.map((slug) => words(slug, locale))).join('\n');
   // Never: Gumroad carries all responsibility, coconenne carries none, or no personal data is handled at all.
   for (const claim of [/Gumroad(가|에서)? (모든|전적으로|전부) ?[^.]*책임/, /coconenne(은|에는|에게는)[^.]*(아무런|일절|어떠한) 책임/, /책임을 (일절|전혀) 지지 않/, /개인정보를 (일절|전혀|아예)/, /개인정보를 (처리|수집)하지 않/,
     /Gumroad (is|bears|takes|has) [^.]*(full|sole|all) [^.]*(responsib|liab)/i, /(we|coconenne) (have|has|accept|accepts|bear|bears|take|takes) no (responsib|liab)/i, /(don’t|do not|never) (collect|process|handle) (any )?personal data/i, /no personal data/i])
     assert.doesNotMatch(everything, claim);
-  // Refund and license rules for direct purchases are the same blocks as before.
+  // No accounts, no orders and no earlier customers of this site: nothing may send a reader to a page that is closed.
+  for (const word of [/내 서재|계정 설정|탈퇴|직접 구매|계좌이체|입금|Telegram/, /My library|Account settings|close your account|direct purchase|bank transfer|existing (member|customer)/i, /\]\(\/(account|library|orders|login)/]) assert.doesNotMatch(everything, word);
   for (const locale of ['ko', 'en'] as const) {
     const clause = (slug: PolicySlug, mode: PolicyMode, id: string) => inMode(slug, mode).text[locale].clauses.find((entry) => entry.id === id)?.body;
-    for (const id of ['before', 'receipt', 'after', 'remedy', 'overpayment', 'request', 'processing', 'access', 'rights']) assert.deepEqual(clause('refund', 'external', id), clause('refund', 'commerce', id), id);
-    for (const id of ['compare', 'free', 'paid', 'sharing', 'not-allowed']) assert.deepEqual(clause('license', 'external', id), clause('license', 'commerce', id), id);
-    for (const id of ['library', 'withdrawal']) assert.deepEqual(clause('terms', 'external', id), clause('terms', 'commerce', id), id);
+    assert.deepEqual(clause('refund', 'external', 'rights'), clause('refund', 'commerce', 'rights'));
+    for (const id of ['compare', 'free', 'paid', 'sharing', 'not-allowed', 'in-file']) assert.deepEqual(clause('license', 'external', id), clause('license', 'commerce', id), id);
   }
   assert.match(words('terms', 'ko'), /법령이 정한 coconenne의 책임이 없어지지 않습니다/);
   assert.match(words('terms', 'ko'), /실제 결제 금액과 다를 수 있습니다/);
