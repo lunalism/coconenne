@@ -123,7 +123,7 @@ const commerce: PolicyVersion = {
   },
 };
 
-/** Paid products are sold on outside stores; earlier direct purchases keep their rules. */
+/** The creative studio: no accounts and no orders here; paid products are sold on outside stores. */
 const { ko, en } = commerce.text;
 const external: PolicyVersion = {
   version: 'license-2026-12-27-external', mode: 'external', status: 'draft', effective: null, modified: '2026-12-27',
@@ -132,32 +132,32 @@ const external: PolicyVersion = {
     ko: {
       title: ko.title,
       description: '무료 교재와 유료 PDF 교재, 다이어리로 할 수 있는 일과 할 수 없는 일을 설명합니다. 어디에서 샀는지와 관계없이 적용합니다.',
-      summary: ['Gumroad에서 샀든 coconenne에서 직접 샀든 같은 이용 범위를 적용합니다.', ...ko.summary],
+      summary: ['무료 교재와, Gumroad 등 외부 판매처에서 산 상품에 적용합니다.', ...ko.summary],
       clauses: [
         keepClause(ko, 'scope', { body: [
-          '이 라이선스는 coconenne이 만든 PDF 교재와 PDF 다이어리에 적용합니다. 사이트에서 받은 무료 교재, Gumroad 같은 외부 판매처에서 산 상품, 예전에 coconenne에서 직접 산 상품이 모두 포함됩니다.',
+          '이 라이선스는 coconenne이 만든 PDF 교재와 PDF 다이어리에 적용합니다. 사이트에서 받은 무료 교재와 Gumroad 같은 외부 판매처에서 산 상품이 모두 포함됩니다.',
           '파일의 저작권은 coconenne이나 해당 권리자에게 있습니다. 이용자는 아래 범위에서 파일을 쓸 권리를 얻습니다.'] }),
         { id: 'stores', title: '외부 판매처에서 산 상품', body: [
           'Gumroad에서 산 파일의 이용 범위도 이 라이선스를 따릅니다. 상품 페이지에 더 넓은 이용을 허락한다고 적혀 있으면 그 내용을 적용합니다.',
           '결제, 계정, 파일을 다시 받는 방법에는 판매처의 약관이 적용됩니다. 구매를 증명해야 할 때는 판매처에서 받은 영수증을 쓰면 됩니다.'] },
         ...['compare', 'free', 'paid', 'sharing', 'not-allowed', 'organizations', 'other-products'].map((id) => keepClause(ko, id)),
-        keepClause(ko, 'in-file', { body: [...ko.clauses.find(({ id }) => id === 'in-file')!.body, '판매 방식이 바뀌기 전에 coconenne에서 직접 산 분의 이용 범위도 그대로입니다.'] }),
+        keepClause(ko, 'in-file'),
         keepClause(ko, 'law'), keepClause(ko, 'violation'),
       ],
     },
     en: {
       title: en.title,
       description: 'What you can and can’t do with our free workbooks and with the PDF workbooks and diaries you buy, wherever you bought them.',
-      summary: ['The same license applies whether you bought on Gumroad or directly from coconenne.', ...en.summary],
+      summary: ['This license covers free workbooks and products bought on Gumroad or another outside store.', ...en.summary],
       clauses: [
         keepClause(en, 'scope', { body: [
-          'This license covers the PDF workbooks and PDF diaries that coconenne makes: free workbooks from this site, products bought on outside stores such as Gumroad, and products bought directly from coconenne in the past.',
+          'This license covers the PDF workbooks and PDF diaries that coconenne makes: free workbooks from this site and products bought on outside stores such as Gumroad.',
           'The copyright in the files belongs to coconenne or its respective owners. You get the right to use the files as described below.'] }),
         { id: 'stores', title: 'Products bought on outside stores', body: [
           'This license also sets out how you can use files bought on Gumroad. If the product page there allows more, you can do what it allows.',
           'The store’s own terms cover payment, your account there and downloading again. If you need to show that you bought a product, the store’s receipt is enough.'] },
         ...['compare', 'free', 'paid', 'sharing', 'not-allowed', 'organizations', 'other-products'].map((id) => keepClause(en, id)),
-        keepClause(en, 'in-file', { body: [...en.clauses.find(({ id }) => id === 'in-file')!.body, 'If you bought directly from coconenne before we changed how we sell, what you can do with those files stays the same.'] }),
+        keepClause(en, 'in-file'),
         keepClause(en, 'law'), keepClause(en, 'violation'),
       ],
     },

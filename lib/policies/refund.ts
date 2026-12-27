@@ -118,26 +118,24 @@ const commerce: PolicyVersion = {
   },
 };
 
-/** Paid products are sold on outside stores; earlier direct purchases keep their rules. */
+/** The creative studio: no accounts and no orders here; paid products are sold on outside stores. */
 const { ko, en } = commerce.text;
 const help = { refund: 'https://gumroad.com/help/article/51-what-is-gumroads-refund-policy', library: 'https://gumroad.com/help/article/198-your-gumroad-library' };
 const external: PolicyVersion = {
   version: 'refund-2026-12-27-external', mode: 'external', status: 'draft', effective: null, modified: '2026-12-27',
-  change: { ko: 'Gumroad 구매의 환불 안내를 더하고, 직접 구매한 분의 기준은 그대로 둔 검토용 초안', en: 'Draft for review: adds refunds for Gumroad purchases and keeps the rules for direct purchases' },
+  change: { ko: 'Gumroad 구매의 환불 안내로 바꾼 검토용 초안', en: 'Draft for review: refunds for purchases on Gumroad' },
   text: {
     ko: {
       title: ko.title,
-      description: 'Gumroad에서 산 상품과 예전에 coconenne에서 직접 산 상품의 환불 방법을 설명합니다.',
+      description: 'Gumroad에서 산 coconenne 상품의 환불 방법과, 파일에 문제가 있을 때 도움받는 방법을 설명합니다.',
       summary: [
         '유료 상품은 Gumroad에서 판매합니다. 환불에는 그 상품 페이지에 적힌 환불 조건, Gumroad의 정책, 관계 법령이 적용됩니다.',
         '파일에 문제가 있거나 상품이 설명과 다르면 구매한 곳과 관계없이 coconenne에 알려 주세요. 환불이나 정상 파일로 해결해 드립니다.',
-        '예전에 coconenne에서 계좌이체로 직접 산 분에게는 그때의 환불 기준을 그대로 적용합니다.',
         '무료 교재는 결제가 없어 환불할 금액이 없습니다. 파일에 문제가 있으면 알려 주세요.',
       ],
       clauses: [
         { id: 'overview', title: '한눈에 보기', body: [{ label: '구매한 곳별 환불 방법', head: ['구매한 곳', '적용하는 기준', '요청하는 곳'], rows: [
           ['Gumroad', '상품 페이지의 환불 조건, Gumroad 정책, 관계 법령', 'Gumroad 영수증의 문의처 또는 coconenne 문의처'],
-          ['coconenne에서 직접 (계좌이체)', '아래 ‘직접 구매’ 조항', '주문 상세 화면 또는 coconenne 문의처'],
           ['무료 교재', '환불할 금액 없음', '파일 문제는 coconenne 문의처'],
         ] }] },
         { id: 'gumroad', title: 'Gumroad에서 산 상품', body: [
@@ -157,16 +155,6 @@ const external: PolicyVersion = {
           { list: ['파일이 손상되었거나 열리지 않음', '주문한 것과 다른 상품이나 옵션을 받음', '상품 설명이나 미리보기와 내용이 다름', '결제했지만 파일을 받을 수 없음'] },
           'Gumroad에서 색상이나 기간을 잘못 골랐을 때도 알려 주세요. 바꿔 드릴 수 있는지 확인합니다.'] },
         { id: 'payment-disputes', title: '결제 자체에 문제가 있을 때', body: ['결제가 두 번 되었거나 하지 않은 결제가 보이면 Gumroad 고객지원에 바로 알려 주세요. coconenne에도 알려 주시면 판매 내역을 함께 확인합니다. 카드사에 이의를 제기할 권리는 그대로이며, 먼저 문의하시면 더 빨리 해결되는 경우가 많습니다.'] },
-        { id: 'direct', title: '직접 구매: 적용 범위', body: ['여기부터 ‘직접 구매’라고 적은 조항은 coconenne.net에서 계좌이체로 주문한 분에게 적용합니다. 새 주문은 더 받지 않지만, 이미 한 주문의 환불 기준과 권리는 줄지 않습니다. 주문할 때 확인한 안내가 더 유리하면 그 안내를 적용합니다.'] },
-        keepClause(ko, 'before', { title: '직접 구매: 파일을 받기 전' }),
-        keepClause(ko, 'receipt', { title: '직접 구매: 파일을 받은 것으로 보는 기준' }),
-        keepClause(ko, 'after', { title: '직접 구매: 파일을 받은 뒤' }),
-        keepClause(ko, 'remedy', { title: '직접 구매: 파일이나 상품에 문제가 있을 때' }),
-        keepClause(ko, 'overpayment', { title: '직접 구매: 중복 입금과 잘못 보낸 돈' }),
-        keepClause(ko, 'request', { title: '직접 구매: 환불을 요청하는 방법' }),
-        keepClause(ko, 'processing', { title: '직접 구매: 처리 기한과 송금' }),
-        { id: 'methods', title: '직접 구매: 돈을 돌려드리는 방법', body: [{ list: channelLines('ko') }] },
-        keepClause(ko, 'access', { title: '직접 구매: 환불과 파일 이용' }),
         { id: 'preview', title: '구매하기 전에 확인할 것', body: [
           '상품을 구매하기 전에 미리보기와 [이용 라이선스](/license)를 확인해 주세요. 가격과 환불 조건은 Gumroad 상품 페이지의 내용도 함께 확인해 주세요.',
           '파일이 기기에서 잘 열리는지 궁금하면 [무료 교재](/free-workbook)를 먼저 받아 보세요.'] },
@@ -175,17 +163,15 @@ const external: PolicyVersion = {
     },
     en: {
       title: en.title,
-      description: 'How refunds work for products bought on Gumroad, and for products bought directly from coconenne in the past.',
+      description: 'How refunds work for coconenne products bought on Gumroad, and what to do if a file has a problem.',
       summary: [
         'Our paid products are sold on Gumroad. The refund terms on the product page, Gumroad’s policy and the law apply to those purchases.',
         'If a file is faulty or a product isn’t as described, tell us, wherever you bought it. We’ll put it right with a refund or a working file.',
-        'If you bought directly from coconenne by bank transfer in the past, the refund rules from that time still apply.',
         'Free workbooks cost nothing, so there’s nothing to refund. If a file has a problem, let us know.',
       ],
       clauses: [
         { id: 'overview', title: 'At a glance', body: [{ label: 'Refunds by place of purchase', head: ['Where you bought', 'What applies', 'Where to ask'], rows: [
           ['Gumroad', 'Refund terms on the product page, Gumroad’s policy and the law', 'The contact on your Gumroad receipt, or coconenne'],
-          ['Directly from coconenne (bank transfer)', 'The “Direct purchases” sections below', 'Your order page, or coconenne'],
           ['Free workbooks', 'Nothing to refund', 'coconenne, for problems with a file'],
         ] }] },
         { id: 'gumroad', title: 'Products bought on Gumroad', body: [
@@ -205,16 +191,6 @@ const external: PolicyVersion = {
           { list: ['The file is damaged or won’t open', 'You received a different product or option from the one you ordered', 'The contents differ from the description or preview', 'You paid but can’t get the file'] },
           'If you chose the wrong color or duration on Gumroad, let us know too. We’ll see whether we can switch it.'] },
         { id: 'payment-disputes', title: 'When something is wrong with the payment', body: ['If you were charged twice or see a payment you didn’t make, contact Gumroad’s support right away. Tell us as well, and we’ll check our sales record. You keep your right to dispute a charge with your card issuer, but asking us first is often quicker.'] },
-        { id: 'direct', title: 'Direct purchases: who this covers', body: ['The sections from here on that are marked “Direct purchases” apply if you ordered on coconenne.net and paid by bank transfer. We no longer take new orders there, but the refund rules and rights for orders you’ve already placed aren’t reduced. If the notice you confirmed when ordering is better for you, that notice applies.'] },
-        keepClause(en, 'before', { title: 'Direct purchases: before you receive the file' }),
-        keepClause(en, 'receipt', { title: 'Direct purchases: when a file counts as received' }),
-        keepClause(en, 'after', { title: 'Direct purchases: after you receive the file' }),
-        keepClause(en, 'remedy', { title: 'Direct purchases: when something is wrong' }),
-        keepClause(en, 'overpayment', { title: 'Direct purchases: paying twice or by mistake' }),
-        keepClause(en, 'request', { title: 'Direct purchases: how to ask for a refund' }),
-        keepClause(en, 'processing', { title: 'Direct purchases: timing and payment' }),
-        { id: 'methods', title: 'Direct purchases: how we return your money', body: [{ list: channelLines('en') }] },
-        keepClause(en, 'access', { title: 'Direct purchases: refunds and access to the file' }),
         { id: 'preview', title: 'Before you buy', body: [
           'Please check the preview and the [license](/license) before you buy, and the price and refund terms on the Gumroad product page.',
           'To see whether our files open well on your device, try a [free workbook](/free-workbook) first.'] },
