@@ -19,17 +19,17 @@ export const mellow = {
     facts: 'iOS 18.0 이상 · 한국어, 영어, 일본어',
     reel: {
       title: '세 순간',
-      group: '가마쿠라, 에노덴, 도쿄에서 찍은 세 장면',
-      names: [ '가마쿠라', '에노덴', '도쿄' ],
-      captions: [ '바다를 따라', '다음 역으로', '하루의 끝에서' ],
-      alts: [ '차창 밖으로 지나가는 가마쿠라의 바닷가 도로', '운전석 너머로 보이는 역과 보라색 전차', '해 질 녘 도쿄의 거리' ],
+      group: '가마쿠라 바다에서 찍은 세 장면',
+      names: [ '바닷길', '파도', '모래사장' ],
+      captions: [ '바다를 따라', '파도가 닿는 곳', '모래 위를 걷다' ],
+      alts: [ '차창 밖으로 지나가는 가마쿠라의 바닷가 도로', '모래사장으로 밀려오는 파도', '보드를 들고 바닷가를 걷는 사람의 먼 모습' ],
       play: '세 순간 이어 보기',
       pause: '일시정지',
       resume: '이어서 보기',
       again: '처음부터',
       one: '{name} 장면만 보기',
       loading: '불러오는 중',
-      note: 'Chris가 여행하며 찍은 영상과 사진입니다. 소리는 없습니다.',
+      note: 'Chris가 가마쿠라에서 찍은 영상입니다. 소리는 없습니다.',
       failed: '영상을 불러오지 못해 사진으로 보여 드립니다.'
     },
     lab: {
@@ -40,7 +40,7 @@ export const mellow = {
       mode: [ '체험', '실제 앱 화면' ],
       modeLabel: '화면 종류',
       reset: '처음으로 되돌리기',
-      note: '실제 여행 영상과 사진으로 만든 브라우저 체험입니다. 실제 앱과 화면이 다릅니다.',
+      note: '실제 여행 영상으로 만든 브라우저 체험입니다. 실제 앱과 화면이 다릅니다.',
       realNote: 'Mellow 1.0의 실제 화면입니다.',
       steps: [
         [ '한 번 누르면, 몇 초.', '1초부터 5초까지 길이를 고르고 촬영을 시작하세요. 시간이 되면 저절로 멈추고, 원하면 먼저 멈춰도 됩니다.', '이 페이지는 카메라와 마이크를 쓰지 않습니다. 실제 앱에서는 촬영한 클립이 사진 앱에 저장되고, 프로젝트를 만들 때 골라 넣습니다. 이미 찍어 둔 세로 영상도 가져올 수 있습니다.' ],
@@ -99,7 +99,7 @@ export const mellow = {
         resetDone: '처음 상태로 되돌렸습니다.',
         store: 'App Store에서 Mellow 받기'
       },
-      media: [ '가마쿠라', '에노덴', '도쿄', '가마쿠라, 새로 담은 장면', '에노덴, 새로 담은 장면', '도쿄, 새로 담은 장면' ]
+      media: [ '바닷길', '파도', '모래사장', '바닷길, 새로 담은 장면', '파도, 새로 담은 장면', '모래사장, 새로 담은 장면' ]
     },
     film: {
       title: 'Made with Mellow.',
@@ -157,17 +157,17 @@ export const mellow = {
     facts: 'iOS 18.0 or later · English, Korean, Japanese',
     reel: {
       title: 'Three little moments',
-      group: 'Three moments from Kamakura, the Enoden line and Tokyo',
-      names: [ 'Kamakura', 'Enoden', 'Tokyo' ],
-      captions: [ 'Along the sea', 'Into the next station', 'At the end of the day' ],
-      alts: [ 'A coastal road in Kamakura passing outside a window', 'A station and a purple train seen past the driver’s desk', 'A street in Tokyo at dusk' ],
+      group: 'Three moments by the sea in Kamakura',
+      names: [ 'Coast road', 'Waves', 'Beach' ],
+      captions: [ 'Along the sea', 'Where the waves reach', 'A walk on the sand' ],
+      alts: [ 'A coastal road in Kamakura passing outside a window', 'Waves rolling up to the sand', 'A distant figure walking along the shore with a board' ],
       play: 'Play the three moments',
       pause: 'Pause',
       resume: 'Keep watching',
       again: 'From the start',
       one: 'Play {name} only',
       loading: 'Loading',
-      note: 'Filmed and photographed by Chris while traveling. There is no sound.',
+      note: 'Filmed by Chris in Kamakura. There is no sound.',
       failed: 'The video did not load, so you are seeing photos instead.'
     },
     lab: {
@@ -178,7 +178,7 @@ export const mellow = {
       mode: [ 'Try it', 'Real app screens' ],
       modeLabel: 'What the screen shows',
       reset: 'Start over',
-      note: 'A browser simulation made with real travel footage and a photo. The app itself looks different.',
+      note: 'A browser simulation made with real travel footage. The app itself looks different.',
       realNote: 'Real screens from Mellow 1.0.',
       steps: [
         [
@@ -256,7 +256,7 @@ export const mellow = {
         resetDone: 'Everything is back to the start.',
         store: 'Get Mellow on the App Store'
       },
-      media: [ 'Kamakura', 'Enoden', 'Tokyo', 'Kamakura, a new take', 'Enoden, a new take', 'Tokyo, a new take' ]
+      media: [ 'Coast road', 'Waves', 'Beach', 'Coast road, a new take', 'Waves, a new take', 'Beach, a new take' ]
     },
     film: {
       title: 'Made with Mellow.',
@@ -325,17 +325,17 @@ export const mellow = {
     facts: 'iOS 18.0以降 · 日本語、英語、韓国語',
     reel: {
       title: '3つの瞬間',
-      group: '鎌倉、江ノ電、東京で撮った3つの場面',
-      names: [ '鎌倉', '江ノ電', '東京' ],
-      captions: [ '海に沿って', '次の駅へ', '一日の終わりに' ],
-      alts: [ '窓の外を流れる鎌倉の海沿いの道', '運転台の向こうに見える駅と紫色の電車', '夕暮れどきの東京の通り' ],
+      group: '鎌倉の海で撮った3つの場面',
+      names: [ '海沿いの道', '波', '砂浜' ],
+      captions: [ '海に沿って', '波の届くところ', '砂の上を歩く' ],
+      alts: [ '窓の外を流れる鎌倉の海沿いの道', '砂浜に寄せる波', 'ボードを持って波打ち際を歩く人の遠い姿' ],
       play: '3つの瞬間を続けて見る',
       pause: '一時停止',
       resume: '続きを見る',
       again: '最初から',
       one: '{name}の場面だけ見る',
       loading: '読み込み中',
-      note: 'Chrisが旅先で撮った動画と写真です。音は出ません。',
+      note: 'Chrisが鎌倉で撮った動画です。音は出ません。',
       failed: '動画を読み込めなかったため、写真で表示しています。'
     },
     lab: {
@@ -346,7 +346,7 @@ export const mellow = {
       mode: [ '試す', '実際の画面' ],
       modeLabel: '表示する画面',
       reset: '最初に戻す',
-      note: '実際の旅の動画と写真でつくったブラウザ用の体験です。実際のアプリとは画面が異なります。',
+      note: '実際の旅の動画でつくったブラウザ用の体験です。実際のアプリとは画面が異なります。',
       realNote: 'Mellow 1.0の実際の画面です。',
       steps: [
         [ '一度押せば、\u200b数秒だけ。', '1秒から5秒まで長さを選んで、撮影を始めてください。時間になると自動で止まります。途中で止めることもできます。', 'このページはカメラもマイクも使いません。実際のアプリでは、撮ったクリップは写真アプリに保存され、プロジェクトをつくるときに選びます。すでにある縦向きの動画も使えます。' ],
@@ -400,7 +400,7 @@ export const mellow = {
         resetDone: '最初の状態に戻しました。',
         store: 'App StoreでMellowを入手'
       },
-      media: [ '鎌倉', '江ノ電', '東京', '鎌倉、新しく撮った場面', '江ノ電、新しく撮った場面', '東京、新しく撮った場面' ]
+      media: [ '海沿いの道', '波', '砂浜', '海沿いの道、新しく撮った場面', '波、新しく撮った場面', '砂浜、新しく撮った場面' ]
     },
     film: {
       title: 'Made with Mellow.',

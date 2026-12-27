@@ -34,7 +34,7 @@ export const portfolio = {
       close: '닫기'
     },
     places: { kamakura: 'Kamakura, Japan', tokyo: 'Tokyo, Japan', kasukabe: 'Kasukabe, Japan' },
-    photoAlt: { kamakura: '바다로 내려가는 가마쿠라의 언덕길', tokyo: '해 질 녘 도쿄의 거리', kasukabe: '보도블록이 깔린 카스카베의 맑은 거리' },
+    photoAlt: { kamakura: '바다로 내려가는 가마쿠라의 언덕길', tokyo: '불 켜진 도쿄의 밤거리', kasukabe: '보도블록이 깔린 카스카베의 맑은 거리' },
     projects: {
       title: '지금 만들고 있는 것들.',
       titleAll: '프로젝트',
@@ -121,7 +121,7 @@ export const portfolio = {
       close: 'Close'
     },
     places: { kamakura: 'Kamakura, Japan', tokyo: 'Tokyo, Japan', kasukabe: 'Kasukabe, Japan' },
-    photoAlt: { kamakura: 'A road running downhill to the sea in Kamakura', tokyo: 'A street in Tokyo at dusk', kasukabe: 'A sunny paved street in Kasukabe' },
+    photoAlt: { kamakura: 'A road running downhill to the sea in Kamakura', tokyo: 'A lit-up street in Tokyo at night', kasukabe: 'A sunny paved street in Kasukabe' },
     projects: {
       title: 'What I’m making now.',
       titleAll: 'Projects',
@@ -206,7 +206,7 @@ export const portfolio = {
       close: '閉じる'
     },
     places: { kamakura: 'Kamakura, Japan', tokyo: 'Tokyo, Japan', kasukabe: 'Kasukabe, Japan' },
-    photoAlt: { kamakura: '海へと下る鎌倉の坂道', tokyo: '夕暮れどきの東京の通り', kasukabe: '石畳の続く、晴れた日の春日部の通り' },
+    photoAlt: { kamakura: '海へと下る鎌倉の坂道', tokyo: '明かりのともる東京の夜の通り', kasukabe: '石畳の続く、晴れた日の春日部の通り' },
     projects: {
       title: 'いま、\u200bつくっているもの。',
       titleAll: 'プロジェクト',

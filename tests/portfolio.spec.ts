@@ -95,7 +95,7 @@ test('PF-03: the three moments: nothing loads before play; nine seconds, pause, 
   // It ends by itself, back at the beginning.
   await expect.poll(at, { timeout: 25_000 }).toBeGreaterThan(.7);
   await expect(play).toHaveText('세 순간 이어 보기', { timeout: 15_000 });
-  // One alone: the photograph holds its three seconds without any file.
+  // One alone: it plays its three seconds and stops.
   await reel.locator('[data-one]').nth(2).click();
   await expect.poll(at).toBeGreaterThan(.2);
   await expect(play).toHaveText('세 순간 이어 보기', { timeout: 8_000 });

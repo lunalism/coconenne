@@ -22,10 +22,10 @@ export async function generateMetadata() {
   return pageMetadata({ page: { kind: 'mellow' }, title, absoluteTitle: true, description, card: `mellow-${locale}` });
 }
 
-/** Three moments of three seconds. The Tokyo one is a photograph until its footage may be published. */
+/** Three moments of three seconds, each with a second take for the demonstration. */
 const seconds = [3, 3, 3];
-const scenes = [...footage.map(({ poster, video }) => ({ poster: pictures[poster], video })), { poster: pictures['tokyo-scene'], video: null }];
-const takes = [...footage.map(({ takePoster, takeVideo }) => ({ poster: pictures[takePoster], video: takeVideo })), { poster: pictures['tokyo-scene'], video: null }];
+const scenes = footage.map(({ poster, video }) => ({ poster: pictures[poster], video }));
+const takes = footage.map(({ takePoster, takeVideo }) => ({ poster: pictures[takePoster], video: takeVideo }));
 const lines = (text: string) => text.split('\n').map((line, i) => <Fragment key={i}>{i > 0 && <br />}{line}</Fragment>);
 const photos = ['kamakura', 'tokyo', 'kasukabe'] as const;
 

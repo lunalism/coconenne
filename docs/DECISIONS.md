@@ -112,3 +112,10 @@ Owner requests production verification of the portfolio, finished film and About
 
 ## DEC-093 · 2026-12-27 · Owner
 The finished Mellow film is withdrawn from the site as a precaution: its last five seconds show Tokyo Tower at night, and no permission for promotional use has been confirmed (the tower's licence page asks for prior consent). This records no finding of infringement. Files, poster and every reference are removed; the player stays for the owner's replacement film (`lib/portfolio/film.ts`). Supersedes the film part of DEC-092. A new film needs its rights checked before it is published.
+
+## DEC-094 · 2026-12-27 · Owner brief, implementation choices
+New travel media, checked before use. Only material that passed the rights and privacy check was published.
+- **Mellow demonstration:** three real three-second clips (nine seconds) by the sea in Kamakura: the coast road, waves, and a distant walker on the beach, each with a second take for the recording step. They replace the clip from behind a train driver's desk and the still photograph that stood in for a third clip. The railway publishes that it does not accept individuals using footage from its facilities for profit; this is its policy, not a finding of infringement.
+- **Photographs:** one new night street replaces the earlier Tokyo photograph (homepage, Mellow, About). Three others were left out: recognizable people, or places whose operators ask for prior permission.
+- **New finished film:** not published. It has no Tokyo Tower, but it shows the driver's desk, a readable number plate and a rickshaw puller whose consent is not recorded. It was not re-edited. `completedFilm` stays `null` (DEC-093).
+- Web files: silent H.264 SDR (360, 540, 720), AVIF and WebP, no metadata, loaded only when played.

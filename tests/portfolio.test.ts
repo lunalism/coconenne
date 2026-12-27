@@ -47,9 +47,9 @@ test('PORT-02 no published picture or video carries EXIF, location or sound', ()
   assert.ok(total < 15_000_000, String(total));
 });
 
-test('PORT-03 the only videos are the two reel scenes; no finished film is published', () => {
-  assert.equal(footage.length, 2);
-  assert.deepEqual(names.filter((name) => name.endsWith('.mp4')).filter((name) => !/^scene-(kamakura|enoden)(-take)?-\d+\./.test(name)), []);
+test('PORT-03 the only videos are the three reel scenes; no train cab, no finished film is published', () => {
+  assert.equal(footage.length, 3);
+  assert.deepEqual(names.filter((name) => name.endsWith('.mp4')).filter((name) => !/^scene-(kamakura|surf|shore)(-take)?-\d+\./.test(name)), []);
 });
 
 test('PORT-04 menu: one entry per section, store catalogs together, no anchors', () => {

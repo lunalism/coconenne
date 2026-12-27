@@ -1,4 +1,8 @@
 # Handoff
+## 2026-12-27 · New travel media (DEC-094)
+
+Branch `hotfix/media-rights-audit`. `footage` in `lib/portfolio/assets.ts` now has three real clips (`scene-kamakura`, `scene-surf`, `scene-shore`) and no photograph stands in for one. The train-cab clips and the old Tokyo pictures are deleted. The new finished film is **held**: an owner decision and permissions come first; its copy in `mellow-copy.ts` still describes the earlier film and must be rewritten for the one that is published. The full rights audit is kept outside this repository.
+
 ## 2026-12-27 · Film withdrawn (hotfix, DEC-093)
 
 Branch `hotfix/media-rights-audit` from `e055155`. Removed the 15-second film and its poster (homepage 완성 tab, Mellow “Made with Mellow”, About process gallery). The tab and the gallery show the app's own final review screen; the section is absent. To publish a replacement, follow the note in `lib/portfolio/film.ts`. The nine-second demonstration never contained the tower: Kamakura and Enoden footage, and a Tokyo street photograph. Earlier commits in this public repository and earlier Vercel deployments still hold the file; removing those needs the owner's decision. Fixes from the production check (About film off-screen pause, diary series wording, a Studio hydration error) wait uncommitted in `/Volumes/Data/dev/coconenne-portfolio`.

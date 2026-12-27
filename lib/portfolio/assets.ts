@@ -74,17 +74,17 @@ const table = {
     }
   },
   "tokyo": {
-    "width": 1536,
-    "height": 2048,
+    "width": 4284,
+    "height": 5712,
     "avif": {
-      "360": "/portfolio/tokyo-360.c5443c8e.avif",
-      "640": "/portfolio/tokyo-640.0672d6b9.avif",
-      "960": "/portfolio/tokyo-960.a2b3425e.avif"
+      "360": "/portfolio/tokyo-night-360.77f798f9.avif",
+      "640": "/portfolio/tokyo-night-640.6a462508.avif",
+      "960": "/portfolio/tokyo-night-960.cec96cc1.avif"
     },
     "webp": {
-      "360": "/portfolio/tokyo-360.f17fe7da.webp",
-      "640": "/portfolio/tokyo-640.6107417e.webp",
-      "960": "/portfolio/tokyo-960.31bcb440.webp"
+      "360": "/portfolio/tokyo-night-360.b3e84735.webp",
+      "640": "/portfolio/tokyo-night-640.e7879c72.webp",
+      "960": "/portfolio/tokyo-night-960.e1a22d05.webp"
     }
   },
   "kasukabe": {
@@ -99,20 +99,6 @@ const table = {
       "360": "/portfolio/kasukabe-360.018fef06.webp",
       "640": "/portfolio/kasukabe-640.7d7d42d3.webp",
       "960": "/portfolio/kasukabe-960.0cc283c5.webp"
-    }
-  },
-  "tokyo-scene": {
-    "width": 1152,
-    "height": 2048,
-    "avif": {
-      "360": "/portfolio/tokyo-scene-360.5bf72470.avif",
-      "540": "/portfolio/tokyo-scene-540.6bbff971.avif",
-      "720": "/portfolio/tokyo-scene-720.04358b52.avif"
-    },
-    "webp": {
-      "360": "/portfolio/tokyo-scene-360.bbba178d.webp",
-      "540": "/portfolio/tokyo-scene-540.a3b2f65d.webp",
-      "720": "/portfolio/tokyo-scene-720.264cc8eb.webp"
     }
   },
   "mellow-icon": {
@@ -399,30 +385,56 @@ const table = {
       "540": "/portfolio/scene-kamakura-take-540.8afc1e00.webp"
     }
   },
-  "scene-enoden": {
+  "scene-surf": {
     "width": 720,
     "height": 1280,
     "avif": {
-      "360": "/portfolio/scene-enoden-360.32ec3c9c.avif",
-      "540": "/portfolio/scene-enoden-540.72b56d2c.avif",
-      "720": "/portfolio/scene-enoden-720.f0108bd7.avif"
+      "360": "/portfolio/scene-surf-360.3c6b0974.avif",
+      "540": "/portfolio/scene-surf-540.c1115851.avif",
+      "720": "/portfolio/scene-surf-720.f007248e.avif"
     },
     "webp": {
-      "360": "/portfolio/scene-enoden-360.f9d02127.webp",
-      "540": "/portfolio/scene-enoden-540.bcc5fa85.webp",
-      "720": "/portfolio/scene-enoden-720.fd074b3c.webp"
+      "360": "/portfolio/scene-surf-360.d5b6403b.webp",
+      "540": "/portfolio/scene-surf-540.8d943031.webp",
+      "720": "/portfolio/scene-surf-720.1bf4196b.webp"
     }
   },
-  "scene-enoden-take": {
+  "scene-surf-take": {
     "width": 720,
     "height": 1280,
     "avif": {
-      "360": "/portfolio/scene-enoden-take-360.272152c7.avif",
-      "540": "/portfolio/scene-enoden-take-540.dbdf60aa.avif"
+      "360": "/portfolio/scene-surf-take-360.cc54a926.avif",
+      "540": "/portfolio/scene-surf-take-540.0fccd476.avif"
     },
     "webp": {
-      "360": "/portfolio/scene-enoden-take-360.73e8e1e1.webp",
-      "540": "/portfolio/scene-enoden-take-540.86f1d765.webp"
+      "360": "/portfolio/scene-surf-take-360.66939743.webp",
+      "540": "/portfolio/scene-surf-take-540.bd09d1f4.webp"
+    }
+  },
+  "scene-shore": {
+    "width": 720,
+    "height": 1280,
+    "avif": {
+      "360": "/portfolio/scene-shore-360.9f5125c6.avif",
+      "540": "/portfolio/scene-shore-540.bd3108b7.avif",
+      "720": "/portfolio/scene-shore-720.711bbe59.avif"
+    },
+    "webp": {
+      "360": "/portfolio/scene-shore-360.4db90d3e.webp",
+      "540": "/portfolio/scene-shore-540.a31f9167.webp",
+      "720": "/portfolio/scene-shore-720.793a363b.webp"
+    }
+  },
+  "scene-shore-take": {
+    "width": 720,
+    "height": 1280,
+    "avif": {
+      "360": "/portfolio/scene-shore-take-360.b4adca8f.avif",
+      "540": "/portfolio/scene-shore-take-540.6cc3a2f7.avif"
+    },
+    "webp": {
+      "360": "/portfolio/scene-shore-take-360.e5969b51.webp",
+      "540": "/portfolio/scene-shore-take-540.c9009e26.webp"
     }
   }
 } satisfies Record<string, Picture>;
@@ -432,7 +444,7 @@ export const pictures: Record<PictureName, Picture> = table;
 /** The app's five screens in a storefront's language, in the order of use. */
 export const appScreens = (locale: 'ko' | 'en' | 'ja'): Picture[] => ([1, 2, 3, 4, 5] as const).map((n) => pictures[`mellow-${locale}-${n}`]);
 
-/** Silent footage by width. The third moment (Tokyo) is a photograph for now, so it has no entry here. */
+/** Silent footage by width: three moments by the sea in Kamakura, each with a second take. */
 export const footage = [
   {
     "poster": "scene-kamakura",
@@ -447,15 +459,27 @@ export const footage = [
     }
   },
   {
-    "poster": "scene-enoden",
-    "takePoster": "scene-enoden-take",
+    "poster": "scene-surf",
+    "takePoster": "scene-surf-take",
     "video": {
-      "360": "/portfolio/scene-enoden-360.b3d21f43.mp4",
-      "540": "/portfolio/scene-enoden-540.e6a51a51.mp4",
-      "720": "/portfolio/scene-enoden-720.5ddd3738.mp4"
+      "360": "/portfolio/scene-surf-360.af356d34.mp4",
+      "540": "/portfolio/scene-surf-540.df575efe.mp4",
+      "720": "/portfolio/scene-surf-720.90ae1ba8.mp4"
     },
     "takeVideo": {
-      "540": "/portfolio/scene-enoden-take-540.a73a173b.mp4"
+      "540": "/portfolio/scene-surf-take-540.2b7aa610.mp4"
+    }
+  },
+  {
+    "poster": "scene-shore",
+    "takePoster": "scene-shore-take",
+    "video": {
+      "360": "/portfolio/scene-shore-360.4f8e0bf2.mp4",
+      "540": "/portfolio/scene-shore-540.3bee3902.mp4",
+      "720": "/portfolio/scene-shore-720.d98e0c67.mp4"
+    },
+    "takeVideo": {
+      "540": "/portfolio/scene-shore-take-540.99200eb6.mp4"
     }
   }
 ] as const;
