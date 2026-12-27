@@ -1,10 +1,11 @@
 // SYNTHETIC data for the review copy of Studio → 설정 → 영업일, 개인정보·탈퇴, 판매 준비 and for the browser tests' mock.
 // The policy rows are shortened examples: the real table is private.retention_policies (migration 21).
-import { readinessGroups, type ReadinessFacts, type ReadinessGroup } from '../admin/readiness.ts';
+import { featureRows, readinessGroups, type FeatureRow, type ReadinessFacts, type ReadinessGroup } from '../admin/readiness.ts';
 import type { Closures, Retention, RetentionPolicy } from '../admin/retention.ts';
 import type { RefundMetrics } from '../admin/metrics.ts';
 import type { SellerValues } from '../commerce/seller.ts';
-import { policyFacts } from '../admin/policy-facts.ts';
+import { policyFacts, storedPolicyFacts } from '../admin/policy-facts.ts';
+import { demoPolicyRows } from './payment-fixtures.ts';
 
 const policy = (code: string, title: string, period: string, basis_kind: RetentionPolicy['basis_kind'], automatic: boolean, counts: Partial<RetentionPolicy> = {}): RetentionPolicy => ({
   code, title, period, basis_kind, automatic, items: '합성 예시 항목', purpose: '합성 예시 목적', basis: basis_kind === 'statutory' ? '전자상거래법 시행령 제6조' : basis_kind === 'proposed' ? '소유자 결정 전 제안' : '제공업체 설정',
@@ -33,9 +34,12 @@ export const demoClosures = (populated: boolean, now: Date): Closures => {
 export const demoReadinessFacts = (populated: boolean, now: Date): ReadinessFacts => ({
   closure_enabled: populated, closures_unfinished: populated ? 1 : 0, payment_accounts: populated ? 2 : 0, purchase_notice: populated, download_notice: populated,
   retention_last: populated ? new Date(now.getTime() - 5 * 3600_000).toISOString() : null,
-  items: (['card_sandbox', 'card_live', 'card_domain', 'card_payments', 'card_refund_rule', 'policy_dates', 'privacy_officer', 'overseas', 'sns_scope'] as const).map((key) => ({
+  items: (['card_sandbox', 'card_live', 'card_domain', 'card_payments', 'card_refund_rule', 'policy_dates', 'privacy_officer', 'overseas', 'sns_scope', 'hosting_plan'] as const).map((key) => ({
     key, state: populated && key === 'card_sandbox' ? 'preparing' : 'check', note: populated && key === 'card_sandbox' ? '합성 메모: 시험 계정 준비' : null,
     updated_at: populated && key === 'card_sandbox' ? now.toISOString() : null })),
 });
 export const demoReadiness = (populated: boolean, now: Date, base: string, seller: SellerValues | null, refunds: RefundMetrics | null): ReadinessGroup[] =>
-  readinessGroups({ seller, facts: demoReadinessFacts(populated, now), refunds, policies: policyFacts(), closureDeployment: false, base });
+  readinessGroups({ seller, facts: demoReadinessFacts(populated, now), refunds, policies: demoPolicies(populated, now, base), closureDeployment: false, base });
+const demoPolicies = (populated: boolean, now: Date, base: string) => (populated ? storedPolicyFacts(demoPolicyRows(true, now), base, now) : policyFacts());
+export const demoFeatures = (populated: boolean, now: Date, base: string, seller: SellerValues | null): FeatureRow[] => featureRows({ seller, facts: demoReadinessFacts(populated, now), policies: demoPolicies(populated, now, base), closureDeployment: false,
+  features: { card: { deployment: populated ? null : '합성 예시: 키 없음', database: populated, mapped: populated ? 1 : 0 }, english: populated, destruction: false } });

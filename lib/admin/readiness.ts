@@ -4,7 +4,7 @@
 import { missingSeller, sellerFields, type SellerKey, type SellerValues } from '../commerce/seller.ts';
 import type { RefundMetrics } from './metrics.ts';
 
-export const readinessStates = { done: '완료', todo: '미완료', check: '확인 필요', setup: '설정 필요', preparing: '준비 중' } as const;
+export const readinessStates = { done: '완료', todo: '입력 대기', check: '확인 필요', review: '검토 중', preparing: '준비중', setup: '조치 필요', off: '비활성화', running: '운영 중' } as const;
 export type ReadinessState = keyof typeof readinessStates;
 export const readinessItems = {
   policy_dates: '정책 시행일 결정',
@@ -16,6 +16,7 @@ export const readinessItems = {
   card_domain: '카드·해외 결제: 도메인 승인',
   card_payments: '카드·해외 결제: 실제 결제 활성화',
   card_refund_rule: '카드·해외 결제: 환불 규정 확인',
+  hosting_plan: '호스팅 요금제 (상업적 이용 조건)',
 } as const;
 export type ReadinessKey = keyof typeof readinessItems;
 export const isReadinessKey = (key: string): key is ReadinessKey => Object.hasOwn(readinessItems, key);
@@ -27,7 +28,31 @@ export type ReadinessFacts = {
 };
 export type ReadinessRow = { label: string; state: ReadinessState; detail?: string; href?: string; source: 'checked' | 'recorded'; key?: ReadinessKey; note?: string | null; updated_at?: string | null };
 export type ReadinessGroup = { title: string; rows: ReadinessRow[] };
-export type PolicyFact = { slug: string; title: string; published: boolean; effective: string | null; open: number };
+export type PolicyFact = { slug: string; title: string; published: boolean; effective: string | null; open: number;
+  /** From Studio's own versions (migration 22): the state, what to say about it and where to continue. */
+  state?: ReadinessState; detail?: string; href?: string };
+/** One feature and what still keeps it from working. A missing item stops only the features listed with it. */
+export type FeatureRow = { name: string; state: 'running' | 'off' | 'preparing'; blockers: string[] };
+export type FeatureFacts = { card: { deployment: string | null; database: boolean; mapped: number } | null; english: boolean | null; destruction: boolean | null };
+
+/** A row that needs nothing more from the operator. */
+export const settled = (state: ReadinessState) => state === 'done' || state === 'running' || state === 'off';
+
+export function featureRows({ seller, facts, policies, closureDeployment, features }: { seller: SellerValues | null; facts: ReadinessFacts; policies: PolicyFact[]; closureDeployment: boolean; features: FeatureFacts }): FeatureRow[] {
+  const row = (name: string, blockers: (string | false | null | undefined)[], state?: FeatureRow['state']): FeatureRow => { const left = blockers.filter((item): item is string => !!item); return { name, blockers: left, state: state ?? (left.length ? 'preparing' : 'running') }; };
+  const { card } = features, recorded = (key: ReadinessKey) => facts.items.find((item) => item.key === key)?.state === 'done';
+  const unpublished = policies.filter((policy) => !policy.published).length;
+  return [
+    row('계좌이체 판매', [facts.payment_accounts === 0 && '입금 계좌', !facts.purchase_notice && '구매 안내', !facts.download_notice && '다운로드 안내']),
+    row('카드·간편결제 (시험)', !card ? ['마이그레이션 23'] : [card.deployment, !card.database && '데이터베이스 스위치', card.mapped === 0 && '결제사 상품 연결'], !card || card.deployment || !card.database ? 'off' : undefined),
+    row('카드·간편결제 (실제)', ['이번 버전에서 지원하지 않음', !recorded('card_live') && '결제사 심사', !recorded('card_domain') && '도메인 승인', unpublished > 0 && `공개하지 않은 정책 ${unpublished}개`, !recorded('hosting_plan') && '호스팅 요금제', seller && !seller.support_phone && '고객지원 전화'], 'off'),
+    row('회원 탈퇴', [!facts.closure_enabled && '데이터베이스 스위치', !closureDeployment && '사이트 설정'], facts.closure_enabled && closureDeployment ? 'running' : 'off'),
+    row('영어 사이트', features.english === null ? ['상태를 불러오지 못함'] : [], features.english ? 'running' : features.english === null ? 'preparing' : 'off'),
+    row('영어 주문·결제 화면', ['별도 작업에서 진행 중'], 'preparing'),
+    row('일본어 사이트', ['공개 보류'], 'off'),
+    row('기간이 지난 개인정보 자동 삭제', ['점검만 실행'], features.destruction ? 'running' : 'off'),
+  ];
+}
 
 export function readinessGroups({ seller, facts, refunds, policies, closureDeployment, base }: {
   seller: SellerValues | null; facts: ReadinessFacts; refunds: RefundMetrics | null; policies: PolicyFact[]; closureDeployment: boolean; base: string;
@@ -45,7 +70,7 @@ export function readinessGroups({ seller, facts, refunds, policies, closureDeplo
   return [
     { title: '사업자 정보', rows: (['business_name', 'representative', 'business_number', 'mail_order_number', 'address', 'support_phone', 'support_email'] as const).map(field) },
     { title: '법률·정책', rows: [
-      ...policies.map((policy) => check(policy.title, policy.published && policy.open === 0, policy.open ? 'check' : 'todo',
+      ...policies.map((policy): ReadinessRow => policy.state ? { label: policy.title, source: 'checked', state: policy.state, detail: policy.detail, href: policy.href } : check(policy.title, policy.published && policy.open === 0, policy.open ? 'check' : 'todo',
         [policy.published ? null : '초안', policy.effective ? null : '시행일 없음', policy.open ? `확인 중인 항목 ${policy.open}개` : null].filter(Boolean).join(' · '))),
       recorded('policy_dates'), recorded('privacy_officer'), recorded('overseas'), recorded('sns_scope')] },
     { title: '회원·주문', rows: [
@@ -58,6 +83,6 @@ export function readinessGroups({ seller, facts, refunds, policies, closureDeplo
       check('구매·다운로드 안내 동의', facts.purchase_notice && facts.download_notice, 'setup', '활성화된 안내 없음', settings('notices'))] },
     { title: '결제', rows: [
       check('계좌이체', facts.payment_accounts > 0, 'setup', '사용 중인 입금 계좌 없음', settings('payment-accounts')),
-      recorded('card_sandbox'), recorded('card_live'), recorded('card_domain'), recorded('card_refund_rule'), recorded('card_payments')] },
+      recorded('card_sandbox'), recorded('card_live'), recorded('card_domain'), recorded('card_refund_rule'), recorded('card_payments'), recorded('hosting_plan')] },
   ];
 }

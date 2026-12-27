@@ -8,6 +8,7 @@ import { errorCode } from '@/lib/commerce/errors';
 import { CUSTOMER_NOTE_MAX, refundText } from '@/lib/commerce/refunds';
 import { isUuid } from '@/lib/commerce/labels';
 import { checkoutPath, depositorName, isIssueSlug, productPath, validSlug, wonAmount } from '@/lib/commerce/readiness';
+import { cancelTransaction, payments, reconcile } from '@/lib/payments/provider';
 import { deliverTransferNotice } from '@/lib/notify/operator';
 
 /**
@@ -93,6 +94,13 @@ export async function requestRefund(id: string, form: FormData) {
   // Without a note the argument is left out, so cancelling an unpaid order also works on a database before migration 16.
   const { error } = await supabase.rpc('request_refund', { p_order: id, p_reason: String(form.get('reason') ?? ''), ...(note === null ? {} : { p_note: note }) });
   if (error) redirect(`${target}?error=${errorCode(error)}`);
+  // An unpaid card order was cancelled: close its payment at the provider too. If that fails and it is paid after all,
+  // the database reopens the order or marks the money as owed back (private.card_settle).
+  const state = paidForm ? null : payments();
+  if (state?.on) {
+    const { data: transaction } = await supabase.rpc('card_check_claim', { p_order: id });
+    if (typeof transaction === 'string' && await cancelTransaction(state.config, transaction)) await reconcile(state.config, transaction);
+  }
   revalidatePath(target);
   redirect(target);
 }

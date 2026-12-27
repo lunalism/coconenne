@@ -18,7 +18,8 @@ export function StudioSkeleton({ section }: { section: string }) {
       {section === 'products' && <>{stats(3)}{rows(12)}</>}
       {section === 'downloads' && <>{stats(4)}<div className={s.chartCard}><span className={s.skelChart} /></div>{rows(8)}</>}
       {section === 'audit' && rows(12)}
-      {section === 'refunds' && rows(8)}
+      {(section === 'refunds' || section === 'payments') && rows(8)}
+      {section === 'sales' && <>{stats(4)}<div className={s.chartCard}><span className={s.skelChart} /></div>{rows(6)}</>}
       {section === 'analytics' && <>{stats(4)}<div className={s.chartCard}><span className={s.skelChart} /></div>{rows(6)}</>}
     </div>
   </div>;

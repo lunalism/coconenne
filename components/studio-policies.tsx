@@ -1,4 +1,4 @@
-import { Button } from '@mantine/core';
+import { ActionLink } from '@/components/action-link';
 import Link from 'next/link';
 import { PendingButton } from '@/components/pending-button';
 import { exactKst } from '@/lib/admin/list';
@@ -35,7 +35,7 @@ export function PoliciesView({ result, base, now, saved: done, start, importAll 
         {slot.open?.state === 'scheduled' && slot.open.publish_at && <p className={s.meta}>{exactKst(slot.open.publish_at)} 공개 예정</p>}
         {slot.outdated && <p className={s.meta} data-outdated>한국어 최신 버전과 대조가 필요합니다.</p>}
         <div className={e.buttons}>
-          {slot.open ? <Button component={Link} size="xs" href={`${base}/settings/policies/${slot.open.id}`}>{slot.open.state === 'scheduled' ? '예약 확인' : '이어서 쓰기'}</Button>
+          {slot.open ? <ActionLink size="xs" href={`${base}/settings/policies/${slot.open.id}`}>{slot.open.state === 'scheduled' ? '예약 확인' : '이어서 쓰기'}</ActionLink>
             : slot.waiting ?? slot.live ? begin(slot, (slot.waiting ?? slot.live)!.id, '새 버전 만들기', true) : <>{begin(slot, 'built-in', '사이트 글로 시작', true)}{begin(slot, 'blank', '빈 글로 시작')}</>}
         </div>
         {slot.rows.length > 0 && <details><summary className={s.meta}>버전 {slot.rows.length}개</summary><ul className={s.plainList}>{slot.rows.map((row) => <VersionLine key={row.id} row={row} base={base} now={now} />)}</ul></details>}
@@ -61,4 +61,12 @@ export function PolicyCompare({ slug, ko, en, base }: { slug: PolicySlug; ko: { 
       <div className={e.pair}>{side(left)}<div lang="en" style={{ display: 'contents' }}>{side(right)}</div></div></section>)}
     <p><Link href={`${base}/settings/policies`}>정책 목록으로</Link></p>
   </div>;
+}
+
+/** Which policy versions applied when this order was made. A record of what was shown, not of a separate agreement. */
+export function OrderPolicies({ record }: { record: { policies: { slug: PolicySlug; locale: 'ko' | 'en'; version: number; title: string; effective_on: string; document_id: string }[] | null } | null }) {
+  const list = record?.policies ?? [];
+  return <section className={s.studioSection} aria-labelledby="order-policies" data-order-policies={list.length}><h2 id="order-policies" className={s.sectionTitle}>주문 당시 정책</h2>
+    {list.length === 0 ? <p className={s.meta}>기록이 없습니다. Studio에서 정책을 공개하기 전에 만든 주문입니다.</p>
+      : <ul className={s.plainList}>{list.map((item) => <li key={item.slug}><Link href={`/studio/settings/policies/${item.document_id}`}>{policyNames[item.slug]} 버전 {item.version}</Link> <span className={s.meta}>{item.locale === 'ko' ? '한국어' : 'English'} · {item.effective_on} 시행</span></li>)}</ul>}</section>;
 }

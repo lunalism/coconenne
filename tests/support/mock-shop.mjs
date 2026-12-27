@@ -216,6 +216,7 @@ export function handlePublic(ctx) {
     return true;
   }
   // Seller display fields for everyone (SQL: public.seller_info(), anon + authenticated); internal metadata never included.
+  if (path === '/rest/v1/rpc/seller_public') { send(response, 404, { code: 'PGRST202', message: 'Could not find the function (TEST ONLY)' }); return true; }
   if (path === '/rest/v1/rpc/seller_info') {
     if (shop.sellerFail === 'public') { send(response, 404, { code: 'PGRST202', message: 'Could not find the function public.seller_info' }); return true; }
     send(response, 200, [{ ...shop.seller.values }]);

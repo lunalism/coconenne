@@ -450,6 +450,10 @@ createServer(async (request, response) => {
     }
   }
 
+  // TEST ONLY: this mock is a database before migrations 22 and 23. The site must then use the texts in the code and offer
+  // no card payment. Policies and payments with the real functions are in tests/stack/payments-policies.stack.mjs.
+  if (/^\/rest\/v1\/rpc\/(policy_page|policy_index|card_option)$/.test(path)) return send(response, 404, { code: 'PGRST202', message: 'Could not find the function (TEST ONLY)' });
+
   // Storefront language publication for everyone (public.storefront_locale_publication(); PostgREST answers GET for a
   // stable function). The storefront calls it with the publishable key only.
   if (path === '/rest/v1/rpc/storefront_locale_publication' && ['GET', 'POST'].includes(request.method)) {
@@ -798,7 +802,7 @@ createServer(async (request, response) => {
         }
         return send(response, 200, true);
       }
-      return send(response, 404, { message: 'unknown rpc' });
+      return send(response, 404, { code: 'PGRST202', message: 'Could not find the function (TEST ONLY)' });
     }
     if (path === '/rest/v1/orders' && state.withOrder) return send(response, 200, [order()]);
     return send(response, 200, []);

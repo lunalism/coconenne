@@ -667,6 +667,34 @@ begin
     'refunded', (select coalesce(sum(a.total), 0) from private.card_adjustments a where a.transaction_id = t.id and a.action = 'refund' and a.status = 'approved'));
 end $$;
 
+-- Before refunding part of a payment that stays valid (the customer keeps the file). The rest must remain above zero:
+-- a whole refund goes through a refund request, so that its reason and decision are recorded.
+create or replace function public.studio_card_partial_claim(p_order uuid, p_amount_krw integer)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare
+  uid uuid := private.require_admin();
+  o public.orders;
+  t private.card_transactions;
+  refunded bigint;
+begin
+  select * into o from public.orders where id = p_order for update;
+  select * into t from private.card_transactions where order_id = p_order and status = 'completed' for update;
+  if o.id is null or t.id is null or o.status <> 'paid' then
+    perform private.fail('CN_CARD_NOT_PAID');
+  end if;
+  if t.refund_claimed_at > now() - interval '2 minutes'
+     or exists (select 1 from private.card_adjustments a where a.transaction_id = t.id and a.action = 'refund' and a.status = 'pending_approval') then
+    perform private.fail('CN_CARD_REFUND_PENDING');
+  end if;
+  select coalesce(sum(a.total), 0) into refunded from private.card_adjustments a where a.transaction_id = t.id and a.action = 'refund' and a.status = 'approved';
+  if p_amount_krw is null or p_amount_krw < 1 or refunded + p_amount_krw >= t.charged_total then
+    perform private.fail('CN_CARD_PARTIAL_INVALID');
+  end if;
+  update private.card_transactions set refund_claimed_at = now() where id = t.id;
+  insert into public.audit_events (order_id, actor, kind, detail) values (o.id, uid, 'card_partial_refund_sent', jsonb_build_object('transaction', t.id, 'amount_krw', p_amount_krw));
+  return jsonb_build_object('transaction', t.id, 'environment', t.environment);
+end $$;
+
 create or replace function private.card_row(t private.card_transactions)
 returns jsonb language sql stable security definer set search_path = '' as $$
   select to_jsonb(t) - '{provider_product_id,refund_claimed_at}'::text[] || jsonb_build_object(
@@ -835,13 +863,13 @@ insert into private.retention_policies values
 revoke execute on all functions in schema private from public, anon, authenticated;
 revoke execute on function public.card_option(text, text), public.place_card_order(text, text, integer, text, text), public.card_order_open(uuid),
   public.card_transaction_attach(uuid, text, text, text, integer), public.card_event_store(text, text, text, timestamptz, jsonb), public.card_events_process(text, integer),
-  public.card_facts_apply(text, jsonb, jsonb), public.card_order_state(uuid), public.card_check_claim(uuid), public.studio_card_refund_claim(uuid),
+  public.card_facts_apply(text, jsonb, jsonb), public.card_order_state(uuid), public.card_check_claim(uuid), public.studio_card_refund_claim(uuid), public.studio_card_partial_claim(uuid, integer),
   public.studio_card_payments(text, text, integer, integer), public.studio_card_order(uuid), public.studio_card_settings(), public.studio_card_product_save(text, text, text),
   public.studio_card_refund_days(integer), public.studio_sales(date, date, text)
   from public, anon, authenticated, service_role;
 grant execute on function public.card_option(text, text) to anon, authenticated;
 grant execute on function public.place_card_order(text, text, integer, text, text), public.card_order_open(uuid), public.card_order_state(uuid), public.card_check_claim(uuid),
-  public.studio_card_refund_claim(uuid), public.studio_card_payments(text, text, integer, integer), public.studio_card_order(uuid), public.studio_card_settings(),
+  public.studio_card_refund_claim(uuid), public.studio_card_partial_claim(uuid, integer), public.studio_card_payments(text, text, integer, integer), public.studio_card_order(uuid), public.studio_card_settings(),
   public.studio_card_product_save(text, text, text), public.studio_card_refund_days(integer), public.studio_sales(date, date, text) to authenticated;
 grant execute on function public.card_transaction_attach(uuid, text, text, text, integer), public.card_event_store(text, text, text, timestamptz, jsonb),
   public.card_events_process(text, integer), public.card_facts_apply(text, jsonb, jsonb) to service_role;

@@ -4,7 +4,7 @@ import { PendingButton } from '@/components/pending-button';
 import { Stat, StatGroup } from '@/components/studio-views';
 import { exactKst } from '@/lib/admin/list';
 import { count } from '@/lib/admin/metrics';
-import { readinessStates, type ReadinessGroup, type ReadinessRow, type ReadinessState } from '@/lib/admin/readiness';
+import { readinessStates, settled, type FeatureRow, type ReadinessGroup, type ReadinessRow, type ReadinessState } from '@/lib/admin/readiness';
 import { basisLabel, holidayKind, type Closures, type HolidayYear, type Retention } from '@/lib/admin/retention';
 import s from '@/app/site.module.css';
 
@@ -97,15 +97,19 @@ export function PrivacyView({ retention, closures, saved, actions }: { retention
   </div>;
 }
 
-const tone: Record<ReadinessState, Tone> = { done: 'ok', todo: 'danger', check: 'warn', setup: 'warn', preparing: 'info' };
-export function ReadinessView({ result, saved, action }: { result: Result<ReadinessGroup[]>; saved?: string; action?: (key: string) => Action }) {
+const tone: Record<ReadinessState, Tone> = { done: 'ok', todo: 'danger', check: 'warn', review: 'info', preparing: 'info', setup: 'danger', off: 'muted', running: 'ok' };
+export function ReadinessView({ result, saved, action, features = [] }: { features?: FeatureRow[]; result: Result<ReadinessGroup[]>; saved?: string; action?: (key: string) => Action }) {
   if (!result.ok) return <div className={s.studioBody}><Unavailable what="판매 준비 상태" code={result.code} /></div>;
   const rows = result.data.flatMap((group) => group.rows);
-  const left = rows.filter((row) => row.state !== 'done').length;
+  const left = rows.filter((row) => !settled(row.state)).length;
   return <div className={s.studioBody} data-readiness={left === 0 ? 'done' : 'open'}>
     <Saved text={saved === 'updated' ? '상태를 저장했습니다.' : undefined} />
     <p><strong>{left === 0 ? '모든 항목이 완료되었습니다.' : `${rows.length}개 가운데 ${left}개가 남았습니다.`}</strong></p>
     <p className={s.meta}>‘자동 확인’은 이 사이트가 직접 확인한 상태이고, ‘직접 기록’은 운영자가 적어 둔 상태입니다. 모두 완료여도 법적 요건을 충족했다는 보증은 아닙니다.</p>
+    {features.length > 0 && <section className={s.studioSection} aria-labelledby="features-title" data-features><h2 id="features-title" className={s.sectionTitle}>기능별 상태</h2>
+      <p className={s.meta}>한 기능에 빠진 항목이 있어도 다른 기능은 그대로 쓸 수 있습니다.</p>
+      <div className={s.scroll}><table className={s.table}><thead><tr><th scope="col">기능</th><th scope="col">상태</th><th scope="col">남은 것</th></tr></thead><tbody>{features.map((row) => <tr key={row.name} data-feature={row.name} data-state={row.state}>
+        <th scope="row">{row.name}</th><td><Pill tone={tone[row.state]}>{readinessStates[row.state]}</Pill></td><td>{row.blockers.join(', ') || '없음'}</td></tr>)}</tbody></table></div></section>}
     {result.data.map((group) => <section key={group.title} className={s.studioSection} aria-label={group.title}><h2 className={s.sectionTitle}>{group.title}</h2>
       <ul className={`${s.plainList} ${s.readinessList}`}>{group.rows.map((row) => <Row key={row.key ?? row.label} row={row} action={action} />)}</ul></section>)}
   </div>;
@@ -114,7 +118,7 @@ function Row({ row, action }: { row: ReadinessRow; action?: (key: string) => Act
   return <li data-readiness-row={row.key ?? row.label} data-state={row.state}>
     <div className={s.readinessHead}><Pill tone={tone[row.state]}>{readinessStates[row.state]}</Pill> <strong>{row.label}</strong>
       <span className={s.meta}>{row.source === 'checked' ? '자동 확인' : row.updated_at ? `직접 기록 · ${exactKst(row.updated_at)}` : '직접 기록 · 아직 없음'}</span>
-      {row.href && row.state !== 'done' && <Link href={row.href}>{`${row.label} 확인`}</Link>}</div>
+      {row.href && !settled(row.state) && <Link href={row.href}>{`${row.label} 확인`}</Link>}</div>
     {(row.detail || row.note) && <p className={s.meta}>{row.detail ?? row.note}</p>}
     {row.source === 'recorded' && row.key && <details><summary>상태 바꾸기</summary><form action={action?.(row.key)} className={s.refundFilters} aria-label={`${row.label} 상태`}>
       <label className={s.refundOps}><span>상태</span><select name="state" defaultValue={row.state}>{Object.entries(readinessStates).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>

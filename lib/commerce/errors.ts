@@ -61,6 +61,7 @@ const messages: Record<string, string> = {
   CN_CARD_MISMATCH: '결제사 기록이 이 주문과 맞지 않습니다. 아무것도 바뀌지 않았습니다.',
   CN_CARD_NOT_PAID: '결제가 완료된 거래가 없어 환불을 보낼 수 없습니다.',
   CN_CARD_REFUND_PENDING: '이미 결제사에 보낸 환불을 처리하고 있습니다. 결과가 나온 뒤 다시 확인해 주세요.',
+  CN_CARD_PARTIAL_INVALID: '부분 환불 금액은 1원 이상, 남은 결제 금액보다 적어야 합니다. 전액 환불은 환불 요청에서 처리합니다. 아무것도 보내지 않았습니다.',
   CN_CARD_PRODUCT_INVALID: '결제사 상품 번호는 pro_로 시작하는 값이어야 합니다. 아무것도 저장되지 않았습니다.',
   CN_CARD_DAYS_INVALID: '단순 변심 기간은 7일에서 90일 사이로 입력해 주세요. 아무것도 저장되지 않았습니다.',
   CN_CARD_PROVIDER: '결제사와 연결하지 못했습니다. 잠시 뒤 다시 시도해 주세요.',

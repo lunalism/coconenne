@@ -4459,7 +4459,7 @@ test('SELLER-01: Studio 판매자·고객지원 — operator-only editor with pr
   await control({ shop: { seed: 'two' } });
   try {
     // Before anything is saved: an honest placeholder in the footer, no seller card, nothing invented.
-    expect(await publicFooter()).toContain('판매자 정보 준비 중');
+    expect(await publicFooter()).toContain('판매자 정보 (준비중)');
     expect(await (await request.get(`${app}/books/bimoji-monthly-01`)).text()).not.toContain('판매자 정보 · 문의');
     // The editor is operator-only: signed out it redirects to login with the exact return path.
     const out = await request.get(`${app}/studio/settings/seller`, { maxRedirects: 0 });
@@ -4493,14 +4493,14 @@ test('SELLER-01: Studio 판매자·고객지원 — operator-only editor with pr
     await expect(page.getByText(/저장하지 않은 변경 10개/)).toBeVisible();
     await expect(scope).toHaveAttribute('data-preview-state', 'draft');
     await expect(scope).toHaveText('저장 전 미리보기 · 바뀐 10개 항목은 아직 공개되지 않음');
-    expect(await publicFooter()).toContain('판매자 정보 준비 중');
+    expect(await publicFooter()).toContain('판매자 정보 (준비중)');
     // Invalid email: refused before any database call, values kept, the field marked; nothing public changes.
     await page.getByRole('button', { name: '공개 정보 저장' }).click();
     await expect(page.locator('main').getByRole('alert')).toContainText('형식을 확인할 항목이 있습니다: 고객 문의 이메일');
     await expect(field('support_email')).toHaveAttribute('aria-invalid', 'true');
     await expect(field('representative')).toHaveValue('합성 대표자');
     expect((await mockState()).rpc.filter((call: { name: string }) => call.name === 'studio_seller_settings_save')).toHaveLength(0);
-    expect(await publicFooter()).toContain('판매자 정보 준비 중');
+    expect(await publicFooter()).toContain('판매자 정보 (준비중)');
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.screenshot({ path: info.outputPath('studio-seller-invalid-1440.png'), fullPage: true });
 
@@ -4551,7 +4551,7 @@ test('SELLER-01: Studio 판매자·고객지원 — operator-only editor with pr
     }
     expect(html).toContain('href="mailto:help@example.test"');
     expect(html).toContain('href="tel:020000001"');
-    expect(html).not.toContain('판매자 정보 준비 중');
+    expect(html).not.toContain('판매자 정보 (준비중)');
     for (const viewport of [{ width: 1440, height: 900 }, { width: 360, height: 740 }]) {
       await page.setViewportSize(viewport);
       await page.goto('/books/bimoji-monthly-01');
@@ -4619,7 +4619,7 @@ test('SELLER-01: Studio 판매자·고객지원 — operator-only editor with pr
     const down = await request.get(`${app}/books`);
     expect(down.status()).toBe(200);
     const downHtml = await down.text();
-    expect(downHtml).not.toContain('판매자 정보 준비 중');
+    expect(downHtml).not.toContain('판매자 정보 (준비중)');
     expect(downHtml).not.toContain('help@example.test');
     // A revoked grant cannot open the editor (403) and cannot save.
     await control({ shop: { sellerFail: null }, grant: { revoked: true } });

@@ -132,7 +132,7 @@ export function RefundsView({ base, result, state, search, dates, datesInvalid, 
 
 export type RefundActions = {
   review?: (refund: string) => Action; approve?: (refund: string) => Action; reject?: (refund: string) => Action;
-  complete?: (refund: string) => Action; note?: (refund: string) => Action; hold?: (refund: string) => Action; open?: Action;
+  complete?: (refund: string) => Action; card?: (refund: string) => Action; note?: (refund: string) => Action; hold?: (refund: string) => Action; open?: Action;
 };
 const refundSaved: Record<string, string> = {
   paid_refund_reviewing: '검토를 시작했습니다. 고객 화면에는 ‘환불 검토 중’으로 표시됩니다.',
@@ -142,11 +142,14 @@ const refundSaved: Record<string, string> = {
   paid_refund_already_completed: '이미 송금 완료로 기록된 환불입니다. 다시 기록하지 않았습니다.',
   paid_refund_hold: '지연 사유를 저장했습니다. 고객에게는 보이지 않으며 기한은 바뀌지 않습니다.',
   paid_refund_opened: '탈퇴한 회원의 환불 요청을 등록했습니다.',
+  card_refund_sent: '환불을 결제사에 요청했습니다. 결제사가 처리하면 ‘환불 완료’로 바뀝니다. 다시 보내지 마세요.',
   paid_refund_note: '내부 메모를 남겼습니다. 고객에게는 보이지 않습니다.',
 };
 
 /** The order's refund section in Studio → 주문 상세: facts, history, consent records and the next allowed action. */
-export function RefundPanel({ detail, actions, saved, now = new Date() }: { detail: RefundDetail | { error: string } | null; actions: RefundActions; saved?: string; now?: Date }) {
+export function RefundPanel({ detail, actions, saved, card, now = new Date() }: { detail: RefundDetail | { error: string } | null; actions: RefundActions; saved?: string; now?: Date;
+  /** A card order: the money goes back through the provider. `pending`: already sent and not decided yet. */
+  card?: { pending: boolean } }) {
   if (!detail) return null;
   if ('error' in detail) return <section id="refund" aria-labelledby="refund-title" className={s.studioSection}>
     <h2 id="refund-title" className={s.sectionTitle}>환불</h2>
@@ -174,14 +177,14 @@ export function RefundPanel({ detail, actions, saved, now = new Date() }: { deta
       <div><dt>동의 기록</dt><dd>{detail.consents.length ? <ul className={s.plainList}>{detail.consents.map((c) => <li key={`${c.kind}-${c.recorded_at}`}>
         {c.kind === 'purchase' ? '구매 안내' : '다운로드 안내'} · {c.title ?? c.document_id} · {kst(c.recorded_at)} <span className={s.meta}>({c.document_id})</span></li>)}</ul> : '없음'}</dd></div>
     </dl>
-    <RefundRequestCard request={latest} actions={actions} current transferOpen={transferOpen} />
+    <RefundRequestCard request={latest} actions={actions} current transferOpen={transferOpen} card={card} />
     {closed}
     {earlier.length > 0 && <details className={s.refundEarlier}><summary>이전 요청 {earlier.length}건</summary>
       {earlier.map((request) => <RefundRequestCard key={request.id} request={request} actions={actions} />)}</details>}
   </section>;
 }
 
-function RefundRequestCard({ request: r, actions, current, transferOpen }: { request: RefundDetailRequest; actions: RefundActions; current?: boolean; transferOpen?: boolean }) {
+function RefundRequestCard({ request: r, actions, current, transferOpen, card }: { request: RefundDetailRequest; actions: RefundActions; current?: boolean; transferOpen?: boolean; card?: { pending: boolean } }) {
   const active = r.state === 'requested' || r.state === 'reviewing';
   const disabled = (action?: unknown) => !action;
   return <div className={`${s.card} ${s.refundCard}`} data-refund-request={r.state}>
@@ -224,7 +227,13 @@ function RefundRequestCard({ request: r, actions, current, transferOpen }: { req
         <label className={s.agree}><input type="checkbox" name="checked" required disabled={disabled(actions.reject)} /> 거절하면 고객이 이 주문의 파일을 다시 받을 수 있음을 확인했습니다</label>
         <div><PendingButton size="sm" variant="default" color="red" disabled={disabled(actions.reject)} pendingLabel="거절하는 중…">요청 거절</PendingButton></div>
       </form>}
-      {r.state === 'approved' && <form action={actions.complete?.(r.id)} className={s.refundOpsForm} data-refund-op="complete">
+      {r.state === 'approved' && card && (card.pending ? <p className={s.note} role="status" data-refund-op="card-pending">결제사에서 환불을 처리하고 있습니다. 끝나면 저절로 ‘환불 완료’로 바뀝니다.</p>
+        : <form action={actions.card?.(r.id)} className={s.refundOpsForm} data-refund-op="card">
+          <h3>결제사로 환불 보내기</h3>
+          <p className={s.meta}>고객이 결제한 수단으로 전액을 돌려보냅니다. 은행에서 따로 송금하지 마세요. 결제사가 처리를 마치면 저절로 ‘환불 완료’가 되고, 파일을 더 받을 수 없습니다.</p>
+          <label className={s.agree}><input type="checkbox" name="confirmed" required disabled={disabled(actions.card)} /> {won(r.amount_krw)} 전액을 결제 수단으로 돌려보냅니다. 보낸 뒤에는 취소할 수 없습니다</label>
+          <div><PendingButton size="sm" disabled={disabled(actions.card) || transferOpen} pendingLabel="보내는 중…">환불 보내기</PendingButton></div></form>)}
+      {r.state === 'approved' && !card && <form action={actions.complete?.(r.id)} className={s.refundOpsForm} data-refund-op="complete">
         <h3>송금 완료 기록</h3>
         <p className={s.meta}>환불 계좌는 주문한 이메일로 직접 확인하고, 이 화면이나 메모에 계좌번호를 적지 마세요. 은행 앱에서 실제로 송금한 뒤에만 기록하세요. 이 화면은 돈을 보내지 않습니다. 기록하면 주문이 환불 완료가 되고 되돌릴 수 없습니다.</p>
         {transferOpen && <p className={s.note} role="status">요청 전에 시작된 전송이 아직 진행 중이라 지금은 기록할 수 없습니다.</p>}

@@ -2,6 +2,8 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { placeCheckoutOrder } from '@/app/[locale]/orders/actions';
+import { placeCardOrder } from '@/app/[locale]/orders/card-actions';
+import { CardOrderForm, PaymentChoice } from '@/components/payment-choice';
 import { CheckoutForm } from '@/components/checkout-form';
 import { PolicyLinks } from '@/components/policy-links';
 import { ProductCover } from '@/components/product-cover';
@@ -16,6 +18,8 @@ import { deadlineRule } from '@/lib/commerce/deadline';
 import { purchaseState } from '@/lib/commerce/purchase-state';
 import { checkoutPath, coverUrl, isIssueSlug, productPath, validSlug, type SaleItem } from '@/lib/commerce/readiness';
 import { saleState } from '@/lib/commerce/sale';
+import { sellerInfo } from '@/lib/commerce/seller-server';
+import { cardOption } from '@/lib/payments/option';
 import { supabaseConfig } from '@/lib/supabase/config';
 import s from '@/app/site.module.css';
 
@@ -56,11 +60,12 @@ export default async function CheckoutPage({ params, searchParams }: Params & { 
   const colour = product.diary.colour ? colourLabel(product.diary.colour) : null;
   const period = recordPeriod(product);
   const back = productPath(slug);
-  const sellerCard = state.open ? await currentSellerCard() : null;
+  const [sellerCard, card, seller] = state.open ? await Promise.all([currentSellerCard(), cardOption(slug), sellerInfo()]) : [null, null, null];
+  const notice = state.open ? { id: state.consent.id, title: state.consent.title, body: state.consent.body, activatedAt: state.consent.activated_at } : null;
 
   return <>
     <p className={s.backLink}><Link href={back}>← 상품으로 돌아가기</Link></p>
-    <Intro label="주문서 · 계좌이체" title={name} keepColours>{colour && <span data-checkout-colour>선택한 색상 <strong><KeepColours text={colour} /></strong></span>}</Intro>
+    <Intro label={card ? '주문서' : '주문서 · 계좌이체'} title={name} keepColours>{colour && <span data-checkout-colour>선택한 색상 <strong><KeepColours text={colour} /></strong></span>}</Intro>
     <div className={s.checkoutPage}>
       <section className={s.card} aria-labelledby="checkout-product" data-checkout-product={slug}>
         <h2 id="checkout-product">주문할 상품</h2>
@@ -79,8 +84,10 @@ export default async function CheckoutPage({ params, searchParams }: Params & { 
       </section>
       <div className={s.stack}>
         <ErrorNote error={errorMessage(error)} />
-        {state.open ? <>
-          <section className={s.note} aria-labelledby="transfer-flow" data-transfer-flow>
+        {state.open && notice ? <><PaymentChoice key={`${slug}|${state.consent.id}`} soon={!!seller?.known && seller.pending.includes('card_payment')}
+          card={card && <CardOrderForm action={placeCardOrder.bind(null, slug)} title={product.title} price={state.price} priceLabel={won(state.price)} consent={notice} refundDays={card.refundDays} test={card.test}
+            policies={<PolicyLinks locale="ko" show={['refund', 'license', 'terms', 'privacy']} />} />}
+          bank={<div className={s.stack}><section className={s.note} aria-labelledby="transfer-flow" data-transfer-flow>
             <h3 id="transfer-flow">아직 결제가 끝난 것이 아닙니다</h3>
             <ol className={s.transferSteps}>
               <li>주문하면 입금할 계좌번호·예금주·정확한 입금 기한이 주문 화면에 표시됩니다.</li>
@@ -91,10 +98,10 @@ export default async function CheckoutPage({ params, searchParams }: Params & { 
           {/* Keyed by SKU and notice version: another SKU or a newly activated notice never inherits the agreement. */}
           <CheckoutForm key={`${slug}|${state.consent.id}`} layout="page" action={placeCheckoutOrder.bind(null, slug)} title={product.title}
             price={state.price} priceLabel={won(state.price)} accounts={state.accounts}
-            consent={{ id: state.consent.id, title: state.consent.title, body: state.consent.body, activatedAt: state.consent.activated_at }}
-            policies={<PolicyLinks locale="ko" show={['refund', 'license', 'terms']}>디지털 상품은 정상 다운로드가 완료된 후 단순 변심에 따른 환불이 제한될 수 있습니다. 파일에 문제가 있거나 설명과 다르면 받은 뒤에도 환불받을 수 있습니다.</PolicyLinks>} />
+            consent={notice}
+            policies={<PolicyLinks locale="ko" show={['refund', 'license', 'terms']}>디지털 상품은 정상 다운로드가 완료된 후 단순 변심에 따른 환불이 제한될 수 있습니다. 파일에 문제가 있거나 설명과 다르면 받은 뒤에도 환불받을 수 있습니다.</PolicyLinks>} /></div>} />
           {sellerCard}
-        </> : <SaleClosed reason={state.reason} />}
+        </> : <SaleClosed reason={state.open ? '' : state.reason} />}
         <p><Link href={back}>상품으로 돌아가기</Link></p>
       </div>
     </div>

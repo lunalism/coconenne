@@ -57,6 +57,8 @@ export type OrderListRow = {
   payment_due_at?: string | null; cancelled_at?: string | null; cancel_reason?: CancelReason | null;
   /** Migration 16: when the refund transfer was made (status 'refunded'). */
   refunded_at?: string | null;
+  /** Migration 23; absent before it (a bank transfer). */
+  payment_method?: 'bank_transfer' | 'card';
 };
 /** Operator payment decisions other than a confirmation (public.payment_reviews, migration 11). */
 export type PaymentReviewRow = { kind: 'no_deposit' | 'late_deposit_reinstated' | 'late_deposit_refund_due' | 'late_deposit_refunded';
@@ -537,20 +539,20 @@ export function OrderDetailView({ order, notice, notifyStatus, confirm, retry, s
         {order.status === 'cancelled' && fact('취소', `${order.cancel_reason ? cancelReasonLabel[order.cancel_reason] : '—'}${order.cancelled_at ? ` · ${exactKst(order.cancelled_at)}` : ''}`)}
         {order.payment && fact('입금 은행', order.payment.bank_name)}
         {order.payment && fact('입금자명', order.payment.depositor_name)}
-        {fact('고객 입금 알림', order.transfer_reported_at ? `${exactKst(order.transfer_reported_at)} (확인 아님)` : '없음')}
-        {order.paid_at && fact('입금 확인', exactKst(order.paid_at))}
-        {order.refunded_at && fact('환불 송금', exactKst(order.refunded_at))}
+        {order.payment_method === 'card' ? fact('결제 방법', '카드·간편결제') : fact('고객 입금 알림', order.transfer_reported_at ? `${exactKst(order.transfer_reported_at)} (확인 아님)` : '없음')}
+        {order.paid_at && fact(order.payment_method === 'card' ? '결제 확인' : '입금 확인', exactKst(order.paid_at))}
+        {order.refunded_at && fact(order.payment_method === 'card' ? '환불' : '환불 송금', exactKst(order.refunded_at))}
         {order.refund_reason && !refund && fact('요청 사유', order.refund_reason === 'change' ? '단순 변심' : '안내와 다르거나 정상 제공되지 않음')}
       </dl>
     </section>
-    {awaiting && <section aria-labelledby="order-confirm" className={s.studioSection}>
+    {awaiting && order.payment_method !== 'card' && <section aria-labelledby="order-confirm" className={s.studioSection}>
       <h2 id="order-confirm" className={s.sectionTitle}>입금 확인</h2>
       <p className={s.meta}>고객 알림이나 텔레그램 메시지는 입금 확인이 아닙니다. 통장 입금 내역에서 은행, 입금자명, 금액을 직접 대조한 뒤에만 확인하세요.</p>
       {phase?.kind === 'expiring' && <p className={s.note} role="status">입금 기한이 지났고 고객 입금 알림이 없어 곧 자동으로 취소됩니다. 지금 확인을 누르면 확인 대신 취소가 기록됩니다. 실제로 입금이 들어왔다면 취소된 뒤 ‘취소 후 입금’으로 기록하세요.</p>}
       <div className={`${s.card} ${s.orderPanel}`}><ConfirmPaymentForm order={order} action={confirm} back="order" /></div>
     </section>}
     {refund}
-    <PaymentDecisions order={order} reviews={reviews} cancelUnpaid={cancelUnpaid} lateDeposit={lateDeposit} lateRefunded={lateRefunded} now={now} />
+    {order.payment_method !== 'card' && <PaymentDecisions order={order} reviews={reviews} cancelUnpaid={cancelUnpaid} lateDeposit={lateDeposit} lateRefunded={lateRefunded} now={now} />}
     {reviews && reviews.length > 0 && <section aria-labelledby="order-reviews" className={s.studioSection}>
       <h2 id="order-reviews" className={s.sectionTitle}>입금 처리 기록</h2>
       <ul className={s.plainList} data-payment-reviews>{reviews.map((row) => <li key={`${row.kind}-${row.recorded_at}`}>

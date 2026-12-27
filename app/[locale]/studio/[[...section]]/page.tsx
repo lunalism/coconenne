@@ -25,6 +25,9 @@ import { siteOrigin, supabaseConfig } from '@/lib/supabase/config';
 import { errorMessage } from '@/lib/commerce/errors';
 import { attemptStateLabel } from '@/lib/commerce/labels';
 import { orderStatus } from '@/lib/labels';
+import { processEvents } from '@/app/[locale]/studio/payment-actions';
+import { PaymentsView, SalesView } from '@/components/studio-payments';
+import { paymentFilters, type CardPayments, type PaymentFilter, type Sales } from '@/lib/admin/payments';
 import { RefundStats, RefundsView } from '@/components/studio-refunds';
 import type { RefundMetrics } from '@/lib/admin/metrics';
 import { parseRefundDates, type RefundList } from '@/lib/admin/refunds';
@@ -41,12 +44,14 @@ const descriptions: Record<string, string> = {
   downloads: '유료 교재 다운로드 시도와 전체 파일 수신 확인을 구분합니다.',
   analytics: 'Umami 방문 분석의 설정 상태와 대시보드 링크입니다. 방문 수치는 추정치이며 거래 기록과 섞지 마세요.',
   audit: '운영·주문·인증 기록 (읽기 전용).',
+  payments: '카드·간편결제의 상태를 확인합니다. 결제 여부는 결제사가 알려준 기록으로만 판단합니다.',
+  sales: '확인된 결제와 환불을 날짜별로 봅니다.',
   refunds: '고객의 환불 요청을 검토·승인·거절하고, 은행에서 직접 송금한 뒤 송금 완료를 기록합니다. 이 화면은 돈을 보내지 않으며, 승인은 송금 완료가 아닙니다.',
 };
 
 type Query = { error?: string; saved?: string; edit?: string; tab?: string; created?: string; category?: string; format?: string; year?: string; colour?: string; kind?: string; range?: string; from?: string; to?: string; product?: string; status?: string; open?: string; page?: string; sort?: string;
   price?: string; ready?: string; duration?: string; series?: string; target?: string; explain?: string; month?: string;
-  q?: string; result?: string; customer?: string; cpage?: string; state?: string };
+  q?: string; result?: string; customer?: string; cpage?: string; state?: string; env?: string };
 type Tone = AttemptListRow['tone'];
 const code = (error: { code?: string; message?: string } | null) =>
   /CN_[A-Z_]+/.exec(error?.message ?? '')?.[0] ?? error?.code ?? 'unknown';
@@ -139,7 +144,7 @@ async function StudioData({ section: key, supabase, query, products: productCont
   const filterProduct = ['orders', 'downloads'].includes(active.key) ? product : '';
 
   let metrics: Metrics = { ok: false, code: 'not_loaded' };
-  if (active.key !== 'audit' && active.key !== 'analytics' && active.key !== 'refunds') {
+  if (active.key !== 'audit' && active.key !== 'analytics' && active.key !== 'refunds' && active.key !== 'payments' && active.key !== 'sales') {
     const { data, error } = await supabase.rpc('studio_metrics', { p_from: range.from, p_to: range.to, p_product: filterProduct || null });
     metrics = error ? { ok: false, code: code(error) } : { ok: true, metrics: data as StudioMetrics };
   }
@@ -189,6 +194,18 @@ async function StudioData({ section: key, supabase, query, products: productCont
     };
     body = <OrdersView base={base} range={range} result={metrics} products={products} product={product} status={status} open={open} sort={sort.key}
       list={list} confirm={(id) => confirmPayment.bind(null, id)} orderHref={studioOrderPath} expiry={await expiry} />;
+  }
+
+  const environment = query.env === 'sandbox' ? 'sandbox' as const : 'live' as const;
+  if (active.key === 'payments') {
+    const filter: PaymentFilter = query.state && Object.hasOwn(paymentFilters, query.state) ? query.state as PaymentFilter : 'all', size = 50;
+    const { data, error } = await supabase.rpc('studio_card_payments', { p_environment: environment, p_filter: filter, p_offset: (page - 1) * size, p_limit: size });
+    body = <PaymentsView base={base} environment={environment} filter={filter} page={page} pageSize={size} saved={query.saved} orderHref={studioOrderPath} process={processEvents}
+      csvHref={`/api/studio/payments?${new URLSearchParams({ env: environment, state: filter })}`} result={error ? { ok: false, code: code(error) } : { ok: true, data: data as CardPayments }} />;
+  }
+  if (active.key === 'sales') {
+    const { data, error } = await supabase.rpc('studio_sales', { p_from: range.from, p_to: range.to, p_environment: environment });
+    body = <SalesView base={base} range={range} environment={environment} result={error ? { ok: false, code: code(error) } : { ok: true, data: data as Sales }} />;
   }
 
   if (active.key === 'refunds') {

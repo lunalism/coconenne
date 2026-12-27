@@ -15,6 +15,8 @@ export type OrderRow = {
   payment_due_at?: string | null; cancelled_at?: string | null; cancel_reason?: 'customer' | 'payment_expired' | 'no_deposit' | null;
   /** Migration 16: when the refund transfer was made (status 'refunded' only). Absent before the migration. */
   refunded_at?: string | null;
+  /** Migration 23. Absent before the migration: a bank transfer. */
+  payment_method?: 'bank_transfer' | 'card'; payment_environment?: 'sandbox' | 'live' | null;
 };
 
 /** Payment-destination snapshot of one order (public.order_payments); never changes after the order. */

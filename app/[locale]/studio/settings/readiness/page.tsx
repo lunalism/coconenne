@@ -4,10 +4,14 @@ import { StudioShell } from '@/components/studio-shell';
 import { closureEnabled } from '@/lib/account/closure-server';
 import type { RefundMetrics } from '@/lib/admin/metrics';
 import { studioBase, studioReadinessPath } from '@/lib/admin/paths';
-import { policyFacts } from '@/lib/admin/policy-facts';
-import { readinessGroups, type ReadinessFacts } from '@/lib/admin/readiness';
+import type { PolicyRow } from '@/lib/admin/policies';
+import type { CardSettings } from '@/lib/admin/payments';
+import { policyFacts, storedPolicyFacts } from '@/lib/admin/policy-facts';
+import { featureRows, readinessGroups, type FeatureFacts, type ReadinessFacts } from '@/lib/admin/readiness';
 import { requireAdmin } from '@/lib/auth/session';
 import { errorMessage } from '@/lib/commerce/errors';
+import { paymentsOffText } from '@/lib/payments/config';
+import { payments } from '@/lib/payments/provider';
 import { sellerInfo } from '@/lib/commerce/seller-server';
 
 export const metadata = { title: '관리자 · 판매 준비' };
@@ -15,12 +19,20 @@ export const metadata = { title: '관리자 · 판매 준비' };
 export default async function StudioReadiness({ searchParams }: { searchParams: Promise<{ saved?: string; error?: string }> }) {
   const { supabase, access } = await requireAdmin(studioReadinessPath);
   const today = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
-  const [facts, refunds, seller] = await Promise.all([supabase.rpc('studio_readiness'),
-    supabase.rpc('studio_refund_metrics', { p_from: today, p_to: today, p_product: null }), sellerInfo()]);
+  const [facts, refunds, seller, stored, cards, languages, retention] = await Promise.all([supabase.rpc('studio_readiness'),
+    supabase.rpc('studio_refund_metrics', { p_from: today, p_to: today, p_product: null }), sellerInfo(),
+    supabase.rpc('studio_policies'), supabase.rpc('studio_card_settings'), supabase.rpc('studio_storefront_locales'), supabase.rpc('studio_retention')]);
+  // Before migration 22 the texts in the code are the policies.
+  const policies = stored.error ? policyFacts() : storedPolicyFacts(stored.data as PolicyRow[], studioBase);
+  const card = cards.error ? null : cards.data as CardSettings, state = payments();
+  const features: FeatureFacts = { card: card && { deployment: state.on ? null : paymentsOffText[state.reason], database: card.sandbox, mapped: card.products.filter((item) => item.sandbox).length },
+    english: languages.error || !Array.isArray(languages.data) ? null : languages.data.some((row: { locale?: string; published?: boolean }) => row.locale === 'en' && row.published === true),
+    destruction: retention.error ? null : (retention.data as { destruction_enabled?: boolean } | null)?.destruction_enabled === true };
+  const values = seller.known ? seller.values : null;
   const query = await searchParams;
   return <StudioShell title="판매 준비" path={studioReadinessPath} access={access} problem={errorMessage(query.error)} description="판매를 시작하기 전에 갖춰야 할 항목을 모았습니다.">
-    <ReadinessView saved={query.saved} action={(key) => setReadiness.bind(null, key)} result={facts.error ? { ok: false, code: facts.error.code ?? 'unknown' } : { ok: true, data: readinessGroups({
-      seller: seller.known ? seller.values : null, facts: facts.data as ReadinessFacts, refunds: refunds.error ? null : refunds.data as RefundMetrics,
-      policies: policyFacts(), closureDeployment: closureEnabled(), base: studioBase }) }} />
+    <ReadinessView saved={query.saved} features={facts.error ? [] : featureRows({ seller: values, facts: facts.data as ReadinessFacts, policies, closureDeployment: closureEnabled(), features })} action={(key) => setReadiness.bind(null, key)} result={facts.error ? { ok: false, code: facts.error.code ?? 'unknown' } : { ok: true, data: readinessGroups({
+      seller: values, facts: facts.data as ReadinessFacts, refunds: refunds.error ? null : refunds.data as RefundMetrics,
+      policies, closureDeployment: closureEnabled(), base: studioBase }) }} />
   </StudioShell>;
 }

@@ -274,3 +274,19 @@ test('CARD-12: test payments never enter the shop\u2019s records or figures; cur
   }
   await s.db.close();
 });
+
+test('CARD-13: part of a payment can be refunded while the file stays; never the whole, never twice at once', async () => {
+  const s = await shop();
+  const who = google(reader), staff = await s.operator();
+  const { order, txn } = await s.bought(who);
+  const claim = (amount: number | null, by = staff) => s.one(by, `select public.studio_card_partial_claim($1, $2)`, [order, amount]);
+  for (const amount of [0, -1, 1234, 2000, null]) await fails(claim(amount), 'CN_CARD_PARTIAL_INVALID');
+  await fails(claim(500, who), 'CN_ADMIN_REQUIRED');
+  assert.deepEqual(await claim(500), { transaction: txn, environment: 'live' });
+  await fails(claim(500), 'CN_CARD_REFUND_PENDING');
+  await s.adjust(txn, { total: 500 });
+  assert.equal(await s.status(order), 'paid');
+  await s.db.query(`update private.card_transactions set refund_claimed_at = null`);
+  await fails(claim(734), 'CN_CARD_PARTIAL_INVALID');
+  await s.db.close();
+});

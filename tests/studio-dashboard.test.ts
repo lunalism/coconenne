@@ -59,7 +59,7 @@ test('Publishing readiness lists exactly what is missing', () => {
 
 test('Studio navigation is the same for /studio and the local review copy; settings is current on any settings page', () => {
   const demo = studioNavFor('/demo/studio/empty');
-  assert.deepEqual(demo.map((item) => item.href), ['/demo/studio/empty', '/demo/studio/empty/orders', '/demo/studio/empty/refunds', '/demo/studio/empty/products',
+  assert.deepEqual(demo.map((item) => item.href), ['/demo/studio/empty', '/demo/studio/empty/orders', '/demo/studio/empty/payments', '/demo/studio/empty/refunds', '/demo/studio/empty/sales', '/demo/studio/empty/products',
     '/demo/studio/empty/downloads', '/demo/studio/empty/analytics', '/demo/studio/empty/audit', '/demo/studio/empty/settings/security']);
   assert.deepEqual(demo.filter((item) => item.current('/demo/studio/empty/settings/security')).map((item) => item.name), ['설정']);
 });

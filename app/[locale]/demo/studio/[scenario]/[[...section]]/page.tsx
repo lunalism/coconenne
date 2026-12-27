@@ -27,7 +27,15 @@ import { parseRefundFilter } from '@/lib/commerce/refunds';
 import { demoRefundDetail, demoRefundMetrics, demoRefunds } from '@/lib/demo/refund-fixtures';
 import { HolidaysView, PrivacyView, ReadinessView } from '@/components/studio-compliance';
 import { demoHolidays } from '@/lib/demo/business-days';
-import { demoClosures, demoReadiness, demoRetention } from '@/lib/demo/compliance-fixtures';
+import { PoliciesView, PolicyCompare } from '@/components/studio-policies';
+import { PolicyEditor } from '@/components/studio-policy-editor';
+import { CardOrderPanel, PaymentSettingsView, PaymentsView, SalesView } from '@/components/studio-payments';
+import { paymentFilters, type PaymentFilter } from '@/lib/admin/payments';
+import { policySlots } from '@/lib/admin/policies';
+import { demoCardPayments, demoCardRows, demoCardSettings, demoPolicyRows, demoSales } from '@/lib/demo/payment-fixtures';
+import { paymentSettings } from '@/lib/payments/config';
+import { policies as builtIn } from '@/lib/policies';
+import { demoClosures, demoFeatures, demoReadiness, demoRetention } from '@/lib/demo/compliance-fixtures';
 import s from '@/app/site.module.css';
 
 export const metadata = { title: '운영 화면 검토 (합성 데이터)', robots: { index: false, follow: false } };
@@ -40,7 +48,7 @@ export const metadata = { title: '운영 화면 검토 (합성 데이터)', robo
  */
 export default async function DemoStudio({ params, searchParams }: {
   params: Promise<{ scenario: string; section?: string[] }>;
-  searchParams: Promise<{ range?: string; from?: string; to?: string; product?: string; status?: string; open?: string; kind?: string; page?: string; sort?: string; replace?: string; analytics?: string; category?: string; format?: string; year?: string; colour?: string; edit?: string; tab?: string }>;
+  searchParams: Promise<{ range?: string; from?: string; to?: string; product?: string; status?: string; open?: string; kind?: string; page?: string; sort?: string; replace?: string; analytics?: string; category?: string; format?: string; year?: string; colour?: string; edit?: string; tab?: string; env?: string; state?: string }>;
 }) {
   if (!await localHost()) notFound();
   const { scenario, section = [] } = await params;
@@ -48,8 +56,8 @@ export default async function DemoStudio({ params, searchParams }: {
   if (!current) notFound();
   const base = `/demo/studio/${scenario}`;
   // Two-level pages: settings (security, payment accounts) and product registration (single, bulk).
-  const pair = section.length === 2 ? `${section[0]}/${section[1]}` : '';
-  const nested: Record<string, string> = { 'settings/security': '보안 설정', 'settings/payment-accounts': '입금 계좌', 'settings/categories': '상품 분류', 'settings/seller': '판매자·고객지원', 'settings/notices': '구매·다운로드 안내', 'settings/languages': '언어 관리', 'settings/holidays': '영업일', 'settings/privacy': '개인정보·탈퇴', 'settings/readiness': '판매 준비', 'products/new': '상품 등록', 'products/bulk': '여러 상품 등록' };
+  const pair = section.length === 2 ? `${section[0]}/${section[1]}` : section[0] === 'settings' && section[1] === 'policies' && ['compare', 'edit'].includes(section[2] ?? '') && section.length <= 4 ? `settings/policies/${section[2]}` : '';
+  const nested: Record<string, string> = { 'settings/security': '보안 설정', 'settings/payment-accounts': '입금 계좌', 'settings/categories': '상품 분류', 'settings/seller': '판매자·고객지원', 'settings/notices': '구매·다운로드 안내', 'settings/languages': '언어 관리', 'settings/holidays': '영업일', 'settings/privacy': '개인정보·탈퇴', 'settings/readiness': '판매 준비', 'settings/payments': '카드·간편결제', 'settings/policies': '정책 및 약관', 'settings/policies/compare': '환불 정책 · 한국어·영어 비교', 'settings/policies/edit': '환불 정책 · 한국어', 'products/new': '상품 등록', 'products/bulk': '여러 상품 등록' };
   const settings = pair === 'settings/security';
   // products/<slug>: the product list with that product's drawer open (same URL pattern as /studio, DEC-072).
   const editSlug = section.length === 2 && section[0] === 'products' && !(pair in nested) && isEditSlug(section[1]) ? section[1] : '';
@@ -101,9 +109,21 @@ export default async function DemoStudio({ params, searchParams }: {
     closures={scenario === 'error' ? missing : { ok: true, data: demoClosures(populated, now) }} />;
   if (active.key === 'settings/readiness') {
     const metrics = demoRefundMetrics(scenario as Scenario, range, now);
-    body = <ReadinessView result={scenario === 'error' ? missing : { ok: true, data: demoReadiness(populated, now, base,
+    body = <ReadinessView features={scenario === 'error' ? [] : demoFeatures(populated, now, base, fixture.seller.ok ? fixture.seller.values : null)} result={scenario === 'error' ? missing : { ok: true, data: demoReadiness(populated, now, base,
       fixture.seller.ok ? fixture.seller.values : null, metrics.ok ? metrics.metrics : null) }} />;
   }
+  // Card payments, sales and policy versions (migrations 22, 23).
+  const environment = query.env === 'sandbox' || populated && query.env === undefined && active.key === 'payments' ? 'sandbox' as const : 'live' as const;
+  if (active.key === 'payments') {
+    const filter: PaymentFilter = query.state && Object.hasOwn(paymentFilters, query.state) ? query.state as PaymentFilter : 'all';
+    body = <><PaymentsView base={base} environment={environment} filter={filter} page={1} pageSize={50} orderHref={() => `${base}/payments`} result={scenario === 'error' ? missing : { ok: true, data: demoCardPayments(populated, environment, filter, now) }} />
+      {populated && <div className={s.studioBody}><p className={s.meta}>아래는 주문 상세의 결제 영역 예시입니다 (합성 데이터, 실행 안 됨).</p><CardOrderPanel rows={[demoCardRows(now)[0], demoCardRows(now)[4]]} /></div>}</>;
+  }
+  if (active.key === 'sales') body = <SalesView base={base} range={range} environment={environment} result={scenario === 'error' ? missing : { ok: true, data: demoSales(populated, environment, range) }} />;
+  if (active.key === 'settings/payments') body = <PaymentSettingsView result={scenario === 'error' ? missing : { ok: true, data: demoCardSettings(populated) }} deployment={{ on: populated, text: populated ? null : '합성 예시: 키가 없습니다.' }} settings={paymentSettings({})} webhookUrl="https://example.test/api/webhooks/paddle" />;
+  if (active.key === 'settings/policies') body = <PoliciesView base={base} now={now} result={scenario === 'error' ? missing : { ok: true, slots: policySlots(demoPolicyRows(populated, now), now), changed: populated ? ['representative'] : [] }} />;
+  if (active.key === 'settings/policies/compare') body = <PolicyCompare slug="refund" base={base} ko={{ text: builtIn.refund[0].text.ko, label: '합성 예시' }} en={{ text: { ...builtIn.refund[0].text.en, clauses: builtIn.refund[0].text.en.clauses.slice(0, -1) }, label: '합성 예시, 마지막 조항을 뺌' }} />;
+  if (active.key === 'settings/policies/edit') body = <PolicyEditor doc={{ ...demoPolicyRows(true, now).find((row) => row.slug === 'refund' && row.locale === 'ko')!, state: 'draft', content: builtIn.refund[0].text.ko }} before={null} seller={null} sources={[]} listHref={`${base}/settings/policies`} previewHref="/refund" compareHref={`${base}/settings/policies/compare`} />;
   // Storefront languages (migration 17): populated = English public, changed by a synthetic operator; empty = Korean only.
   if (active.key === 'settings/languages') body = <LanguagesView result={scenario === 'error' ? { ok: false, code: 'PGRST202' } : { ok: true, rows: languageRows([
     { locale: 'ko', published: true, revision: 0, updated_at: '2026-12-16T00:00:00Z', updated_by: null },

@@ -78,14 +78,14 @@ create trigger retention_runs_immutable before update or delete on private.reten
   for each row execute function private.forbid_change();
 
 create table private.readiness_items (
-  key text primary key check (key in ('card_sandbox', 'card_live', 'card_domain', 'card_payments', 'card_refund_rule', 'policy_dates', 'privacy_officer', 'overseas', 'sns_scope')),
-  state text not null default 'check' check (state in ('done', 'todo', 'check', 'setup', 'preparing')),
+  key text primary key check (key in ('card_sandbox', 'card_live', 'card_domain', 'card_payments', 'card_refund_rule', 'policy_dates', 'privacy_officer', 'overseas', 'sns_scope', 'hosting_plan')),
+  state text not null default 'check' check (state in ('done', 'todo', 'check', 'review', 'preparing', 'setup', 'off', 'running')),
   note text check (note is null or private.refund_text_valid(note, 300)),
   updated_at timestamptz,
   updated_by uuid
 );
 insert into private.readiness_items (key) values ('card_sandbox'), ('card_live'), ('card_domain'), ('card_payments'), ('card_refund_rule'),
-  ('policy_dates'), ('privacy_officer'), ('overseas'), ('sns_scope');
+  ('policy_dates'), ('privacy_officer'), ('overseas'), ('sns_scope'), ('hosting_plan');
 
 revoke all on private.retention_policies, private.retention_holds, private.retention_runs, private.readiness_items
   from public, anon, authenticated, service_role;
@@ -271,7 +271,7 @@ declare
   uid uuid := private.require_admin();
   v_note text := nullif(btrim(coalesce(p_note, '')), '');
 begin
-  if p_state is null or p_state not in ('done', 'todo', 'check', 'setup', 'preparing') or (v_note is not null and not private.refund_text_valid(v_note, 300)) then
+  if p_state is null or p_state not in ('done', 'todo', 'check', 'review', 'preparing', 'setup', 'off', 'running') or (v_note is not null and not private.refund_text_valid(v_note, 300)) then
     perform private.fail('CN_READINESS_INVALID');
   end if;
   update private.readiness_items set state = p_state, note = v_note, updated_at = now(), updated_by = uid where key = p_key;

@@ -43,7 +43,8 @@ function patchedAuth(source, target) {
   if (process.platform === 'darwin') execFileSync('codesign', ['--force', '--sign', '-', target], { stdio: 'ignore' });
 }
 
-export async function startStack() {
+/** `appEnv`: extra settings for the app, e.g. a stand-in payment provider. */
+export async function startStack({ appEnv = {} } = {}) {
   const bin = { pg: need('STACK_PG_BIN'), auth: need('STACK_AUTH_BIN'), migrations: need('STACK_AUTH_MIGRATIONS'), rest: need('STACK_POSTGREST_BIN') };
   if (!existsSync(join(repo, '.next', 'BUILD_ID'))) throw new Error('Run "pnpm build" first.');
   // next start would load these files, and with them real keys. Use a clean checkout.
@@ -139,7 +140,7 @@ export async function startStack() {
     // 5. The built app, as in production, with account closure enabled.
     run('app', process.execPath, [join(repo, 'node_modules', 'next', 'dist', 'bin', 'next'), 'start', '--hostname', '127.0.0.1', '--port', String(ports.app)], {
       NODE_ENV: 'production', NEXT_TELEMETRY_DISABLED: '1', SUPABASE_URL: gatewayUrl, SUPABASE_PUBLISHABLE_KEY: keys.anon, SUPABASE_SECRET_KEY: keys.service,
-      COCONENNE_SITE_URL: appUrl, COCONENNE_ACCOUNT_CLOSURE: 'enabled', COCONENNE_DEMO: '0' }, repo);
+      COCONENNE_SITE_URL: appUrl, COCONENNE_ACCOUNT_CLOSURE: 'enabled', COCONENNE_DEMO: '0', ...appEnv }, repo);
     await until('App', () => fetch(`${appUrl}/login`).then((r) => r.ok));
     return { work, db: pool, asPostgres: db, keys, accounts, google: fake, gateway, migrations, stop,
       stopAuth: () => end('auth'), startAuth, authRunning: () => authUp().catch(() => false) };
