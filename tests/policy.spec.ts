@@ -106,3 +106,33 @@ test('POLICY-06: a link from the middle of a page opens the policy at its top, a
   await page.goBack();
   await expect(page).toHaveURL(`${app}/free-workbook`);
 });
+
+test('POLICY-07: the refund condition and policy links stand before ordering and before downloading, with nothing ticked in advance', async ({ page }) => {
+  const live = 'http://127.0.0.1:3277';
+  const control = (body: object) => fetch(`${mock}/__control`, { method: 'POST', body: JSON.stringify(body) });
+  await control({ provider: 'google', resetMfa: true, grant: null, withOrder: false, consent: true, products: [], rpc: [], storage: [], shop: 'reset' });
+  await control({ shop: { seed: 'two', seedRefunds: true } });
+  await control({ shop: { addProducts: [{
+    id: '5e5e5e5e-0000-4000-8000-000000000001', slug: 'diary-000001', title: 'TEST ONLY 다이어리 12개월 sage', description: 'TEST ONLY 합성 다이어리 소개',
+    cover_path: '/covers/diary-1year-dated-2027-sage.jpg', sort_order: 1000, price_krw: 12000, status: 'published', category: 'diary',
+    duration_months: 12, dated: true, year_from: 2027, month_from: 1, year_to: 2027, month_to: 12, colour: 'sage', issue_year: null, issue_month: null, series: 'coconenne-diary', verified: true,
+    asset: { id: '6f6f6f6f-0000-4000-8000-000000000001', object_path: 'test/diary-000001.pdf', byte_length: 1000, sha256: 'a'.repeat(64) },
+  }] } });
+  try {
+    const order = (await (await fetch(`${mock}/__state`)).json()).shop.refundSeed.paid_open as string;
+    await page.goto(`${live}/login?next=%2Flibrary`);
+    await page.getByRole('button', { name: 'Google로 계속하기' }).click();
+    await expect(page).toHaveURL(`${live}/library`);
+    for (const path of ['/products/diary-000001', '/checkout/diary-000001', `/orders/${order}`]) {
+      await page.goto(live + path);
+      const links = page.locator('[data-policy-links]').first();
+      await expect(links, path).toBeVisible();
+      await expect(links.locator('a[href="/refund"]')).toHaveCount(1);
+      await expect(links.locator('a[href="/license"]')).toHaveCount(1);
+      if (!path.startsWith('/orders')) await expect(links).toContainText('단순 변심에 따른 환불이 제한될 수 있습니다');
+      await expect(page.locator('main input[type=checkbox]:checked')).toHaveCount(0);
+    }
+  } finally {
+    await control({ shop: 'reset', consent: false, grant: null, resetMfa: true });
+  }
+});

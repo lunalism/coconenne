@@ -905,7 +905,7 @@ Local only; synthetic data; nothing ran against production. Node 24.24.0 (the re
 - Real PostgreSQL 17, disposable cluster: `pnpm test:postgres` exit 0.
 - Browser suites ran as two halves per engine (`--fully-parallel --shard`), each on its own copy and ports. After those runs a few sentences changed; the policy tests and, for the order page, the order, refund and download tests were repeated in Chromium.
   - Chromium: 118 pass, 2 skipped (I15, I17: they need local files), 0 fail.
-  - WebKit: 107 pass, 2 skipped, 11 fail: T01, STUDIO-UI, UI-02, UI-05, LOGIN-01, CHECKOUT-01, DIARY-04, DIARY-06, DIARY-07, PRODUCT-03, PRODUCT-07. The same 11 fail on `main` `ef1bf29` on the same machine. All policy and scroll tests pass. A first run of one half was discarded because its mock server had stopped; it was repeated in full.
+  - WebKit: 107 pass, 2 skipped, 11 fail: T01, STUDIO-UI, UI-02, UI-05, LOGIN-01, CHECKOUT-01, DIARY-04, DIARY-06, DIARY-07, PRODUCT-03, PRODUCT-07. The same 11 fail on `main` `ef1bf29` on the same machine. All policy and scroll tests pass. POLICY-07 (links and notice on the diary page, its order form and the order page) was added afterwards; the policy file passes 11/11 in both engines. A first run of one half was discarded because its mock server had stopped; it was repeated in full.
 - With `VERCEL_ENV=production` the eight addresses answer 404 and the footer says 준비 중.
 - `tests/portfolio.spec.ts` expected the footer to name three policies as not ready; it now expects four links where drafts are shown.
 - **Not verified:** physical devices, a printer, a screen reader, Safari itself, the seller block with the real saved details.
