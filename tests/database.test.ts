@@ -12,106 +12,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { freeWorkbook, issues, issueSummary } from '../lib/catalog.ts';
 import { noticeTemplates, suggestNoticeId } from '../lib/commerce/notice-templates.ts';
 
-const root = join(import.meta.dirname, '..');
-const stub = readFileSync(join(root, 'tests/support/supabase-stub.sql'), 'utf8');
-const migrationFiles = readdirSync(join(root, 'supabase/migrations')).filter((name) => name.endsWith('.sql')).sort();
-const migrations = migrationFiles
-  .map((name) => readFileSync(join(root, 'supabase/migrations', name), 'utf8'));
-
-const reader = randomUUID();
-const other = randomUUID();
-const admin = randomUUID();
-const emailOnly = randomUUID();
-const digest = 'a'.repeat(64);
-const BUY = 'test-purchase-v1';
-const GET = 'test-download-v1';
-// Synthetic payment account (TEST ONLY; never a real bank account).
-const ACCOUNT = '0a0a0a0a-0000-4000-8000-00000000a001';
-const PAYER = 'Synthetic Payer';
-
-type Claims = Record<string, unknown>;
-const google = (sub: string, session = randomUUID()): Claims => ({
-  sub, role: 'authenticated', session_id: session,
-  app_metadata: { provider: 'google', providers: ['google'] },
-  amr: [{ method: 'oauth', timestamp: 1 }],
-});
-
-async function fixture(beforeMigrations = '') {
-  const db = new PGlite();
-  await db.exec(stub);
-  if (beforeMigrations) await db.exec(beforeMigrations);
-  for (const sql of migrations) await db.exec(sql);
-  await db.query(`insert into auth.users (id, email, raw_user_meta_data) values
-    ($1, 'reader@example.test', '{"full_name":"Synthetic Reader"}'),
-    ($2, 'other@example.test', '{}'), ($3, 'admin@example.test', '{}'), ($4, 'email@example.test', '{}')`,
-  [reader, other, admin, emailOnly]);
-  await db.query(`insert into public.admin_grants (user_id, granted_by) values ($1, 'test-fixture')`, [admin]);
-  const product = (await db.query<{ id: string }>(
-    `insert into public.products (slug, title, price_krw, description, cover_path) values ('test-workbook', 'Synthetic test workbook', 1234, 'TEST ONLY description', '/covers/test.jpg') returning id`,
-  )).rows[0].id;
-  const asset = (await db.query<{ id: string }>(
-    `insert into public.asset_versions (product_id, object_path, byte_length, sha256, label)
-     values ($1, 'test/synthetic.pdf', 10, $2, 'v1') returning id`, [product, digest],
-  )).rows[0].id;
-  await db.query(`update public.products set current_asset_version_id = $1, status = 'published' where id = $2`, [asset, product]);
-  await db.query(`insert into public.asset_verifications (asset_version_id, ok, observed_bytes, observed_sha256) values ($1, true, 10, $2)`, [asset, digest]);
-  await db.query(`insert into public.products (slug, title) values ('test-draft', 'Synthetic draft without price')`);
-  await db.query(`insert into private.payment_accounts (id, bank_name, account_number, account_holder, status, sort_order)
-    values ($1, 'Synthetic Bank', '000-0000-0000', 'Synthetic Payee', 'active', 1)`, [ACCOUNT]);
-  await db.query(`insert into public.consent_documents (id, kind, title, body) values
-    ($1, 'purchase', 'Synthetic purchase notice', 'TEST ONLY purchase text'),
-    ($2, 'download', 'Synthetic download notice', 'TEST ONLY download text'),
-    ('test-purchase-draft', 'purchase', 'Synthetic draft', 'TEST ONLY draft text')`, [BUY, GET]);
-  await db.query(`update public.consent_documents set status = 'active', approval_note = 'test fixture, not legal approval'
-    where id in ($1, $2)`, [BUY, GET]);
-
-  const revoked = new Set<string>();
-  async function as<T = Record<string, unknown>>(who: Claims | null, sql: string, params: unknown[] = []) {
-    return db.transaction(async (tx) => {
-      // Every signed-in caller has a live auth.sessions row unless revoked (signed out).
-      if (who?.session_id && !revoked.has(String(who.session_id))) {
-        await tx.query(`insert into auth.sessions (id, user_id) values ($1, $2) on conflict do nothing`, [who.session_id, who.sub]);
-      }
-      await tx.query(`select set_config('request.jwt.claims', $1, true)`, [who ? JSON.stringify(who) : '']);
-      await tx.exec(`set local role ${who ? 'authenticated' : 'anon'}`);
-      return (await tx.query<T>(sql, params)).rows;
-    });
-  }
-  const one = async <T>(who: Claims | null, sql: string, params: unknown[] = []) =>
-    Object.values((await as<Record<string, T>>(who, sql, params))[0])[0];
-  const signOut = async (who: Claims) => {
-    revoked.add(String(who.session_id));
-    await db.query(`delete from auth.sessions where id = $1`, [who.session_id]);
-  };
-  // Secret-key (service_role) calls, as the app's server makes them.
-  const service = async <T = Record<string, unknown>>(sql: string, params: unknown[] = []) => db.transaction(async (tx) => {
-    await tx.exec('set local role service_role');
-    return (await tx.query<T>(sql, params)).rows;
-  });
-  // What Supabase Auth does on a successful TOTP verification: the factor is verified and the
-  // session becomes aal2 with factor_id set; the next access token carries aal2 and a totp amr entry.
-  const verifiedSession = async (user: string, factor: string, session = randomUUID()) => {
-    await db.query(`insert into auth.mfa_factors (id, user_id, factor_type, status) values ($1, $2, 'totp', 'verified') on conflict (id) do nothing`, [factor, user]);
-    await db.query(`insert into auth.sessions (id, user_id, aal, factor_id) values ($1, $2, 'aal2', $3)`, [session, user, factor]);
-    return { ...google(user, session), aal: 'aal2', amr: [{ method: 'totp', timestamp: 2 }, { method: 'oauth', timestamp: 1 }] } as Claims;
-  };
-  // An operator session reached the intended way: verified through the app, registered with the secret key.
-  const adminFactor = randomUUID();
-  const operator = async () => {
-    const claims = await verifiedSession(admin, adminFactor);
-    if (!(await db.query(`select 1 from private.studio_factors where factor_id = $1`, [adminFactor])).rows.length) {
-      await db.query(`update public.admin_grants set enroll_until = now() + interval '1 hour' where user_id = $1`, [admin]);
-    }
-    await service(`select public.studio_mfa_register($1, $2, $3)`, [admin, claims.session_id, adminFactor]);
-    return claims;
-  };
-  const order = (who: Claims) => one<string>(who, `select public.place_order('test-workbook', $1, '${ACCOUNT}', '${PAYER}', 1234)`, [BUY]);
-  const issue = (who: Claims, id: string) => one<string>(who, `select public.issue_download($1, $2)`, [id, GET]);
-  return { db, as, one, signOut, order, issue, asset, service, verifiedSession, operator, adminFactor };
-}
-
-const fails = (promise: Promise<unknown>, text: string) =>
-  assert.rejects(promise, (error: Error) => error.message.includes(text), `expected ${text}`);
+import { root, stub, migrationFiles, migrations, reader, other, admin, emailOnly, digest, BUY, GET, ACCOUNT, PAYER, google, fixture, fails, type Claims } from './support/database.ts';
 
 test('RLS: API roles read only what they own and cannot write tables directly', async () => {
   const { db, as, one, operator } = await fixture();
@@ -3362,9 +3263,12 @@ test('supabase/checks/refund_settlement_state.sql tells "not applied" from "appl
   assert.deepEqual(await read(db), [false, 0, false, false, false, false, false, 1, 0, false]);
   for (const [index, sql] of migrations.entries()) if (migrationFiles[index] >= '20261226000000') await db.exec(sql);
   assert.deepEqual(await read(db), [true, 3, true, true, false, false, true, 1, 1, true]);
-  // Existing rows unchanged (the new refunded_at column is null everywhere and dropped from the comparison).
+  // Existing rows unchanged. Columns added since hold their defaults (a bank transfer, recorded by the operator) and are
+  // dropped from the comparison: orders (first table) and payment_confirmations (fifth).
   const after = JSON.stringify(JSON.parse(await snapshot()).map((rows: Record<string, unknown>[], i: number) =>
-    i === 0 ? rows.map(({ refunded_at, ...rest }) => { assert.equal(refunded_at, null); return rest; }) : rows));
+    i === 0 ? rows.map(({ refunded_at, payment_method, payment_environment, ...rest }) => {
+      assert.deepEqual([refunded_at, payment_method, payment_environment], [null, 'bank_transfer', null]); return rest;
+    }) : i === 4 ? rows.map(({ source, ...rest }) => { assert.equal(source, 'operator'); return rest; }) : rows));
   assert.equal(after, before);
   const migrated = await refundRows(db, waiting);
   assert.deepEqual(migrated.map((r) => [r.state, r.reason, r.amount_krw, r.migrated]), [['requested', 'change', 1500, true]]);
@@ -3823,7 +3727,7 @@ test('RETAIN-01: a dry run destroys nothing; destruction needs the switch and th
   await one(staff, 'select public.studio_retention_release($1)', [hold]);
   assert.equal((await run(`retention_run('destroy', 'DESTROY')`)).destroyed, 3);
   const view = await one<{ destruction_enabled: boolean; scheduled: boolean; separate: number; policies: { code: string }[] }>(staff, 'select public.studio_retention()');
-  assert.deepEqual([view.scheduled, view.separate, view.policies.length], [false, 1, 12]);
+  assert.deepEqual([view.scheduled, view.separate, view.policies.length], [false, 1, 13]);
   await fails(as(google(reader), 'select public.studio_retention()'), 'CN_ADMIN_REQUIRED');
   await db.close();
 });
