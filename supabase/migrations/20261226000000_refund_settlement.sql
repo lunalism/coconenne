@@ -70,7 +70,7 @@ create unique index orders_one_open_per_product on public.orders (user_id, produ
 create or replace function private.refund_text_valid(p_text text, p_max integer)
 returns boolean language sql immutable set search_path = '' as $$
   select p_text is not null and p_text = btrim(p_text) and char_length(p_text) between 1 and p_max
-    and p_text !~ '[\x01-\x09\x0b-\x1f\x7f​-‏ -‮⁠-⁤﻿]'
+    and p_text !~ '[\x01-\x09\x0b-\x1f\x7f\u200b-\u200f\u2028-\u202e\u2060-\u2064\ufeff]'
 $$;
 
 create table public.refund_requests (

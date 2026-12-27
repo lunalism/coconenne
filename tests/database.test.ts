@@ -3458,3 +3458,41 @@ test('REFUND-08: one dataset, three Studio views — queue 환불 처리 = 검�
   assert.equal(mismatch.rows.length, 0);
   await db.close();
 });
+
+test('REFUND-09: production order — migration 16 applied after 17 gives the same schema, functions and privileges as the file order', async () => {
+  const refund = migrationFiles.findIndex((name) => name.startsWith('20261226000000'));
+  const shape = async (order: number[]) => {
+    const db = new PGlite();
+    await db.exec(stub);
+    for (const index of order) await db.exec(migrations[index]);
+    const rows = await Promise.all([
+      `select n.nspname, p.proname, pg_get_functiondef(p.oid) as def, p.proacl::text as acl from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+       where n.nspname in ('public', 'private') and p.prokind = 'f' order by 1, 2, 3`,
+      `select table_schema, table_name, column_name, data_type, column_default, is_nullable from information_schema.columns
+       where table_schema in ('public', 'private') order by 1, 2, 3`,
+      `select conrelid::regclass::text as rel, conname, pg_get_constraintdef(oid) as def from pg_constraint order by 1, 2, 3`,
+      `select tablename, indexname, indexdef from pg_indexes where schemaname in ('public', 'private') order by 1, 2`,
+      `select schemaname, tablename, policyname, roles::text, cmd, qual, with_check from pg_policies order by 1, 2, 3`,
+      `select tgrelid::regclass::text as rel, tgname, pg_get_triggerdef(oid) as def from pg_trigger where not tgisinternal order by 1, 2`,
+      `select relname, relacl::text, relrowsecurity from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname in ('public', 'private') order by 1`,
+      `select attrelid::regclass::text as rel, attname, attacl::text from pg_attribute where attacl is not null order by 1, 2`,
+    ].map(async (sql) => (await db.query(sql)).rows));
+    await db.close();
+    return rows;
+  };
+  const files = migrations.map((_, index) => index);
+  assert.ok(refund > 0 && refund < files.length - 1, 'a later migration exists');
+  assert.deepEqual(await shape([...files.filter((index) => index !== refund), refund]), await shape(files));
+});
+
+test('REFUND-10: refund text refuses invisible and control characters, keeps line breaks, and the migration file itself contains none', async () => {
+  const file = migrations[migrationFiles.findIndex((name) => name.startsWith('20261226000000'))];
+  assert.doesNotMatch(file, /[\u200b-\u200f\u2028-\u202e\u2060-\u2064\ufeff]/u);
+  const { db } = await fixture();
+  const valid = async (text: string) => (await db.query<{ ok: boolean }>('select private.refund_text_valid($1, 20) as ok', [text])).rows[0].ok;
+  for (const code of [0x01, 0x09, 0x0b, 0x0d, 0x1f, 0x7f, 0x200b, 0x200f, 0x2028, 0x202e, 0x2060, 0x2064, 0xfeff]) {
+    assert.equal(await valid(`가${String.fromCharCode(code)}나`), false, code.toString(16));
+  }
+  for (const text of ['가나다', 'line one\nline two', 'u200b x0b', '—‐ …']) assert.equal(await valid(text), true, text);
+  await db.close();
+});
