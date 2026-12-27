@@ -176,7 +176,7 @@ async function StudioData({ section: key, supabase, query, products: productCont
     const sort = parseSort('orders', query.sort, open ? 'created_asc' : undefined);
     const expiry = expiryStatus(supabase);
     const { data, error, count, page: shown } = await paged(page, (from, to) => {
-      let request = supabase.from('orders').select('id, order_number, title_snapshot, status, price_krw, created_at, paid_at, refund_requested_at, refund_reason, transfer_reported_at, payment_due_at, cancelled_at, cancel_reason, consent_records(kind, document_id), order_payments(bank_name, depositor_name), notification_outbox(kind, state)', { count: 'exact' });
+      let request = supabase.from('orders').select('*, consent_records(kind, document_id), order_payments(bank_name, depositor_name), notification_outbox(kind, state)', { count: 'exact' });
       if (!open) request = request.gte('created_at', range.start).lt('created_at', range.end);
       if (productRow) request = request.eq('product_id', productRow.id);
       if (status) request = request.eq('status', status);

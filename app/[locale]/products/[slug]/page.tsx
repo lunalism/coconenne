@@ -116,7 +116,7 @@ export default async function ProductPage({ params, searchParams }: Params & { s
       </section>
     : product.description
     ? <div className={s.card}><h2>소개</h2><p className={s.prewrap}>{product.description}</p>
-        <div className={s.facts}><p>{diary ? diaryFormat : 'PDF'} · 입금 확인 후 내 서재에서 받기</p>{facts.map((fact) => <p key={fact}>{fact}</p>)}</div></div>
+        <div className={s.facts}><p>{diary ? diaryFormat : 'PDF'} · 결제 확인 후 내 서재에서 받기</p>{facts.map((fact) => <p key={fact}>{fact}</p>)}</div></div>
     : diary ? <div className={s.card}><p>{diaryFormat}{facts.length ? ` · ${facts.join(' · ')}` : ''}</p></div> : null;
   const coverAlt = `${view ? `${view.name} ${view.colour}` : product.title} 표지`;
   // A diary edition with colours (DEC-076): one grid with two aligned rows — cover | introduction, then colour |

@@ -151,8 +151,13 @@ test('PAY-03 a declined payment, a closed window and a false “completed” fro
   await page.waitForTimeout(3500);
   assert.equal(await status(order), 'awaiting_payment');
   assert.equal(await page.locator('[data-card-payment="delivered"]').count(), 0);
+  // Nothing on a card order speaks of a bank deposit.
+  await page.goto('/library');
+  const entry = await page.locator('[data-library-order=awaiting_payment]').innerText();
+  assert.match(entry, /결제 대기/); assert.doesNotMatch(entry, /입금/);
   await page.goto(`/orders/${order}`);
   await phase(page, 'failed');
+  assert.doesNotMatch(await page.locator('main').innerText(), /입금/);
   await page.getByRole('button', { name: '다시 결제하기' }).click();
   await press(page, 'pay');
   await phase(page, 'delivered');
@@ -175,6 +180,7 @@ test('PAY-04 only signed, recent messages count; a message delivers without the 
   assert.equal(await status(other), 'awaiting_payment');
   await page.goto(`/orders/${other}`);
   await phase(page, 'attention');
+  assert.equal(await page.getByRole('heading', { name: '주문 취소' }).count(), 0);
   assert.equal(await page.getByRole('button', { name: '결제하기' }).count(), 0);
   await admin.page.goto('/studio/payments?env=sandbox&state=undelivered');
   assert.ok((await admin.page.locator('[data-payments]').innerText()).includes('금액·상품 불일치'));

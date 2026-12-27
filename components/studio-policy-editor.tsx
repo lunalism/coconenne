@@ -49,6 +49,14 @@ export function PolicyEditor({ doc, listHref, previewHref, compareHref, before, 
   const last = useRef({ key: '', at: 0 });
   const field = useRef<{ element: HTMLTextAreaElement | HTMLInputElement; set: (value: string) => void } | null>(null);
   const running = useRef(false);
+  const fitPreview = useCallback((frame: HTMLDivElement | null) => {
+    if (!frame) return;
+    const fit = () => frame.style.setProperty('--fit', String(Math.min(1, (frame.clientWidth || 760) / 760)));
+    fit(); // before the page inside scrolls to its clause
+    const watch = new ResizeObserver(fit);
+    watch.observe(frame);
+    return () => watch.disconnect();
+  }, []);
 
   const key = JSON.stringify(draft);
   const dirty = key !== saved;
@@ -206,7 +214,7 @@ export function PolicyEditor({ doc, listHref, previewHref, compareHref, before, 
           <div className={e.buttons} role="group" aria-label="미리보기 너비">{([['pc', 'PC'], ['mobile', '모바일']] as const).map(([name, label]) =>
             <Button key={name} size="compact-xs" variant={device === name ? 'light' : 'default'} aria-pressed={device === name} onClick={() => setDevice(name)}>{label}</Button>)}
             <Button size="compact-xs" component="a" variant="default" href={previewHref} target="_blank" rel="noopener">새 창</Button></div></div>
-        <div className={e.frame} data-device={device}><iframe key={`${revision}:${clause?.id}`} title="정책 미리보기" src={`${previewHref}?r=${revision}#${clause?.id ?? ''}`} /></div>
+        <div className={e.frame} data-device={device} ref={fitPreview}><iframe key={`${revision}:${clause?.id}`} title="정책 미리보기" src={`${previewHref}?r=${revision}#${clause?.id ?? ''}`} /></div>
       </section>
     </div>
     <section className={s.card} aria-labelledby="policy-meta">

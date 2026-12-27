@@ -20,7 +20,7 @@ import { rangeLabel, rangeQuery, type StudioRange } from '@/lib/admin/range';
 import { activityKinds, downloadFilterQuery, downloadResults, identityText, kstStamp, scopeText, type Activity, type ActivityRow, type CustomerTotals, type DownloadCustomer, type DownloadFilter } from '@/lib/admin/downloads';
 import { attemptStateLabel } from '@/lib/commerce/labels';
 import { seoul, won } from '@/lib/catalog';
-import { orderStatus } from '@/lib/labels';
+import { orderStatus, orderStatusOf } from '@/lib/labels';
 import type { CategoryRow } from '@/lib/admin/products';
 import { catalogPathFor, coverUrl, productPath } from '@/lib/commerce/readiness';
 import type { ProductDrawerTab } from '@/lib/admin/paths';
@@ -288,7 +288,7 @@ export function SummaryView({ base, range, result, visitors, refunds, now = new 
         <thead><tr><th scope="col">주문</th><th scope="col">교재</th><th scope="col">상태</th><th scope="col" className={s.num}>금액</th><th scope="col">주문 시각</th></tr></thead>
         <tbody>{m.recent_orders.map((order) => <tr key={order.id}>
           <th scope="row" className={s.mono}>{order.order_number}</th><td><Issue title={order.title} /></td>
-          <td><Pill tone={orderTone[order.status]}>{orderStatus[order.status]}</Pill></td>
+          <td><Pill tone={orderTone[order.status]}>{orderStatusOf(order)}</Pill></td>
           <td className={s.num}>{won(order.price_krw)}</td><td><Time at={order.created_at} /></td>
         </tr>)}</tbody>
       </table></div> : <Empty>아직 주문이 없습니다. 교재 가격이 정해지고 공개되면 주문이 여기에 표시됩니다.</Empty>}
@@ -412,7 +412,7 @@ export function OrdersView({ base, range, result, products, product, status, ope
             <tbody>{list.rows.map((order) => <tr key={order.id}>
               <th scope="row" className={s.mono}>{orderHref ? <Link href={orderHref(order.id)} aria-label={`주문 ${order.order_number} 상세`}>{order.order_number}</Link> : order.order_number}</th>
               <td><Issue title={order.title_snapshot} /></td>
-              <td><Pill tone={orderTone[order.status]}>{orderStatus[order.status]}</Pill>
+              <td><Pill tone={orderTone[order.status]}>{orderStatusOf(order)}</Pill>
                 {order.payment && <span className={s.cellNote}>{order.payment.bank_name} · 입금자 {order.payment.depositor_name}</span>}
                 {order.status === 'awaiting_payment' && order.transfer_reported_at && <span className={s.cellNote} title={exactKst(order.transfer_reported_at)}>고객 입금 알림 {shortKst(order.transfer_reported_at)} (확인 아님)</span>}
                 {order.status === 'awaiting_payment' && order.notice && listNotice[order.notice.state] && <span className={s.cellNote} data-tone="danger">{listNotice[order.notice.state]}</span>}
@@ -533,9 +533,9 @@ export function OrderDetailView({ order, notice, notifyStatus, confirm, retry, s
         {fact('주문 번호', <span className={s.mono}>{order.order_number}</span>)}
         {fact('상품', order.title_snapshot)}
         {fact('주문 금액', <span className={s.mono}>{won(order.price_krw)}</span>)}
-        {fact('상태', <Pill tone={orderTone[order.status]}>{orderStatus[order.status]}</Pill>)}
+        {fact('상태', <Pill tone={orderTone[order.status]}>{orderStatusOf(order)}</Pill>)}
         {fact('주문 시각', exactKst(order.created_at))}
-        {order.payment_due_at && fact('입금 기한', <>{deadlineKst(order.payment_due_at)}{awaiting && <> <DeadlineNote order={order} now={now} /></>}</>)}
+        {order.payment_method !== 'card' && order.payment_due_at && fact('입금 기한', <>{deadlineKst(order.payment_due_at)}{awaiting && <> <DeadlineNote order={order} now={now} /></>}</>)}
         {order.status === 'cancelled' && fact('취소', `${order.cancel_reason ? cancelReasonLabel[order.cancel_reason] : '—'}${order.cancelled_at ? ` · ${exactKst(order.cancelled_at)}` : ''}`)}
         {order.payment && fact('입금 은행', order.payment.bank_name)}
         {order.payment && fact('입금자명', order.payment.depositor_name)}
@@ -558,7 +558,7 @@ export function OrderDetailView({ order, notice, notifyStatus, confirm, retry, s
       <ul className={s.plainList} data-payment-reviews>{reviews.map((row) => <li key={`${row.kind}-${row.recorded_at}`}>
         {exactKst(row.recorded_at)} · {reviewLabel[row.kind]}{row.amount_krw !== null ? ` · ${won(row.amount_krw)}` : ''} · 참조 {row.evidence_ref}</li>)}</ul>
     </section>}
-    <section aria-labelledby="order-notice" className={s.studioSection}>
+    {order.payment_method !== 'card' && <section aria-labelledby="order-notice" className={s.studioSection}>
       <h2 id="order-notice" className={s.sectionTitle}>운영자 알림 (텔레그램)</h2>
       {!view ? <p className={s.meta}>{order.transfer_reported_at ? '이 주문의 고객 알림에는 텔레그램 알림 기록이 없습니다.' : '고객이 아직 “입금했습니다”를 누르지 않았습니다.'}</p>
         : <div className={`${s.card} ${s.orderPanel}`}>
@@ -571,7 +571,7 @@ export function OrderDetailView({ order, notice, notifyStatus, confirm, retry, s
           </form>}
         </div>}
       <p className={s.meta}>{notifyStatus}</p>
-    </section>
+    </section>}
   </div>;
 }
 

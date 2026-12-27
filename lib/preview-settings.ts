@@ -18,3 +18,11 @@ export function previewGaps(env: Env, koreanFree: boolean): PreviewGap[] {
     { ok: koreanFree, names: ['COCONENNE_KOREAN_FREE_URL', 'COCONENNE_KOREAN_FREE_PAGES_URL'], affects: '한국어 손글씨 무료 교재' },
   ].filter((gap) => !gap.ok).map(({ names, affects }) => ({ names, affects }));
 }
+
+/**
+ * A Vercel Preview may be connected to the real store's database. Until the owner states that its database is a separate
+ * one (COCONENNE_ISOLATED_DATABASE=confirmed), the server refuses every request that could change something: orders,
+ * refunds, closures, Studio saves, policies, payment messages (proxy.ts). Production and local servers are unaffected.
+ */
+export const previewReadOnly = (env: Env) => env.VERCEL_ENV === 'preview' && env.COCONENNE_ISOLATED_DATABASE?.trim() !== 'confirmed';
+export const refusedOnPreview = (method: string, env: Env) => previewReadOnly(env) && !['GET', 'HEAD', 'OPTIONS'].includes(method.toUpperCase());

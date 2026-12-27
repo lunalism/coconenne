@@ -167,7 +167,7 @@ export const catalogKo = {
   },
   product: {
     intro: '소개',
-    paidNote: '입금 확인 후 내 서재에서 받기',
+    paidNote: '결제 확인 후 내 서재에서 받기',
     coverAlt: '{title} 표지',
     selectedColour: '선택한 색상',
     colours: '색상',

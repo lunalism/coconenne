@@ -164,13 +164,13 @@ export function RefundPanel({ detail, actions, saved, card, now = new Date() }: 
   const transferOpen = !!d.active_until && Date.parse(d.active_until) > now.getTime();
   return <section id="refund" aria-labelledby="refund-title" className={s.studioSection} data-refund-panel={latest.state}>
     <h2 id="refund-title" className={s.sectionTitle}>환불</h2>
-    {saved && refundSaved[saved] && <p className={s.note} role="status">{refundSaved[saved]}</p>}
+    {saved && refundSaved[saved] && <p className={s.note} role="status">{card && saved === 'paid_refund_approved' ? '환불을 승인했습니다. 아직 돈이 나가지 않았습니다. 아래에서 결제사로 환불을 보내세요.' : refundSaved[saved]}</p>}
     <dl className={s.orderFacts}>
       <div><dt>상태</dt><dd><Pill tone={refundStateTone[latest.state]}>{refundStateLabel[latest.state]}</Pill>
         <span className={s.meta}> · 주문 상태 {orderStatus[detail.order.status as keyof typeof orderStatus] ?? detail.order.status}</span></dd></div>
       <div><dt>고객</dt><dd>{detail.customer.name ?? '이름 없음'} · <span className={s.refundEmail}>{detail.customer.email ?? '이메일 없음'}</span>{detail.customer.closed && <> <Pill tone="muted">탈퇴한 회원</Pill></>}</dd></div>
       <div><dt>상품</dt><dd>{titleWithColour(detail.order.title, detail.order.colour)}</dd></div>
-      <div><dt>결제 확인</dt><dd>{detail.payment ? `${won(detail.payment.amount_krw)} · ${kst(detail.payment.confirmed_at)}` : `기록 없음 (주문 금액 ${won(detail.order.price_krw)})`}</dd></div>
+      {card ? null : <div><dt>결제 확인</dt><dd>{detail.payment ? `${won(detail.payment.amount_krw)} · ${kst(detail.payment.confirmed_at)}` : `기록 없음 (주문 금액 ${won(detail.order.price_krw)})`}</dd></div>}
       <div><dt>파일 수신 확인</dt><dd>{times(d.receipts)}{d.first_receipt_at ? ` · 첫 수신 ${kst(d.first_receipt_at)}` : ' · 수신 확인 없음'}{d.last_receipt_at && d.receipts > 1 ? ` · 최근 ${kst(d.last_receipt_at)}` : ''}</dd></div>
       <div><dt>다운로드 시도</dt><dd>{times(d.attempts)} <span className={s.meta}>(실패 {times(d.failed)} · 확인 불가 {times(d.ambiguous)} · 기한 만료 {times(d.expired)}) — 시도는 수신 확인이 아닙니다</span>
         {transferOpen && <><br /><strong>진행 중인 전송이 있습니다</strong> (기한 {kst(d.active_until)}). 끝나기 전에는 송금 완료를 기록할 수 없습니다.</>}</dd></div>

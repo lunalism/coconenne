@@ -12,7 +12,7 @@ import { portfolio } from '../lib/portfolio/copy.ts';
 import { about } from '../lib/portfolio/about-copy.ts';
 import { completedFilm } from '../lib/portfolio/film.ts';
 import { captionColors, mellow, tracks } from '../lib/portfolio/mellow-copy.ts';
-import { previewGaps } from '../lib/preview-settings.ts';
+import { previewGaps, refusedOnPreview } from '../lib/preview-settings.ts';
 import { navCurrent } from '../lib/portfolio/nav.ts';
 
 const dir = join(import.meta.dirname, '../public/portfolio');
@@ -103,4 +103,13 @@ test('PORT-08 a Preview deployment names the settings it lacks, never values; pr
   const half = previewGaps({ ...set, SUPABASE_URL: '' }, true);
   assert.deepEqual(half.map((gap) => gap.names[0]), ['SUPABASE_URL']);
   assert.ok(!JSON.stringify(half).includes('secretish'));
+});
+
+test('PREVIEW-WRITE: a Preview whose database is not confirmed as separate only reads; production and local servers are unaffected', () => {
+  const preview = { VERCEL: '1', VERCEL_ENV: 'preview' };
+  for (const method of ['POST', 'post', 'PUT', 'PATCH', 'DELETE']) assert.equal(refusedOnPreview(method, preview), true, method);
+  for (const method of ['GET', 'HEAD', 'OPTIONS']) assert.equal(refusedOnPreview(method, preview), false, method);
+  assert.equal(refusedOnPreview('POST', { ...preview, COCONENNE_ISOLATED_DATABASE: 'yes' }), true);
+  assert.equal(refusedOnPreview('POST', { ...preview, COCONENNE_ISOLATED_DATABASE: 'confirmed' }), false);
+  for (const env of [{}, { VERCEL: '1', VERCEL_ENV: 'production' }]) assert.equal(refusedOnPreview('POST', env), false);
 });

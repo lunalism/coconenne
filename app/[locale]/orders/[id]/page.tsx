@@ -24,13 +24,13 @@ import { currentLocale } from '@/lib/i18n/server';
 import { policyNames } from '@/lib/policies/content';
 import type { PolicySlug } from '@/lib/policies/types';
 import { payments } from '@/lib/payments/provider';
-import { changeAllowed, type CardState } from '@/lib/payments/state';
+import { cardPhase, changeAllowed, type CardState } from '@/lib/payments/state';
 import { paymentCopy } from '@/lib/i18n/messages/payment';
 import { isUuid } from '@/lib/commerce/labels';
 import { emptySeller } from '@/lib/commerce/seller';
 import { sellerInfo } from '@/lib/commerce/seller-server';
 import type { AttemptRow, ConsentRecordRow, OrderPaymentRow, OrderRow } from '@/lib/commerce/types';
-import { orderStatus } from '@/lib/labels';
+import { orderStatusOf } from '@/lib/labels';
 import s from '@/app/site.module.css';
 
 type Row = OrderRow & { download_attempts: Pick<AttemptRow, 'state'>[]; consent_records: ConsentRecordRow[] };
@@ -99,7 +99,7 @@ export default async function Order({ params, searchParams }: {
     <div className={s.stack}>
       {problem && <p className={s.note} role="alert">{problem}</p>}
       <div className={s.card}>
-        <h2>{refunding ? t.orderInfo : orderStatus[order.status]}</h2>
+        <h2>{refunding ? t.orderInfo : orderStatusOf(order)}</h2>
         {refunding && <p data-order-status={refunding}>{t.orderStatusLabel}: <strong>{t.orderStatus[refunding]}</strong></p>}
         <p style={{ overflowWrap: 'anywhere' }}>{order.order_number} · {seoul(order.created_at)} KST · {won(order.price_krw)}</p>
         {order.status === 'awaiting_payment' && !payment && !isCard && <><p>이 주문에는 입금 안내가 없습니다. 송금하기 전에 운영자에게 문의해 주세요.</p>{contact}</>}
@@ -143,7 +143,8 @@ export default async function Order({ params, searchParams }: {
             consent={{ id: downloadConsent.id, title: downloadConsent.title, body: downloadConsent.body, activatedAt: downloadConsent.activated_at }} reportSaves />
           : <><p>다운로드 안내가 확정되지 않아 지금은 파일을 받을 수 없습니다. 운영자에게 문의해 주세요.</p>{contact}</>}
         {!isCard && <p className={s.meta}>{refundCopy}</p>}</section>}
-      {order.status === 'awaiting_payment' && !expiring && <section className={s.card}>
+      {/* A charged card order that a person must look at is refunded, not cancelled. */}
+      {order.status === 'awaiting_payment' && !expiring && !(card && ['attention', 'processing'].includes(cardPhase(card))) && <section className={s.card}>
         <h2>주문 취소</h2>
         <form action={requestRefund.bind(null, order.id)} className={s.inline}>
           <label htmlFor="reason">사유</label>

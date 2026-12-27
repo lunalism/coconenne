@@ -4,6 +4,7 @@ import { encodeForwardedPublication, forwardedPublicationHeader, loadLocaleAvail
 import { defaultLocale, isLocale, localeCookie, pathLocale, type Locale } from '@/lib/i18n/config';
 import { publicationSource } from '@/lib/i18n/publication';
 import { routeRequest } from '@/lib/i18n/routing';
+import { refusedOnPreview } from '@/lib/preview-settings';
 import { authCookieOptions, supabaseConfig } from '@/lib/supabase/config';
 
 /**
@@ -24,8 +25,12 @@ import { authCookieOptions, supabaseConfig } from '@/lib/supabase/config';
  * 3. Refreshes an expiring Supabase session and writes the rotated cookies, since Server Components cannot set
  *    cookies. This is not an authorization layer: pages, server actions and route handlers verify the session
  *    themselves (lib/auth/session.ts) and the database re-checks every mutation.
+ * 0. On a Vercel Preview whose database is not confirmed as separate, nothing but reading (lib/preview-settings.ts).
  */
 export async function proxy(request: NextRequest) {
+  if (refusedOnPreview(request.method, process.env)) {
+    return new NextResponse('Preview: 저장, 주문, 환불, 탈퇴는 이 주소에서 막혀 있습니다. (Changes are off on this preview.)', { status: 403, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' } });
+  }
   const settings = supabaseConfig();
   // Rotated session cookies, collected from every Supabase call below and written onto the final response.
   const rotated: { name: string; value: string; options: Parameters<NextResponse['cookies']['set']>[2] }[] = [];

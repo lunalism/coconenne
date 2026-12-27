@@ -77,7 +77,7 @@ export function CardPayment({ order, state: initial, locale, token, autoOpen, st
 
   const shown = step === 'checking' ? { title: t.checking, text: t.checkingText } : step === 'slow' ? { title: t.slowTitle, text: t.slowText } : t.phase[phase];
   const refunded = refundedTotal(state), won = (value: number) => priceIn(locale, value);
-  return <section className={s.card} aria-labelledby="card-payment-title" data-card-payment={phase} data-step={step}>
+  return <section className={`${s.card} ${s.stack}`} aria-labelledby="card-payment-title" data-card-payment={phase} data-step={step}>
     <div role={phase === 'failed' || phase === 'attention' ? 'alert' : 'status'} aria-live="polite">
       <h2 id="card-payment-title">{shown.title}</h2><p>{shown.text}</p>
       {message && <p data-card-message>{message}</p>}

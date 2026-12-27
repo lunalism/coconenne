@@ -5190,7 +5190,7 @@ test('DIARY-03: homepage diary block, /diaries duration filter and diary wording
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/products/diary-000101');
     // Details matching the inspected series do not prove the uploaded file: no dimensions on the product page.
-    await expect(page.getByText('디지털 다이어리 · PDF · 입금 확인 후 내 서재에서 받기')).toBeVisible();
+    await expect(page.getByText('디지털 다이어리 · PDF · 결제 확인 후 내 서재에서 받기')).toBeVisible();
     await expect(page.locator('main')).not.toContainText('600×800');
     await expect(page.locator('main')).not.toContainText('책갈피');
     const usage = page.locator('section', { has: page.getByRole('heading', { name: '파일과 이용 안내' }) });
@@ -5208,7 +5208,7 @@ test('DIARY-03: homepage diary block, /diaries duration filter and diary wording
     await page.goto('/products/diary-000103');
     await expect(page.locator('body')).not.toContainText('600×800');
     await expect(page.locator('body')).not.toContainText('책갈피');
-    await expect(page.getByText('디지털 다이어리 · PDF · 입금 확인 후 내 서재에서 받기')).toBeVisible();
+    await expect(page.getByText('디지털 다이어리 · PDF · 결제 확인 후 내 서재에서 받기')).toBeVisible();
     await expect(page.getByText('개인 용도로 인쇄할 수 있습니다')).toBeVisible();
     // Workbooks keep their own format wording.
     await page.goto('/books/bimoji-monthly-01');

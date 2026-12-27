@@ -3738,7 +3738,7 @@ test('READY-01: readiness reads facts, and hand-recorded items keep who changed 
   type Ready = { closure_enabled: boolean; payment_accounts: number; purchase_notice: boolean; items: { key: string; state: string; updated_at: string | null }[] };
   const read = () => one<Ready>(staff, 'select public.studio_readiness()');
   const first = await read();
-  assert.deepEqual([first.closure_enabled, first.payment_accounts, first.purchase_notice, first.items.length], [false, 1, true, 9]);
+  assert.deepEqual([first.closure_enabled, first.payment_accounts, first.purchase_notice, first.items.length], [false, 1, true, 10]);
   assert.ok(first.items.every((item) => item.state === 'check' && item.updated_at === null), 'nothing external counts as done by itself');
   await one(staff, `select public.studio_readiness_set('card_sandbox', 'done', 'TEST ONLY')`);
   assert.equal((await read()).items.find((item) => item.key === 'card_sandbox')?.state, 'done');

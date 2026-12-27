@@ -18,7 +18,7 @@ export function paymentsFrom(env: Env): PaymentsState {
   if (environment !== 'sandbox') return off('environment_missing');
   if (env.VERCEL_ENV === 'production') return off('production_refused');
   // A Preview shares the production database unless the owner has said that this one does not.
-  if (env.VERCEL_ENV && env.PADDLE_ISOLATED_DATABASE?.trim() !== 'confirmed') return off('preview_refused');
+  if (env.VERCEL_ENV && env.COCONENNE_ISOLATED_DATABASE?.trim() !== 'confirmed') return off('preview_refused');
   if (!key || !token) return off('key_missing');
   if (!sandboxKey.test(key) || !/^test_[a-zA-Z\d]{10,60}$/.test(token) || (secret && !secret.startsWith('pdl_ntfset_'))) return off('key_mismatch');
   return { on: true, config: { environment: 'sandbox', apiKey: key, clientToken: token, webhookSecret: secret || null } };

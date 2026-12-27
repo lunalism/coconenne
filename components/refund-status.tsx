@@ -20,7 +20,7 @@ export function RefundStatus({ refund, earlier, locale = 'ko', card = false }: {
       {refund.state === 'rejected' && <div><dt>{t.rejection}</dt><dd className={s.refundText} data-rejection-reason>{refund.rejection_reason}</dd></div>}
       {refund.state === 'completed' && refund.completed_at && <>
         <div><dt>{t.amount}</dt><dd data-refund-amount>{priceIn(locale, refund.amount_krw)}</dd></div>
-        <div><dt>{t.transferredAt}</dt><dd data-refund-completed>{at(refund.completed_at)}</dd></div></>}
+        <div><dt>{card ? paymentCopy[locale].refundedAt : t.transferredAt}</dt><dd data-refund-completed>{at(refund.completed_at)}</dd></div></>}
       {refund.state !== 'completed' && refund.state !== 'rejected' && <div><dt>{t.amountDue}</dt><dd>{priceIn(locale, refund.amount_krw)}</dd></div>}
     </dl>
     {earlier.length > 0 && <details data-refund-history><summary className={s.meta}>{t.earlier(earlier.length)}</summary>

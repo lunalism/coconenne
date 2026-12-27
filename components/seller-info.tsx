@@ -36,7 +36,7 @@ function Value({ field, values, locale = 'ko' }: { field: SellerKey; values: Sel
  */
 export function SellerFooterLines({ values: saved, pending = [], locale = 'ko' }: { values: SellerValues; pending?: readonly string[]; locale?: string }) {
   const values = sellerFor(locale, saved);
-  if (!hasAnySeller(values)) return <p className={s.sellerFooter} data-seller="empty">{locale === 'en' ? 'Business details' : '판매자 정보'} {pendingText(locale)}</p>;
+  if (!hasAnySeller(values)) return <p className={s.sellerFooter} data-seller="empty">{`${locale === 'en' ? 'Business details' : '판매자 정보'} ${pendingText(locale)}`}</p>;
   // One text node per label and value (template strings), so the server HTML reads exactly as shown.
   const registered = values.mail_order_number
     ? `${labelIn(locale, 'mail_order_number')} ${values.mail_order_number}${values.registration_authority ? ` (${values.registration_authority})` : ''}`

@@ -60,7 +60,7 @@ export function CardOrderPanel({ rows, saved: done, check, partial }: { rows: Ca
     <h2 id="card-title" className={s.sectionTitle}>카드·간편결제</h2>
     {done && done !== 'card_refund_sent' && saved[done] && <p className={s.note} role="status">{saved[done]}</p>}
     {rows.length === 0 && <p>고객이 아직 결제 창을 열지 않았습니다.</p>}
-    {rows.map((row) => { const state = paymentState(row), limit = partialLimit(row); return <div key={row.id} className={s.card}>
+    {rows.map((row) => { const state = paymentState(row), limit = partialLimit(row); return <div key={row.id} className={`${s.card} ${s.stack}`}>
       <dl className={s.orderFacts}>
         <div><dt>상태</dt><dd><Pill tone={state.tone}>{state.label}</Pill> {row.environment === 'sandbox' && <Pill tone="info">시험 결제</Pill>}</dd></div>
         <div><dt>거래 번호</dt><dd className={s.mono}>{row.id}</dd></div>

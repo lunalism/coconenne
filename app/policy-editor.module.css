@@ -1,6 +1,7 @@
 /* Studio → 정책 및 약관: contents, writing and preview side by side; one at a time below 1200 px. */
 .editor { display: grid; gap: 14px; min-width: 0; }
 .bar { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px; padding: 10px 0; background: var(--color-bg, #faf9f4); border-bottom: 1px solid var(--color-border); }
+.editor button { min-height: 28px; }
 .buttons { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .panes { display: none; gap: 6px; }
 .layout { display: grid; grid-template-columns: 12rem minmax(0, 1fr) minmax(0, 1fr); gap: 18px; align-items: start; }
@@ -26,9 +27,10 @@
 .tableEdit input, .tableEdit textarea { width: 100%; min-width: 8rem; font: inherit; font-size: 0.85rem; padding: 5px 7px; border: 1px solid var(--color-border); background: #fffefb; }
 .problems { margin: 0; padding-left: 1.2em; color: #8f2a1b; font-size: 0.88rem; }
 .preview { position: sticky; top: 64px; display: grid; gap: 8px; }
-.frame { height: calc(100vh - 150px); min-height: 420px; overflow: auto; border: 1px solid var(--color-border); background: #fffefb; }
-.frame iframe { display: block; width: 1100px; height: 100%; border: 0; }
-.frame[data-device="mobile"] iframe { width: 390px; margin-inline: auto; }
+.frame { height: calc(100vh - 150px); min-height: 420px; overflow: hidden; border: 1px solid var(--color-border); background: #fffefb; }
+/* The PC view is a 760 px page scaled to the pane, so that no line is cut off (--fit is set by the editor). */
+.frame iframe { display: block; width: calc(100% / var(--fit, 1)); height: calc(100% / var(--fit, 1)); border: 0; transform: scale(var(--fit, 1)); transform-origin: 0 0; }
+.frame[data-device="mobile"] iframe { width: min(390px, 100%); height: 100%; transform: none; margin-inline: auto; }
 .when { display: grid; gap: 8px; border: 1px solid var(--color-border); padding: 12px 14px; margin: 0; }
 .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
 .pair ul, .pair ol { margin: 0; padding-left: 1.2em; }
