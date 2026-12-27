@@ -29,7 +29,7 @@ test('STUDIO paths: one base, and the second-factor step returns only to studio 
   for (const ok of ['/studio', '/studio/orders', '/studio/products', '/studio/downloads', '/studio/audit', '/studio/settings/security']) assert.equal(safeStudioPath(ok), ok);
   assert.equal(studioSecurityPath, '/studio/settings/security');
   // Navigation: operations sections, then 설정, which is current on any settings page and only there.
-  assert.deepEqual(studioNav.map((item) => item.name), ['요약', '주문·입금', '상품', '다운로드', '방문 분석', '감사 기록', '설정']);
+  assert.deepEqual(studioNav.map((item) => item.name), ['요약', '주문·입금', '환불', '상품', '다운로드', '방문 분석', '감사 기록', '설정']);
   const current = (path: string) => studioNav.filter((item) => item.current(path)).map((item) => item.name);
   assert.deepEqual(current('/studio'), ['요약']);
   assert.deepEqual(current('/studio/settings/security'), ['설정']);

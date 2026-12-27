@@ -8,6 +8,7 @@ export const studioMfaPath = `${studioBase}/mfa`;
 export const studioSections = [
   { key: '', name: '요약' },
   { key: 'orders', name: '주문·입금' },
+  { key: 'refunds', name: '환불' },
   { key: 'products', name: '상품' },
   { key: 'downloads', name: '다운로드' },
   { key: 'analytics', name: '방문 분석' },

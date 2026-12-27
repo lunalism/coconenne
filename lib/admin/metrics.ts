@@ -9,7 +9,7 @@ export type ProductMetrics = {
 };
 export type Notice = { id: string; activated_at: string } | null;
 export type RecentOrder = { id: string; order_number: string; title: string; status: OrderStatus; price_krw: number; created_at: string; paid_at: string | null };
-export type OrderStatus = 'awaiting_payment' | 'paid' | 'cancelled' | 'refund_requested';
+export type OrderStatus = 'awaiting_payment' | 'paid' | 'cancelled' | 'refund_requested' | 'refunded';
 export type StudioMetrics = {
   version: number; timezone: string; generated_at: string;
   range: { from: string; to: string; start: string; end: string; product: string | null };
@@ -17,7 +17,8 @@ export type StudioMetrics = {
     /** Paid orders whose download attempts all ended unverified and none is in progress (current state). */
     download_unresolved: number; download_oldest: string | null };
   payments: { count: number; amount_krw: number; now_refund_requested: number; wait_median_seconds: number | null; wait_max_seconds: number | null; daily: DailyPayment[] };
-  orders: { created: number; awaiting_payment: number; paid: number; cancelled: number; refund_requested: number; paid_rate: number | null };
+  /** `refunded` is absent from studio_metrics (migration 5 predates it); the views read it as optional. */
+  orders: { created: number; awaiting_payment: number; paid: number; cancelled: number; refund_requested: number; refunded?: number; paid_rate: number | null };
   downloads: {
     total: number; verified: number; verified_orders: number; failed: number; ambiguous: number;
     expired_unstarted: number; expired_transfer: number; pending: number; success_rate: number | null; daily: DailyDownload[];
@@ -42,6 +43,10 @@ export const percent = (rate: number | null) =>
   rate === null ? '해당 없음' : `${(rate * 100).toLocaleString('ko-KR', { maximumFractionDigits: 1 })}%`;
 
 export const count = (value: number) => `${value.toLocaleString('ko-KR')}건`;
+/** A count with no unit (the caller writes its own unit or none). Never combine with count(), which already adds 건. */
+export const plain = (value: number) => value.toLocaleString('ko-KR');
+/** Occurrences: verified receipts, download attempts, PDF 저장 clicks (each kept separate by the caller). */
+export const times = (value: number) => `${value.toLocaleString('ko-KR')}회`;
 
 /** A duration in Korean: 2일 3시간, 5시간 12분, 8분, 1분 미만. */
 export function duration(seconds: number | null) {
@@ -80,3 +85,9 @@ export function readiness(product: ProductMetrics, notices: StudioMetrics['notic
   ];
   return { checks, ready: checks.every((check) => check.ok) };
 }
+
+/** public.studio_refund_metrics (migration 16): current refund queues and completed refunds in the range. */
+export type RefundMetrics = {
+  awaiting_review: number; awaiting_review_oldest: string | null; approved_waiting: number; approved_oldest: string | null;
+  completed_count: number; completed_amount_krw: number; rejected_count: number;
+};

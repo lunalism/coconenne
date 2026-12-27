@@ -15,6 +15,7 @@ import type { DailyDownload, DailyPayment, OrderStatus, ProductMetrics, StudioMe
 import { addDays, seoulDate, seoulStart, seoulToday, type StudioRange } from '../admin/range.ts';
 import type { ActivityList, AttemptListRow, AuditListRow, CustomerList, List, Metrics, OrderListRow } from '../../components/studio-views.tsx';
 import type { ActivityRow, CustomerTotalsRow, DownloadCustomer, DownloadFilter } from '../admin/downloads.ts';
+import type { RefundState } from '../commerce/refunds.ts';
 
 export type Scenario = 'populated' | 'empty' | 'error';
 export const scenarios: { key: Scenario; name: string }[] = [
@@ -24,8 +25,13 @@ export const parseScenario = (value: unknown): Scenario => (value === 'empty' ||
 
 type Order = OrderListRow & { slug: string; customer: DownloadCustomer };
 type Attempt = { id: string; order_id: string; state: 'issued' | 'transferring' | 'receipt_verified' | 'failed' | 'ambiguous'; created_at: string; expires_at: string; received_at: string | null };
+/** One refund request of the synthetic dataset (same rules as public.refund_requests): the order is refund_requested exactly
+ *  while it has an active request, refunded after a completed one, paid after a rejected one. */
+export type RefundSeed = { id: string; order_id: string; state: RefundState; reason: 'change' | 'remedy'; customer_note: string | null; requested_at: string;
+  review_started_at: string | null; approved_at: string | null; rejected_at: string | null; rejection_reason: string | null; completed_at: string | null;
+  receipts_at_request: number };
 type Data = { products: (ProductMetrics & { asset_version_id: string | null })[]; orders: Order[]; confirmations: { order_id: string; amount_krw: number; confirmed_at: string }[];
-  attempts: Attempt[]; notices: StudioMetrics['notices']; audit: AuditListRow[] };
+  attempts: Attempt[]; notices: StudioMetrics['notices']; audit: AuditListRow[]; refunds: RefundSeed[] };
 
 function random(seed: number) {
   return () => {
@@ -54,7 +60,7 @@ function generate(scenario: Scenario, now: Date): Data {
     asset_version_id: null as string | null, asset_check: null as ProductMetrics['asset_check'],
     orders_created: 0, confirmed_count: 0, confirmed_krw: 0, verified_downloads: 0,
   }));
-  if (scenario !== 'populated') return { products, orders: [], confirmations: [], attempts: [], notices: { purchase: null, download: null }, audit: [] };
+  if (scenario !== 'populated') return { products, orders: [], confirmations: [], attempts: [], notices: { purchase: null, download: null }, audit: [], refunds: [] };
   // Synthetic diaries (populated only) so the category, date and colour filters have something to show.
   for (const [n, title] of [[1, '합성 다이어리 5년 sage'], [2, '합성 다이어리 상반기 oatmeal'], [3, '합성 만년 다이어리 sage']] as const) {
     products.push({ ...products[0], slug: `diary-00000${n}`, title, status: 'draft', price_krw: null });
@@ -120,13 +126,72 @@ function generate(scenario: Scenario, now: Date): Data {
       }
     }
   }
+  const refunds = refundStates(orders, attempts, audit, now);
   audit.push({ id: audit.length + 1, occurred_at: iso(now.getTime() - 2 * 3600_000), kind: 'studio_mfa_verified', actor: uuid(1), order: null, detail: { factor: uuid(77), new_factor: false } });
   audit.sort((a, b) => a.occurred_at.localeCompare(b.occurred_at)).forEach((row, i) => { row.id = i + 1; });
   return {
-    products, orders, confirmations, attempts, audit,
+    products, orders, confirmations, attempts, audit, refunds,
     notices: { purchase: { id: 'synthetic-purchase-v1', activated_at: iso(Date.parse(seoulStart(addDays(today, -60)))) },
       download: { id: 'synthetic-download-v1', activated_at: iso(Date.parse(seoulStart(addDays(today, -60)))) } },
   };
+}
+
+/**
+ * Refund requests for the synthetic orders, one business state for every Studio view (queue, refund cards, refund list):
+ * each refund_requested order gets one active request (requested / reviewing / approved in turn); the most recently paid
+ * order with a verified receipt is refunded (completed request); the next gets a rejected request (stays paid); the next
+ * had a rejected request and then a new remedy request (refund_requested again). Times never pass `now`.
+ */
+function refundStates(orders: Order[], attempts: Attempt[], audit: AuditListRow[], now: Date): RefundSeed[] {
+  const cap = (ms: number) => iso(Math.min(ms, now.getTime() - 60_000));
+  const receipts = (order: Order) => attempts.filter((a) => a.order_id === order.id && a.state === 'receipt_verified');
+  const lastActivity = (order: Order) => Math.max(Date.parse(order.paid_at!), ...attempts.filter((a) => a.order_id === order.id).map((a) => Date.parse(a.created_at) + 120_000));
+  const rows: RefundSeed[] = [];
+  let n = 0;
+  const add = (order: Order, state: RefundState, requestedMs: number, extra: Partial<RefundSeed> = {}) => {
+    const requested = cap(requestedMs);
+    const at = Date.parse(requested);
+    const row: RefundSeed = { id: uuid(30000 + n++), order_id: order.id, state, reason: receipts(order).length ? 'remedy' : 'change',
+      customer_note: receipts(order).length ? '합성 설명: 일부 페이지가 비어 있습니다.' : null, requested_at: requested,
+      review_started_at: ['reviewing', 'approved', 'completed'].includes(state) ? cap(at + 20 * 60_000) : null,
+      approved_at: ['approved', 'completed'].includes(state) ? cap(at + 40 * 60_000) : null,
+      rejected_at: state === 'rejected' ? cap(at + 30 * 60_000) : null,
+      rejection_reason: state === 'rejected' ? '합성 거절 사유: 파일을 다시 확인했으나 문제가 보이지 않습니다.' : null,
+      completed_at: state === 'completed' ? cap(at + 3 * 3600_000) : null, receipts_at_request: receipts(order).filter((a) => Date.parse(a.received_at!) < at).length, ...extra };
+    rows.push(row);
+    audit.push({ id: audit.length + 1, occurred_at: row.requested_at, kind: 'refund_requested', actor: uuid(1), order: order.order_number, detail: { reason: row.reason, refund: row.id } });
+    if (row.rejected_at) audit.push({ id: audit.length + 1, occurred_at: row.rejected_at, kind: 'refund_rejected', actor: uuid(1), order: order.order_number, detail: { refund: row.id } });
+    if (row.completed_at) audit.push({ id: audit.length + 1, occurred_at: row.completed_at, kind: 'refund_completed', actor: uuid(1), order: order.order_number, detail: { refund: row.id, amount_krw: order.price_krw } });
+    return row;
+  };
+  const active: RefundState[] = ['requested', 'reviewing', 'approved'];
+  orders.filter((o) => o.status === 'refund_requested').forEach((order, i) => {
+    order.refund_reason = receipts(order).length ? 'remedy' : 'change';
+    const row = add(order, active[i % 3], Date.parse(order.refund_requested_at!));
+    order.refund_requested_at = row.requested_at;
+  });
+  const received = orders.filter((o) => o.status === 'paid' && receipts(o).length).sort((a, b) => b.paid_at!.localeCompare(a.paid_at!));
+  const [refunded, rejected, again] = received;
+  if (refunded) {
+    const row = add(refunded, 'completed', lastActivity(refunded) + 3600_000);
+    Object.assign(refunded, { status: 'refunded' as OrderStatus, refund_reason: row.reason, refund_requested_at: row.requested_at, refunded_at: row.completed_at });
+  }
+  if (rejected) {
+    const row = add(rejected, 'rejected', lastActivity(rejected) + 3600_000);
+    Object.assign(rejected, { refund_reason: row.reason, refund_requested_at: row.requested_at });
+  }
+  if (again) {
+    const first = add(again, 'rejected', lastActivity(again) + 3600_000);
+    const second = add(again, 'requested', Date.parse(first.rejected_at!) + 3600_000);
+    Object.assign(again, { status: 'refund_requested' as OrderStatus, refund_reason: second.reason, refund_requested_at: second.requested_at });
+  }
+  return rows;
+}
+
+/** The synthetic refund requests with their orders (for lib/demo/refund-fixtures.ts). */
+export function refundFixtureData(scenario: Scenario, now = new Date()) {
+  const data = generate(scenario, now);
+  return { refunds: data.refunds, orders: data.orders, attempts: data.attempts };
 }
 
 function outcome(attempt: Attempt, now: Date) {
