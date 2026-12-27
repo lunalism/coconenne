@@ -6,8 +6,8 @@ import { catalogMessages } from '@/lib/i18n/messages/catalog';
 import s from '@/app/site.module.css';
 
 async function Price({ slug, locale }: { slug: string; locale: Locale }) {
-  const { prices, items } = await saleState(); // React cache: one products query per request
-  const outside = items.get(slug)?.outside;
+  const { prices, outside: offers } = await saleState(); // React cache: one products query per request
+  const outside = offers.get(slug);
   if (outside) return <>{outside.text}</>;
   return <>{priceLabel(prices.get(slug), locale)}</>;
 }

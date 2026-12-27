@@ -1,6 +1,9 @@
 import Image from 'next/image';
 import Link from 'next/link';
-import { LanguageFacts, Prose } from '@/components/catalog-bits';
+import { Suspense } from 'react';
+import { koreanOrderFallback, LanguageFacts, Prose } from '@/components/catalog-bits';
+import { ExternalPurchase } from '@/components/external-purchase';
+import { salesMode } from '@/lib/site/switches';
 import { PolicyLinks } from '@/components/policy-links';
 import { FreePdfLink } from '@/components/free-pdf-link';
 import { FreeUseNote } from '@/components/free-use-note';
@@ -21,7 +24,8 @@ import s from '@/app/site.module.css';
 /**
  * Preview page of one Korean Handwriting, English-explained issue or its free beginner workbook (i18n Phase 2).
  * The edition's status is 'preview': the owner's files exist, but it has no product row, price, file delivery or
- * order. The page says so where a price or download would be, and offers neither. Served only while one of the
+ * order here. The page says so where a price or download would be. Selling on outside platforms, a monthly issue links to
+ * the owner's listing instead (lib/commerce/registered-offers.ts). Served only while one of the
  * edition's storefront languages is served (editionServed); the caller decides that before rendering.
  * Facts come from the owner's verified catalog (lib/i18n/catalog/korean-series-data.ts).
  */
@@ -62,7 +66,8 @@ export function KoreanSeriesPage({ locale, entry, download, guide }: { locale: L
             <div className={s.inline} style={{ marginTop: 16 }}><FreePdfLink url={download.url} placement="top">{fill(c.koreanSeries.download, { size: download.size })}</FreePdfLink></div>
             <FreeUseNote locale={locale} />
             <PolicyLinks locale={locale} show={['license']} />
-          </section> : <section className={s.note} aria-labelledby="korean-status" data-sale-status="preview" role="status">
+          </section> : !free && salesMode() === 'external' ? <Suspense fallback={koreanOrderFallback}><ExternalPurchase slug={entry.slug!} locale={locale} /></Suspense>
+          : <section className={s.note} aria-labelledby="korean-status" data-sale-status="preview" role="status">
             <h3 id="korean-status">{free ? c.koreanSeries.freeStatusTitle : c.koreanSeries.statusTitle}</h3>
             <p>{free ? c.koreanSeries.freeStatusText : c.koreanSeries.statusText}</p>
           </section>}

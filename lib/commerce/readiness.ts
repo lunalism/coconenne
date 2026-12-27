@@ -85,7 +85,7 @@ export function saleReasonText(item: SaleItem | undefined, known: boolean) {
 }
 
 /** Footer line: counts only products that are orderable right now. */
-export function availabilityLine(slugs: readonly string[], items: ReadonlyMap<string, SaleItem>, known: boolean, freeReady: boolean, how = ' · 계좌이체') {
+export function availabilityLine(slugs: readonly string[], items: ReadonlyMap<string, Pick<SaleItem, 'slug' | 'orderable'>>, known: boolean, freeReady: boolean, how = ' · 계좌이체') {
   const onSale = slugs.filter((slug) => items.get(slug)?.orderable).length;
   const monthly = !known ? '월간 교재 판매 정보 확인 중'
     : onSale === 0 ? `월간 교재 ${slugs.length}권 판매 준비 중`

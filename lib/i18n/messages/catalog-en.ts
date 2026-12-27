@@ -3,7 +3,7 @@ import type { CatalogMessages } from './catalog.ts';
 // Catalog interface strings, English (i18n Phase 2). Calm and plain; British spelling, sentence case.
 export const catalogEn = {
   common: {
-    notOnSale: 'Not yet on sale',
+    notOnSale: 'Coming soon',
     priceLoading: 'Checking the price',
     coverPreparing: 'Cover coming soon',
     pdfPages: 'PDF · {pages} pages',
@@ -59,6 +59,7 @@ export const catalogEn = {
     otherAudienceNote: 'These workbooks teach Japanese handwriting and are explained in Korean.',
     koreanSeriesTitle: 'The English-explained edition',
     koreanSeriesNote: 'Korean handwriting, explained in English. Not yet on sale: no price or download yet.',
+    koreanSeriesNoteOutside: 'Korean handwriting, explained in English. Each month is a separate PDF, sold on an outside store.',
     plannedTitle: 'Korean handwriting, explained in Japanese',
     plannedText: 'A Japanese-explained edition is being prepared. We’ll share its contents and page counts once they are set.',
     plannedLink: 'See the English-explained edition',
@@ -110,7 +111,7 @@ export const catalogEn = {
     eyebrow: 'Korean handwriting · explained in English',
     freeEyebrow: 'Free beginner workbook · explained in English',
     status: 'Coming soon · no price or download yet',
-    statusTitle: 'Not yet on sale',
+    statusTitle: 'Coming soon',
     statusText: 'The workbook is finished, but its price and download are not set yet. This page is a preview.',
     freeStatusTitle: 'Free download coming soon',
     freeStatusText: 'Free distribution hasn’t started yet. Once it does, you can download the workbook from this page.',
@@ -135,7 +136,7 @@ export const catalogEn = {
     lede: 'Lengths from six months to five years, with dates printed or left for you to write in. Use it on your own devices and print it for personal use.',
     unknown: 'We couldn’t load the diaries just now. Please try again in a moment.',
     coversLabel: 'Sample diary covers',
-    preparingTitle: 'Not yet on sale',
+    preparingTitle: 'Coming soon',
     preparingText: 'No diaries are listed yet. Once they go on sale, they will appear here by length and date format, and you choose the colour on each product page.',
     seriesNote: 'The coconenne diary series (six months to five years, 55 files) comes as PDFs with 600×800 pt pages. Links and bookmarks inside the PDF take you between pages; how links open depends on the app you use.',
     howTo: 'How to choose',

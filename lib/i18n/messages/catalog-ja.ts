@@ -59,6 +59,7 @@ export const catalogJa = {
     otherAudienceNote: '日本語の手書きを韓国語の解説で学ぶ、韓国語話者向けの練習帳です。',
     koreanSeriesTitle: '英語解説版（365 Days of Beautiful Korean Handwriting）',
     koreanSeriesNote: '韓国語の手書きを英語の解説で学ぶ版です。販売前のため、価格とダウンロードはまだありません。',
+    koreanSeriesNoteOutside: '韓国語の手書きを英語の解説で学ぶ版です。月ごとのPDFを外部の販売サイトで購入できます。',
     plannedTitle: '日本語解説版（準備中）',
     plannedText: '韓国語の手書き練習帳の日本語解説版を準備しています。内容とページ数は、決まりしだいお知らせします。',
     plannedLink: '英語解説版を見る',

@@ -63,6 +63,7 @@ export const catalogKo = {
     otherAudienceNote: '해설 언어가 다른 교재입니다. 해설 언어는 표지마다 표시합니다.',
     koreanSeriesTitle: '한국어 손글씨 교재 · 영어 해설판',
     koreanSeriesNote: '한국어 손글씨를 영어 해설로 배우는 교재입니다. 아직 판매하지 않으며 가격과 다운로드도 없습니다.',
+    koreanSeriesNoteOutside: '한국어 손글씨를 영어 해설로 배우는 교재입니다. 월별 PDF를 외부 판매처에서 구매할 수 있습니다.',
     plannedTitle: '한국어 손글씨 · 일본어 해설판',
     plannedText: '일본어 해설판은 준비 중입니다. 내용과 쪽수는 정해지면 알려 드립니다.',
     plannedLink: '영어 해설판 보기',

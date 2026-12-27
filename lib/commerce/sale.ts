@@ -2,7 +2,8 @@ import 'server-only';
 import { cache } from 'react';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { freeWorkbookUrlFrom } from '@/lib/delivery/free-workbook';
-import { cardOffer, offersFor, offerView, publicOffers, type Offer } from '@/lib/commerce/offers';
+import { cardOffer, offersFor, offerView, publicOffers, type Offer, type OfferView } from '@/lib/commerce/offers';
+import { registeredFor } from '@/lib/commerce/registered-offers';
 import { saleItems, type SaleItem, type SaleRow } from '@/lib/commerce/readiness';
 import { staticCatalogue } from '@/lib/commerce/static-catalogue';
 import { currentLocale } from '@/lib/i18n/server';
@@ -16,9 +17,11 @@ export type SaleState = {
   items: ReadonlyMap<string, SaleItem>;
   /** Products that can be ordered here, by slug, with the price an order costs. Empty while the site sells elsewhere. */
   prices: ReadonlyMap<string, number>;
+  /** Selling on outside platforms: what this page's language offers per product, workbooks without a product row included. */
+  outside: ReadonlyMap<string, { view: OfferView; text: string }>;
 };
 
-const empty = (known: boolean): SaleState => ({ known, items: new Map(), prices: new Map() });
+const empty = (known: boolean): SaleState => ({ known, items: new Map(), prices: new Map(), outside: new Map() });
 
 /**
  * Sale readiness comes from Supabase only (public.catalog_sale: published, priced, verified file, active
@@ -32,18 +35,19 @@ const empty = (known: boolean): SaleState => ({ known, items: new Map(), prices:
 export const saleState = cache(async (): Promise<SaleState> => {
   const supabase = await createSupabaseServerClient();
   const outside = salesMode() === 'external';
-  if (!supabase) return outside ? external(saleItems(staticCatalogue), new Map()) : empty(true);
+  if (!supabase) return outside ? external(saleItems(staticCatalogue), null) : empty(true);
   const [{ data, error }, offers] = await Promise.all([supabase.rpc('catalog_sale'), outside && switchedOn('external_links') ? supabase.rpc('external_sale') : null]);
   if (error) {
     console.error(`Sale readiness query failed: ${error.message}`);
     return empty(false);
   }
   const items = saleItems((data ?? []) as SaleRow[]);
-  // Before migration 24, or when the read fails, nothing is offered: “판매 준비 중”, never an unchecked address.
-  if (offers?.error) console.error(`Outside offers query failed: ${offers.error.code ?? 'unknown'}`);
-  if (outside) return external(items, publicOffers(offers?.data));
+  // Before migration 24 the checked listings answer; when the read fails nothing is offered: “판매 준비 중”, never an unchecked address.
+  const missing = offers?.error && (offers.error.code === 'PGRST202' || offers.error.code === '42883');
+  if (offers?.error && !missing) console.error(`Outside offers query failed: ${offers.error.code ?? 'unknown'}`);
+  if (outside) return external(items, missing ? null : publicOffers(offers?.data));
   const prices = new Map([...items].filter(([, item]) => item.orderable).map(([slug, item]) => [slug, item.price as number]));
-  return { known: true, items, prices };
+  return { known: true, items, prices, outside: new Map() };
 });
 
 /** Active payment accounts for the order form: id and bank name only (public.checkout_payment_accounts). */
@@ -60,10 +64,16 @@ export const checkoutAccounts = cache(async (): Promise<CheckoutAccount[] | null
 
 export const freeWorkbookUrl = () => (switchedOn('free_downloads') ? freeWorkbookUrlFrom(process.env) : null);
 
-async function external(items: Map<string, SaleItem>, offers: ReadonlyMap<string, Offer[]>): Promise<SaleState> {
+/** stored: null when the database has no list of offers (none configured, or before migration 24). */
+async function external(items: Map<string, SaleItem>, stored: ReadonlyMap<string, Offer[]> | null): Promise<SaleState> {
   const locale = await currentLocale();
-  return { known: true, prices: new Map(), items: new Map([...items].map(([slug, item]) => {
+  const offers = switchedOn('external_links') ? registeredFor(stored, items) : new Map<string, Offer[]>();
+  const outside = new Map([...new Set([...items.keys(), ...offers.keys()])].map((slug) => {
     const view = offerView(offersFor(offers.get(slug), locale));
-    return [slug, { ...item, price: null, orderable: view.state === 'on_sale', outside: { view, text: cardOffer([view], locale) } }];
+    return [slug, { view, text: cardOffer([view], locale) }] as const;
+  }));
+  return { known: true, prices: new Map(), outside, items: new Map([...items].map(([slug, item]) => {
+    const own = outside.get(slug)!;
+    return [slug, { ...item, price: null, orderable: own.view.state === 'on_sale', outside: own }];
   })) };
 }

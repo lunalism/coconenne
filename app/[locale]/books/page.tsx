@@ -96,7 +96,7 @@ export default async function Books() {
     </section>}
     {showKorean && <section className={s.section} aria-labelledby="korean-issues" id="english-edition" data-edition="korean-handwriting-en" data-edition-status="preview">
       <div className={s.sectionHead}><h2 id="korean-issues">{c.books.koreanSeriesTitle}</h2></div>
-      <p className={s.meta}>{c.books.koreanSeriesNote}</p>
+      <p className={s.meta}>{outside ? c.books.koreanSeriesNoteOutside : c.books.koreanSeriesNote}</p>
       {/* The free workbook's state as its own page shows it: downloadable on the English page once offered. */}
       <p className={s.editionFree}><Link href={localePath(locale, koreanFreePath)} lang="en">{free.title}</Link> · {fill(c.common.pages, { pages: koreanFreeEntry.pages })} · {freeOffered ? c.koreanSeries.availableIntro : c.free.statusTitle}</p>
       <IssueGrid items={[]} cards={koreanCards(locale)} locale={locale} />

@@ -10,7 +10,7 @@ import { salesMode } from '@/lib/site/switches';
  */
 export async function availabilityText() {
   const sale = await saleState();
-  return availabilityLine(issues.map((issue) => issue.slug), sale.items, sale.known, !!freeWorkbookUrl(), salesMode() === 'external' ? '' : undefined);
+  return availabilityLine(issues.map((issue) => issue.slug), new Map([...sale.items, ...[...sale.outside].map(([slug, { view }]) => [slug, { ...sale.items.get(slug), slug, orderable: view.state === 'on_sale' }] as const)]), sale.known, !!freeWorkbookUrl(), salesMode() === 'external' ? '' : undefined);
 }
 
 export async function FooterStatus({ className }: { className?: string }) {

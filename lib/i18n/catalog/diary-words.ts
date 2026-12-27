@@ -25,7 +25,7 @@ const en: DiaryWords = {
     : choice.monthFrom && choice.monthTo ? `Dated · ${enMonths[choice.monthFrom - 1]} ${choice.yearFrom} – ${enMonths[choice.monthTo - 1]} ${choice.yearTo}`
       : `Dated · ${period}`),
   colourCount: (count) => `${count} colours`,
-  notOnSale: 'Not yet on sale',
+  notOnSale: 'Coming soon',
   onSale: 'On sale',
   colourPreparing: 'Coming soon',
   separator: ' · ',

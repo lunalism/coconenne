@@ -90,6 +90,6 @@ export const englishFreeGuide: FreeGuide = {
   ],
   relatedTitle: 'Keep going',
   related: [
-    { href: '/books', label: '365 Days of Beautiful Korean Handwriting', note: '12 monthly workbooks with English explanations · Preview only, not yet on sale', lang: 'en' },
+    { href: '/books', label: '365 Days of Beautiful Korean Handwriting', note: '12 monthly workbooks with English explanations', lang: 'en' },
   ],
 };

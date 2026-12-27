@@ -98,7 +98,7 @@ const copy = {
     note: (name: string) => `결제와 파일 다운로드는 ${name}에서 진행됩니다.`, tab: '새 탭에서 열림',
     price: '여기 적힌 가격은 참고용입니다. 세금, 환율, 할인에 따라 실제 결제 금액이 달라질 수 있으니 결제 화면에서 확인해 주세요.', exact: '세금이나 카드사 환율이 더해질 수 있습니다. 최종 금액은 결제 화면에서 확인해 주세요.', option: '이 상품에 맞는 옵션이 골라져 있는지 결제 전에 확인해 주세요.',
     soonText: '아직 살 수 있는 곳이 없습니다. 판매를 시작하면 이 자리에 구매 버튼이 나타납니다.', stoppedText: '지금은 판매하지 않습니다. 이미 구매한 파일은 구매한 곳에서 계속 받을 수 있습니다.' },
-  en: { buy: (name: string) => `Buy on ${name}`, from: (p: string) => `From ${p}`, about: (p: string) => `About ${p}`, at: (name: string) => `See the price on ${name}`, soon: 'Not on sale yet', stopped: 'No longer on sale', onSale: (name: string) => `On sale on ${name}`,
+  en: { buy: (name: string) => `Buy on ${name}`, from: (p: string) => `From ${p}`, about: (p: string) => `About ${p}`, at: (name: string) => `See the price on ${name}`, soon: 'Coming soon', stopped: 'No longer on sale', onSale: (name: string) => `On sale on ${name}`,
     note: (name: string) => `Payment and file delivery are handled by ${name}.`, tab: 'opens in a new tab',
     price: 'The price here is a guide. Taxes, exchange rates and discounts can change what you pay, so please check the total at checkout.', exact: 'Tax or your card’s exchange rate may be added. Please check the total at checkout.', option: 'Before you pay, please check that the right option is selected.',
     soonText: 'There is nowhere to buy this yet. The link will appear here once it goes on sale.', stoppedText: 'This is not being sold at the moment. If you already bought it, you can still download it where you bought it.' },
