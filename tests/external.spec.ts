@@ -201,3 +201,18 @@ test('EXT-WEB-11: a hosting test without a database: 55 diaries as “not on sal
   expect(await page.content()).not.toMatch(/\/Users\/|\/Volumes\//);
   await expect(page.locator('footer')).toContainText('Netlify, Inc.');
 });
+
+test('EXT-WEB-12: the approved home page keeps its three-cover shelf tile whole and centred', async ({ page }) => {
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(bare);
+    const fan = page.locator('main [role="img"]').filter({ has: page.locator('img:nth-child(3)') }).first();
+    await fan.scrollIntoViewIfNeeded();
+    const [left, right] = await fan.evaluate((node) => {
+      const tile = node.parentElement!.getBoundingClientRect(), covers = [...node.children].map((cover) => cover.getBoundingClientRect());
+      return [covers[0].left - tile.left, tile.right - covers[2].right];
+    });
+    expect(Math.abs(left - right), `centred at ${width}`).toBeLessThanOrEqual(3);
+    expect(left, `whole at ${width}`).toBeGreaterThanOrEqual(-6);
+  }
+});

@@ -1130,7 +1130,7 @@ test('DL-01: paid PDF larger than 4.5 MB goes browser -> signed Storage URL, nev
   expect(one.args.p_event).toMatch(/^[0-9a-f-]{36}$/);
   expect(two.args.p_event).not.toBe(one.args.p_event); // separate clicks are separate events
   expect(Object.keys(one.args).sort()).toEqual(['p_attempt', 'p_event']); // nothing else is sent
-  expect((await rpcCalls()).filter((call: { name: string }) => call.name !== 'record_download_save').map((call: { name: string }) => call.name))
+  expect((await rpcCalls()).filter((call: { name: string }) => !['record_download_save', 'site_public'].includes(call.name)).map((call: { name: string }) => call.name))
     .toEqual(['issue_download', 'begin_download', 'finish_download']); // no new attempt
   expect((await (await fetch(`${mock}/__state`)).json()).downloadSaves).toHaveLength(2);
   // A failing report: the PDF is still saved, the same click id is retried once, and nothing breaks on the page.

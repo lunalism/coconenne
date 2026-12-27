@@ -135,7 +135,7 @@
 .tile.warm { background: #f0eadf; }
 .tile.cool { background: #e3ebef; }
 .tile .fan { height: 60%; width: 100%; display: flex; justify-content: center; }
-.fan .cover { height: 100%; }
+.fan .cover { height: 100%; max-width: 100%; }
 .fan .cover:nth-child(2) { z-index: 1; }
 .fan .cover:nth-child(1) { rotate: -5deg; translate: 42% 3%; }
 .fan .cover:nth-child(2) { z-index: 1; position: relative; }
