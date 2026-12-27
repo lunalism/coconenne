@@ -9,6 +9,7 @@ import { signInHome, signInOpen, studioNext } from '@/lib/auth/admission';
 import { admitted } from '@/lib/auth/admission-server';
 import { switchesFrom } from '@/lib/site/switches';
 import { verifiedViewer } from '@/lib/auth/session';
+import { ownQuery } from '@/lib/site/environment';
 import { siteOrigin } from '@/lib/supabase/config';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 
@@ -54,5 +55,5 @@ export async function GET(request: NextRequest) {
     await supabase.auth.signOut({ scope: 'local' });
     return seeOther(login(`error=members_closed&next=${encodeURIComponent(next)}`));
   }
-  return seeOther(next);
+  return seeOther(ownQuery(next));
 }

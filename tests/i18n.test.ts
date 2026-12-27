@@ -250,3 +250,7 @@ test('i18n fonts: pinned Pretendard CDN files match app/fonts.css; Klee One load
   // Local Pretendard files stay as the rollback path.
   assert.ok(readFileSync(join(root, 'lib/typography.ts'), 'utf8').includes('Pretendard-SemiBold.subset.woff2'));
 });
+
+test('the old address of the free workbook moves for good on every host, in the proxy itself', () => {
+  assert.deepEqual(routeRequest('/samples', { enabled: ['ko', 'en'] }), { kind: 'redirect', pathname: '/free-workbook', status: 308 });
+});

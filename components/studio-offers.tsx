@@ -16,7 +16,8 @@ export type OfferActions = { save: (slug: string, revision: number, previous: Of
   check: (id: string, slug: string, form: FormData) => Promise<void>; confirm: (id: string, url: string, slug: string, form: FormData) => Promise<void>; remove: (id: string, revision: number, slug: string, form: FormData) => Promise<void> };
 const Pill = ({ tone, children }: { tone: string; children: ReactNode }) => <span className={s.pill} data-tone={tone}>{children}</span>;
 const missing = (code: string) => (['PGRST202', '42883'].includes(code) ? '판매 링크를 저장할 자리가 아직 데이터베이스에 없습니다 (마이그레이션 24 적용 전). 그때까지 유료 상품은 “판매 준비 중”으로 보입니다.' : `읽지 못했습니다. 잠시 뒤 새로 고쳐 주세요. (${code})`);
-const savedText: Record<string, string> = { link_ok: '주소가 열리는 것을 확인했습니다. 판매 중인 상품에는 이제 구매 버튼이 보입니다.', link_problem: '상품 페이지가 열리지 않습니다. 방문자에게는 구매 버튼을 숨겼습니다.',
+const savedText: Record<string, string> = { offer: '저장했습니다. 방문자 화면에 바로 반영됩니다.', offer_problem: '저장했지만 상품 페이지가 열리지 않습니다. 방문자에게는 구매 버튼을 숨겼습니다. 주소를 확인해 주세요.',
+  offer_unknown: '저장했지만 판매처가 자동 확인에 답하지 않았습니다. 주소를 직접 열어 보고 “직접 열어 확인했습니다”를 눌러 주세요.', link_ok: '주소가 열리는 것을 확인했습니다. 판매 중인 상품에는 이제 구매 버튼이 보입니다.', link_problem: '상품 페이지가 열리지 않습니다. 방문자에게는 구매 버튼을 숨겼습니다.',
   link_unknown: '판매처가 자동 확인에 답하지 않았습니다. 주소를 직접 열어 보고 “직접 열어 확인했습니다”를 눌러 주세요.', removed: '판매 링크를 지웠습니다.' };
 
 /** Studio → 판매 링크: where each paid product is sold, in which language, and what visitors see because of it. */

@@ -11,7 +11,7 @@ import { databaseRefusal, isRealDatabase } from '../lib/site/database-guard.ts';
 import { registeredFor, registeredOffers } from '../lib/commerce/registered-offers.ts';
 import { findIssue } from '../lib/catalog.ts';
 import { findKoreanIssue } from '../lib/i18n/catalog/korean-series.ts';
-import { buildMarks, draftsShown, isLocal, isService, isTestDeployment, siteEnvironment } from '../lib/site/environment.ts';
+import { buildMarks, draftsShown, isLocal, isService, isTestDeployment, ownQuery, redirectSettles, siteEnvironment } from '../lib/site/environment.ts';
 import { closedSections, switchedOn, switchesFrom } from '../lib/site/switches.ts';
 
 const page = 'https://example-shop.gumroad.com/l/sample';
@@ -181,4 +181,15 @@ test('EXT-HOST: netlify.toml repeats the cache rules of next.config.ts for the f
   const icons = /:icon\(([^)]+)\)/.exec(config)![1].replaceAll('\\\\', '').split('|');
   assert.ok(icons.length > 5);
   assert.deepEqual(rules, { '/portfolio/*': year, '/og/*': day, ...Object.fromEntries(icons.map((icon) => [`/${icon}`, day])) });
+});
+
+test('EXT-HOST-07 on Netlify, which copies the query to a redirect without one, no page redirects to itself and no sign-in code is copied', () => {
+  const here = '/studio/products/bimoji-monthly-03', on = { host: 'netlify', context: 'branch-deploy' }, off = { host: 'vercel', context: '' };
+  assert.equal(redirectSettles(here, here, {}, on), false);
+  assert.equal(redirectSettles('/studio/products', here, {}, on), true);
+  assert.equal(redirectSettles(here, `${here}?tab=pdf`, {}, on), true);
+  assert.equal(redirectSettles(here, here, { VERCEL: '1' }, off), true);
+  assert.equal(ownQuery('/studio', {}, on), '/studio?signed=in');
+  assert.equal(ownQuery('/studio/products?q=a', {}, on), '/studio/products?q=a');
+  assert.equal(ownQuery('/library', { VERCEL: '1' }, off), '/library');
 });

@@ -19,6 +19,7 @@ import { policyFacts, storedPolicyFacts } from '@/lib/admin/policy-facts';
 import { siteFacts } from '@/lib/admin/site-server';
 import { missingSeller, sellerFields } from '@/lib/commerce/seller';
 import { sellerInfo } from '@/lib/commerce/seller-server';
+import { redirectSettles } from '@/lib/site/environment';
 import { salesMode, switchedOn } from '@/lib/site/switches';
 import { canonicalQuery, isEditSlug, listUrl, parseFilter, type ProductFilter } from '@/lib/admin/product-filters';
 import type { CategoryRow } from '@/lib/admin/products';
@@ -127,7 +128,7 @@ export default async function Studio({ params, searchParams }: { params: Promise
     const categories = await studioCategories(supabase);
     const filter = parseFilter(query as Record<string, string>, categories.ok ? categories.rows : []);
     const target = canonicalProducts(query as Record<string, string | string[] | undefined>, slug, categories.ok ? categories.rows : [], filter);
-    if (target) redirect(target);
+    if (target && redirectSettles(slug ? `${studioPath('products')}/${slug}` : studioPath('products'), target)) redirect(target);
     productContext = { categories, filter, slug };
   }
   // Authorization above decides the status (307 to login, 403, or the second-factor step) before anything

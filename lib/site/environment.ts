@@ -55,6 +55,14 @@ export const isTestDeployment = (env: Env = process.env) => { const { stage, ser
  */
 export const draftsShown = (env: Env = process.env) => { const { host, stage, service } = siteEnvironment(env); return !service && (stage === 'local' || host === 'vercel'); };
 
+/**
+ * Netlify adds the query of the request to a redirect whose target has none. A page that only tidies its own address must
+ * therefore not redirect there: the answer would come back unchanged, for ever. Elsewhere the redirect is sent as before.
+ */
+export const redirectSettles = (path: string, target: string, env: Env = process.env, build = built) => siteEnvironment(env, build).host !== 'netlify' || target.includes('?') || target !== path;
+/** For an answer to an address with a one-time code: a query of its own, so that Netlify does not copy the code to it. */
+export const ownQuery = (target: string, env: Env = process.env, build = built) => (siteEnvironment(env, build).host === 'netlify' && !target.includes('?') ? `${target}?signed=in` : target);
+
 /** Legal names of the hosts this site knows, for the seller details. A name saved in Studio wins. */
 export const hostNames: Partial<Record<Host, string>> = { vercel: 'Vercel Inc.', netlify: 'Netlify, Inc.' };
 

@@ -34,6 +34,9 @@ export function routeRequest(pathname: string, options: { enabled: readonly Loca
   if (!pathname.startsWith('/')) return { kind: 'next', session: true };
   if (bypass.some((pattern) => pattern.test(pathname))) return { kind: 'next', session: true };
 
+  // Moved in DEC-040. next.config.ts says the same, but Netlify asks this proxy first and never comes to that rule.
+  if (pathname === '/samples') return { kind: 'redirect', pathname: '/free-workbook', status: 308 };
+
   const first = pathname.split('/')[1] ?? '';
   if (first === defaultLocale) {
     // /ko → /, /ko/books → /books. Leading slashes are collapsed so the target is always a same-origin path.

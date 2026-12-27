@@ -34,9 +34,10 @@ export async function saveOffer(slug: string, revision: number, _previous: Offer
   const { data, error } = await supabase.rpc('studio_external_offer_save', { p_slug: slug, p_platform: parsed.platform, p_locale: parsed.locale, p_revision: revision, p_values: parsed.values });
   if (error) return invalid(errorMessage(errorCode(error))!);
   const saved = data as { id: string; link_state: string };
-  if (saved.link_state !== 'ok' && parsed.platform === 'gumroad') await check(supabase, saved.id, parsed.platform, parsed.values.url);
+  const seen = saved.link_state !== 'ok' && parsed.platform === 'gumroad' ? await check(supabase, saved.id, parsed.platform, parsed.values.url) : 'ok';
   refresh();
-  return { status: 'saved', count: 1 };
+  // The form is drawn again with the new revision, which would drop a message kept in it: the page says it instead.
+  return back(slug, `saved=${seen === 'ok' ? 'offer' : `offer_${seen}`}`);
 }
 
 /** The colours of one diary edition at once: one page on the platform, opened at each colour's version. */
@@ -66,7 +67,7 @@ export async function saveEdition(key: string, _previous: OfferSaveState, form: 
   return { status: 'saved', count: ids.length };
 }
 
-const back = (slug: string, query: string) => redirect(`${studioPath('links')}?${validSlug(slug) ? `edit=${slug}&` : ''}${query}`);
+const back = (slug: string, query: string): never => redirect(`${studioPath('links')}?${validSlug(slug) ? `edit=${slug}&` : ''}${query}`);
 export async function checkOffer(id: string, slug: string, _form: FormData) {
   const { supabase } = await requireAdmin(studioPath('links'));
   const { data, error } = await supabase.rpc('studio_external_offers');
