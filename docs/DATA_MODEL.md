@@ -50,7 +50,7 @@ Migration 11 (DEC-061, applied in production 2026-12-12, owner-reported): `order
 - **Writes:** only `public.studio_storefront_locale_set(locale, published, revision)`. It requires MFA admin, checks the revision for optimistic concurrency, and writes an audit event.
 - **Independence:** product publication, orders, consent, downloads and refunds have no reference to this table. Disabling a language removes no purchase and changes no product.
 
-## Refunds (migration 16, DEC-083; prepared, not applied)
+## Refunds (migration 16, DEC-097; prepared, not applied)
 - `orders.status` gains `refunded` (terminal; `refunded_at` = recorded transfer time, set only with it). `refund_reason` and `refund_requested_at` keep the latest request's values for older screens.
 - `refund_requests`: id, order, customer, reason (`change`/`remedy`), customer note (≤500), state (`requested`/`reviewing`/`approved`/`rejected`/`completed`), amount fixed at request time, verified receipts at request time, request/review/approval/rejection/completion times and operators, customer-facing rejection reason (≤500), `migrated` (backfilled from an existing `refund_requested` order). One active and one completed request per order. Final rows cannot change or be deleted.
 - `refund_settlements`: one per completed request and per order; amount, transfer time, transfer reference (≤200, no account numbers), recorder, recorded time; immutable.

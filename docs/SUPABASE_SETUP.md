@@ -312,8 +312,8 @@ No existing table, row, policy or function changes.
 4. **Enable English (first production configuration B), only when the owner decides:** in Studio → 설정 → 언어 관리, switch English on and confirm. Not by SQL: the Studio action records the operator, audits the change and invalidates the storefront cache at once. A change made in SQL reaches `/en` and `/ja` at the next request, but Korean pages can show the old header for up to 60 s.
 5. **Rollback:** switch the language off in Studio; that is immediate and audited. To remove the feature entirely: `drop function public.studio_storefront_locale_set(text, boolean, integer); drop function public.studio_storefront_locales(); drop function public.storefront_locale_publication(); drop table private.storefront_locales; drop function private.storefront_locales_guard(); drop function private.storefront_locale_valid(text);`. The storefront then serves Korean only (read failure = Korean only). Audit rows stay.
 
-### 1.14 Migration 16 (refund management and manual settlement, DEC-083) — prepared, NOT applied
-`supabase/migrations/20261226000000_refund_settlement.sql`, check `supabase/checks/refund_settlement_state.sql`. Do not re-run migrations 1–15.
+### 1.14 Migration 16 (refund management and manual settlement, DEC-097) — prepared, NOT applied
+`supabase/migrations/20261226000000_refund_settlement.sql`, check `supabase/checks/refund_settlement_state.sql`. Do not re-run migrations 1–15. Migration 17 is already applied; 16 after 17 is tested (REFUND-09).
 
 It adds:
 - `orders.status` value `refunded` and `orders.refunded_at` (set only together); the one-open-order-per-product index and the open-order checks in `place_order` and `studio_late_deposit` now exclude `refunded` as well as `cancelled` (a refunded customer may buy again). Function bodies are otherwise those of migration 11.
@@ -326,7 +326,7 @@ It adds:
 1. **Pre-check (read-only):** run the state file → `false, 0, false, false, false, false, false, N, 0, false` (N = orders now in refund_requested). Anything else: stop.
 2. **Apply:** run the migration file whole, once, in SQL Editor (it is one transaction in the editor; `create table` fails on a second run).
 3. **Check (read-only):** the state file → `true, 3, true, true, false, false, true, N, N, true` with the same N.
-4. **Rollback (only while no order is `refunded` and no new request exists):** restore the migration 11 `place_order`, `studio_late_deposit` and two-argument `request_refund` bodies, drop the nine new public functions and the private helpers, drop the three tables, recreate `orders_one_open_per_product` with `where status <> 'cancelled'`, drop `orders_refund_recorded` and `refunded_at`, and restore `orders_status_check` without `refunded`. Ask for the exact script before doing this; it has not been rehearsed.
+4. **Rollback (only while no order is `refunded` and no new request exists):** restore the migration 11 `place_order`, `studio_late_deposit` and two-argument `request_refund` bodies, drop the nine new public functions and the private helpers, drop the three tables, recreate `orders_one_open_per_product` with `where status <> 'cancelled'`, drop `orders_refund_recorded` and `refunded_at`, and restore `orders_status_check` without `refunded`. The exact script is kept with the owner's release notes, outside this repository. It was rehearsed on PostgreSQL 17 (apply, roll back, apply again) and stops by itself when a new request, note, settlement or refunded order exists.
 
 **If it fails:** if the state file still shows the pre-check values, nothing changed; keep the error text. If it shows mixed values, do not re-run the file; send the output.
 

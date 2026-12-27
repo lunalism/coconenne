@@ -12,6 +12,15 @@ Application build/tests/browser layout/transaction races/provider delivery/real 
 Local clone synchronization: blocked by session filesystem write permissions.
 Legal compliance not certified; final terms/current requirements to be verified at launch.
 
+## 2026-12-27 Refund management on the current storefront (DEC-099)
+Local, synthetic data only; nothing ran against production. Node 24.24 (the project asks for 26), pnpm 11.25, Playwright 1.60. There is no lint script in this project.
+- Typecheck and build pass. Unit and database tests 304/304, with REFUND-09 (migration 16 after 17) and REFUND-10 (invisible characters).
+- PostgreSQL 17.12, 25 connections: 32/32, refunds M1–M10 and language publication N.
+- Migration 16 rehearsed on PostgreSQL 17: apply, compare orders, roll back, apply again; a failed apply leaves nothing; the rollback refuses once a new refund record exists.
+- Chromium, full suite: 107 passed, 2 skipped (they need the owner's files), 1 failed. DIARY-03 fails on `main` too when the computer's language is Korean (sort order); it passes with `LC_ALL=en_US.UTF-8`.
+- WebKit, full suite: 93 passed, 2 skipped, 15 failed. REFUND-02 was a real fault (a long option widened the English form at 320 px); fixed, and the refund, language and scroll tests pass again. NOTICE-01 failed once, then passed three of three. The other 13 fail on `main` in WebKit as well: the suite was written for Chromium.
+- After that fix (CSS only) the full suites were not repeated.
+
 ## 2026-12-27 The 20-second film (DEC-096)
 - Typecheck, build, unit 286/286. Portfolio spec in Chromium, Google Chrome and WebKit; images, structured data, SEO and scroll specs. PF-03 in Google Chrome failed under load, then 4 of 4 alone.
 - Plates checked in frames across every masked range; 600 frames, no sound track, no location or device data. Production results are in the release report.
@@ -873,14 +882,14 @@ Local checks, on `feature/seo-foundation`.
   - Real devices.
   - The 404 raw HTML is still Next.js's error shell without `lang` (pre-existing; status 404 with `noindex`).
 
-## Refund management and manual settlement (session 53, DEC-083, 2026-12-14)
+## Refund management and manual settlement (session 53, DEC-097, 2026-12-14)
 Local only; synthetic data; nothing ran against production. Node 26.15.0, pnpm 11.25.0, headless Chromium (Playwright's bundled browser, no personal profile).
 - `pnpm typecheck`: pass. `pnpm build`: pass.
 - `pnpm test`: 207/207 pass, including PGlite REFUND-02…07 and the migration-16 state test (`tests/database.test.ts` alone: 69/69) and unit REFUND-UI-01…05 (`tests/refunds.test.ts`).
 - `pnpm test:browser`: 42/42 pass on the final run, including REFUND-01 (customer request with confirmation, change of mind before and after a verified receipt, review, approval, wrong-amount refusal, settlement, rejection with restored downloads, audit labels, 320/360/375/390/430/768/1024/1440 px customer and 320–1024 px Studio without horizontal overflow, 16 px fields, multiword colour on one line) and the demo review copy of 환불 in all three scenarios. Earlier runs on the same day: one run failed EXPIRY-01 (a real regression: refund saved-message keys clashed with the late-deposit key `refund_due`; fixed by the `paid_refund_` prefix), and one run failed STUDIO-DL-01 once on a null bounding box right after a visibility check (timing; code untouched by this change). STUDIO-DL-01, EXPIRY-01 and REFUND-01 then passed 9/9 with `--repeat-each=3`.
 - **PGlite is not PostgreSQL concurrency.** Section M of `tests/postgres/studio-throttle.mjs` (25 simultaneous requests → one row; approve vs reject races; 25 simultaneous settlements → one settlement; settlement vs transfer finish) is written and syntax-checked but **NOT RUN**: no PostgreSQL server is installed on this machine. (Run in session 54 — see below.)
 
-## Refund review follow-ups (session 54, DEC-084, 2026-12-14)
+## Refund review follow-ups (session 54, DEC-098, 2026-12-14)
 Local only; synthetic data; nothing ran against production. Node 26.15.0, pnpm 11.25.0; Playwright 1.60.0 bundled headless Chromium and WebKit 26.4 (no personal browser profile).
 - `pnpm typecheck`: pass. Clean `pnpm build` (`.next` removed first): pass.
 - `pnpm test`: 210/210 pass (`tests/database.test.ts` alone: 70/70, new PGlite REFUND-08 reconciliation; new unit REFUND-UI-06 units, STAT-FIT-01, rewritten REFUND-UI-05 demo reconciliation).
