@@ -1,4 +1,14 @@
 # Handoff
+## 2026-12-27 · Creative studio, ready for a Netlify move (DEC-111 to DEC-113) — not released
+
+Branch `feature/creative-studio-netlify-ready` = `feature/creative-studio-external-commerce` `fe23250` + this step. Not merged into `main`, not in production; migrations 16 and 18–24 are still not applied to production.
+- **Visitors:** nothing of members is left. Sign-in, library, orders, account and checkout answer 404 in every language, and their actions and APIs refuse. `COCONENNE_SWITCHES=member_login=on,library=on,refunds=on,closure=on,shop_studio=on` brings the earlier-buyer screens back.
+- **Operator:** `/studio` only, by address; no public page links to it. Google sign-in and the second factor are unchanged. Shop pages of Studio are 404 while `shop_studio` is off.
+- **Workbooks:** 24 checked Gumroad links in `lib/commerce/registered-offers.ts` (12 with Korean notes, 12 with English notes). Once migration 24 is applied, Studio's own offers win for every published product: enter the twelve links in the same step. The English-notes issues have no product rows, so their links stay in the code.
+- **Diaries:** not found on the public Gumroad page; “판매 준비 중” until the owner confirms their addresses.
+- **Sign-ups:** turn off “Allow new users to sign up” in Supabase Auth. The hook of migration 24 is listed for Team and Enterprise plans only, so do not rely on it on Free.
+- **Migrations, order matters:** 18, 22 (policies), then 16, 19, 20, 21, 23, 24. Applying 24 before 23 works at first, but 23 can then no longer be applied.
+- **Release needs:** the twelve counts repeated right before the move, two authenticators, published policies, the settings in NETLIFY.md, the owner's approval.
 ## 2026-12-27 · Outside sales and hosting test (DEC-109, DEC-110) — not released
 
 Branch `feature/creative-studio-external-commerce` = `commerce-v1.0.0-rc.1` `086708e` + migration 24 and outside sales. Not merged into `main`, not in production; **migrations 16 and 18–24 are not applied to production**.

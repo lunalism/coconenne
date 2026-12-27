@@ -31,3 +31,9 @@ A new Free team asks for a team sign-in on every address of the project (Project
 - Checked there: pages in Korean and English, 404s, POST refused (403), no indexing, pictures, covers, partial video requests (206), the finished film in three places, `tests/portfolio.spec.ts` against the public address.
 - Not checked there: sign-in, Studio, policies from the database, 내 서재 (no database is connected on purpose).
 - The badge: fixed at the lower right, 202 × 64 px, on every page of a public Free deploy; nobody can hide it on Free.
+
+## Making it the real site (not done; needs the owner's approval)
+- Production context only: `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `COCONENNE_SITE_URL`, `COCONENNE_SERVICE=production`, `COCONENNE_FREE_WORKBOOK_URL`. Enter values in Netlify's own screen.
+- A deploy preview that receives the real database's address refuses it (`lib/site/database-guard.ts`) and runs without a database.
+- The domain stays the same, so the redirect addresses in Supabase and Google do not change.
+- Pages are made by a function in Ohio while the database is in Seoul. Keeping finished pages in Netlify's cache for a short time would help visitors; it can't be measured on a private deploy and is not built.

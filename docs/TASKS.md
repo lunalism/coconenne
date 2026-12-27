@@ -1,4 +1,14 @@
 # Work queue
+## 2026-12-27 · Creative studio on Netlify (DEC-111 to DEC-113)
+
+| ID | State | Next |
+|---|---|---|
+| STU-01 | Built and tested locally | Owner review |
+| STU-02 | 24 workbook links connected | Owner confirms the diary addresses, bundles and the Japanese edition |
+| STU-03 | Not verified on Netlify: Google sign-in, second factor, Studio | A separate Supabase test project, made by the owner |
+| STU-04 | Not applied | Migrations 18 and 22, then 16, 19, 20, 21, 23, 24, with separate approval |
+| HOST-02 | Private test deploy only | Domain move, with separate approval |
+
 ## 2026-12-27 · Outside sales (DEC-109, DEC-110)
 
 | ID | State | Next |

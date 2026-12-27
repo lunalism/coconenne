@@ -197,3 +197,11 @@ Terms, privacy policy, refund policy and licence in Korean and English (`/terms`
 ## DEC-110 · 2026-12-27 · Implementation; one definition of “the real site”
 - `lib/site/environment.ts` separates the stage of a deployment from whether it is the real service. Vercel production is; any other host must declare it. An unknown host counts as a public test: read-only, no notifications, no drafts, never indexed.
 - Netlify is tested only (docs/NETLIFY.md). The seller details name the current host, or the name saved in Studio.
+## DEC-111 · 2026-12-27 · Owner decision; no members at all, Studio for the operator only
+- The production counts showed no member and no buyer apart from the operator and the test order, so the earlier-buyer screens of DEC-109 are off. The counts are repeated right before release; one member, order or refund stops it.
+- Closed addresses answer 404, not a redirect: there is nothing to send anyone to. The code, tables and migrations of the shop stay.
+- The test order and everything attached to it are never changed.
+## DEC-112 · 2026-12-27 · Owner instruction; existing Gumroad products are linked, never created or edited from here
+- A link is used only when language, cover, page count, month and price match the public page. Anything not found there is “to be confirmed”, not “unregistered”. Free workbooks stay direct downloads.
+## DEC-113 · 2026-12-27 · Implementation; a test deploy cannot reach the real database
+- `lib/site/database-guard.ts` refuses the real database by its address on every host except the real site, Vercel previews (behind a login, read-only) and a local computer. Any other database needs `COCONENNE_ISOLATED_DATABASE=confirmed`.
