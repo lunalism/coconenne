@@ -8,7 +8,7 @@ export type AboutCopy = {
   work: { title: string; items: readonly { name: string; text: string; href?: string }[] };
   build: { title: string; steps: readonly string[]; example: string; link: string };
   tools: { title: string; text: string; groups: readonly (readonly [string, string])[] };
-  beyond: { title: string; text: string; topics: readonly string[]; enoden: string };
+  beyond: { title: string; text: string; topics: readonly string[] };
   contact: { title: string; text: string; mail: readonly (readonly [string, string])[]; elsewhere: string };
 };
 
@@ -49,7 +49,7 @@ export const about: Record<'ko' | 'en' | 'ja', AboutCopy> = {
       example: 'Mellow도 여행에서 시작했습니다. 몇 초씩 담아 둔 장면을 하루가 끝날 때 하나로 이어 보고 싶었고, 그 생각이 2026년 12월 App Store에 올라갔습니다.', link: 'Mellow 이야기 보기'
     },
     tools: { title: '쓰는 도구', text: '지금 만드는 제품과 해 온 일에서 실제로 쓰는 것들입니다.', groups: [ [ 'IT', 'Microsoft 365, Azure, Entra ID, Intune, Jira' ], [ 'Apple', 'Swift, SwiftUI, Xcode, AVFoundation' ], [ 'Web', 'React, Next.js, TypeScript' ], [ 'Backend', 'Supabase, PostgreSQL' ], [ 'Infrastructure', 'Vercel, GitHub' ], [ 'AI', 'ChatGPT, Codex, Claude Code' ], [ 'Creative', 'FFmpeg, 폰트 제작 도구' ] ] },
-    beyond: { title: '일 밖의 Chris', text: '여행지에서 걷다가 멈춘 자리들입니다. 모두 직접 찍었습니다.', topics: [ '일본 여행', '사진과 영상', '일본어 공부', '음악과 재즈', '손글씨와 타이포그래피', '모터스포츠' ], enoden: '에노덴 창밖으로 보이는 풍경' },
+    beyond: { title: '일 밖의 Chris', text: '여행지에서 걷다가 멈춘 자리들입니다. 모두 직접 찍었습니다.', topics: [ '일본 여행', '사진과 영상', '일본어 공부', '음악과 재즈', '손글씨와 타이포그래피', '모터스포츠' ] },
     contact: { title: '이야기를 나누고 싶다면', text: '함께할 일이나 궁금한 점이 있으면 편하게 연락해 주세요.', mail: [ [ '업무 문의', '[업무 문의] ' ], [ '협업과 강연 문의', '[협업·강연 문의] ' ] ], elsewhere: '다른 곳에서' }
   },
   en: {
@@ -88,7 +88,7 @@ export const about: Record<'ko' | 'en' | 'ja', AboutCopy> = {
       example: 'Mellow began on a trip. I wanted to join the few seconds I had filmed here and there into one video at the end of the day. In December 2026, that idea reached the App Store.', link: 'Read the Mellow story'
     },
     tools: { title: 'Tools I use', text: 'From the products I’m making and the work I’ve done.', groups: [ [ 'IT', 'Microsoft 365, Azure, Entra ID, Intune, Jira' ], [ 'Apple', 'Swift, SwiftUI, Xcode, AVFoundation' ], [ 'Web', 'React, Next.js, TypeScript' ], [ 'Backend', 'Supabase, PostgreSQL' ], [ 'Infrastructure', 'Vercel, GitHub' ], [ 'AI', 'ChatGPT, Codex, Claude Code' ], [ 'Creative', 'FFmpeg, font design tools' ] ] },
-    beyond: { title: 'Outside work', text: 'Places where I stopped while walking. I took all of these myself.', topics: [ 'Traveling in Japan', 'Photos and video', 'Learning Japanese', 'Music and jazz', 'Handwriting and type', 'Motorsport' ], enoden: 'The view from a window of the Enoden railway' },
+    beyond: { title: 'Outside work', text: 'Places where I stopped while walking. I took all of these myself.', topics: [ 'Traveling in Japan', 'Photos and video', 'Learning Japanese', 'Music and jazz', 'Handwriting and type', 'Motorsport' ] },
     contact: { title: 'Say hello', text: 'If you have a project in mind or a question, please get in touch.', mail: [ [ 'Work inquiries', '[Work] ' ], [ 'Collaboration and talks', '[Collaboration] ' ] ], elsewhere: 'Elsewhere' }
   },
   ja: {
@@ -127,7 +127,7 @@ export const about: Record<'ko' | 'en' | 'ja', AboutCopy> = {
       example: 'Mellowも旅から始まりました。数秒ずつ撮った場面を、一日の終わりにひとつにつなげてみたい。その思いつきが、2026年12月にApp Storeに並びました。', link: 'Mellowの話を読む'
     },
     tools: { title: '使っている道具', text: 'いまの制作と、これまでの仕事で実際に使っているものです。', groups: [ [ 'IT', 'Microsoft 365, Azure, Entra ID, Intune, Jira' ], [ 'Apple', 'Swift, SwiftUI, Xcode, AVFoundation' ], [ 'Web', 'React, Next.js, TypeScript' ], [ 'Backend', 'Supabase, PostgreSQL' ], [ 'Infrastructure', 'Vercel, GitHub' ], [ 'AI', 'ChatGPT, Codex, Claude Code' ], [ 'Creative', 'FFmpeg、フォント制作ツール' ] ] },
-    beyond: { title: '仕事を離れたChris', text: '旅先で歩いていて、足を止めた場所です。どれも自分で撮りました。', topics: [ '日本の旅', '写真と動画', '日本語の勉強', '音楽とジャズ', '手書きとタイポグラフィ', 'モータースポーツ' ], enoden: '江ノ電の窓から見える風景' },
+    beyond: { title: '仕事を離れたChris', text: '旅先で歩いていて、足を止めた場所です。どれも自分で撮りました。', topics: [ '日本の旅', '写真と動画', '日本語の勉強', '音楽とジャズ', '手書きとタイポグラフィ', 'モータースポーツ' ] },
     contact: { title: 'お話ししませんか', text: 'ご一緒できそうなことや気になることがあれば、気軽にご連絡ください。', mail: [ [ 'お仕事のお問い合わせ', '[お仕事] ' ], [ 'コラボレーション・講演', '[コラボ・講演] ' ] ], elsewhere: 'ほかの場所' }
   }
 };

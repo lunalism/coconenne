@@ -19,8 +19,8 @@ export async function AboutPage({ locale }: { locale: Locale }) {
   const to = (href: string) => localePath(locale, href);
   const more = { ko: '보러 가기', en: 'Take a look', ja: '見に行く' }[locale];
   const album = [
-    { picture: pictures['kasukabe-day'], alt: { ko: '짱구와 같은 포즈로 기울어진 Chris', en: 'Chris matching Shin-chan’s pose', ja: 'しんちゃんと同じポーズをとるChris' }[locale], place: places.kasukabe },
-    { picture: pictures['kasukabe-friends'], alt: { ko: '카스카베에서 만난 짱구와 친구들', en: 'Shin-chan and friends in Kasukabe', ja: '春日部で会ったしんちゃんと仲間たち' }[locale], place: 'Kasukabe, Japan' },
+    { picture: pictures.kamakura, alt: photoAlt.kamakura, place: places.kamakura },
+    { picture: pictures.kasukabe, alt: photoAlt.kasukabe, place: places.kasukabe },
     { picture: pictures.tokyo, alt: photoAlt.tokyo, place: places.tokyo },
   ];
   return <>

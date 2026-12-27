@@ -584,6 +584,7 @@
   .album { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .album figure { padding: 8px 8px 0; }
   .album figure:nth-child(1) { grid-column: 1 / -1; }
+  .album figure:nth-child(1) img { aspect-ratio: 1; }
   .album figure:nth-child(2) { margin-top: 0; }
   .album figure:nth-child(n + 2) img { aspect-ratio: 4 / 5; }
   .album figcaption { font-size: 12px; }
@@ -605,7 +606,6 @@
 
 .circuit { margin: 28px 0 0; max-width: 380px; }
 .circuit img { width: 100%; aspect-ratio: 4/5; object-fit: cover; object-position: 50% 70%; }
-.album figure:first-child img { aspect-ratio: 3/2; }
 .process { margin-top: 36px; }
 .choices { display: flex; gap: 8px 24px; flex-wrap: wrap; }
 .choices button { color: var(--muted); min-height: 44px; border-bottom: 2px solid transparent; cursor: pointer; }

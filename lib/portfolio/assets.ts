@@ -31,34 +31,6 @@ const table = {
       "960": "/portfolio/circuit-960.01af45c7.webp"
     }
   },
-  "kasukabe-day": {
-    "width": 1164,
-    "height": 775,
-    "avif": {
-      "360": "/portfolio/kasukabe-day-360.8781a54c.avif",
-      "640": "/portfolio/kasukabe-day-640.84b55fd5.avif",
-      "960": "/portfolio/kasukabe-day-960.57be14a8.avif"
-    },
-    "webp": {
-      "360": "/portfolio/kasukabe-day-360.c261993f.webp",
-      "640": "/portfolio/kasukabe-day-640.5c60d273.webp",
-      "960": "/portfolio/kasukabe-day-960.4ad412f2.webp"
-    }
-  },
-  "kasukabe-friends": {
-    "width": 1132,
-    "height": 1698,
-    "avif": {
-      "360": "/portfolio/kasukabe-friends-360.329ad06f.avif",
-      "640": "/portfolio/kasukabe-friends-640.34718955.avif",
-      "960": "/portfolio/kasukabe-friends-960.0adc9b82.avif"
-    },
-    "webp": {
-      "360": "/portfolio/kasukabe-friends-360.7fee8a3e.webp",
-      "640": "/portfolio/kasukabe-friends-640.f9c511d5.webp",
-      "960": "/portfolio/kasukabe-friends-960.431e641c.webp"
-    }
-  },
   "kamakura": {
     "width": 1536,
     "height": 2048,
