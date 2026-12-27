@@ -275,4 +275,5 @@ test('PF-09: About: the journey opens one stop at a time from the keyboard; no r
     expect(html, path).not.toMatch(/journey-(540|poster)/);
   }
   expect((await page.request.get(`${app}/portfolio/journey-540.37682f14.mp4`)).status()).toBe(404);
+  for (const name of ['kasukabe-day-640.84b55fd5.avif', 'kasukabe-friends-640.f9c511d5.webp']) expect((await page.request.get(`${app}/portfolio/${name}`)).status()).toBe(404);
 });

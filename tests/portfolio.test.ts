@@ -89,6 +89,7 @@ test('PORT-06 copy: complete in every language, only the announced projects, no 
 test('PORT-07 the withdrawn film is gone: no file, no poster, no reference (DEC-093)', () => {
   assert.equal(completedFilm, null);
   assert.deepEqual(names.filter((name) => /^journey/.test(name)), []);
+  assert.deepEqual(names.filter((name) => /^kasukabe-(day|friends)/.test(name)), [], 'the two withdrawn About photographs (DEC-095)');
   assert.doesNotMatch(JSON.stringify(files), /journey|\.mp4/);
 });
 

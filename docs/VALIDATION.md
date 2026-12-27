@@ -12,6 +12,16 @@ Application build/tests/browser layout/transaction races/provider delivery/real 
 Local clone synchronization: blocked by session filesystem write permissions.
 Legal compliance not certified; final terms/current requirements to be verified at launch.
 
+## 2026-12-27 Scroll position, About photographs (DEC-095)
+Local production build; the Preview pages themselves are sign-in protected.
+- **Typecheck, build, unit:** pass, 286/286.
+- **Scroll:** 18 combinations (Chromium and WebKit; 1440, 390, 320 px; Korean, English, Japanese) plus #target, skip link, FAQ, tabs, preview viewer and diary colour. Home to the free workbook at 1440 px: 2477 to 2477 in production, 2477 to 0 here, back to 2477. The first frames after the change are at 0 too.
+  - While nine suites ran together, Chromium twice came to rest 11 and 54 px away after going back; 8 of 8 passed alone. The test accepts 60 px.
+- **Layout:** every element of 12 affected pages at 320, 390, 1024 and 1440 px is in the same place with and without the wrapper's box.
+- **Browser tests:** Chromium, every spec file (before the last CSS line; afterwards the portfolio, scroll and member/order tests again). WebKit: portfolio, images and scroll. PF-03 in Google Chrome failed once under load, then 4 of 4 alone.
+- **Files:** the two removed photographs answer 404; the remaining ones load.
+- **Not verified:** physical phones, a signed-in library in production.
+
 ## 2026-12-27 Preview corrections, four projects, About (session 64, DEC-091)
 Local production build before the commit; Preview results are in the release report.
 - **`git diff --check`, typecheck, production build:** pass. The repository has no lint script.

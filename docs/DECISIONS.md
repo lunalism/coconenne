@@ -119,3 +119,10 @@ New travel media, checked before use. Only material that passed the rights and p
 - **Photographs:** one new night street replaces the earlier Tokyo photograph (homepage, Mellow, About). Three others were left out: recognizable people, or places whose operators ask for prior permission.
 - **New finished film:** not published. It has no Tokyo Tower, but it shows the driver's desk, a readable number plate and a rickshaw puller whose consent is not recorded. It was not re-edited. `completedFilm` stays `null` (DEC-093).
 - Web files: silent H.264 SDR (360, 540, 720), AVIF and WebP, no metadata, loaded only when played.
+
+## DEC-095 · 2026-12-27 · Owner decisions, implementation choices
+Preview branch only; the owner approves the release separately.
+- **Covers:** the current workbook covers stay as they are. This is a design decision, not a confirmation of rights; that review is kept outside this repository.
+- **About photographs:** two photographs showing a third party's character are removed in every language and replaced with two travel photographs already on the site. The two motorsport photographs stay as a record of the owner's own past work, with no wording that suggests sponsorship or a current position. Their promotional use has not been confirmed with the employer.
+- **Finished Mellow film:** the owner keeps every scene. Its web version is prepared for local review only and is in neither this repository nor the Preview: the railway company's published policy asks for permission first. `completedFilm` stays `null` (DEC-093).
+- **Scroll position:** a link opens a page at the very top, back and forward return to the place that was left, a #target is honoured, controls inside a page do not move it. Next.js skips new content without a box, and the page text wrapper was `display: contents`; as a page's outermost element it is now a block. A short mark on `<html>` while the page is swapped (`components/navigation-progress.tsx`, `app/base.css`) covers scrolls shorter than the header. No `scrollTo`, no timers. A new page wrapper must have a box of its own.
