@@ -1479,3 +1479,4 @@ a.swatchOption:hover .swatchDot { box-shadow: 0 0 0 2px #fffefb, 0 0 0 3px #9aa4
 .offerPills { display: flex; flex-wrap: wrap; gap: 4px; }
 .offerUrl { overflow-wrap: anywhere; font-size: 0.8125rem; }
 @media (max-width: 900px) { .offerEditor { grid-template-columns: minmax(0, 1fr); } }
+.homeCards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 12px; }

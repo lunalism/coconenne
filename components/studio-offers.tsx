@@ -79,7 +79,7 @@ export function StudioHome({ base, offers, site, seller, policies }: { base: str
   ];
   return <div className={s.studioBody} data-studio-home>
     <section className={s.studioSection} aria-labelledby="home-now"><h2 id="home-now" className={s.sectionTitle}>운영 현황</h2>
-      <div className={s.fieldRow}>{cards.map((card) => <article key={card.title} className={s.card} data-home-card={card.title}><h3 className={s.sectionTitle}><Link href={card.href}>{card.title}</Link></h3><p><Pill tone={card.tone}>{card.value}</Pill></p><p className={s.cellNote}>{card.detail}</p></article>)}</div></section>
+      <div className={s.homeCards}>{cards.map((card) => <article key={card.title} className={s.card} data-home-card={card.title}><h3 className={s.sectionTitle}><Link href={card.href}>{card.title}</Link></h3><p><Pill tone={card.tone}>{card.value}</Pill></p><p className={s.cellNote}>{card.detail}</p></article>)}</div></section>
     {site.ok && site.data.earlier.orders > 0 && <section className={s.studioSection} aria-labelledby="home-earlier"><h2 id="home-earlier" className={s.sectionTitle}>기존 구매</h2>
       <p>구매자 {site.data.earlier.buyers}명 · 결제 완료 {site.data.earlier.paid}건 · 입금 대기 {site.data.earlier.unpaid}건 · 환불 처리 중 {site.data.earlier.refunding}건 <Link href={`${base}/orders`}>주문 보기</Link></p></section>}
     <section className={s.studioSection} aria-labelledby="home-recent"><h2 id="home-recent" className={s.sectionTitle}>최근 수정</h2>
