@@ -55,4 +55,4 @@ netlify deploy --context branch-deploy --alias staging
 - Pages are made by a function in Ohio while the database is in Seoul. Stored pages (DEC-117) hide that from most visitors: set `COCONENNE_PAGE_CACHE=on` in the production context too.
 
 ## The first visit after a deploy
-Measured on the private test deploy: the first page after a deploy took 6.0 s (the function starts), the other 29 pages about 0.6 s, every second visit about 0.1 s. A new deploy empties the stored pages. Right after a deploy run `node scripts/warm.mjs https://<site>`; it opens every page of the sitemap once, so visitors meet stored pages.
+While indexing is off there is no sitemap; `scripts/warm.mjs` then follows the site's own links. Measured on the private test deploy: the first page after a deploy took 6.0 s (the function starts), the other 29 pages about 0.6 s, every second visit about 0.1 s. A new deploy empties the stored pages. Right after a deploy run `node scripts/warm.mjs https://<site>`; it opens every page of the sitemap once, so visitors meet stored pages.
