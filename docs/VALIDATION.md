@@ -12,6 +12,18 @@ Application build/tests/browser layout/transaction races/provider delivery/real 
 Local clone synchronization: blocked by session filesystem write permissions.
 Legal compliance not certified; final terms/current requirements to be verified at launch.
 
+## 2026-12-28 Stored pages and managed content (DEC-117 to DEC-120)
+At `45a20e3`. Local runs: Node 26.15, PostgreSQL 17.12, Playwright's Chromium and WebKit, synthetic data. “Real host” is the private Netlify test deploy with the Supabase test project; production was not touched.
+- Typecheck and build pass. Unit and database tests 406/406. PostgreSQL with simultaneous requests 48/48. Real GoTrue and PostgREST 35/35. Chromium 153 passed and WebKit 153 passed, 2 skipped in each (they need the owner’s files), none failed.
+- **Speed on the real host**, from Korea, medians, seven new browsers per page and device: page stored at the near server 87 ms (n = 76), stored centrally 360 ms (n = 198), made anew about 0.9 s (n = 6), before this work 916 ms (n = 140), Vercel production 202 ms. The aim of 300 ms is met only by the first kind. Largest picture 0.6 to 1.2 s, layout shift at most 0.001. First visits after a deploy took up to 7.8 s. Studio is never stored and opens in 1.7 to 2.2 s. Speeds were measured at `46fea24`; later changes are one style rule, a test and docs.
+- With pages kept for 1 to 10 minutes, a first visit after that time took 2 to 4 s. Kept for a day, ten pages answered in 0.09 to 0.53 s fourteen minutes later. A full day was not watched.
+- Database questions per visit, counted in front of the test database: 5 to 6 before, 0 for a stored page, at most 11 when one is made.
+- **Content on the real host:** drafts, preview, publish, restore, projects, product texts, offers, pictures, a 12 MB video, policies and a failed refresh. A change was visible after 2.6 to 4.7 s, a stopped sale about 1 s after saving, a hidden picture after 3.1 s. A planned publication appeared by itself on an open page 3.0 to 6.2 s after its time.
+- **Sign-in on the real host:** the owner signed in; a wrong code was refused (422). The session renewed itself after an hour at the same level. After signing out, Studio refused the old cookies too. Sign-up is refused.
+- **Design:** 26 full-page pictures against the version before. Home is pixel for pixel the same; 22 differ by at most 0.004%. The four workbook lists are 2 to 4 px longer at 1× density (0.5 px per cover) and 0 to 1 px at 2× and 3×: covers had followed the rounding of whichever file was loaded, and now have one shape.
+- No sideways scroll at 13 widths from 320 to 1920 px on 12 public and 9 Studio pages.
+- **Not verified:** a physical iPhone; real monthly usage; production.
+
 ## 2026-12-27 Account closure, refund deadlines, seller profile, retention (DEC-101 to DEC-104)
 At `e67a849`; local, synthetic data only. Node 26.15, PostgreSQL 17, Playwright's Chromium and WebKit. Nothing ran against production.
 - Typecheck and build pass. Unit and database tests 325/325. PostgreSQL 41/41: closure against orders, deposit notices, payment confirmation, downloads and refunds (P1–P4), no deadlock.
