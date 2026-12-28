@@ -10,7 +10,6 @@ import { saleItems, type SaleItem, type SaleRow } from '@/lib/commerce/readiness
 import { staticCatalogue } from '@/lib/commerce/static-catalogue';
 import { mark, str } from '@/lib/content/content';
 import { hiddenProducts, productTexts } from '@/lib/content/server';
-import { defaultLocale } from '@/lib/i18n/config';
 import { currentLocale } from '@/lib/i18n/server';
 import { salesMode, switchedOn } from '@/lib/site/switches';
 import type { CheckoutAccount } from '@/lib/commerce/types';
@@ -55,12 +54,9 @@ export const saleState = cache(async (): Promise<SaleState> => {
   return { known: true, items, prices, outside: new Map() };
 });
 
-/** A server action has no page language (lib/i18n/server.ts); the names in an order are Korean. */
-const textLocale = () => currentLocale().catch(() => defaultLocale);
-
 /** The products as Studio describes them: titles, introductions and order changed there, and without what is hidden there. */
 async function withTexts(items: Map<string, SaleItem>): Promise<Map<string, SaleItem>> {
-  const [hidden, texts] = await Promise.all([hiddenProducts(), productTexts(await textLocale())]);
+  const [hidden, texts] = await Promise.all([hiddenProducts(), productTexts(await currentLocale())]);
   return new Map([...items].filter(([slug]) => !hidden.has(slug)).map(([slug, item]) => {
     const own = texts.get(slug);
     return [slug, own ? { ...item, title: str(own.title) || item.title, description: str(own.summary) || item.description, sortOrder: typeof own.sort === 'number' ? own.sort : item.sortOrder } : item];
@@ -86,7 +82,7 @@ export const freeWorkbookUrl = () => (switchedOn('free_downloads') ? freeWorkboo
 
 /** stored: null when the database has no list of offers (none configured, or before migration 24). */
 async function external(items: Map<string, SaleItem>, stored: ReadonlyMap<string, Offer[]> | null): Promise<SaleState> {
-  const locale = await textLocale();
+  const locale = await currentLocale();
   const offers = switchedOn('external_links') ? registeredFor(stored, items) : new Map<string, Offer[]>();
   const hidden = await hiddenProducts();
   const outside = new Map([...new Set([...items.keys(), ...offers.keys()])].filter((slug) => !hidden.has(slug)).map((slug) => {

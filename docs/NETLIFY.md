@@ -42,8 +42,14 @@ netlify deploy --context branch-deploy --alias staging
 - Not checked there: sign-in, Studio, policies from the database, 내 서재 (no database is connected on purpose).
 - The badge: fixed at the lower right, 202 × 64 px, on every page of a public Free deploy; nobody can hide it on Free.
 
+## Stored pages (2026-12-28)
+- `COCONENNE_PAGE_CACHE=on` in the deploy context. `cache-status` tells what happened: `"Netlify Edge"; hit` means no function ran.
+- A new deploy starts with nothing stored. The first visit to a page takes seconds; the next ones do not.
+- Studio → 설정 → 사이트 운영 → “방문자 화면 새로 고치기” expires every stored page.
+- The preview address of one deploy does not share stored pages with another.
+
 ## Making it the real site (not done; needs the owner's approval)
 - Production context only: `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `COCONENNE_SITE_URL`, `COCONENNE_SERVICE=production`, `COCONENNE_FREE_WORKBOOK_URL`, `COCONENNE_KOREAN_FREE_URL`, `COCONENNE_KOREAN_FREE_PAGES_URL`, `COCONENNE_PUBLIC_LOCALES`. Enter values in Netlify's own screen.
 - A deploy preview that receives the real database's address refuses it (`lib/site/database-guard.ts`) and runs without a database.
 - The domain stays the same, so the redirect addresses in Supabase and Google do not change.
-- Pages are made by a function in Ohio while the database is in Seoul. Keeping finished pages in Netlify's cache for a short time would help visitors; it can't be measured on a private deploy and is not built.
+- Pages are made by a function in Ohio while the database is in Seoul. Stored pages (DEC-117) hide that from most visitors: set `COCONENNE_PAGE_CACHE=on` in the production context too.

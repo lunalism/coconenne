@@ -212,3 +212,18 @@ Terms, privacy policy, refund policy and licence in Korean and English (`/terms`
 - A published version is never changed. “이 글로 새 초안 만들기” copies an earlier one into a new draft, which is published as the next version. It is refused while another draft or a scheduled version exists.
 ## DEC-116 · 2026-12-28 · Implementation; which product texts Studio changes
 - The reviewed texts of the built-in workbooks and diary series stay in the code; the approved pages do not change. The edit form says so. Texts of other products registered in Studio are shown as saved.
+## DEC-117 · 2026-12-28 · Implementation; public pages are stored once for every visitor
+- `proxy.ts` sends a public address to `app/site-cache/[edition]`, which reads no cookie. Studio, sign-in, the callback, APIs, actions, search terms and an operator's preview keep the per-request tree. The address `site-cache` itself is not open.
+- Each page carries the names of what it was made from (`lib/cache/tags.ts`). A change in Studio expires those names only. Ages (60 to 600 s) are the second line, not the way a change arrives.
+- `COCONENNE_PAGE_CACHE=on` switches it on; without it every page is made per request, as before.
+- A page that is being made while something changes could keep the old text. Studio therefore expires the same names again four seconds later (`settleChange`).
+- A page that cannot be stored without the database is not stored as an empty page: the visitor gets the per-request page.
+## DEC-118 · 2026-12-28 · Implementation; Studio manages texts, projects and pictures, not the design (migration 25)
+- The approved texts stay in the code as the starting point and the fallback. Studio stores only what differs, so an empty database shows the approved pages. Layout, colours, type, spacing, animation and the built-in Mellow scenes stay in the code.
+- Draft, preview, publish, plan, hide, history. A published version is never changed; an earlier one comes back as a new draft. Two windows cannot overwrite each other.
+- Korean and English are written separately. A Korean change marks English “번역 검토 필요”; nothing is translated automatically and Japanese stays closed.
+- A new project starts hidden, and hidden means absent: lists, its own address, the sitemap, the public database function.
+## DEC-119 · 2026-12-28 · Implementation; uploaded pictures and videos
+- Checked by their content, made again without camera data, kept in a private bucket. `/api/media` hands a file to visitors only while a published text uses it.
+## DEC-120 · 2026-12-28 · Implementation; credentials and output
+- Anything that prints headers, cookies, redirects, environment values or a host's output goes through `scripts/mask-secrets.mjs`. Check for presence and length, not the value. An address is printed without its query.

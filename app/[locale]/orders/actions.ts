@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { notFound, redirect } from 'next/navigation';
 import { requireCustomer } from '@/lib/auth/session';
-import { saleState } from '@/lib/commerce/sale';
+import { orderSale } from '@/lib/commerce/order-sale';
 import { errorCode } from '@/lib/commerce/errors';
 import { CUSTOMER_NOTE_MAX, refundText } from '@/lib/commerce/refunds';
 import { isUuid } from '@/lib/commerce/labels';
@@ -32,14 +32,14 @@ export async function placeOrder(slug: string, form: FormData) {
  */
 export async function placeCheckoutOrder(slug: string, form: FormData) {
   if (!validSlug(slug) || isIssueSlug(slug)) redirect('/diaries');
-  const item = (await saleState()).items.get(slug);
+  const item = (await orderSale()).items.get(slug);
   if (item && item.category !== 'diary') redirect(productPath(slug));
   await submitOrder(slug, checkoutPath(slug), form);
 }
 
 async function submitOrder(slug: string, target: string, form: FormData) {
   if (!switchedOn('bank_transfer')) redirect(`${productPath(slug)}?error=CN_ORDERS_CLOSED`);
-  const sale = await saleState();
+  const sale = await orderSale();
   if (!sale.known || !sale.prices.has(slug)) redirect(`${target}?error=CN_PRODUCT_UNAVAILABLE`);
   const { supabase } = await requireCustomer(target);
   const consent = form.get('consentDocument');

@@ -48,3 +48,10 @@ test('CACHE-05: nothing in the stored tree reads a cookie, a header or a session
     if (/page\.tsx$/.test(name) && name !== '[edition]/missing/page.tsx') assert.match(text, /openEdition\(\)/, name);
   }
 });
+
+test('CACHE-ACTION: no server action reaches code that asks which page it is on (Next.js ends such an action, caught or not)', () => {
+  const files = readdirSync(join(root, 'app'), { recursive: true, encoding: 'utf8' }).map((name) => join('app', name)).filter((name) => name.endsWith('actions.ts'));
+  assert.ok(files.length > 5);
+  const pageOnly = /\b(saleState|offersMark|currentLocale|currentMessages|currentAvailability|openEdition|isStoredRender|perRequest|publicRead|hiddenProducts|productTexts|homeCopy|contentMark)\s*\(/;
+  for (const name of files) assert.doesNotMatch(readFileSync(join(root, name), 'utf8').replace(/^import.*$/gm, ''), pageOnly, name);
+});

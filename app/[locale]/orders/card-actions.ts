@@ -6,7 +6,7 @@ import { getSession, requireCustomer } from '@/lib/auth/session';
 import { errorCode } from '@/lib/commerce/errors';
 import { isUuid } from '@/lib/commerce/labels';
 import { checkoutPath, isIssueSlug, productPath, validSlug, wonAmount } from '@/lib/commerce/readiness';
-import { saleState } from '@/lib/commerce/sale';
+import { orderSale } from '@/lib/commerce/order-sale';
 import { cancelTransaction, createTransaction, payments, reconcile } from '@/lib/payments/provider';
 import type { CardState } from '@/lib/payments/state';
 import { switchedOn } from '@/lib/site/switches';
@@ -19,7 +19,7 @@ import { createServiceClient } from '@/lib/supabase/service';
 export async function placeCardOrder(slug: string, form: FormData) {
   if (!validSlug(slug)) redirect('/books');
   if (!switchedOn('card_checkout')) redirect(`${productPath(slug)}?error=CN_ORDERS_CLOSED`);
-  const item = (await saleState()).items.get(slug);
+  const item = (await orderSale()).items.get(slug);
   const target = item?.category === 'diary' && !isIssueSlug(slug) ? checkoutPath(slug) : productPath(slug);
   const { supabase } = await requireCustomer(target);
   const state = payments();
