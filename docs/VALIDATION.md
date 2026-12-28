@@ -995,3 +995,12 @@ Same machines and synthetic data as before; production was only opened as a visi
 - **Move of the database:** rehearsed on PostgreSQL 17 at production's stage with synthetic rows: 11 migrations in 0.3 s, accounts, orders, products and operators unchanged, same schema as a new database (1,130 items), all 57 calls of today's production code still answered.
 - **First visit after a deploy:** 6.0 s for the very first page, median 0.6 s for the next 29, 0.1 s from the second visit. `scripts/warm.mjs` opens them beforehand.
 - **Not checked:** a physical iPhone, a native reader, a real purchase, a restore into a new hosted project, a real domain change.
+
+## 2026-12-28 Final preparation for the move (DEC-128 to DEC-131)
+Synthetic data on one computer unless stated otherwise; production was only opened as a visitor.
+- Typecheck and build pass. Unit and database tests 434/434. Real GoTrue and PostgREST 37/37, with a spare authenticator added by a virtual operator and the twelve policies approved, refused after a change, published and brought back.
+- **Simultaneous requests** (`tests/postgres/release-spare.mjs`): 8 rounds of 8 publications and 4 approvals at once, more than 2,000 readings meanwhile: never texts of two sets, no deadlock. 24 requests for a spare window: one window.
+- Chromium 162 and WebKit 162 passed, 2 skipped in each (they need the owner's files). One Chromium test failed first: an error sentence had been made vaguer; the sentence was restored and the test passed.
+- **Move of the database:** 13 migrations, 21/21 checks, among them a file that fails half way, continuing after it, an account that appears during the move, and putting back one lost row without touching what was made after the move.
+- **Addresses:** 152 compared with the live site. All 102 that open today still open; `/login` and `/library` close on purpose.
+- **Not checked:** the backup of production and its restore, a physical iPhone, a native reader, a real domain change, legal sufficiency.

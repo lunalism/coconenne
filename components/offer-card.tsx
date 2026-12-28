@@ -25,6 +25,7 @@ export function OfferCard({ view, locale, unknown = false, sets = [] }: { view: 
     <p data-offer-note>{text(t.note(name))}</p>
     {choose.map((offer) => <p key={offer.url} data-offer-choose>{text(t.choose(offer.option!))}</p>)}
     <p className={s.meta}>{first.priceMinor !== null && <>{text(first.priceMode === 'exact' ? t.exact : t.price)} </>}{first.url!.includes('?variant=') && text(t.option)}</p>
+    <p className={s.meta} data-offer-refund>{text(t.refund)}</p>
     {titles.length > 0 && <p className={s.meta} data-offer-titles>{text(t.called(titles.join(' / ')))}</p>}
     {sets.length > 0 && <div className={s.offerSets} data-offer-sets><h3>{t.sets}</h3><ul>{sets.map(({ key, offer }) => <li key={key}>
       <a href={offer.url!} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer" data-offer={key}>{t[key]}<span aria-hidden>&nbsp;↗</span><span className={s.visuallyHidden}>{` (${t.tab})`}</span></a>

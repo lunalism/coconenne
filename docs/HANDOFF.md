@@ -1,4 +1,12 @@
 # Handoff
+## 2026-12-28 · Final preparation for the move (DEC-128 to DEC-131) — not released
+
+Branch `feature/final-production-readiness` = `feature/production-readiness` + migrations 28 and 29 + new policy texts. Not merged, nothing in production changed.
+- **Migrations 28 and 29** only add tables and functions, and replace `studio_mfa_register` and `studio_access`. Order for production: 18, 22, 16, 19, 20, 21, 23, 24, 25, 26, 27, 28, 29.
+- **Studio:** a spare authenticator (설정 → 보안) and the twelve policies at once (정책 관리). See ADMIN.
+- **Policy texts** name only the companies used after the move, so publish them with the move and not before.
+- **Prepared, not shown:** `/ja/legal` and the link to the commission's business page.
+- **Next:** the owner's backup of production, the open legal questions, then the move with its own approval.
 ## 2026-12-28 · Ready to rehearse the move (DEC-125 to DEC-127) — not released
 
 Branch `feature/production-readiness` = `feature/japanese-gumroad-integration` + English diary previews + migration 27. Not merged, nothing in production changed.

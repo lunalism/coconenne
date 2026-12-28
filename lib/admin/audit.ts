@@ -68,6 +68,10 @@ const labels: Record<string, string> = {
   policy_scheduled: '정책 공개 예약',
   policy_schedule_cancelled: '정책 공개 예약 취소',
   policy_published: '정책 공개',
+  policy_release_approved: '정책 12종 승인',
+  policy_release_withdrawn: '정책 12종 승인 취소',
+  policy_release_published: '정책 12종 동시 공개',
+  policy_release_restored: '정책 12종 이전 공개본으로 복원',
   card_payment_completed: '카드 결제 완료',
   card_refund_sent: '카드 환불 요청 보냄',
   card_partial_refund_sent: '카드 부분 환불 요청 보냄',
@@ -93,6 +97,10 @@ const labels: Record<string, string> = {
   studio_mfa_replacement_completed: '인증 앱 교체 완료',
   studio_mfa_replacement_cancelled: '인증 앱 교체 취소',
   studio_mfa_replacement_expired: '인증 앱 교체 만료',
+  studio_mfa_spare_started: '예비 인증 앱 추가 시작',
+  studio_mfa_spare_completed: '예비 인증 앱 추가 완료',
+  studio_mfa_spare_cancelled: '예비 인증 앱 추가 취소',
+  studio_mfa_spare_expired: '예비 인증 앱 추가 기간 만료',
   studio_unregistered_aal2: '앱 밖에서 올린 인증 세션 거부',
 };
 

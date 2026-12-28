@@ -104,6 +104,7 @@ const copy = {
     free: '무료', edition: { ko: '한국어판 구매하기', en: '영어판 구매하기', ja: '일본어판 구매하기' }, languages: { ko: '한국어판', en: '영어판', ja: '일본어판' }, inside: { ko: '한국어판은 PDF 안의 글이 한국어입니다.', en: '영어판은 PDF 안의 글이 영어입니다.', ja: '' }, noJapanese: '',
     colours: '한 번 구매하면 다섯 가지 색상을 모두 받을 수 있어요.', called: (list: string) => `판매처의 상품 이름: ${list}`, choose: (option: string) => `상품 페이지에서 ‘${option}’ 옵션을 골라 주세요.`,
     sets: '여러 달을 한 번에', half: '1~6월호 (6권)', full: '1~12월호 전체 (12권)', sample: '1월 무료 샘플 받아보기', sampleNote: (name: string) => `2027년 1월 한 달분, 35쪽, 오트밀 색상입니다. ${name} 페이지에서 무료로 받을 수 있어요.`,
+    refund: '디지털 상품의 특성상 제공이 시작된 이후에는 관련 법령이 허용하는 범위에서 단순 변심에 따른 환불이 제한됩니다. 구매 전 미리보기와 상품 구성을 확인해 주세요.',
     soonText: '아직 살 수 있는 곳이 없습니다. 판매를 시작하면 이 자리에 구매 버튼이 나타납니다.', stoppedText: '지금은 판매하지 않습니다. 이미 구매한 파일은 구매한 곳에서 계속 받을 수 있습니다.' },
   en: { buy: (name: string) => `Buy on ${name}`, from: (p: string) => `From ${p}`, about: (p: string) => `About ${p}`, at: (name: string) => `See the price on ${name}`, soon: 'Coming soon', stopped: 'No longer on sale', onSale: (name: string) => `On sale on ${name}`,
     note: (name: string) => `Payment and file delivery are handled by ${name}.`, tab: 'opens in a new tab',
@@ -111,6 +112,7 @@ const copy = {
     free: 'Free', edition: { ko: 'Buy the Korean edition', en: 'Buy the English edition', ja: 'Buy the Japanese edition' }, languages: { ko: 'Korean edition', en: 'English edition', ja: 'Japanese edition' }, inside: { ko: 'In the Korean edition, the text inside the PDF is Korean.', en: 'In the English edition, the text inside the PDF is English.', ja: '' }, noJapanese: '',
     colours: 'All five colors are included with your purchase.', called: (list: string) => `Name on the store: ${list}`, choose: (option: string) => `Please choose “${option}” on the product page.`,
     sets: 'Several months at once', half: 'January to June (6 volumes)', full: 'January to December (12 volumes)', sample: 'Try January for free', sampleNote: (name: string) => `One month, January 2027: 35 pages in Oatmeal. Free from its page on ${name}.`,
+    refund: 'Because this is a digital product, refunds for a change of mind are limited, to the extent the law allows, once delivery has begun. Please check the preview and what’s included before you buy.',
     soonText: 'There is nowhere to buy this yet. The link will appear here once it goes on sale.', stoppedText: 'This is not being sold at the moment. If you already bought it, you can still download it where you bought it.' },
   ja: { buy: (name: string) => `${name}で購入する`, from: (p: string) => `${p}から`, about: (p: string) => `約${p}`, at: (name: string) => `価格は${name}で確認`, soon: '販売準備中', stopped: '販売停止', onSale: (name: string) => `${name}で販売中`,
     note: (name: string) => `お支払いとファイルのダウンロードは${name}で行われます。`, tab: '新しいタブで開きます',
@@ -118,6 +120,7 @@ const copy = {
     free: '無料', edition: { ko: '韓国語版を購入する', en: '英語版を購入する', ja: '日本語版を購入する' }, languages: { ko: '韓国語版', en: '英語版', ja: '日本語版' }, inside: { ko: '韓国語版は、PDFの中の文章が韓国語です。', en: '英語版は、PDFの中の文章が英語です。', ja: '' }, noJapanese: '日本語版はまだありません。',
     colours: 'ご購入いただくと、全5色のPDFをダウンロードできます。', called: (list: string) => `販売サイトでの商品名：${list}`, choose: (option: string) => `商品ページで「${option}」をお選びください。`,
     sets: 'まとめて購入する', half: '1〜6月号（6冊）', full: '1〜12月号（全12冊）', sample: '1月分の無料サンプルを見る', sampleNote: (name: string) => `2027年1月の1か月分、35ページ、カラーはオートミールです。${name}のページから無料で受け取れます。`,
+    refund: 'デジタル商品の性質上、提供が始まった後は、関係する法令が認める範囲で、お客様のご都合による返金が制限されます。ご購入の前に、プレビューと商品の内容をご確認ください。',
     soonText: 'まだ購入できる場所がありません。販売が始まると、ここに購入ボタンが表示されます。', stoppedText: '現在は販売していません。すでにご購入いただいたファイルは、購入した販売サイトから引き続きダウンロードできます。' },
 } as const;
 export const offerCopy = (locale: Locale) => copy[locale];

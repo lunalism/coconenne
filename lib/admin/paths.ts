@@ -48,6 +48,7 @@ export const studioCategoriesPath = `${studioSettingsPath}/categories`;
 export const studioSellerPath = `${studioSettingsPath}/seller`;
 export const studioNoticesPath = `${studioSettingsPath}/notices`;
 export const studioPoliciesPath = `${studioSettingsPath}/policies`;
+export const studioPolicyReleasePath = `${studioPoliciesPath}/release`;
 export const studioPolicyPath = (id: string) => `${studioPoliciesPath}/${id}`;
 export const studioPaymentsSettingsPath = `${studioSettingsPath}/payments`;
 export const studioLanguagesPath = `${studioSettingsPath}/languages`;
@@ -106,7 +107,7 @@ export function safeStudioPath(value: unknown): string {
   if (typeof value !== 'string') return studioBase;
   if (value === studioSecurityPath || value === studioPaymentAccountsPath || value === studioCategoriesPath || value === studioSellerPath || value === studioNoticesPath
     || value === studioLanguagesPath || value === studioHolidaysPath || value === studioPrivacyPath || value === studioReadinessPath
-    || value === studioPoliciesPath || value === studioSitePath || value === studioPaymentsSettingsPath) return value;
+    || value === studioPoliciesPath || value === studioPolicyReleasePath || value === studioSitePath || value === studioPaymentsSettingsPath) return value;
   // One policy version (lower-case UUID only), so a new login returns to the text being written.
   if (/^\/studio\/settings\/policies\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value)) return value;
   const text = /^\/studio\/(?:projects|texts\/(?:series|edition|colour|product))\/([^/]+)$/.exec(value);

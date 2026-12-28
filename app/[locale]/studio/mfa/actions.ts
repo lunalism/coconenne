@@ -2,7 +2,7 @@
 
 import { forbidden, redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
-import { safeStudioPath, studioBase, studioMfaPath } from '@/lib/admin/paths';
+import { safeStudioPath, studioBase, studioMfaPath, studioSecurityPath } from '@/lib/admin/paths';
 import { requireCustomer, studioAccess } from '@/lib/auth/session';
 import { seoul } from '@/lib/catalog';
 import { errorCode, errorMessage } from '@/lib/commerce/errors';
@@ -24,8 +24,8 @@ export async function startEnrollment(_previous: EnrollState, form: FormData): P
   const { supabase } = await requireCustomer(studioMfaPath);
   const access = await studioAccess(supabase);
   if (!access.granted) forbidden();
-  // The owner-set window, or this session's single-use replacement authorization (migration 6).
-  if (!access.enroll_open && !access.replacement?.can_enroll) return { error: errorMessage('CN_ENROLL_CLOSED') };
+  // The owner-set window, or this session's single-use authorization to replace (migration 6) or to add a spare (migration 28).
+  if (!access.enroll_open && !access.replacement?.can_enroll && !access.spare?.can_enroll) return { error: errorMessage('CN_ENROLL_CLOSED') };
   if ((access.approved_factors?.length ?? 0) >= 2) return { error: errorMessage('CN_MFA_FACTOR_LIMIT') };
   // The operator's own name for this authenticator, stored by Supabase as the factor's friendly_name.
   const label = cleanLabel(form.get('label'));
@@ -71,7 +71,7 @@ export async function verifyCode(_previous: VerifyState, form: FormData): Promis
   const { supabase, viewer } = await requireCustomer(studioMfaPath);
   const access = await studioAccess(supabase);
   if (!access.granted) forbidden();
-  if (enrolling ? !(access.enroll_open || access.replacement?.can_enroll) : !(access.approved_factors ?? []).includes(factorId)) {
+  if (enrolling ? !(access.enroll_open || access.replacement?.can_enroll || access.spare?.can_enroll) : !(access.approved_factors ?? []).includes(factorId)) {
     return { error: enrolling ? errorMessage('CN_ENROLL_CLOSED') : '확인할 수 없는 인증 앱입니다.' };
   }
   // The session id does not change when Supabase raises the session to aal2.
@@ -92,7 +92,14 @@ export async function verifyCode(_previous: VerifyState, form: FormData): Promis
     return { error: `코드가 맞지 않거나 만료되었습니다.${attempt.remaining !== undefined ? ` 남은 시도 ${attempt.remaining}회.` : ''}` };
   }
   const { error: registerError } = await service.rpc('studio_mfa_register', { p_user: viewer.id, p_session: sessionId, p_factor: factorId });
-  if (registerError) return { error: failed(registerError) };
+  if (registerError) {
+    // The window closed between the page and the code: do not leave an authenticator behind that Studio never approved.
+    if (enrolling) {
+      const { data: now, error: unread } = await supabase.rpc('studio_access');
+      if (!unread && now && !((now as { approved_factors?: string[] }).approved_factors ?? []).includes(factorId)) await supabase.auth.mfa.unenroll({ factorId });
+    }
+    return { error: failed(registerError) };
+  }
   revalidatePath(studioBase, 'layout');
-  redirect(next);
+  redirect(enrolling && access.spare?.can_enroll ? `${studioSecurityPath}?spare=added` : next);
 }

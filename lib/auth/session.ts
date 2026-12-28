@@ -59,6 +59,8 @@ export type StudioAccess = {
     id: string; stage: 'verified' | 'revoked' | 'removed'; retained: string; target: string; expires_at: string;
     this_session: boolean; can_enroll: boolean;
   } | null;
+  /** This operator's open window for one spare authenticator (migration 28), bound to one session. */
+  spare?: { id: string; verified: string; expires_at: string; this_session: boolean; can_enroll: boolean } | null;
   locked_until?: string | null;
 };
 

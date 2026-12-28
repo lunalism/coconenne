@@ -1,7 +1,7 @@
 import { forbidden, redirect } from 'next/navigation';
 import { StudioMfa } from '@/components/studio-mfa';
 import { SignOut } from '@/components/sign-out';
-import { safeStudioPath, studioMfaPath } from '@/lib/admin/paths';
+import { safeStudioPath, studioMfaPath, studioSecurityPath } from '@/lib/admin/paths';
 import { requireCustomer, studioAccess } from '@/lib/auth/session';
 import { seoul } from '@/lib/catalog';
 import s from '@/app/site.module.css';
@@ -23,7 +23,9 @@ export default async function StudioMfaPage({ searchParams }: { searchParams: Pr
   const approvedIds = access.approved_factors ?? [];
   // Enrolment: the owner-set window, or this session's single-use replacement authorization (migration 6).
   const replacing = !!access.replacement?.can_enroll;
-  const canEnroll = (!!access.enroll_open || replacing) && approvedIds.length < 2;
+  // …or its window for one spare, opened in Studio → 설정 → 보안 (migration 28).
+  const spare = !!access.spare?.can_enroll;
+  const canEnroll = (!!access.enroll_open || replacing || spare) && approvedIds.length < 2;
   const adding = query.add === '1' && access.admin === true && canEnroll;
   if (access.admin && !adding) redirect(next);
 
@@ -41,8 +43,8 @@ export default async function StudioMfaPage({ searchParams }: { searchParams: Pr
         등록된 인증 앱이 없고 등록 기간도 열려 있지 않습니다. 운영 설정(docs/ADMIN.md의 “Studio MFA”)에 따라 등록 기간을 연 뒤 다시 오세요.
       </p>}
       {(mode === 'enroll' || mode === 'challenge') && <StudioMfa mode={mode} factors={approved} next={next} adding={adding}
-        enrollUntil={replacing && access.replacement ? seoul(access.replacement.expires_at) : access.enroll_until ? seoul(access.enroll_until) : null}
-        replacing={replacing} />}
+        enrollUntil={replacing && access.replacement ? seoul(access.replacement.expires_at) : spare && access.spare ? seoul(access.spare.expires_at) : access.enroll_until ? seoul(access.enroll_until) : null}
+        replacing={replacing} back={adding && spare ? studioSecurityPath : undefined} />}
       {!!access.unapproved_factors && <p className={s.loginError} role="alert">
         승인하지 않은 인증 요소가 {access.unapproved_factors}개 있습니다. 직접 등록하지 않았다면 운영 설정에서 제거하세요. 해당 요소로는 운영 화면에 들어올 수 없습니다.
       </p>}

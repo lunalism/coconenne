@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { cleanLabel } from '@/lib/admin/labels';
-import { productsReturnUrl, studioBase, studioOrderPath, studioPath, studioPaymentAccountsPath, studioNoticesPath, studioSecurityPath, studioSellerPath, studioLanguagesPath, studioHolidaysPath, studioPrivacyPath, studioReadinessPath } from '@/lib/admin/paths';
+import { productsReturnUrl, studioBase, studioOrderPath, studioPath, studioPaymentAccountsPath, studioNoticesPath, studioMfaPath, studioSecurityPath, studioSellerPath, studioLanguagesPath, studioHolidaysPath, studioPrivacyPath, studioReadinessPath } from '@/lib/admin/paths';
 import { languageChangeRequest, languageErrorCode, type LanguageChangeState } from '@/lib/admin/languages';
 import { finishClosure } from '@/lib/account/closure-server';
 import { isReadinessKey, readinessStates } from '@/lib/admin/readiness';
@@ -227,6 +227,60 @@ async function advanceReplacement(supabase: Awaited<ReturnType<typeof requireAdm
   return null;
 }
 
+/**
+ * A fresh code from an approved authenticator, in this session: counted first (studio_mfa_attempt, secret key), then verified by
+ * Supabase. Shared by a replacement and by adding a spare; a signed-in session alone is never enough for either.
+ */
+async function proveFactor(supabase: Awaited<ReturnType<typeof requireAdmin>>['supabase'], user: string, factorId: string, form: FormData) {
+  const code = String(form.get('code') ?? '').replace(/\s+/g, '');
+  if (!/^\d{6}$/.test(code)) return { problem: 'CN_MFA_CODE_FORMAT', retry: true };
+  const { data: verified } = await supabase.auth.getClaims();
+  const sessionId = verified?.claims?.session_id;
+  const service = createServiceClient();
+  if (typeof sessionId !== 'string' || !isUuid(sessionId) || !service) return { problem: 'CN_MFA_SESSION_INVALID', retry: false };
+  const { data: gate, error: gateError } = await service.rpc('studio_mfa_attempt', { p_user: user, p_session: sessionId });
+  if (gateError) return { problem: errorCode(gateError), retry: false };
+  if (!(gate as { allowed: boolean }).allowed) return { problem: 'CN_MFA_LOCKED', retry: false };
+  const { error } = await supabase.auth.mfa.challengeAndVerify({ factorId, code });
+  return error ? { problem: 'CN_MFA_CODE_WRONG', retry: true } : { service, sessionId };
+}
+
+/**
+ * Studio → 설정 → 보안 → 예비 인증 앱 추가 (migration 28): the code of the one authenticator in use opens a 10-minute window for
+ * exactly one more, in this session only. The authenticator in use is never revoked or removed here.
+ */
+export async function beginSpare(form: FormData) {
+  const back = studioSecurityPath;
+  const { supabase, viewer, access } = await requireAdmin(back);
+  const approved = access.approved_factors ?? [];
+  if (approved.length !== 1) redirect(`${back}?error=${approved.length ? 'CN_MFA_FACTOR_LIMIT' : 'CN_MFA_FACTOR_INVALID'}`);
+  if (access.replacement) redirect(`${back}?error=CN_REPLACE_OPEN`);
+  if (access.spare) redirect(`${back}?error=CN_SPARE_OPEN`);
+  const proof = await proveFactor(supabase, viewer.id, approved[0], form);
+  if ('problem' in proof) redirect(`${back}?error=${proof.problem}${proof.retry ? '&spare=1' : ''}`);
+  const { error } = await proof.service.rpc('studio_spare_begin', { p_user: viewer.id, p_session: proof.sessionId, p_factor: approved[0] });
+  if (error) {
+    // Verifying upgraded the session again; keep it registered under the authenticator in use.
+    await proof.service.rpc('studio_mfa_register', { p_user: viewer.id, p_session: proof.sessionId, p_factor: approved[0] });
+    redirect(`${back}?error=${errorCode(error)}`);
+  }
+  revalidatePath(studioBase, 'layout');
+  redirect(`${studioMfaPath}?add=1&next=${encodeURIComponent(back)}`);
+}
+
+export async function cancelSpare(id: string) {
+  const back = studioSecurityPath;
+  const { supabase } = await requireAdmin(back);
+  if (!isUuid(id)) redirect(`${back}?error=CN_SPARE_NOT_FOUND`);
+  const { error } = await supabase.rpc('studio_spare_cancel', { p_id: id });
+  if (error) redirect(`${back}?error=${errorCode(error)}`);
+  // An enrolment that was started but never confirmed; confirmed authenticators are not touched.
+  const { data } = await supabase.auth.mfa.listFactors();
+  for (const factor of data?.all ?? []) if (factor.factor_type === 'totp' && factor.status === 'unverified') await supabase.auth.mfa.unenroll({ factorId: factor.id });
+  revalidatePath(studioBase, 'layout');
+  redirect(`${back}?spare=cancelled`);
+}
+
 export async function beginReplacement(targetId: string, form: FormData) {
   const back = studioSecurityPath;
   const { supabase, viewer, access } = await requireAdmin(back);
@@ -235,17 +289,9 @@ export async function beginReplacement(targetId: string, form: FormData) {
   if (!isUuid(targetId) || !approved.includes(targetId) || approved.length !== 2) redirect(`${back}?error=CN_MFA_FACTOR_INVALID`);
   if (access.replacement) redirect(`${back}?error=CN_REPLACE_OPEN`);
   const retained = approved.find((id) => id !== targetId)!;
-  const code = String(form.get('code') ?? '').replace(/\s+/g, '');
-  if (!/^\d{6}$/.test(code)) redirect(`${back}?error=CN_MFA_CODE_FORMAT&replace=${targetId}`);
-  const { data: verified } = await supabase.auth.getClaims();
-  const sessionId = verified?.claims?.session_id;
-  const service = createServiceClient();
-  if (typeof sessionId !== 'string' || !isUuid(sessionId) || !service) redirect(`${back}?error=CN_MFA_SESSION_INVALID`);
-  const { data: gate, error: gateError } = await service.rpc('studio_mfa_attempt', { p_user: viewer.id, p_session: sessionId });
-  if (gateError) redirect(`${back}?error=${errorCode(gateError)}`);
-  if (!(gate as { allowed: boolean }).allowed) redirect(`${back}?error=CN_MFA_LOCKED`);
-  const { error: verifyError } = await supabase.auth.mfa.challengeAndVerify({ factorId: retained, code });
-  if (verifyError) redirect(`${back}?error=CN_MFA_CODE_WRONG&replace=${targetId}`);
+  const proof = await proveFactor(supabase, viewer.id, retained, form);
+  if ('problem' in proof) redirect(`${back}?error=${proof.problem}${proof.retry ? `&replace=${targetId}` : ''}`);
+  const { service, sessionId } = proof;
   const { data: id, error: beginError } = await service.rpc('studio_replacement_begin', {
     p_user: viewer.id, p_session: sessionId, p_retained: retained, p_target: targetId,
   });

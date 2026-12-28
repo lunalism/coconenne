@@ -196,3 +196,13 @@ export type SellerSaveState =
 /** The form's inputs (missing input → empty). Values are strings as typed; parseSeller normalizes them. */
 export const sellerFormInput = (form: { get(name: string): unknown }) =>
   Object.fromEntries(sellerKeys.map((key) => [key, typeof form.get(key) === 'string' ? form.get(key) : ''])) as Record<SellerKey, string>;
+
+/**
+ * The Fair Trade Commission's page for one business (address and parameter as its developer guide gives them, read 2026-12-28).
+ * It lists only mail-order businesses that have been reported, so without a saved report number there is no link: it would open
+ * an empty result.
+ */
+export function businessCheckHref(values: Pick<SellerValues, 'business_number' | 'mail_order_number'>): string | null {
+  const digits = (values.business_number ?? '').replace(/-/g, '');
+  return values.mail_order_number && /^\d{10}$/.test(digits) ? `https://www.ftc.go.kr/bizCommPop.do?wrkr_no=${digits}` : null;
+}

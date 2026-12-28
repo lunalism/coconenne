@@ -107,7 +107,7 @@ test('policies: a review deployment shows the drafts written for the way product
   const preview = { VERCEL_ENV: 'preview' };
   for (const slug of policySlugs) {
     assert.deepEqual(policies[slug].map(({ mode }) => mode), ['external', 'commerce']);
-    assert.equal(currentPolicy(slug, preview)?.version, `${slug}-2026-12-27-external`);
+    assert.equal(currentPolicy(slug, preview)?.version, `${slug}-2026-12-${slug === 'privacy' || slug === 'refund' ? 28 : 27}-external`);
     assert.equal(currentPolicy(slug, preview, policies[slug], 'commerce')?.version, `${slug}-2026-12-27`);
     for (const mode of ['external', 'commerce'] as const) assert.equal(currentPolicy(slug, { VERCEL_ENV: 'production' }, policies[slug], mode), null);
     const live: PolicyVersion = { ...inMode(slug, 'commerce'), status: 'published', effective: '2027-01-10' };
@@ -133,6 +133,9 @@ test('policies of the creative studio: no members or orders, and nothing is clai
   assert.match(words('terms', 'ko'), /실제 결제 금액과 다를 수 있습니다/);
   assert.match(words('refund', 'ko'), /90일 안에 환불할 수 있습니다/);
   assert.match(words('privacy', 'ko'), /접속 기록은 생깁니다/);
-  assert.match(words('privacy', 'ko'), /Vercel Inc\. 또는 Netlify, Inc\./);
+  // The site moves to Netlify together with these texts, so the company it leaves is not named.
+  assert.doesNotMatch(everything, /Vercel/);
+  assert.match(words('privacy', 'ko'), /Netlify, Inc\./);
+  assert.match(words('privacy', 'ko'), /Supabase Pte\. Ltd\./);
   assert.match(words('license', 'ko'), /비영리 교육을 위해 자유롭게 인쇄/);
 });

@@ -55,6 +55,19 @@ Notifications: queued, attempted, provider_accepted, delivered (only with trustw
 - **What it never changes:** product status, prices, payment accounts, consent documents and their activation, accepted consent records, orders and their payment snapshots. The audit tab shows “판매자·고객지원 정보 변경” with the changed field names and revision only.
 - **Runbook:** after migration 9 (SUPABASE_SETUP §1.7), enter the real details here; to change the support email later (for example to a coconenne.net address) edit and save again — no deployment.
 
+## Twelve policies at once (DEC-129, migration 29; not applied in production)
+- **Route:** Studio → 설정 → 정책 관리 → 정책 12종 함께 공개 (`/studio/settings/policies/release`). Operator with MFA; every function checks again in SQL.
+- **Order:** read the twelve texts → approve (the exact characters are fixed by hash) → choose one effective day → publish. Publication is one database transaction: all twelve or none. A text changed after approval stops all twelve.
+- **Automatic checks:** missing text, words for something unsettled, leftover placeholders, internal links that go nowhere, clauses that differ between languages. They do not judge a translation or whether a text is legally sufficient.
+- **Seller details:** business name, representative, business number, address, support email, privacy officer and privacy email must be saved. An empty phone, mail-order number or English detail has to be ticked one by one; the tick is recorded and does not remove a legal duty.
+- **Going back:** 이 공개본으로 되돌리기 publishes the earlier words as a new version. Nothing published is deleted or changed.
+- **Afterwards:** open the twelve addresses without signing in. The database and the stored pages are two different things; both have to be right.
+
+## A spare authenticator (DEC-128, migration 28; not applied in production)
+- **Route:** Studio → 설정 → 보안 → 예비 인증 앱 추가. Needs a fresh six-digit code from the authenticator in use. Then this one session may enrol one more for ten minutes.
+- **Limits:** two authenticators at most, one open window at a time, not together with a replacement. The first authenticator is never touched. Cancelling, or the ten minutes passing, leaves everything as it was.
+- **Afterwards:** sign in once with each authenticator before relying on the spare. Keep them on two different devices.
+
 ## Purchase and download notices (DEC-060, session 31; migration 10 applied in production 2026-12-12, owner-reported)
 - **Route:** Studio → 설정 → 구매·다운로드 안내 (`/studio/settings/notices`), the fifth settings tab; `requireAdmin` before anything is read, every function re-checks in SQL. Local review copy: `/demo/studio/<populated|empty|error>/settings/notices` (synthetic versions, actions disabled).
 

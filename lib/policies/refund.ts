@@ -123,7 +123,7 @@ const commerce: PolicyVersion = {
 const { ko, en } = commerce.text;
 const help = { refund: 'https://gumroad.com/help/article/51-what-is-gumroads-refund-policy', library: 'https://gumroad.com/help/article/198-your-gumroad-library' };
 const external: PolicyVersion = {
-  version: 'refund-2026-12-27-external', mode: 'external', status: 'draft', effective: null, modified: '2026-12-28',
+  version: 'refund-2026-12-28-external', mode: 'external', status: 'draft', effective: null, modified: '2026-12-28',
   change: { ko: 'Gumroad 구매의 환불 안내로 바꾼 검토용 초안', en: 'Draft for review: refunds for purchases on Gumroad', ja: jaChange },
   text: {
     ja: japanese.refund,
@@ -131,6 +131,7 @@ const external: PolicyVersion = {
       title: ko.title,
       description: 'Gumroad에서 산 coconenne 상품의 환불 방법과, 파일에 문제가 있을 때 도움받는 방법을 설명합니다.',
       summary: [
+        '디지털 상품의 특성상 제공이 시작된 이후에는 관련 법령이 허용하는 범위에서 단순 변심에 따른 환불이 제한됩니다. 구매 전 미리보기와 상품 구성을 확인해 주세요.',
         '유료 상품은 Gumroad에서 판매합니다. 환불에는 그 상품 페이지에 적힌 환불 조건, Gumroad의 정책, 관계 법령이 적용됩니다.',
         '파일에 문제가 있거나 상품이 설명과 다르면 구매한 곳과 관계없이 coconenne에 알려 주세요. 환불이나 정상 파일로 해결해 드립니다.',
         '무료 교재는 결제가 없어 환불할 금액이 없습니다. 파일에 문제가 있으면 알려 주세요.',
@@ -140,6 +141,10 @@ const external: PolicyVersion = {
           ['Gumroad', '상품 페이지의 환불 조건, Gumroad 정책, 관계 법령', 'Gumroad 영수증의 문의처 또는 coconenne 문의처'],
           ['무료 교재', '환불할 금액 없음', '파일 문제는 coconenne 문의처'],
         ] }] },
+        { id: 'digital', title: '디지털 상품의 환불 기준', body: [
+          '유료 상품은 다운로드 방식으로 제공되는 디지털 콘텐츠입니다. 디지털 콘텐츠의 제공이 개시된 이후에는 관련 법령이 허용하는 범위에서 단순 변심에 따른 환불이 제한됩니다.',
+          '파일을 받기 전이거나, 환불이 제한된다는 표시와 미리보기가 구매 전에 제공되지 않았다면 법령에 따라 7일 안에 청약을 철회할 수 있습니다.',
+          '파일 손상, 잘못된 파일 제공, 상품 설명과 실제 내용의 불일치가 있을 때는 이 제한과 관계없이 [파일이나 상품에 문제가 있을 때](#defects)의 기준을 적용합니다.'] },
         { id: 'gumroad', title: 'Gumroad에서 산 상품', body: [
           'Gumroad가 공식 판매 처리자(merchant of record)로서 결제, 세금, 환불을 처리하고 파일을 전달합니다. 상품을 만들고 설명하며 구매한 분을 돕는 일은 coconenne이 맡습니다.',
           { list: [
@@ -155,6 +160,7 @@ const external: PolicyVersion = {
         { id: 'defects', title: '파일이나 상품에 문제가 있을 때', body: [
           '다음의 경우에는 어디에서 샀든 먼저 coconenne에 알려 주세요. 확인한 뒤 정상 파일을 드리거나 환불을 진행합니다.',
           { list: ['파일이 손상되었거나 열리지 않음', '주문한 것과 다른 상품이나 옵션을 받음', '상품 설명이나 미리보기와 내용이 다름', '결제했지만 파일을 받을 수 없음'] },
+          '상품의 내용이 표시·광고와 다르거나 계약과 다르게 제공되었다면, 제공받은 날부터 3개월 이내, 그 사실을 안 날 또는 알 수 있었던 날부터 30일 이내에 청약을 철회하고 환불받을 수 있습니다. 파일을 이미 받았어도 마찬가지입니다.',
           'Gumroad에서 언어나 기간, 옵션을 잘못 골랐을 때도 알려 주세요. 바꿔 드릴 수 있는지 확인합니다.'] },
         { id: 'payment-disputes', title: '결제 자체에 문제가 있을 때', body: ['결제가 두 번 되었거나 하지 않은 결제가 보이면 Gumroad 고객지원에 바로 알려 주세요. coconenne에도 알려 주시면 판매 내역을 함께 확인합니다. 카드사에 이의를 제기할 권리는 그대로이며, 먼저 문의하시면 더 빨리 해결되는 경우가 많습니다. 카드사 분쟁을 함께 진행하면 Gumroad가 환불 요청을 거절할 수 있습니다.'] },
         { id: 'preview', title: '구매하기 전에 확인할 것', body: [
@@ -167,6 +173,7 @@ const external: PolicyVersion = {
       title: en.title,
       description: 'How refunds work for coconenne products bought on Gumroad, and what to do if a file has a problem.',
       summary: [
+        'Because these are digital products, refunds for a change of mind are limited, to the extent the law allows, once delivery has begun. Please check the preview and what’s included before you buy.',
         'Our paid products are sold on Gumroad. The refund terms on the product page, Gumroad’s policy and the law apply to those purchases.',
         'If a file is faulty or a product isn’t as described, tell us, wherever you bought it. We’ll put it right with a refund or a working file.',
         'Free workbooks cost nothing, so there’s nothing to refund. If a file has a problem, let us know.',
@@ -176,6 +183,10 @@ const external: PolicyVersion = {
           ['Gumroad', 'Refund terms on the product page, Gumroad’s policy and the law', 'The contact on your Gumroad receipt, or coconenne'],
           ['Free workbooks', 'Nothing to refund', 'coconenne, for problems with a file'],
         ] }] },
+        { id: 'digital', title: 'Refunds for digital products', body: [
+          'Our paid products are digital content that you download. Once delivery has begun, refunds for a change of mind are limited to the extent the law allows.',
+          'If you haven’t received the file yet, or if this limit and a preview weren’t shown before you bought, you can withdraw within 7 days under Korean law.',
+          'If the file is damaged, the wrong file was delivered or the product doesn’t match its description, this limit doesn’t apply. See [When something is wrong with a file or product](#defects).'] },
         { id: 'gumroad', title: 'Products bought on Gumroad', body: [
           'Gumroad is the merchant of record: it handles payment, tax and refunds, and delivers the file. We make and describe the products, and we support the people who buy them.',
           { list: [
@@ -191,6 +202,7 @@ const external: PolicyVersion = {
         { id: 'defects', title: 'When something is wrong with a file or product', body: [
           'In these cases, please tell us first, wherever you bought the product. We’ll check, then send a working file or arrange a refund.',
           { list: ['The file is damaged or won’t open', 'You received a different product or option from the one you ordered', 'The contents differ from the description or preview', 'You paid but can’t get the file'] },
+          'If a product differs from how it was described or advertised, or from what was agreed, you can withdraw and get a refund within 3 months of the day it was supplied and within 30 days of the day you learned, or could have learned, of the difference. This applies even if you’ve already received the file.',
           'If you chose the wrong language, duration or option on Gumroad, let us know too. We’ll see whether we can switch it.'] },
         { id: 'payment-disputes', title: 'When something is wrong with the payment', body: ['If you were charged twice or see a payment you didn’t make, contact Gumroad’s support right away. Tell us as well, and we’ll check our sales record. You keep your right to dispute a charge with your card issuer, but asking us first is often quicker. If you also open a dispute with your card issuer, Gumroad may decline the refund request.'] },
         { id: 'preview', title: 'Before you buy', body: [

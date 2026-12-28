@@ -36,6 +36,8 @@ export const translatedRoutes: readonly string[] = [
   '/books', '/books/*', '/free-workbook', '/free-workbook/korean-handwriting', '/free-workbook/korean-handwriting-ja', '/diaries', '/products/*',
   // Policies (lib/policies). Drafts are never served as a policy in force.
   '/terms', '/privacy', '/refund', '/license',
+  // 特定商取引法に基づく表記: a Japanese draft that only the operator can open (app/[locale]/legal).
+  '/legal',
 ];
 
 /** Whether a locale-independent path (no trailing slash) is a translated page. */
@@ -65,7 +67,7 @@ export const unavailableSegment = 'unavailable';
  * payload, which would print section names such as the Studio's on every 404 (AUTH-01). Add new sections here.
  */
 export const koreanSections: readonly string[] = [
-  'about', 'account', 'apps', 'books', 'checkout', 'demo', 'diaries', 'fonts', 'free-workbook', 'library', 'license', 'login', 'orders', 'privacy', 'products', 'projects', 'refund', 'studio', 'terms',
+  'about', 'account', 'apps', 'books', 'checkout', 'demo', 'diaries', 'fonts', 'free-workbook', 'legal', 'library', 'license', 'login', 'orders', 'privacy', 'products', 'projects', 'refund', 'studio', 'terms',
 ];
 
 /** Explicit language choice (set only by the language switcher). Not security relevant. */

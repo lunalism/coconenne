@@ -23,6 +23,7 @@ export function PoliciesView({ result, base, now, saved: done, start, importAll 
   return <div className={s.studioBody} data-policies>
     {done && saved[done] && <p className={s.note} role="status">{saved[done]}</p>}
     <p className={s.meta}>여기서 공개한 정책은 재배포 없이 사이트에 바로 반영됩니다. 공개하기 전의 내용은 방문자에게 보이지 않습니다. 공개한 버전은 고치거나 지울 수 없고, 새 버전으로만 바꿉니다.</p>
+    <p><Link href={`${base}/settings/policies/release`}>정책 12종 한 번에 공개하기</Link> <span className={s.meta}>한국어, 영어, 일본어를 같은 시행일로 함께 공개하거나 이전 공개본으로 되돌립니다.</span></p>
     {changed.length > 0 && <p className={s.note} role="note" data-identity-changed>공개된 정책에 적힌 사업자 정보가 지금 저장된 정보와 다릅니다: {changed.map((key) => sellerFields[key].label.replace(' (선택)', '')).join(', ')}. 정책의 새 버전을 공개해야 바뀝니다.</p>}
     {slots.some((slot) => slot.rows.length === 0) && <form action={importAll} className={s.card}><p>아직 Studio로 옮기지 않은 정책이 있습니다. 사이트에 들어 있는 글을 초안으로 가져와 이어서 고칠 수 있습니다.</p>
       <PendingButton size="sm" disabled={!importAll} pendingLabel="가져오는 중…">초기 문서 가져오기</PendingButton></form>}

@@ -1059,11 +1059,12 @@ export function AuditView({ base, range, kind, sort, list }: { base: string; ran
 type Factor = { id: string; label: string; approved_at: string };
 export type Replacement = { id: string; stage: 'verified' | 'revoked' | 'removed'; retained: string; target: string; expires_at: string; this_session: boolean; can_enroll: boolean };
 
-export function SecurityView({ factors, enrollOpen, enrollUntil, renamed, rename, addHref, replacement, revoked = [], replace, retry, cancel, removeRevoked, replaceHref, replaceTarget }: {
+export function SecurityView({ factors, enrollOpen, enrollUntil, renamed, rename, addHref, replacement, revoked = [], replace, retry, cancel, removeRevoked, replaceHref, replaceTarget, spare, spareDone, beginSpare, cancelSpare }: {
   factors: Factor[]; enrollOpen: boolean; enrollUntil?: string | null; renamed: boolean; rename?: (id: string) => Action; addHref: string;
   replacement?: Replacement | null; revoked?: { id: string; label: string; revoked_at: string }[];
   replace?: (id: string) => Action; retry?: (id: string) => Action; cancel?: (id: string) => Action; removeRevoked?: (id: string) => Action;
   replaceHref: string; replaceTarget?: string;
+  spare?: { id: string; expires_at: string; can_enroll: boolean } | null; spareDone?: string; beginSpare?: Action; cancelSpare?: (id: string) => Action;
 }) {
   const canAdd = enrollOpen && factors.length < 2;
   const label = (id: string) => factors.find((factor) => factor.id === id)?.label ?? `인증 앱 ${short(id)}`;
@@ -1071,10 +1072,13 @@ export function SecurityView({ factors, enrollOpen, enrollUntil, renamed, rename
     <section className={s.studioSection} aria-labelledby="factors-title">
       <h2 id="factors-title" className={s.sectionTitle}>인증 앱</h2>
       <p className={s.meta}>2단계 인증에서 고르는 이름입니다. 이름만 바뀌고 인증 앱 등록과 코드는 그대로입니다.</p>
+      <p data-factor-count={factors.length}>등록된 인증 앱 <strong>{factors.length}개</strong> / 최대 2개 · 예비 인증 앱 {factors.length > 1 ? '있음' : '없음'}</p>
+      {spareDone === 'added' && factors.length === 2 && <p className={s.note} role="status">예비 인증 앱을 추가했습니다. 등록 기간은 바로 닫혔습니다. 원래 쓰던 인증 앱도 그대로 쓸 수 있습니다.</p>}
+      {spareDone === 'cancelled' && !spare && <p className={s.note} role="status">예비 인증 앱 추가를 취소했습니다. 쓰던 인증 앱은 그대로입니다.</p>}
       {renamed && <p className={s.meta} role="status">인증 앱 이름을 바꿨습니다.</p>}
       {factors.length === 0 && <Empty>승인된 인증 앱이 없습니다.</Empty>}
       {factors.map((factor) => <article className={s.card} key={factor.id} data-factor-id={factor.id}>
-        <div className={s.row}><h3>{factor.label}</h3><span className={s.meta}>등록 <Time at={factor.approved_at} /> · ID {short(factor.id)}</span></div>
+        <div className={s.row}><h3>{factor.label}</h3><span className={s.meta}>정상 등록 · <Time at={factor.approved_at} /> · ID {short(factor.id)}</span></div>
         <form action={rename?.(factor.id)} className={s.inline}>
           <TextInput name="label" label="새 이름" aria-label={`${factor.label}의 새 이름`} defaultValue={factor.label} required maxLength={LABEL_MAX}
             autoComplete="off" maw={320} w="100%" disabled={!rename} />
@@ -1098,7 +1102,21 @@ export function SecurityView({ factors, enrollOpen, enrollUntil, renamed, rename
       {enrollOpen && !replacement && (canAdd
         ? <p className={s.meta}>인증 앱 등록 기간이 열려 있습니다{enrollUntil ? ` (${seoul(enrollUntil)} KST까지)` : ''}. <Link href={addHref}>예비 인증 앱 추가</Link></p>
         : <p className={s.meta}>인증 앱 등록 기간이 열려 있지만, 이미 최대 2개가 등록되어 있습니다.</p>)}
-      {factors.length === 1 && !replacement && !enrollOpen && <p className={s.meta}>예비 인증 앱이 없습니다. 하나를 잃어버리면 들어올 수 없으니, 운영 문서(docs/ADMIN.md)에 따라 등록 기간을 열고 예비 인증 앱을 추가하세요.</p>}
+      {factors.length === 1 && !replacement && !enrollOpen && (spare ? <section className={s.replacePanel} aria-labelledby="spare-title" data-spare="open">
+        <h3 id="spare-title">예비 인증 앱 등록 기간</h3>
+        {spare.can_enroll ? <p><Link href={addHref} className={s.primaryLink}>예비 인증 앱 등록하기</Link> <span className={s.meta}>{seoul(spare.expires_at)} KST까지 · 한 개만 등록할 수 있습니다</span></p>
+          : <p className={s.meta}>등록을 시작한 로그인 화면에서만 이어서 할 수 있습니다. 여기서 다시 하려면 먼저 취소해 주세요.</p>}
+        <form action={cancelSpare?.(spare.id)}><PendingButton size="xs" variant="default" disabled={!cancelSpare}>추가 취소</PendingButton></form>
+      </section> : <details className={s.replace} open={spareDone === '1' || undefined} data-spare="closed">
+        <summary>예비 인증 앱 추가</summary>
+        <form action={beginSpare} className={s.stack}>
+          <p className={s.meta}>지금 쓰는 인증 앱의 코드로 본인임을 확인하면 10분 동안 새 인증 앱 하나를 등록할 수 있습니다. 이 로그인 화면에서만 되고, 등록하면 기간이 바로 닫힙니다.
+            <strong> {factors[0].label}</strong>은(는) 그대로 유지됩니다. 예비 앱은 다른 기기에 두세요.</p>
+          <TextInput name="code" label={`지금 쓰는 인증 앱(${factors[0].label})의 6자리 코드`} inputMode="numeric" autoComplete="one-time-code" pattern="[0-9 ]{6,7}" maxLength={7} required maw={260} disabled={!beginSpare} />
+          <div><PendingButton size="xs" disabled={!beginSpare}>확인하고 추가 시작</PendingButton></div>
+          {!beginSpare && <p className={s.meta}>{disabledNote}</p>}
+        </form>
+      </details>)}
     </section>
     {revoked.length > 0 && <section className={s.studioSection} aria-labelledby="revoked-title">
       <h2 id="revoked-title" className={s.sectionTitle}>승인 해제됐지만 인증 서버에 남은 인증 앱</h2>
@@ -1111,7 +1129,7 @@ export function SecurityView({ factors, enrollOpen, enrollUntil, renamed, rename
     <aside className={s.notice} aria-labelledby="phone-note">
       <h2 id="phone-note" className={s.sectionTitle}>휴대폰 앱에서 지우면?</h2>
       <p>인증 앱(휴대폰)에서 항목을 지워도 이 계정의 인증 서버 등록은 그대로 남습니다. 교체하거나 정리할 때는 이 화면의 <strong>이 인증 앱 교체</strong>를 쓰세요.
-        휴대폰을 잃어버렸다면 남은 인증 앱으로 교체하고, 둘 다 잃어버렸다면 운영 문서(docs/ADMIN.md)의 복구 절차를 따르세요.</p>
+        기기를 바꾸기 전에는 새 기기를 예비 인증 앱으로 먼저 추가한 뒤 이전 기기를 정리하세요. 휴대폰을 잃어버렸다면 남은 인증 앱으로 교체하고, 둘 다 잃어버렸다면 운영 문서(docs/ADMIN.md)의 복구 절차를 따르세요.</p>
     </aside>
   </div>;
 }

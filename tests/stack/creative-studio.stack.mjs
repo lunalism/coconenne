@@ -125,6 +125,123 @@ test('STUDIO-04 a sales link and the host name saved in Studio are on the site a
   await visitor.context().close();
 });
 
+const nextCode = () => new Promise((resolve) => setTimeout(resolve, 30_000 - (Date.now() % 30_000) + 500)); // Auth accepts a code once
+test('STUDIO-06 a spare authenticator is added from Studio: only after a fresh code, one at a time, and the first one stays', async () => {
+  const { page } = operator.device, security = '/studio/settings/security', factors = () => rows(`select f.id, f.status, a.revoked_at from auth.mfa_factors f left join private.studio_factors a on a.factor_id = f.id order by f.created_at`);
+  const [first] = await factors();
+  const begin = async (code) => { await page.goto(security); await page.locator('[data-spare=closed] summary').click(); await page.getByLabel(/지금 쓰는 인증 앱.*6자리 코드/).fill(code); await page.getByRole('button', { name: '확인하고 추가 시작' }).click(); };
+  await rows(`update public.admin_grants set enroll_until = now() - interval '1 minute'`); // the owner's first window is over
+  await page.goto('/studio/mfa?add=1');
+  assert.equal(new URL(page.url()).pathname, '/studio', 'no window: no enrolment page');
+  await begin('000000');
+  await page.waitForURL(/error=CN_MFA_CODE_WRONG/);
+  assert.equal(await count('private.studio_spares'), 0);
+  await nextCode();
+  await begin(totp(factor));
+  await page.waitForURL(/\/studio\/mfa\?add=1/);
+  await page.getByLabel('인증 앱 이름').fill('left half way');
+  await page.getByRole('button', { name: '인증 앱 등록 시작' }).click();
+  await page.getByTestId('totp-secret').waitFor();
+  await page.getByRole('link', { name: '등록하지 않고 보안 설정으로 돌아가기' }).click();
+  await page.getByRole('button', { name: '추가 취소' }).click();
+  await page.waitForURL(/spare=cancelled/);
+  assert.deepEqual((await factors()).map(({ id }) => id), [first.id], 'the half-finished one is gone, the one in use is not');
+  await nextCode();
+  await begin(totp(factor));
+  await page.waitForURL(/\/studio\/mfa\?add=1/);
+  assert.match((await page.request.get('/studio/mfa?add=1')).headers()['cache-control'] ?? '', /no-store/);
+  await page.getByLabel('인증 앱 이름').fill('spare phone');
+  await page.getByRole('button', { name: '인증 앱 등록 시작' }).click();
+  const secret = (await page.getByTestId('totp-secret').innerText()).trim();
+  await page.getByLabel('인증 앱의 6자리 코드').fill('000000');
+  await page.getByRole('button', { name: '등록 확인' }).click();
+  await page.getByRole('alert').first().waitFor();
+  await page.getByLabel('인증 앱의 6자리 코드').fill(totp(secret));
+  await page.getByRole('button', { name: '등록 확인' }).click();
+  await page.waitForURL(/security\?spare=added/);
+  assert.equal(await page.locator('[data-factor-count]').getAttribute('data-factor-count'), '2');
+  assert.equal(await page.locator('[data-spare]').count(), 0, 'two are the most');
+  const now = await factors();
+  assert.deepEqual(now.map(({ id, status, revoked_at }) => [id === first.id, status, revoked_at]), [[true, 'verified', null], [false, 'verified', null]]);
+  assert.deepEqual((await rows(`select stage from private.studio_spares order by created_at`)).map(({ stage }) => stage), ['cancelled', 'completed']);
+  assert.equal(JSON.stringify(await rows('select * from public.audit_events')).includes(secret), false);
+  await nextCode();
+  for (const [name, key] of [['spare phone', secret], ['stack test', factor]]) {
+    const { context, page: fresh } = await signIn(operator);
+    await fresh.getByRole('radio', { name }).check();
+    await enter(fresh, totp(key));
+    await fresh.waitForURL(`${appUrl}/studio`);
+    await context.close();
+  }
+}, { timeout: 200_000 });
+
+test('STUDIO-07 the twelve policies are approved, published in one step for visitors, refused when one changes, and brought back', async () => {
+  const { page } = operator.device, visitor = await (await browser.newContext({ baseURL: appUrl })).newPage(), release = '/studio/settings/policies/release';
+  const paths = ['', '/en', '/ja'].flatMap((lang) => ['terms', 'privacy', 'refund', 'license'].map((slug) => `${lang}/${slug}`));
+  // On this computer a text not yet published is shown and marked as a draft; the real site answers 404 (tests/policies.test.ts).
+  const states = async () => { const out = []; for (const path of paths) { const html = await (await visitor.request.get(path)).text(); out.push(`${/data-policy-source="([^"]+)"/.exec(html)?.[1]} ${/data-policy-version="([^"]+)"/.exec(html)?.[1].slice(0, 1)} ${/data-policy-status="([^"]+)"/.exec(html)?.[1]}`); } return [...new Set(out)]; };
+  const problem = async (name, text) => { await page.getByRole('button', { name }).click(); await page.getByRole('alert').filter({ hasText: text }).first().waitFor(); };
+  await rows(`insert into private.seller_settings (business_name, representative, business_number, address, support_email, privacy_officer, privacy_email) values ('Synthetic', 'Synthetic Person', '000-00-00000', 'TEST ONLY', 'help@example.test', 'Synthetic Person', 'help@example.test')
+    on conflict (id) do update set business_name = excluded.business_name, representative = excluded.representative, business_number = excluded.business_number, address = excluded.address, support_email = excluded.support_email, privacy_officer = excluded.privacy_officer, privacy_email = excluded.privacy_email`);
+  await rows(`update private.storefront_locales set published = true`);
+  await page.goto('/studio/settings/policies');
+  await page.getByRole('button', { name: '초기 문서 가져오기' }).click();
+  await page.waitForURL(/saved=imported/);
+  await page.goto(release);
+  assert.equal(await page.locator('[data-problems="0"]').count(), 12);
+  const unpublished = await states();
+  assert.equal(unpublished.every((line) => /^built-in . draft$/.test(line)), true, unpublished.join());
+  await page.getByRole('button', { name: /이 내용으로 승인합니다/ }).click();
+  await page.waitForURL(/saved=approved/);
+  await rows(`update private.policy_documents set content = jsonb_set(content, '{title}', '"Changed"') where slug = 'license' and locale = 'ja'`);
+  await page.goto(release);
+  await page.locator('[data-release-changed]').waitFor();
+  assert.equal(await page.locator('[data-release-publish]').count(), 0);
+  await page.getByRole('button', { name: /이 내용으로 승인합니다/ }).click();
+  await page.waitForURL(/saved=approved/);
+  const agree = async (form) => { for (const box of await form.getByRole('checkbox').all()) await box.check(); };
+  const publish = page.locator('[data-release-publish]');
+  await agree(publish);
+  await rows(`update private.policy_documents set content = jsonb_set(content, '{title}', '"Changed again"') where slug = 'license' and locale = 'ja'`);
+  await problem('정책 12종 함께 공개', '승인한 뒤 내용이 바뀐');
+  assert.equal((await rows(`select count(*)::int n from private.policy_documents where version is not null`))[0].n, 0, 'none of the twelve');
+  assert.deepEqual(await states(), unpublished);
+  await page.goto(release);
+  await page.getByRole('button', { name: /이 내용으로 승인합니다/ }).click();
+  await page.waitForURL(/saved=approved/);
+  await agree(publish);
+  await page.getByRole('button', { name: '정책 12종 함께 공개' }).click();
+  await page.waitForURL(/saved=published/);
+  assert.deepEqual(await states(), ['database 1 published']);
+  await visitor.goto('/refund');
+  assert.match(await visitor.locator('article').innerText(), /help@example\.test/);
+  assert.equal((await rows(`select count(distinct effective_on)::int n from private.policy_documents where version = 1`))[0].n, 1);
+  // A second set, and then back to the words of the first: a third version, nothing taken away.
+  const token = await tokenOf(page.context());
+  for (const row of await rows(`select slug, locale, content from private.policy_documents where version = 1`)) {
+    const content = { ...row.content, title: `Second ${row.slug} ${row.locale}` };
+    const { data: id, status } = await rest(token, 'rpc/studio_policy_start', { p_slug: row.slug, p_locale: row.locale, p_from: null, p_content: content });
+    assert.equal(status, 200);
+    assert.ok([200, 204].includes((await rest(token, 'rpc/studio_policy_save', { p_id: id, p_revision: 1, p_content: content, p_change_note: 'Second', p_notice: 'none', p_effective_on: null, p_source: null })).status));
+  }
+  await page.goto(release);
+  await page.getByRole('button', { name: /이 내용으로 승인합니다/ }).click();
+  await page.waitForURL(/saved=approved/);
+  await agree(publish);
+  await page.getByRole('button', { name: '정책 12종 함께 공개' }).click();
+  await page.waitForURL(/saved=published/);
+  assert.deepEqual(await states(), ['database 2 published']);
+  await page.locator('[data-release] summary').click();
+  const back = page.locator('[data-release] form');
+  await back.getByLabel(/되돌리는 이유/).fill('Rehearsal');
+  await agree(back);
+  await back.getByRole('button', { name: '이전 내용으로 되돌리기' }).click();
+  await page.waitForURL(/saved=restored/);
+  assert.deepEqual(await states(), ['database 3 published']);
+  assert.equal((await rows(`select count(*)::int n from private.policy_documents a join private.policy_documents b using (slug, locale) where a.version = 1 and b.version = 3 and a.content = b.content`))[0].n, 12);
+  await visitor.context().close();
+}, { timeout: 120_000 });
+
 test('STUDIO-05 what members had is closed for direct calls too, and signing out ends the operator’s access', async () => {
   const { context, page } = operator.device, token = await tokenOf(context);
   await rows(`update private.feature_switches set enabled = false, changed_at = now() where name in ('own_orders', 'new_members')`);

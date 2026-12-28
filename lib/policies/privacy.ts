@@ -199,7 +199,7 @@ const commerce: PolicyVersion = {
 const { ko, en } = commerce.text;
 const gumroadPrivacy = 'https://gumroad.com/privacy', netlifyPrivacy = 'https://www.netlify.com/privacy/';
 const external: PolicyVersion = {
-  version: 'privacy-2026-12-27-external', mode: 'external', status: 'draft', effective: null, modified: '2026-12-28',
+  version: 'privacy-2026-12-28-external', mode: 'external', status: 'draft', effective: null, modified: '2026-12-28',
   change: { ko: '회원가입 없는 방문, 외부 판매처, 호스팅 업체 변경 가능성을 반영한 검토용 초안', en: 'Draft for review: visits without an account, outside stores and a possible change of hosting company', ja: jaChange },
   text: {
     ja: japanese.privacy,
@@ -229,13 +229,14 @@ const external: PolicyVersion = {
             'coconenne이 판매자로서 보는 정보: 위 표의 구매자 정보. 카드 번호는 볼 수 없습니다. 문의, 환불, 세무와 거래 기록에만 쓰고 광고 메일을 보내지 않습니다.',
             '이 정보는 Gumroad의 판매자 화면에서 확인하며, 사이트의 데이터베이스로 옮기지 않습니다.'] },
           'Gumroad에 있는 정보를 보거나 지우고 싶으면 Gumroad에 요청할 수 있습니다. coconenne이 판매자로서 다루는 정보는 아래 문의처로 요청해 주세요.'] },
+        { id: 'apps', title: '애플리케이션별 방침', body: ['COCONENNE에서 제공하는 각 애플리케이션에는 서비스의 기능 및 개인정보 처리 방식에 따라 별도의 개인정보 처리방침과 고객지원 페이지가 적용될 수 있습니다. 자세한 사항은 각 애플리케이션의 안내 페이지를 확인해 주세요.'] },
         { id: 'operator-sign-in', title: '운영자 로그인', body: [
           '방문자는 로그인하지 않습니다. 사이트의 관리 화면은 운영자만 Google 로그인과 두 단계 인증을 거쳐 이용합니다.',
-          '확인 중: 새 계정을 만들 수 없게 설정하면, 운영자가 아닌 분이 관리 화면에서 로그인을 시도해도 Google에서 받은 정보를 저장하지 않습니다. 이 설정을 실제 사이트에 적용했는지 확인한 뒤 확정합니다.'] },
+          '사이트에서는 새 계정을 만들 수 없습니다. 운영자가 아닌 분이 관리 화면에서 로그인을 시도하면 거절되며, Google에서 받은 정보로 계정을 만들거나 데이터베이스에 저장하지 않습니다.'] },
         keepClause(ko, 'retention', { body: [
           '목적을 이루면 지체 없이 지웁니다. 법령이 보관하도록 정한 기록은 그 기간 동안 보관합니다.',
           { label: '보유 기간', head: ['정보', '기간', '근거'], rows: [
-            ['호스팅·데이터베이스 업체의 접속 기록', 'Netlify: 접속 기록 30일, 별도 보관소 최대 13개월(보안 기록은 더 길 수 있음). Supabase: 무료 요금제 기준 1일. Vercel: 확인 중', '안전한 운영'],
+            ['호스팅·데이터베이스 업체의 접속 기록', 'Netlify: 접속 기록 30일, 별도 보관소 최대 13개월(보안 기록은 더 길 수 있음). Supabase: 이용 기록 1일, 시스템 기록 최대 365일', '안전한 운영'],
             ['문의 이메일', '답변을 마친 뒤 3년', '문의와 분쟁 처리'],
             ['Gumroad 판매 내역 가운데 coconenne이 따로 보관하는 거래 기록', '5년', '전자상거래법 시행령 제6조, 세법'],
             ['소비자 불만과 분쟁 처리 기록', '3년', '전자상거래법 시행령 제6조'],
@@ -246,19 +247,17 @@ const external: PolicyVersion = {
         { id: 'processors', title: '처리 위탁', body: [
           '사이트를 운영하려고 아래 업체에 개인정보 처리를 맡깁니다.',
           { label: '처리 위탁', head: ['업체', '맡긴 일', '처리하는 정보'], rows: [
-            ['Vercel Inc. 또는 Netlify, Inc.', '웹사이트 호스팅', '접속 기록. 사이트로 오가는 정보가 이 업체의 서버를 거칩니다.'],
-            ['Supabase', '데이터베이스, 파일 저장, 운영자 로그인', '무료 교재를 받을 때의 접속 기록'],
+            ['Netlify, Inc.', '웹사이트 호스팅', '접속 기록. 사이트로 오가는 정보가 이 업체의 서버를 거칩니다.'],
+            ['Supabase Pte. Ltd.', '데이터베이스, 파일 저장, 운영자 로그인', '무료 교재를 받을 때의 접속 기록'],
             ['Microsoft', '문의 이메일 수신과 보관', '문의한 분의 이메일 주소와 문의 내용'],
           ] },
-          '호스팅은 두 업체 가운데 한 곳을 이용합니다. 지금 이용하는 업체의 이름은 사이트 하단의 사업자 정보에 표시합니다.',
-          'Google과 Gumroad는 이용자가 그 회사의 화면에서 직접 이용하는 서비스를 제공하며, 그 과정에서 자체 개인정보 처리방침에 따라 정보를 처리합니다.'] },
+          'Google은 자체 개인정보 처리방침에 따라 로그인을 처리합니다. Gumroad는 결제, 세금, 부정 거래 방지를 자기 책임으로 처리하고, 파일 전달과 구매자 정보 보관은 판매자인 coconenne을 위해 처리합니다.'] },
         { id: 'overseas', title: '국외 이전', body: [
-          '사이트의 데이터베이스와 파일은 Supabase의 서울 리전에 있습니다. 아래 업체는 해외 회사이거나 해외에서 정보를 처리할 수 있습니다. 서비스를 제공하는 데 필요한 처리위탁과 보관이며, 개인정보 보호법 제28조의8에 따라 여기에 공개합니다.',
+          '사이트의 데이터베이스와 파일은 Supabase의 서울 리전에 있습니다. 아래 업체는 해외 회사이거나 해외에서 정보를 처리할 수 있습니다. 사이트를 보여 드리고 문의에 답하는 데 필요한 처리위탁과 보관입니다. 개인정보 보호법 제28조의8 제2항이 정한 항목을 아래에 공개합니다.',
           { label: '국외 이전', head: ['받는 자와 연락처', '국가', '항목', '시기와 방법', '목적과 보유 기간'], rows: [
-            ['Vercel Inc. (privacy@vercel.com) — 호스팅에 이용하는 경우', '미국', 'IP 주소, 브라우저 정보, 요청한 주소, 접속 시각', '사이트에 접속할 때 네트워크로 전송', '호스팅과 보안. 기간은 확인 중'],
-            [`Netlify, Inc. (privacy@netlify.com, [개인정보 안내](${netlifyPrivacy})) — 호스팅에 이용하는 경우`, '미국', 'IP 주소, 브라우저 정보, 요청한 주소, 접속 시각', '사이트에 접속할 때 네트워크로 전송', '호스팅과 보안. 접속 기록 30일, 별도 보관소 최대 13개월(보안 기록은 더 길 수 있음)'],
-            ['Supabase (privacy@supabase.com)', '저장: 대한민국. 지원과 하위 처리: 미국, 싱가포르 등([하위 처리자 목록](https://supabase.com/legal/subprocessors))', '접속 기록', '무료 교재를 받을 때 네트워크로 전송', '파일 저장과 전송. 위탁 계약이 끝나거나 보유 기간이 지날 때까지'],
-            ['Microsoft', '확인 중', '이메일 주소와 문의 내용', '이메일로 문의할 때', '문의 답변. 답변을 마친 뒤 3년'],
+            [`Netlify, Inc. (privacy@netlify.com, [개인정보 안내](${netlifyPrivacy}))`, '미국', 'IP 주소, 브라우저 정보, 요청한 주소, 접속 시각', '사이트에 접속할 때 네트워크로 전송', '호스팅과 보안. 접속 기록 30일, 별도 보관소 최대 13개월(보안 기록은 더 길 수 있음)'],
+            ['Supabase Pte. Ltd. (privacy@supabase.com)', '저장: 대한민국. 시스템 기록, 지원과 하위 처리: 싱가포르(계약 회사), 미국 등([하위 처리자 목록](https://supabase.com/legal/subprocessors))', '접속 기록', '무료 교재를 받을 때 네트워크로 전송', '파일 저장과 전송. 위탁 계약이 끝나거나 보유 기간이 지날 때까지'],
+            ['Microsoft', '미국 등 Microsoft가 데이터를 처리하는 국가', '이메일 주소와 문의 내용', '이메일로 문의할 때', '문의 답변. 답변을 마친 뒤 3년'],
           ] },
           '호스팅 업체 없이는 사이트를 보여 드릴 수 없습니다. 이전을 원하지 않으면 사이트 이용을 멈추거나 이메일로 문의하지 않을 수 있습니다.',
           'Gumroad에서 구매하면 이용자가 미국 회사인 Gumroad에 정보를 직접 제공하게 됩니다.'] },
@@ -283,7 +282,7 @@ const external: PolicyVersion = {
           '법령에 따라 보관해야 하는 거래 기록은 요청하더라도 그 기간에는 지울 수 없습니다.',
           '개인정보만으로 자동화된 결정을 내리지 않습니다.'] }),
         { id: 'children', title: '만 14세 미만 아동', body: ['회원가입이 없으며, 만 14세 미만 아동의 정보를 일부러 모으지 않습니다. 아동의 정보가 저장된 것을 알게 되면 법정대리인에게 확인한 뒤 지우는 등 필요한 조치를 합니다. 법정대리인은 아동의 개인정보에 대해 위와 같은 권리를 행사할 수 있습니다.'] },
-        keepClause(ko, 'officer'), keepClause(ko, 'remedies'), keepClause(ko, 'changes'),
+        keepClause(ko, 'officer'), keepClause(ko, 'remedies', { body: [...ko.clauses.find(({ id }) => id === 'remedies')!.body, '한국 밖에 사는 분은 사는 나라의 개인정보 감독기관에도 상담하거나 불만을 제기할 수 있습니다.'] }), keepClause(ko, 'changes'),
       ],
     },
     en: {
@@ -312,13 +311,14 @@ const external: PolicyVersion = {
             'Data we see as the seller: the customer details in the table above. We can’t see card numbers. We use this data only for support, refunds, tax and transaction records, and we don’t send marketing email.',
             'We look at this data in Gumroad’s seller pages. We don’t copy it into the site’s database.'] },
           'You can ask Gumroad to show you or delete the data it holds. For data we handle as the seller, write to the contact below.'] },
+        { id: 'apps', title: 'Policies for each app', body: ['Each app from COCONENNE may have its own privacy policy and support page, depending on what it does and how it handles personal data. Please see that app’s page for details.'] },
         { id: 'operator-sign-in', title: 'Operator sign-in', body: [
           'Visitors don’t sign in. Only the operator uses the site’s admin pages, with Google sign-in and two-step verification.',
-          'To be confirmed: with new accounts turned off, nothing from Google is stored when someone who isn’t the operator tries to sign in at the admin address. This becomes final once that setting is confirmed on the live site.'] },
+          'New accounts can’t be created on the site. If someone who isn’t the operator tries to sign in at the admin address, they’re turned away. We don’t create an account from the details Google sends or store them in our database.'] },
         keepClause(en, 'retention', { body: [
           'We delete data without delay once its purpose is met. Records the law tells us to keep are kept for the set period.',
           { label: 'Retention periods', head: ['Data', 'Period', 'Basis'], rows: [
-            ['Access logs at our hosting and database providers', 'Netlify: access logs for 30 days, then up to 13 months in archive (security logs may be kept longer). Supabase: 1 day on its Free plan. Vercel: to be confirmed', 'Safe operation'],
+            ['Access logs at our hosting and database providers', 'Netlify: access logs for 30 days, then up to 13 months in archive (security logs may be kept longer). Supabase: usage logs for 1 day, system logs for up to 365 days', 'Safe operation'],
             ['Support emails', '3 years after we’ve answered', 'Handling questions and disputes'],
             ['Transaction records of Gumroad sales that we keep ourselves', '5 years', 'Article 6, Enforcement Decree of Korea’s E-Commerce Act; tax law'],
             ['Records of complaints and disputes', '3 years', 'Same as above'],
@@ -329,19 +329,17 @@ const external: PolicyVersion = {
         { id: 'processors', title: 'Companies that process data for us', body: [
           'These companies process personal data on our behalf so that we can run the site.',
           { label: 'Processors', head: ['Company', 'Work', 'Data'], rows: [
-            ['Vercel Inc. or Netlify, Inc.', 'Website hosting', 'Access logs. Data going to and from the site passes through its servers.'],
-            ['Supabase', 'Database, file storage, operator sign-in', 'Access logs when you download free workbooks'],
+            ['Netlify, Inc.', 'Website hosting', 'Access logs. Data going to and from the site passes through its servers.'],
+            ['Supabase Pte. Ltd.', 'Database, file storage, operator sign-in', 'Access logs when you download free workbooks'],
             ['Microsoft', 'Receiving and storing support email', 'Your email address and message'],
           ] },
-          'We use one of the two hosting companies at a time. The business details at the bottom of the site name the one we use now.',
-          'Google and Gumroad provide services that you use on their own pages, and handle data there under their own privacy policies.'] },
+          'Google handles sign-in under its own privacy policy. Gumroad is responsible in its own right for payment, tax and fraud prevention. It delivers files and keeps customer information on our behalf, because we’re the seller.'] },
         { id: 'overseas', title: 'Transfers outside Korea', body: [
-          'The site’s database and files are in Supabase’s Seoul region. The companies below are based abroad or may process data abroad. These transfers are processing and storage we need to provide the service, and we disclose them here under Article 28-8 of Korea’s Personal Information Protection Act.',
+          'The site’s database and files are in Supabase’s Seoul region. The companies below are based abroad or may process data abroad. We need this processing and storage to show you the site and answer you. The table gives the details listed in Article 28-8(2) of Korea’s Personal Information Protection Act.',
           { label: 'Transfers outside Korea', head: ['Recipient and contact', 'Country', 'Data', 'When and how', 'Purpose and period'], rows: [
-            ['Vercel Inc. (privacy@vercel.com), when it hosts the site', 'United States', 'IP address, browser details, address requested, time of access', 'Over the network when you visit the site', 'Hosting and security. Period to be confirmed'],
-            [`Netlify, Inc. (privacy@netlify.com, [privacy information](${netlifyPrivacy})), when it hosts the site`, 'United States', 'IP address, browser details, address requested, time of access', 'Over the network when you visit the site', 'Hosting and security. Access logs for 30 days, then up to 13 months in archive (security logs may be kept longer)'],
-            ['Supabase (privacy@supabase.com)', 'Stored in Korea. Support and sub-processing: United States, Singapore and others ([list of sub-processors](https://supabase.com/legal/subprocessors))', 'Access logs', 'Over the network when you download a free workbook', 'File storage and delivery. Until our contract with it or the retention period ends'],
-            ['Microsoft', 'To be confirmed', 'Email address and message', 'When you email us', 'Answering you. 3 years after we’ve answered'],
+            [`Netlify, Inc. (privacy@netlify.com, [privacy information](${netlifyPrivacy}))`, 'United States', 'IP address, browser details, address requested, time of access', 'Over the network when you visit the site', 'Hosting and security. Access logs for 30 days, then up to 13 months in archive (security logs may be kept longer)'],
+            ['Supabase Pte. Ltd. (privacy@supabase.com)', 'Stored in Korea. System logs, support and sub-processing: Singapore (the contracting company), United States and others ([list of sub-processors](https://supabase.com/legal/subprocessors))', 'Access logs', 'Over the network when you download a free workbook', 'File storage and delivery. Until our contract with it or the retention period ends'],
+            ['Microsoft', 'United States and other countries where Microsoft processes data', 'Email address and message', 'When you email us', 'Answering you. 3 years after we’ve answered'],
           ] },
           'We can’t show you the site without a hosting company. If you don’t want these transfers, you can stop using the site or choose not to email us.',
           'If you buy on Gumroad, you give your data directly to Gumroad, a company in the United States.'] },
@@ -366,7 +364,7 @@ const external: PolicyVersion = {
           'We can’t delete transaction records while the law requires us to keep them, even if you ask.',
           'We make no automated decisions based on personal data.'] }),
         { id: 'children', title: 'Children under 14', body: ['The site has no accounts, and we don’t knowingly collect data about children under 14. If we learn that we hold data about a child, we’ll check with a parent or guardian and delete it or take other steps as needed. A parent or guardian can use the rights above for the child.'] },
-        keepClause(en, 'officer'), keepClause(en, 'remedies'), keepClause(en, 'changes'),
+        keepClause(en, 'officer'), keepClause(en, 'remedies', { body: [...en.clauses.find(({ id }) => id === 'remedies')!.body, 'If you live outside Korea, you can also ask or complain to the data protection authority where you live.'] }), keepClause(en, 'changes'),
       ],
     },
   },

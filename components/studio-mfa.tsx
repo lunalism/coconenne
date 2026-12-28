@@ -1,6 +1,7 @@
 'use client';
 
 import { Button, Radio, TextInput } from '@mantine/core';
+import Link from 'next/link';
 import { useActionState } from 'react';
 import { startEnrollment, verifyCode, type EnrollState, type VerifyState } from '@/app/[locale]/studio/mfa/actions';
 import { LABEL_MAX } from '@/lib/admin/labels';
@@ -14,14 +15,15 @@ type Factor = { id: string; name: string; approvedAt: string };
  * The QR code and key exist only in this page's memory while enrolling; nothing is
  * stored in the browser or logged.
  */
-export function StudioMfa({ mode, factors, next, enrollUntil, adding, replacing = false }: {
-  mode: 'enroll' | 'challenge'; factors: Factor[]; next: string; enrollUntil: string | null; adding: boolean; replacing?: boolean;
+export function StudioMfa({ mode, factors, next, enrollUntil, adding, replacing = false, back }: {
+  mode: 'enroll' | 'challenge'; factors: Factor[]; next: string; enrollUntil: string | null; adding: boolean; replacing?: boolean; back?: string;
 }) {
   const [enrolment, startAction, starting] = useActionState<EnrollState, FormData>(startEnrollment, {});
   const [verification, verifyAction, verifying] = useActionState<VerifyState, FormData>(verifyCode, {});
 
   const codeField = <TextInput name="code" label="인증 앱의 6자리 코드" required inputMode="numeric" autoComplete="one-time-code"
     pattern="[0-9]{6}" maxLength={6} disabled={verifying} />;
+  const leave = back && <p className={s.mfaHint}><Link href={back}>등록하지 않고 보안 설정으로 돌아가기</Link></p>;
   const error = verification.error && <p className={s.loginError} role="alert">{verification.error}</p>;
 
   if (mode === 'challenge') {
@@ -50,6 +52,7 @@ export function StudioMfa({ mode, factors, next, enrollUntil, adding, replacing 
       {!adding && <p className={s.mfaHint}>분실에 대비해 두 번째 기기에도 등록해 두세요(최대 2개).</p>}
       {enrolment.error && <p className={s.loginError} role="alert">{enrolment.error}</p>}
       <Button type="submit" fullWidth loading={starting}>인증 앱 등록 시작</Button>
+      {leave}
     </form>;
   }
 
@@ -65,5 +68,6 @@ export function StudioMfa({ mode, factors, next, enrollUntil, adding, replacing 
     {codeField}
     {error}
     <Button type="submit" fullWidth loading={verifying}>등록 확인</Button>
+    {leave}
   </form>;
 }

@@ -1,4 +1,4 @@
-import { hasAnySeller, internationalPhone, mailtoHref, pendingText, sellerFields, sellerFor, telHref, type SellerKey, type SellerValues } from '@/lib/commerce/seller';
+import { businessCheckHref, hasAnySeller, internationalPhone, mailtoHref, pendingText, sellerFields, sellerFor, telHref, type SellerKey, type SellerValues } from '@/lib/commerce/seller';
 import s from '@/app/site.module.css';
 
 // Presentational only (no data access): used by the public pages with saved values and by the Studio
@@ -46,6 +46,7 @@ export function SellerFooterLines({ values: saved, pending = [], locale = 'ko', 
   const registered = values.mail_order_number
     ? `${labelIn(locale, 'mail_order_number')} ${values.mail_order_number}${values.registration_authority ? ` (${values.registration_authority})` : ''}`
     : values.registration_authority ? `${labelIn(locale, 'registration_authority')} ${values.registration_authority}` : null;
+  const check = businessCheckHref(saved);
   const first = (['business_name', 'representative', 'business_number'] as const).filter((key) => values[key])
     .map((key) => <span key={key}>{`${labelIn(locale, key)} ${values[key]}`}</span>);
   const contact = (['support_phone', 'support_email', 'support_hours', 'closed_days'] as const).filter((key) => values[key] || pending.includes(key))
@@ -53,7 +54,7 @@ export function SellerFooterLines({ values: saved, pending = [], locale = 'ko', 
       : <>{`${labelIn(locale, key)} `}<Value field={key} values={values} locale={locale} /></>}</span>);
   return <address className={s.sellerFooter} data-seller="set">
     {first.length > 0 && <p>{first}</p>}
-    {registered && <p><span>{registered}</span></p>}
+    {registered && <p><span>{registered}</span>{check && <span><a href={check} target="_blank" rel="noopener noreferrer" data-business-check>{locale === 'en' ? 'Check this business (Korea FTC)' : locale === 'ja' ? '事業者情報の確認（韓国公正取引委員会）' : '사업자정보 확인'}</a></span>}</p>}
     {values.address && <p><span>{`${labelIn(locale, 'address')} ${values.address}`}</span></p>}
     {contact.length > 0 && <p>{contact}</p>}
     {hosted}

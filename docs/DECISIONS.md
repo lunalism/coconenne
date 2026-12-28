@@ -249,3 +249,15 @@ The database refused to publish a text that still says “확인 중” or “to
 
 ## DEC-127 · 2026-12-28 · Owner; an independent backup that opens elsewhere
 The database, Storage files and content are backed up with PostgreSQL's own tools, encrypted before they reach a disk, and restored in a separate local environment. Passwords, authenticator secrets, sessions and recovery codes are never part of it: after a move the operator signs in again, is granted the role again and registers an authenticator again. Tool, schedule and keys live outside this repository. No production data has been taken; that and the schedule need the owner's approval.
+
+## DEC-128 · 2026-12-28 · Owner and implementation; a second authenticator can be added from Studio
+The owner registers it later; the feature is built and tested now. A fresh code opens ten minutes in which this session may enrol one more. The authenticator in use stays. Before this, a second one needed a change in the database.
+
+## DEC-129 · 2026-12-28 · Owner and implementation; twelve policies go public together
+Four policies in three languages are approved as exact texts and published in one transaction with one effective day, on the day the site moves. Going back is a new version with the earlier words. Nothing is published before the owner says so, and not while a required legal question is open.
+
+## DEC-130 · 2026-12-28 · Owner; refund wording and the notice beside the buy button
+Refunds for a change of mind are limited, as far as the law allows, once delivery has begun. Damaged or wrong files and products that differ from their description are not covered by that limit (3 months from supply, 30 days from learning of it). A short version stands beside every buy button in the three languages. No text says that refunds are impossible.
+
+## DEC-131 · 2026-12-28 · Implementation; two things prepared and not shown
+The Japanese page 特定商取引法に基づく表記 (`/ja/legal`) opens only for the operator and on a developer's computer. The link to the Korean commission's business page appears by itself once a mail-order report number is saved. Who must display what when Gumroad resells needs a professional's answer.
