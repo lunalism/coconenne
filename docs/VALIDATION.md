@@ -19,7 +19,7 @@ Local runs: Node 26.15, PostgreSQL 17, Playwright's Chromium and WebKit, synthet
 - **Real host:** 290 addresses in three languages. All links on 91 product pages in each language, and the 12 Japanese-only ones, lead to a verified version. Closing Japanese in Studio closed its pages in 1.5 s, opening took 1.5 s; a changed price was on the site after 1.0 s. A Japanese text was published in Japanese only and put back. Studio's own check of a product page got an answer from Gumroad.
 - **Found on the real host, fixed:** the page of the free Japanese-explained workbook was not stored and took 2.1 s; CACHE-JA now guards that every such page has its stored twin.
 - **Design:** 78 captures in Korean and English before and after at 390, 768 and 1440. 18 are identical to the pixel; the others differ in the count of the footer, sale states and the approved additions. No page is wider than the screen at thirteen widths.
-- **Size:** Korean and English home pages within 3 KB of before. Diary pages on a computer grew by 60 to 95 KB, mostly letter shapes for new words.
+- **Size:** Korean and English home pages within 3 KB of before. Diary and free-workbook pages on a computer grew by 30 to 60 KB, letter shapes for new words and pictures. Japanese pages weigh 1.3 to 1.7 MB because of their typeface.
 - A second reader went through all Japanese texts (about 1140) and the corrections are in. Not a native speaker's review.
 - Not checked: a physical iPhone, a real purchase, a native reader, Japanese law.
 
