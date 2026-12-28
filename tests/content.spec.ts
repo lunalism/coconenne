@@ -132,9 +132,14 @@ test('CMS-WEB-03: a planned publication opens by itself on a page that is alread
   await page.goto('/studio/settings/site');
   await page.getByRole('button', { name: '방문자 화면 새로 고치기' }).click();
   await expect(page.locator('[data-content-check]')).toHaveAttribute('data-content-check', 'current', { timeout: 8000 });
+  // The real host still answers with its old copy for a few seconds after a change; the page must not settle for that one.
+  const kept = (await html(visitor, '/about')).text;
+  let old = 0;
+  await visitor.route(`${app}/about`, (route) => (route.request().resourceType() === 'fetch' && old++ < 2 ? route.fulfill({ contentType: 'text/html', body: kept }) : route.continue()));
   await visitor.goto(`${app}/about`);
   await expect(visitor.locator('[data-site-notice]')).toHaveCount(0);
   await expect(visitor.locator('[data-site-notice]')).toHaveText('예약한 시험 공지', { timeout: 20000 });
+  expect(old).toBeGreaterThan(2);
   expect((await html(visitor, '/books')).text).toContain('예약한 시험 공지');
   await context.close();
 });
