@@ -3,6 +3,8 @@
 import { redirect } from 'next/navigation';
 import { studioBase, studioPath, studioSitePath } from '@/lib/admin/paths';
 import { defaultVariant, editionUrls, offerGroups, parseOffer, probeOffer, variantField, type OffersData } from '@/lib/admin/offers';
+import { inspectListing, listingViews, parseListing, type ListingRow } from '@/lib/admin/listings';
+import { isListingId, storedShape } from '@/lib/commerce/listings';
 import { adminForAction, requireAdmin } from '@/lib/auth/session';
 import { refreshPublic } from '@/lib/cache/refresh';
 import { errorCode, errorMessage } from '@/lib/commerce/errors';
@@ -129,4 +131,52 @@ export async function saveSite(form: FormData) {
   const { error } = await supabase.rpc('studio_site_save', { p_hosting_provider: String(form.get('hosting') ?? '') });
   refresh();
   redirect(`${studioSitePath}?${error ? `error=${errorCode(error)}` : 'saved=site'}`);
+}
+
+const toListing = (id: string, query: string): never => redirect(`${studioPath('links')}?listing=${encodeURIComponent(id)}&${query}`);
+type Checked = { result: 'ok' | 'problem' | 'unknown'; differs: string[] };
+/** Opens the page once and records which versions are there under exactly these names. */
+async function inspect(supabase: Client, id: string): Promise<Checked> {
+  const { data, error } = await supabase.rpc('studio_external_listings'), row = error ? undefined : (data as ListingRow[]).find((item) => item.id === id);
+  const view = listingViews(row ? [row] : []).find((item) => item.listing.id === id);
+  if (!row || !view) return { result: 'unknown', differs: [] };
+  const seen = process.env.COCONENNE_OFFER_CHECK?.trim() === 'off' ? { result: 'unknown' as const } : await inspectListing(view.listing);
+  if (seen.result === 'unknown') return { result: 'unknown', differs: [] };
+  const { error: failed } = await supabase.rpc('studio_external_listing_checked', { p_id: id, p_revision: row.revision, p_ok: seen.result === 'ok', p_note: seen.note, p_keys: seen.result === 'ok' ? seen.keys : [] });
+  return failed ? { result: 'unknown', differs: [] } : { result: seen.result, differs: seen.result === 'ok' ? seen.differs : [] };
+}
+const outcome = ({ result, differs }: Checked) => `saved=listing_${result === 'ok' && differs.length ? 'differs' : result}`;
+
+export async function saveListing(id: string, revision: number, _previous: OfferSaveState, form: FormData): Promise<OfferSaveState> {
+  const { supabase } = await requireAdmin(studioPath('links'));
+  if (!isListingId(id) || !Number.isInteger(revision)) return invalid('화면을 새로 고친 뒤 다시 해 주세요.');
+  const parsed = parseListing(id, form);
+  if (!parsed.ok) return { status: 'invalid', errors: parsed.errors };
+  const { error } = await supabase.rpc('studio_external_listing_save', { p_id: id, p_revision: revision, p_data: storedShape(parsed.values) });
+  if (error) return invalid(errorMessage(errorCode(error))!);
+  const seen = await inspect(supabase, id);
+  refresh();
+  return toListing(id, outcome(seen));
+}
+export async function checkListing(id: string, _form: FormData) {
+  const { supabase } = await requireAdmin(studioPath('links'));
+  const seen = await inspect(supabase, id);
+  refresh();
+  toListing(id, outcome(seen));
+}
+/** The operator opened the address and saw the product, with every version under exactly these names. */
+export async function confirmListing(id: string, revision: number, _form: FormData) {
+  const { supabase } = await requireAdmin(studioPath('links'));
+  if (!isListingId(id)) toListing(id, 'error=CN_LISTING_STALE');
+  const { data } = await supabase.rpc('studio_external_listings'), row = (data as ListingRow[] | null)?.find((item) => item.id === id);
+  const keys = row ? listingViews([row]).find((item) => item.listing.id === id)!.listing.options.map((option) => option.key) : [];
+  const { error } = await supabase.rpc('studio_external_listing_checked', { p_id: id, p_revision: revision, p_ok: true, p_note: 'operator', p_keys: keys });
+  refresh();
+  toListing(id, error ? `error=${errorCode(error)}` : 'saved=listing_ok');
+}
+export async function resetListing(id: string, revision: number, _form: FormData) {
+  const { supabase } = await requireAdmin(studioPath('links'));
+  const { error } = await supabase.rpc('studio_external_listing_reset', { p_id: id, p_revision: revision });
+  refresh();
+  toListing(id, error ? `error=${errorCode(error)}` : 'saved=listing_reset');
 }

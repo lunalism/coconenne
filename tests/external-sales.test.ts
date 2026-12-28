@@ -3,12 +3,13 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { minorAmount, offerGroups, offerStatus, parseOffer, probeOffer, type OfferProduct, type OfferRow } from '../lib/admin/offers.ts';
+import { inspectListing, parseListing, priceField } from '../lib/admin/listings.ts';
 import { isShopStudioPath, settingsNavFor, studioNavFor, safeStudioPath } from '../lib/admin/paths.ts';
 import { justCreated, signInOpen } from '../lib/auth/admission.ts';
 import { cardOffer, checkOfferUrl, offerPrice, offersFor, offerView, publicOffers, withVariant, type Offer } from '../lib/commerce/offers.ts';
 import { staticCatalogue } from '../lib/commerce/static-catalogue.ts';
 import { databaseRefusal, isRealDatabase } from '../lib/site/database-guard.ts';
-import { registeredFor, registeredOffers } from '../lib/commerce/registered-offers.ts';
+import { allBuiltIn, builtInListing, diaryLanguages, diaryOptionKey, freeOffer, isListingId, listedOffers, listingIds, publicListings, sampleOffers, setOffers, storedShape } from '../lib/commerce/listings.ts';
 import { findIssue } from '../lib/catalog.ts';
 import { findKoreanIssue } from '../lib/i18n/catalog/korean-series.ts';
 import { buildMarks, draftsShown, isLocal, isService, isTestDeployment, ownQuery, redirectSettles, siteEnvironment } from '../lib/site/environment.ts';
@@ -137,23 +138,102 @@ test('EXT-12: the Studio menu per way of selling', () => {
   for (const path of ['/studio', '/studio/products', '/studio/links', '/studio/settings/policies', '/studio/settings/security', '/studio/audit']) assert.ok(!isShopStudioPath(path), path);
 });
 
-test('EXT-14: the owner’s Gumroad listings: 24 workbooks, each opened at its own month; Studio’s offers win', () => {
-  assert.equal(registeredOffers.size, 24);
-  assert.equal(new Set([...registeredOffers.values()].map(([offer]) => offer.url)).size, 24);
-  for (const [slug, [offer]] of registeredOffers) {
-    const month = Number(slug.slice(-2)), option = new URL(offer.url!).searchParams.get('variant');
-    assert.deepEqual(checkOfferUrl('gumroad', offer.url), { ok: true, url: offer.url }, slug);
-    assert.ok(findIssue(slug) || findKoreanIssue(slug), slug);
-    assert.equal(option, findIssue(slug) ? `${month}월호` : new Intl.DateTimeFormat('en-US', { month: 'long', timeZone: 'UTC' }).format(Date.UTC(2027, month - 1, 1)), slug);
-    assert.equal(offerPrice(offer, 'ko'), '$3.99');
+test('EXT-14: the owner’s 11 Gumroad pages: every option opens at its own version and none is used twice', () => {
+  const all = listingIds.map(builtInListing);
+  assert.deepEqual(all.map((item) => item.options.length).sort((a, b) => a - b), [0, 0, 0, 0, 0, 0, 11, 11, 14, 14, 14]);
+  assert.equal(new Set(all.map((item) => item.url)).size, 11);
+  const seen = new Set<string>();
+  for (const listing of all) {
+    assert.deepEqual(checkOfferUrl('gumroad', listing.url), { ok: true, url: listing.url }, listing.id);
+    for (const option of listing.options) {
+      const url = withVariant(listing.url, option.name), parts = new URL(url);
+      assert.deepEqual(checkOfferUrl('gumroad', url), { ok: true, url }, url);
+      assert.equal(parts.searchParams.get('variant'), option.name);
+      assert.ok(option.priceMinor! > 0 && !seen.has(url), url);
+      seen.add(url);
+    }
   }
-  const own: Offer = { ...registeredOffers.get('bimoji-monthly-01')![0], url: page }, published = new Set(['bimoji-monthly-01', 'bimoji-monthly-02']);
-  assert.equal(registeredFor(null, published).size, 24);
-  const merged = registeredFor(new Map([['bimoji-monthly-01', [own]]]), published);
-  assert.equal(merged.get('bimoji-monthly-01')![0].url, page);
-  assert.ok(!merged.has('bimoji-monthly-02'), 'published, and Studio offers nothing for it');
-  assert.ok(merged.has('bimoji-monthly-06') && merged.has('korean-handwriting-01'));
-  assert.ok(![...registeredOffers.keys()].some((slug) => /diary|free/.test(slug)));
+  assert.equal(seen.size, 64);
+});
+
+test('EXT-17: 36 monthly issues each open their own month, at 3.99 dollars, in the language they are explained in', () => {
+  const months = Array.from({ length: 12 }, (_, i) => i + 1), two = (n: number) => String(n).padStart(2, '0');
+  const english = (month: number) => new Intl.DateTimeFormat('en-US', { month: 'long', timeZone: 'UTC' }).format(Date.UTC(2027, month - 1, 1));
+  const series = [['bimoji-monthly-', 'ko', (m: number) => `${m}월호`], ['korean-handwriting-', 'en', english], ['korean-handwriting-ja-', 'ja', (m: number) => `${m}月号`]] as const;
+  const urls = new Set<string>();
+  for (const [prefix, language, name] of series) for (const month of months) {
+    const slug = prefix + two(month), found = listedOffers(allBuiltIn(), slug, 'ko');
+    assert.ok(findIssue(slug) || findKoreanIssue(slug), slug);
+    assert.equal(found.length, 1, slug);
+    assert.equal(new URL(found[0].url!).searchParams.get('variant'), name(month), slug);
+    assert.deepEqual([found[0].language, offerPrice(found[0], 'ko')], [language, '$3.99'], slug);
+    urls.add(found[0].url!);
+  }
+  assert.equal(urls.size, 36);
+});
+
+test('EXT-18: 55 colours reach 11 options per file language; colour never changes the link', () => {
+  let mapped = 0;
+  for (const locale of ['ko', 'en', 'ja'] as const) {
+    const byEdition = new Map<string, Set<string>>();
+    for (const item of staticCatalogue) {
+      const diary = { durationMonths: item.duration_months, dated: item.dated, yearFrom: item.year_from, yearTo: item.year_to } as { durationMonths: number; dated: boolean; yearFrom: number | null; yearTo: number | null };
+      const found = listedOffers(allBuiltIn(), item.slug, locale, { series: item.series ?? null, diary });
+      assert.deepEqual(found.map((offer) => offer.language), diaryLanguages[locale], item.slug);
+      assert.ok(found.every((offer) => offer.allColours && offer.direct && new URL(offer.url!).searchParams.get('variant')), item.slug);
+      const edition = diaryOptionKey({ ...diary, months: diary.durationMonths }), urls = byEdition.get(edition) ?? new Set<string>();
+      found.forEach((offer) => urls.add(offer.url!));
+      byEdition.set(edition, urls);
+      if (locale === 'ko') mapped += found.length;
+    }
+    assert.equal(byEdition.size, 11, locale);
+    assert.ok([...byEdition.values()].every((urls) => urls.size === 2), locale);
+  }
+  assert.equal(mapped, 110);
+});
+
+test('EXT-19: sets, samples and free books; a stored record replaces the built-in one and is never guessed', () => {
+  for (const [slug, half, full] of [['bimoji-monthly-01', '1~6월 묶음 (6권)', '전권 12개월 (12권 · 1,119쪽)'], ['korean-handwriting-03', 'January–June (6 volumes)', 'Full year, January–December (12 volumes)'], ['korean-handwriting-ja-12', '1〜6月号（6冊）', '全12冊（1〜12月号）']]) {
+    const sets = setOffers(allBuiltIn(), slug);
+    assert.deepEqual(sets.map(({ key, offer }) => [key, new URL(offer.url!).searchParams.get('variant'), offerPrice(offer, 'en')]), [['half', half, '$15.99'], ['full', full, '$25.99']], slug);
+  }
+  assert.deepEqual(setOffers(allBuiltIn(), 'diary-1year-sage'), []);
+  assert.deepEqual(['ko', 'en', 'ja'].map((locale) => sampleOffers(allBuiltIn(), locale as 'ko').map((offer) => offer.language)), [['ko', 'en'], ['en', 'ko'], ['ko', 'en']]);
+  assert.equal(freeOffer(allBuiltIn(), 'korean-free-ja')?.language, 'ja');
+  assert.equal(offerPrice(freeOffer(allBuiltIn(), 'conjugation-ko')!, 'ja'), '無料');
+  assert.ok(isListingId('diary-ko') && !isListingId('toString'));
+
+  const data = storedShape(builtInListing('bimoji-ko')), row = (over: object, link_state = 'ok') => ({ listings: [{ id: 'bimoji-ko', data: { ...data, ...over }, link_state }], held: [] });
+  const first = (answer: unknown) => listedOffers(publicListings(answer).listings, 'bimoji-monthly-01', 'ko')[0];
+  assert.match(first(row({ url: page })).url!, /example-shop.*variant=/);
+  assert.equal(first(row({ url: page, options: data.options.map((option) => ({ ...option, checked: false })) })).url, page, 'an unchecked version opens the page itself');
+  assert.equal(first(row({ url: page }, 'unchecked')), undefined);
+  assert.equal(first(row({ url: 'https://example.test/x' })), undefined, 'a record that cannot be read is not replaced by the built-in one');
+  assert.equal(first(row({ state: 'stopped' })).url, null);
+  assert.ok(first(null).url, 'before the migration the built-in record answers');
+});
+
+test('EXT-20: looking at a page: names and prices are compared, nothing is guessed', async () => {
+  const values = builtInListing('korean-handwriting-ja');
+  const html = (options: { name: string; price_difference_cents: number }[]) => `<div data-page="${JSON.stringify({ props: { product: { price_cents: 399, currency_code: 'usd', options } } }).replaceAll('"', '&quot;')}"></div>`;
+  const on = (status: number, body = '') => (async () => new Response(body, { status })) as unknown as typeof fetch;
+  const all = values.options.map((option) => ({ name: option.name, price_difference_cents: option.priceMinor! - 399 }));
+  const good = await inspectListing(values, on(200, html(all)));
+  assert.ok(good.result === 'ok' && good.keys.length === 14 && !good.differs.length);
+  const changed = await inspectListing(values, on(200, html(all.slice(1).map((option, n) => (n ? option : { ...option, price_difference_cents: 100 })))));
+  assert.ok(changed.result === 'ok' && changed.keys.length === 13 && changed.differs.length === 2);
+  assert.deepEqual(await inspectListing(values, on(404)), { result: 'problem', note: 'not_found' });
+  for (const answer of [on(429), on(200, '<html></html>')]) assert.deepEqual(await inspectListing(values, answer), { result: 'unknown' });
+});
+
+test('EXT-21: the Studio form of a page keeps the language of the files and refuses twins and addresses with a version in them', () => {
+  const base = builtInListing('diary-en');
+  const form = (over: Record<string, string> = {}) => new Map(Object.entries({ url: base.url, title: base.title, state: 'on_sale', currency: 'USD', all_colours: 'on',
+    ...Object.fromEntries(base.options.flatMap((option) => [[`name:${option.key}`, option.name], [`price:${option.key}`, priceField(option.priceMinor, 'USD')], [`state:${option.key}`, 'on_sale']])), ...over }));
+  const ok = parseListing('diary-en', form());
+  assert.ok(ok.ok && ok.values.language === 'en' && ok.values.allColours && ok.values.options.every((option) => !option.checked) && ok.values.options[0].priceMinor === 299);
+  const twin = parseListing('diary-en', form({ [`name:${base.options[1].key}`]: base.options[0].name, url: `${base.url}?variant=x` }));
+  assert.ok(!twin.ok && twin.errors.url && twin.errors[`option:${base.options[1].key}`]);
 });
 
 test('EXT-15: a test deploy uses another database only once it is named as separate', () => {

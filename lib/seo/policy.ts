@@ -11,8 +11,8 @@
 // Equivalence (hreflang) is explicit, never inferred from matching paths. The Korean storefront teaches Japanese
 // handwriting, the English one Korean handwriting: /books and /en/books are different subjects and are NOT linked,
 // nor are /free-workbook and /en/free-workbook/korean-handwriting. Only pages in the same `group` are translations
-// of each other: the home pages (same shop), the diary catalog and each diary product (same files, Korean pages
-// inside, stated on every page), and FUMIUNE.
+// of each other: the home pages (same shop), the diary catalog and each diary product (same products,
+// sold in a Korean and an English edition, stated on every page), and FUMIUNE.
 import { defaultLocale, localePath, localeSettings, locales, type Locale } from '../i18n/config.ts';
 import { indexingOn, type IndexingMode } from './indexing.ts';
 
@@ -38,6 +38,8 @@ export type SeoPage =
   | { kind: 'free' }
   /** Beautiful Korean Handwriting free workbook: primary in English only while its download is public. */
   | { kind: 'korean-free'; downloadPublic: boolean }
+  /** ハングル美文字練習帳 はじめての30日間: written for Japanese readers. */
+  | { kind: 'korean-ja-free' }
   | { kind: 'diaries' }
   /** Product page (/products/<slug>): a published catalog_sale row. Diaries are shared across languages. */
   | { kind: 'product'; slug: string; shared: boolean }
@@ -70,6 +72,7 @@ export function pagePath(page: SeoPage): string {
     case 'bimoji-issue': case 'korean-issue': return `/books/${page.slug}`;
     case 'free': return '/free-workbook';
     case 'korean-free': return '/free-workbook/korean-handwriting';
+    case 'korean-ja-free': return '/free-workbook/korean-handwriting-ja';
     case 'diaries': return '/diaries';
     case 'product': return `/products/${page.slug}`;
     case 'fumiune': return '/fonts/fumiune';
@@ -86,13 +89,14 @@ export function pagePath(page: SeoPage): string {
 export function registry(page: SeoPage): { audience: Record<Locale, Audience>; group: string | null } {
   switch (page.kind) {
     case 'home': return { audience: all('primary'), group: 'home' };
-    // Separate subjects per language (Japanese handwriting in Korean, Korean handwriting in English); the Japanese
-    // catalog presents an edition that does not exist yet (準備中), so it is not for search.
-    case 'books': return { audience: only(['ko', 'en']), group: null };
+    // Separate subjects per language: Japanese handwriting explained in Korean, Korean handwriting explained in English
+    // or in Japanese. Each is a landing page of its own; none translates another.
+    case 'books': return { audience: all('primary'), group: null };
     case 'bimoji-issue': return { audience: page.published ? only(['ko']) : all('secondary'), group: null };
     case 'korean-issue': return { audience: previewEditionsIndexable ? only(['en']) : all('secondary'), group: null };
     case 'free': return { audience: only(['ko']), group: null };
     case 'korean-free': return { audience: page.downloadPublic ? only(['en']) : all('secondary'), group: null };
+    case 'korean-ja-free': return { audience: only(['ja']), group: null };
     case 'diaries': return { audience: all('primary'), group: 'diaries' };
     case 'product': return page.shared ? { audience: all('primary'), group: `product:${page.slug}` } : { audience: only(['ko']), group: null };
     case 'fumiune': return { audience: all('primary'), group: 'fumiune' };
@@ -160,7 +164,7 @@ export function candidatePages(catalog: readonly CatalogEntry[], options: { issu
   const published = new Set(catalog.map((row) => row.slug));
   const issueSet = new Set(options.issueSlugs);
   return [
-    { kind: 'home' }, { kind: 'mellow' }, { kind: 'projects' }, { kind: 'about' }, { kind: 'books' }, { kind: 'free' }, { kind: 'korean-free', downloadPublic: options.koreanFreePublic },
+    { kind: 'home' }, { kind: 'mellow' }, { kind: 'projects' }, { kind: 'about' }, { kind: 'books' }, { kind: 'free' }, { kind: 'korean-free', downloadPublic: options.koreanFreePublic }, { kind: 'korean-ja-free' },
     { kind: 'diaries' }, { kind: 'fumiune' },
     ...(options.projects ?? []).map((project): SeoPage => ({ kind: 'project', ...project })),
     ...options.issueSlugs.map((slug): SeoPage => ({ kind: 'bimoji-issue', slug, published: published.has(slug) })),

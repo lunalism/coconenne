@@ -67,7 +67,7 @@ export const portfolio = {
       text: 'Chris가 coconenne에서 직접 만드는 손글씨 교재와 디지털 다이어리입니다.',
       all: '교재와 다이어리 모두 보기',
       order: [ 'bimojiFree', 'koreanFree', 'monthly' ],
-      status: { free: '무료 PDF, 로그인 없이 받기', freeSoon: '무료 배포 준비 중', onSale: '판매 중', soon: '판매 준비 중', unknown: '판매 상태를 확인하지 못했습니다' },
+      status: { free: '무료 PDF, 로그인 없이 받기', freeOutside: '무료 PDF, Gumroad에서 받기', freeSoon: '무료 배포 준비 중', onSale: '판매 중', soon: '판매 준비 중', unknown: '판매 상태를 확인하지 못했습니다' },
       bimojiFree: { name: '하루 한 장, 일본어 손글씨 교정', meta: '일본어 연습 · 한국어 해설', alt: '무료 교재 大人の美文字練習帳 표지' },
       koreanFree: { name: 'Beautiful Korean Handwriting', nameLang: 'en', meta: '한국어 연습 · 영어 해설', alt: '무료 교재 Beautiful Korean Handwriting 표지' },
       monthly: { name: '365일 일본어 바른 글씨 습관', meta: '일본어 연습 · 한국어 해설 · 월간 12권' },
@@ -154,13 +154,13 @@ export const portfolio = {
       text: 'Handwriting workbooks and digital diaries, made by Chris at coconenne.',
       all: 'See all books and diaries',
       order: [ 'koreanFree', 'monthly', 'bimojiFree' ],
-      status: { free: 'Free PDF, no sign-in', freeSoon: 'Free download coming soon', onSale: 'On sale', soon: 'Coming soon', unknown: 'Availability could not be checked' },
+      status: { free: 'Free PDF, no sign-in', freeOutside: 'Free PDF, on Gumroad', freeSoon: 'Free download coming soon', onSale: 'On sale', soon: 'Coming soon', unknown: 'Availability could not be checked' },
       bimojiFree: { name: 'Japanese handwriting, a page a day', meta: 'Practice Japanese · explained in Korean', alt: 'Cover of the Japanese handwriting workbook 大人の美文字練習帳' },
       koreanFree: { name: 'Beautiful Korean Handwriting', meta: 'Practice Korean · explained in English', alt: 'Cover of Beautiful Korean Handwriting' },
       monthly: { name: '365 Days of Beautiful Korean Handwriting', meta: 'Practice Korean · explained in English · 12 monthly issues' },
       diary: {
         name: 'A diary to gather your days',
-        text: 'From six months to five years, with dates printed or left for you to fill in. A PDF to open on your tablet. The pages are in Korean.',
+        text: 'From six months to five years, with dates printed or left for you to fill in. A PDF to open on your tablet, in an English or a Korean edition.',
         link: 'Choose a diary',
         alts: [ 'Six-month diary, Oatmeal', 'One-year diary, Sage', 'Two-year diary, Dusty Blue', 'Three-year diary, Rose Beige', 'Five-year diary, Aqua' ]
       }
@@ -239,11 +239,11 @@ export const portfolio = {
       text: 'Chrisがcoconenneでつくる、手書き練習帳とデジタルダイアリーです。',
       all: '教材とダイアリーを見る',
       order: [ 'koreanFree', 'monthly', 'bimojiFree' ],
-      status: { free: '無料PDF、ログイン不要', freeSoon: '無料配布の準備中', onSale: '販売中', soon: '日本語解説版は準備中', unknown: '販売状況を確認できませんでした' },
+      status: { free: '無料PDF、ログイン不要', freeOutside: '無料PDF、Gumroadで配布', freeSoon: '無料配布の準備中', onSale: '販売中', soon: '販売準備中', unknown: '販売状況を確認できませんでした' },
       bimojiFree: { name: '大人の美文字練習帳', meta: '日本語の練習 · 韓国語解説', alt: '無料練習帳「大人の美文字練習帳」の表紙' },
-      koreanFree: { name: 'はじめての韓国語手書き練習帳', meta: '韓国語の練習 · 日本語解説', sample: '英語解説版の見本', alt: '英語解説版の無料練習帳の表紙（見本）' },
-      monthly: { name: '韓国語の手書き練習帳 月刊12冊', meta: '韓国語の練習 · 日本語解説', sample: '英語解説版の見本' },
-      diary: { name: '毎日を集めるダイアリー', text: '6か月から5年まで。日付入りと、自分で書き込むタイプがあります。タブレットで開いて使うPDFで、中のページは韓国語です。', link: 'ダイアリーを選ぶ', alts: [ '6か月、オートミール', '1年、セージ', '2年、ダスティブルー', '3年、ローズベージュ', '5年、アクア' ] }
+      koreanFree: { name: 'ハングル美文字練習帳', meta: '韓国語の練習 · 日本語解説', alt: '無料練習帳「ハングル美文字練習帳 はじめての30日間」の表紙' },
+      monthly: { name: '365日、韓国語の手書き練習', meta: '韓国語の練習 · 日本語解説 · 月刊12冊' },
+      diary: { name: '日々をあつめるダイアリー', text: '6か月から5年まで。日付入りと、自分で書き込むタイプがあります。タブレットで開いて使うPDFで、韓国語版と英語版があります。', link: 'ダイアリーを選ぶ', alts: [ '6か月、オートミール', '1年、セージ', '2年、ダスティブルー', '3年、ローズベージュ', '5年、アクア' ] }
     },
     about: {
       title: [ 'はじめまして、', 'Chrisです' ],

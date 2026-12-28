@@ -9,7 +9,7 @@ import { portfolio } from '../lib/portfolio/copy.ts';
 const keys = { home: ['main'], site: ['main'], project: Object.keys(builtInProjects), product: bookKeys, series: [...seriesKeys], edition: editionKeys, colour: [...colourKeys] };
 
 test('CONTENT-01: every built-in text fits its field, so Studio can save it back unchanged, and saving it stores nothing', () => {
-  assert.deepEqual([keys.product.length, keys.edition.length], [26, 11]);
+  assert.deepEqual([keys.product.length, keys.edition.length], [39, 11]);
   for (const kind of contentKinds) for (const key of keys[kind]) {
     const base = defaultContent(kind, key), fields = fieldsOf(kind);
     assert.deepEqual(problems(fields, base), [], `${kind}/${key}`);

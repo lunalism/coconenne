@@ -44,7 +44,7 @@ test('policy text: problems are found before saving; the built-in texts have non
 test('policy text: Korean and English comparison, and what changed between versions', () => {
   const [a, b] = text().clauses;
   assert.deepEqual(compareClauses(text(), text()).map(({ issue }) => issue), [null, null]);
-  assert.deepEqual(compareClauses(text(), text({ clauses: [a] })).map(({ issue }) => issue), [null, 'missing_en']);
+  assert.deepEqual(compareClauses(text(), text({ clauses: [a] })).map(({ issue }) => issue), [null, 'missing_other']);
   assert.deepEqual(compareClauses(text({ clauses: [a] }), text()).map(({ issue }) => issue), [null, 'missing_ko']);
   assert.deepEqual(compareClauses(text(), text({ clauses: [a, { ...b, body: ['text'] }] })).map(({ issue }) => issue), [null, 'shape']);
   assert.deepEqual(compareClauses(text(), text({ clauses: [b, a] })).map(({ issue }) => issue), ['order', 'order']);
@@ -84,6 +84,6 @@ test('Studio policies: statuses, dates in Seoul, and a translation behind its Ko
   assert.equal(koreaInstant('2027-01-11T09:00'), '2027-01-11T00:00:00.000Z');
   assert.equal(koreaInstant('2027-02-30T09:00'), null);
   const slots = (source_id: string | null) => policySlots([row({}), row({ id: 'e1', locale: 'en', source_id })], now);
-  assert.equal(slots('k1').length, 8);
-  assert.deepEqual([slots('k1')[1].outdated, slots(null)[1].outdated, slots('k1')[2].status], [false, true, 'missing']);
+  assert.equal(slots('k1').length, 12);
+  assert.deepEqual([slots('k1')[1].outdated, slots(null)[1].outdated, slots('k1')[2].status, slots('k1')[2].locale], [false, true, 'missing', 'ja']);
 });

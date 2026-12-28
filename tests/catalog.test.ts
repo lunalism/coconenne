@@ -1,4 +1,5 @@
 // Real catalog facts (DEC-037) and the free-workbook delivery URL policy.
+import { koreanJaEntries, koreanJaFreeEntry } from '../lib/i18n/catalog/korean-series.ts';
 import { staticCatalogue } from '../lib/commerce/static-catalogue.ts';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -83,7 +84,9 @@ test('Catalog: covers and interior previews are the only product files in public
   // Phase 1): the owner's v1.0 English-edition cover images, resized; their PDFs are not in the repository.
   assert.deepEqual(files, [...issues.map((issue) => issue.cover), freeWorkbook.cover, ...diaryCovers.map((cover) => cover.src), ...staticCatalogue.map((item) => item.cover_path!), // the public catalogue's own covers (migration 24)
    
-    ...koreanIssues.map((issue) => issue.cover), koreanFreeWorkbook.cover].map((path) => path.slice('/covers/'.length)).sort());
+    ...koreanIssues.map((issue) => issue.cover), koreanFreeWorkbook.cover,
+    // The Japanese edition has its own cover in January and in the free workbook; its other months show the owner's English cover.
+    ...new Set(koreanJaEntries.map((entry) => entry.cover).filter((path) => path.includes('-ja-'))), koreanJaFreeEntry.cover].map((path) => path.slice('/covers/'.length)).sort());
   for (const file of files) {
     const bytes = readFileSync(join(root, 'public/covers', file));
     assert.equal(bytes.subarray(0, 3).toString('hex'), 'ffd8ff', `${file} is a JPEG`);

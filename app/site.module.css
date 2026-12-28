@@ -1279,6 +1279,17 @@ a.swatchOption:hover .swatchDot { box-shadow: 0 0 0 2px #fffefb, 0 0 0 3px #9aa4
 .buyPrice .amount { font-size: 1.5rem; line-height: 1.25; }
 .buyLine > a, .buyLine > button { min-width: 10rem; }
 .buyCard > .meta { margin-top: 8px; }
+.listingForm { display: grid; gap: 14px; margin-block: 14px; }
+.listingForm > label { display: grid; gap: 4px; }
+.listingForm > label:has(> input[type='checkbox']) { display: block; }
+/* A long label breaks on the narrowest phones instead of widening the page. */
+.offerButton { height: auto; min-height: 42px; max-width: 100%; }
+.offerButton :global(.mantine-Button-label) { white-space: normal; }
+.offerSets { margin-top: 14px; padding-top: 12px; border-top: 1px solid #d4d8cb; }
+.offerSets h3 { margin: 0 0 4px; font-size: 0.9375rem; }
+.offerSets ul { margin: 0; padding: 0; list-style: none; }
+.offerSets li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 12px; }
+.offerSets a { display: inline-flex; align-items: center; min-height: 44px; }
 @media (max-width: 520px) {
   .diaryHero { grid-template-columns: minmax(0, 1fr); grid-template-areas: "cover" "colour" "intro" "buy"; }
   .heroColour { max-width: none; }

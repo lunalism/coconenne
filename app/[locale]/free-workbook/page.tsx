@@ -12,11 +12,13 @@ import { FreeUseNote } from '@/components/free-use-note';
 import { Ko } from '@/components/ko-text';
 import { PreviewGallery } from '@/components/preview-gallery';
 import { StoreTabs } from '@/components/store-tabs';
+import { OutsideFree } from '@/components/outside-free';
+import { salesMode } from '@/lib/site/switches';
 import { CoverImage, Intro } from '@/components/storefront';
 import { freeWorkbook, megabytes } from '@/lib/catalog';
 import { freeWorkbookUrl } from '@/lib/commerce/sale';
 import { bimojiCopy } from '@/lib/i18n/catalog/bimoji-copy';
-import { isDefaultLocale, type OtherLocale } from '@/lib/i18n/config';
+import { isDefaultLocale, type Locale, type OtherLocale } from '@/lib/i18n/config';
 import { editions } from '@/lib/i18n/editions';
 import { fill } from '@/lib/i18n/messages';
 import { catalogMessages } from '@/lib/i18n/messages/catalog';
@@ -114,12 +116,21 @@ export default async function FreeWorkbook() {
       <ol className={s.usage}>{(list(own.usage).length ? list(own.usage) : freeUsage).map((line) => <li key={line}><Ko text={line} /></li>)}</ol>
     </section>
     <ProductExtras own={own} locale={locale} shown={['usage']} /><ContentMark kinds={['product']} />
+    <ConjugationTables locale="ko" />
     {url && <FreeGuideSections locale="ko" guide={guide} pages={freeWorkbook.pages} size={size} />}
     <section className={s.ctaBand} aria-labelledby="free-cta"><div><h2 id="free-cta">오늘 한 장부터 시작해 보세요</h2>
       <p><Ko text={url ? `A4 PDF ${freeWorkbook.pages}쪽 · ${size} · 로그인 없이 무료` : '배포 준비 중입니다. 준비가 끝나면 여기에서 바로 받을 수 있습니다.'} /></p></div>
       {url && <DownloadButton url={url} placement="bottom" label={download} />}
     </section>
   </div>;
+}
+
+/** 일본어 활용표 1탄: a free table for Korean speakers learning Japanese, next to the free workbook for the same readers. */
+function ConjugationTables({ locale }: { locale: Locale }) {
+  const t = catalogMessages[locale].free;
+  if (salesMode() !== 'external') return null;
+  return <section className={s.section} aria-labelledby="free-tables" data-free-tables><div className={s.sectionHead}><h2 id="free-tables">{t.tableTitle}</h2></div>
+    <OutsideFree id="conjugation-ko" locale={locale} title={t.tableName} text={t.tableText} button={t.tableButton} /></section>;
 }
 
 async function LocalizedFree({ locale, url }: { locale: OtherLocale; url: string | null }) {
@@ -157,6 +168,7 @@ async function LocalizedFree({ locale, url }: { locale: OtherLocale; url: string
         <ol className={s.usage}>{(list(own.usage).length ? list(own.usage) : copy.freeUsage).map((line) => <li key={line}>{line}</li>)}</ol>
       </section>
       <ProductExtras own={own} locale={locale} shown={['usage']} /><ContentMark kinds={['product']} />
+      <ConjugationTables locale={locale} />
       <section className={s.ctaBand} aria-labelledby="free-cta"><div><h2 id="free-cta">{c.free.ctaTitle}</h2>
         <p>{url ? fill(c.free.ctaReady, { pages: freeWorkbook.pages, size }) : c.free.ctaPreparing}</p></div>
         {url && <DownloadButton url={url} placement="bottom" label={download} />}

@@ -39,8 +39,8 @@ export async function generateMetadata(): Promise<Metadata> {
  * Beautiful Korean Handwriting, the English-explained free beginner workbook (owner file v1.1, SHA-256 verified by the
  * catalog generator). Only where it is available (koreanFreeAvailable, decided per request on the server: published in
  * public Storage, or local review) does the English page offer the download and every page; otherwise it says the free
- * download is coming soon. Korean and Japanese pages describe the workbook only: the
- * Japanese-explained edition is planned (準備中) and is never replaced by this file.
+ * download is coming soon. Korean and Japanese pages describe the workbook only; the Japanese-explained workbook has its
+ * own page and is never replaced by this file.
  */
 export default async function KoreanFreeWorkbook() {
   if (!(await served())) notFound();

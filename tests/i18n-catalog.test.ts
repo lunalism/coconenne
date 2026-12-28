@@ -16,7 +16,7 @@ import {
 import { bimojiCopy } from '../lib/i18n/catalog/bimoji-copy.ts';
 import { diaryCopy } from '../lib/i18n/catalog/diary-copy.ts';
 import { diaryFactsIn, diaryWordsFor } from '../lib/i18n/catalog/diary-words.ts';
-import { findKoreanIssue, koreanFreeEntry, koreanIssueSlug, koreanSeriesEntries, koreanSeriesText } from '../lib/i18n/catalog/korean-series.ts';
+import { findKoreanIssue, koreanFreeEntry, koreanJaEntries, koreanJaFreeEntry, koreanIssueSlug, koreanSeriesEntries, koreanSeriesText } from '../lib/i18n/catalog/korean-series.ts';
 import { koreanSeriesSource } from '../lib/i18n/catalog/korean-series-data.ts';
 import { locales, switchLocaleHref, type Locale } from '../lib/i18n/config.ts';
 import { canSell, editions, editionServed } from '../lib/i18n/editions.ts';
@@ -106,9 +106,9 @@ test('editions: preview editions are served only for their audience; planned edi
   for (const served of configs) {
     assert.equal(editionServed('bimoji-ko', served), true);
     assert.equal(editionServed('korean-handwriting-en', served), served.includes('en') || served.includes('ja'), served.join());
-    assert.equal(editionServed('korean-handwriting-ja', served), false);
+    assert.equal(editionServed('korean-handwriting-ja', served), served.includes('ja'), served.join());
   }
-  // Nothing about the preview or planned edition can be sold.
+  // This site itself sells neither Korean handwriting edition; both are bought on Gumroad.
   assert.equal(canSell('korean-handwriting-en'), false);
   assert.equal(canSell('korean-handwriting-ja'), false);
 });
@@ -208,9 +208,22 @@ test('translated catalog copy: complete for every issue, free workbook and diary
   }
 });
 
+test('Korean handwriting in Japanese: its own addresses, pages and contents, never the English edition’s', () => {
+  assert.equal(koreanJaEntries.length, 12);
+  assert.deepEqual([...koreanJaEntries.map((entry) => entry.pages), koreanJaFreeEntry.pages], [95, 86, 95, 92, 95, 92, 95, 95, 92, 95, 92, 95, 83]);
+  for (const entry of koreanJaEntries) {
+    assert.equal(entry.slug, `korean-handwriting-ja-${String(entry.issue!.month).padStart(2, '0')}`);
+    assert.equal(findKoreanIssue(entry.slug!), entry);
+    assert.ok(!koreanSeriesEntries.some((other) => other.slug === entry.slug || other.preview === entry.preview));
+    assert.equal(entry.topics.length, entry.days, entry.slug!);
+    for (const locale of locales) assert.ok(koreanSeriesText(locale, entry).title.includes('月号'), locale);
+  }
+  assert.equal(findKoreanIssue('korean-handwriting-ja-13'), null);
+});
+
 test('Korean Handwriting edition: every cover and preview image exists (resized from the owner asset pack)', async () => {
   const { existsSync } = await import('node:fs');
-  for (const entry of [koreanFreeEntry, ...koreanSeriesEntries]) {
+  for (const entry of [koreanFreeEntry, ...koreanSeriesEntries, koreanJaFreeEntry, ...koreanJaEntries]) {
     for (const src of [entry.cover, entry.preview]) assert.ok(existsSync(join(root, 'public', src)), src);
   }
 });

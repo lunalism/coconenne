@@ -17,6 +17,6 @@ export default async function PolicyPreview({ params }: { params: Promise<{ id: 
   const { supabase } = await requireAdmin(studioPolicyPath(id));
   const [{ data, error }, seller] = await Promise.all([supabase.rpc('studio_policy', { p_id: id }), sellerInfo()]);
   const doc = data as PolicyDocument | null, content = parseContent(doc?.content);
-  if (error || !doc || !content || doc.locale === 'ja') notFound();
+  if (error || !doc || !content) notFound();
   return <div lang={doc.locale} data-policy-preview><PolicyArticle slug={doc.slug} locale={doc.locale} seller={seller.known ? seller.values : null} pending={seller.known ? seller.pending : []} view={documentView({ ...doc, content }, policyStatus(doc))} /></div>;
 }

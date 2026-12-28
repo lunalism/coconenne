@@ -9,7 +9,9 @@ import { DiaryGuide } from '@/components/diary-guide';
 import { FilterPanel } from '@/components/filter-panel';
 import { Ko } from '@/components/ko-text';
 import { ResetIcon } from '@/components/reset-icon';
+import { DiarySample } from '@/components/outside-free';
 import { StoreTabs } from '@/components/store-tabs';
+import { salesMode } from '@/lib/site/switches';
 import { Intro, ProductGrid } from '@/components/storefront';
 import { freeWorkbook } from '@/lib/catalog';
 import { diaryCovers } from '@/lib/commerce/diary';
@@ -113,8 +115,8 @@ async function DiaryCatalog({ all, filter, items, base, locale }: {
 
 /**
  * Diary PDFs: published products of the diary category, from the database only (DEC-053, DEC-054, DEC-067).
- * i18n Phase 2: the same products and filters in every language; English and Japanese say that the diary pages are
- * printed in Korean (diary audit, VALIDATION session 54).
+ * The same products and filters in every language. Sold outside, each comes in a Korean and an English edition (there is
+ * no Japanese one), and the page says so.
  */
 export default async function Diaries({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const locale = await currentLocale();
@@ -124,7 +126,7 @@ export default async function Diaries({ searchParams }: { searchParams: Promise<
   const filter = parseDiaryFilter(await searchParams);
   const items = all.filter((item) => matchesDiary(item, filter));
   const base = supabaseConfig()?.url;
-  const korean = isDefaultLocale(locale);
+  const korean = isDefaultLocale(locale), outside = salesMode() === 'external';
   const alts = korean ? diaryCovers.map((cover) => cover.alt) : homeDiaryWords[locale].coverAlts;
   // SEO Phase 3 (DEC-088): the diary cards this view shows (one per edition card, linked to the colour it opens).
   const cards = groupCatalog(items, words).map((entry) => entry.kind === 'edition'
@@ -136,7 +138,7 @@ export default async function Diaries({ searchParams }: { searchParams: Promise<
   return <Prose locale={locale}>{data}<StoreTabs locale={locale} now="diaries" /><Intro label={t.diaries.eyebrow} title={t.diaries.title}>
       <Txt locale={locale} text={str(own.lede) || t.diaries.lede} />
     </Intro>
-    {!korean && <p className={`${s.note} ${s.languageNote}`} data-file-language="ko">{t.diaries.fileLanguage}</p>}
+    {!korean && <p className={`${s.note} ${s.languageNote}`} data-file-language={outside ? 'ko,en' : 'ko'}>{outside ? t.diaries.fileLanguageOutside : t.diaries.fileLanguage}</p>}
     {!sale.known ? <p className={s.note} role="status">{t.diaries.unknown}</p>
       : all.length === 0 ? <div className={`${s.card} ${s.diaryPreparing}`}>
           <div className={s.diaryCovers} aria-label={t.diaries.coversLabel} role="group">{diaryCovers.map((cover, index) =>
@@ -144,6 +146,7 @@ export default async function Diaries({ searchParams }: { searchParams: Promise<
           <div><h2>{t.diaries.preparingTitle}</h2><p>{t.diaries.preparingText}</p></div>
         </div>
       : <DiaryCatalog all={all} filter={filter} items={items} base={base} locale={locale} />}
+    {outside && <DiarySample locale={locale} />}
     <section className={s.section} aria-labelledby="diary-choose"><div className={s.sectionHead}><h2 id="diary-choose">{t.diaries.howTo}</h2></div>
       <DiaryGuide locale={locale} />
       <p className={s.meta}><Txt locale={locale} text={str(own.note) || t.diaries.seriesNote} /></p>

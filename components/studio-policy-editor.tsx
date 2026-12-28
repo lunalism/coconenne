@@ -158,7 +158,7 @@ export function PolicyEditor({ doc, listHref, previewHref, compareHref, before, 
         <Button size="xs" variant="default" disabled={!past.length || locked} onClick={undo}>실행 취소</Button>
         <Button size="xs" variant="default" disabled={!future.length || locked} onClick={redo}>다시 실행</Button>
         <Button size="xs" variant="default" disabled={!dirty || busy || locked || !!problems.length} onClick={() => void save()}>지금 저장</Button>
-        <Button size="xs" component="a" variant="default" href={compareHref}>한국어·영어 비교</Button>
+        <Button size="xs" component="a" variant="default" href={compareHref}>한국어와 비교</Button>
         <Button size="xs" disabled={locked || busy || !!problems.length} onClick={() => setPublishing(true)}>공개하기…</Button>
       </div>
     </div>
@@ -188,7 +188,7 @@ export function PolicyEditor({ doc, listHref, previewHref, compareHref, before, 
             </div>
           </div>
           <TextInput label="조항 제목" value={clause.title} disabled={locked} maxLength={180} onChange={(event) => editClause({ title: event.currentTarget.value }, 'title')} />
-          <TextInput label="주소 이름" description={`이 조항으로 바로 가는 주소: #${clause.id} · 한국어와 영어에서 같아야 비교할 수 있습니다`} value={clause.id} disabled={locked} maxLength={40}
+          <TextInput label="주소 이름" description={`이 조항으로 바로 가는 주소: #${clause.id} · 모든 언어에서 같아야 비교할 수 있습니다`} value={clause.id} disabled={locked} maxLength={40}
             onChange={(event) => editClause({ id: event.currentTarget.value }, 'id')} />
           <div className={e.toolbar} role="toolbar" aria-label="글 꾸미기">
             <Button size="compact-sm" variant="default" disabled={locked} onMouseDown={(event) => event.preventDefault()} onClick={() => insert('**', '**', '굵은 글씨')}>굵게</Button>

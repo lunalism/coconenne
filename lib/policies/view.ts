@@ -22,10 +22,11 @@ export type StoredPage = { current: Stored | null; upcoming: Stored | null; chos
 export function builtInView(slug: PolicySlug, locale: PolicyLocale, version: string | undefined, env: Record<string, string | undefined> = process.env): PolicyView | null {
   const current = currentPolicy(slug, env);
   const entry = version && version !== current?.version ? policyByVersion(slug, version) : current;
-  if (!entry) return null;
+  const text = entry?.text[locale];
+  if (!entry || !text) return null;
   return { source: 'built-in', version: entry.version, status: entry.status === 'draft' ? 'draft' : entry === current ? 'published' : 'earlier', effective: entry.effective, modified: entry.modified,
-    content: entry.text[locale], identity: null, upcoming: null,
-    history: [entry, ...policies[slug].filter((other) => other !== entry && other.status === 'published')].map((other) => ({ version: other.version, effective: other.effective, change: other.change[locale] })) };
+    content: text, identity: null, upcoming: null,
+    history: [entry, ...policies[slug].filter((other) => other !== entry && other.status === 'published' && other.text[locale])].map((other) => ({ version: other.version, effective: other.effective, change: other.change[locale] ?? other.change.en })) };
 }
 
 const seoulDay = (at: string) => new Date(Date.parse(at) + 9 * 3600_000).toISOString().slice(0, 10);

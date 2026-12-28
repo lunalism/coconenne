@@ -31,7 +31,7 @@ export const en = {
       undated: 'Undated',
       datedText: 'Printed with dates, starting in 2027. Available from one to five years.',
       undatedText: 'Write in your own dates and begin whenever you like. Available from six months to five years.',
-      coloursNote: 'Every length and date format comes in five colours. You choose the colour on each product page.',
+      coloursNote: 'Every length and date format comes in five colours. You can preview each colour on the product page.',
       separator: ' · ',
     },
   },

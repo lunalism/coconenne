@@ -5,7 +5,7 @@ import { diaryPreviewGroups } from '../diary-previews.ts';
 import { diaryCopy } from '../i18n/catalog/diary-copy.ts';
 import { diaryWordsFor } from '../i18n/catalog/diary-words.ts';
 import { bimojiCopy } from '../i18n/catalog/bimoji-copy.ts';
-import { koreanFreeEntry, koreanSeriesEntries, koreanSeriesText } from '../i18n/catalog/korean-series.ts';
+import { koreanFreeEntry, koreanJaEntries, koreanJaFreeEntry, koreanSeriesEntries, koreanSeriesText } from '../i18n/catalog/korean-series.ts';
 import { catalogMessages } from '../i18n/messages/catalog.ts';
 import { messages } from '../i18n/messages/index.ts';
 import { showcase } from '../i18n/products.ts';
@@ -51,23 +51,26 @@ const project = (key: BuiltInProject) => perLocale({ status: builtInProjects[key
 const books: Record<string, Content> = {};
 for (const issue of issues) books[issue.slug] = { shared: { pages: issue.pages }, ko: { title: issue.title, summary: issueSummary, usage: issueUsage },
   en: { title: bimojiCopy.en.issueTitle(issue), summary: bimojiCopy.en.summary, usage: bimojiCopy.en.usage }, ja: { title: bimojiCopy.ja.issueTitle(issue), summary: bimojiCopy.ja.summary, usage: bimojiCopy.ja.usage } };
-for (const entry of koreanSeriesEntries) books[entry.slug!] = perLocale({ pages: entry.pages }, (locale) => { const text = koreanSeriesText(locale, entry); return { title: text.title, summary: text.description }; });
-export const freeKeys = { bimoji: 'free-japanese-handwriting', korean: 'free-korean-handwriting' } as const;
+for (const entry of [...koreanSeriesEntries, ...koreanJaEntries]) books[entry.slug!] = perLocale({ pages: entry.pages }, (locale) => { const text = koreanSeriesText(locale, entry); return { title: text.title, summary: text.description }; });
+export const freeKeys = { bimoji: 'free-japanese-handwriting', korean: 'free-korean-handwriting', koreanJa: 'free-korean-handwriting-ja' } as const;
 books[freeKeys.bimoji] = { shared: { pages: freeWorkbook.pages }, ko: { title: freeWorkbook.title, subtitle: freeWorkbook.label },
   en: { title: bimojiCopy.en.free.title, subtitle: bimojiCopy.en.free.label }, ja: { title: bimojiCopy.ja.free.title, subtitle: bimojiCopy.ja.free.label } };
 books[freeKeys.korean] = perLocale({ pages: koreanFreeEntry.pages }, (locale) => { const text = koreanSeriesText(locale, koreanFreeEntry); return { title: text.title, summary: text.description }; });
+books[freeKeys.koreanJa] = perLocale({ pages: koreanJaFreeEntry.pages }, (locale) => { const text = koreanSeriesText(locale, koreanJaFreeEntry); return { title: text.title, summary: text.description }; });
 export const bookKeys = Object.keys(books);
 /** A product that only the database knows: its Korean title and description there are what a page shows without a change here. */
 export const productBase = (row?: { title: string; description: string | null } | null): Content => (row ? { ...blankContent, ko: { title: row.title, ...(row.description ? { summary: row.description } : {}) } } : blankContent);
 
-export const seriesKeys = ['bimoji-ko', 'korean-handwriting-en', 'coconenne-diary'] as const;
+export const seriesKeys = ['bimoji-ko', 'korean-handwriting-en', 'korean-handwriting-ja', 'coconenne-diary'] as const;
 export type SeriesKey = (typeof seriesKeys)[number];
-export const seriesLabels: Record<SeriesKey, string> = { 'bimoji-ko': '일본어 손글씨 월간 교재', 'korean-handwriting-en': '한국어 손글씨 월간 교재', 'coconenne-diary': '다이어리' };
+export const seriesLabels: Record<SeriesKey, string> = { 'bimoji-ko': '일본어 손글씨 월간 교재', 'korean-handwriting-en': '한국어 손글씨 월간 교재 (영어 해설)', 'korean-handwriting-ja': '한국어 손글씨 월간 교재 (일본어 해설)', 'coconenne-diary': '다이어리' };
 const c = catalogMessages, plain = (text: string) => text.replace('{series}', seriesTitle);
 const series: Record<SeriesKey, Content> = {
   'bimoji-ko': { shared: {}, ko: { title: seriesTitle, lede: c.ko.books.ledeOutside, meta_title: plain(c.ko.books.metaTitle), meta_description: plain(c.ko.books.metaDescription) },
     en: { title: bimojiCopy.en.seriesTitle, lede: c.en.books.otherAudienceNote }, ja: { title: bimojiCopy.ja.seriesTitle, lede: c.ja.books.otherAudienceNote } },
   'korean-handwriting-en': { shared: {}, ko: { title: showcase.en.seriesTitle }, en: { title: showcase.en.seriesTitle, lede: c.en.books.ledeOutside, note: c.en.books.koreanSeriesNoteOutside, meta_title: plain(c.en.books.metaTitle), meta_description: plain(c.en.books.metaDescription) },
+    ja: { title: showcase.en.seriesTitle } },
+  'korean-handwriting-ja': { shared: {}, ko: { title: showcase.ja.seriesTitle }, en: { title: showcase.ja.seriesTitle },
     ja: { title: showcase.ja.seriesTitle, lede: c.ja.books.ledeOutside, note: c.ja.books.koreanSeriesNoteOutside, meta_title: plain(c.ja.books.metaTitle), meta_description: plain(c.ja.books.metaDescription) } },
   'coconenne-diary': perLocale({}, (locale) => ({ title: diaryWordsFor[locale].series['coconenne-diary'], lede: c[locale].diaries.lede, note: c[locale].diaries.seriesNote, meta_title: c[locale].diaries.metaTitle, meta_description: c[locale].diaries.metaDescription })),
 };

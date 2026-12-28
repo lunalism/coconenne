@@ -242,7 +242,8 @@ test('SEO-B6: simulated indexing: Studio language changes update hreflang and si
     // D: all three, then C: Korean + Japanese.
     await setLanguage(page, 'ja', true);
     expect(Object.keys((await head(request, `${simulated}/ja/fonts/fumiune`)).hreflang).sort()).toEqual(['en', 'ja', 'ko', 'x-default']);
-    expect((await head(request, `${simulated}/ja/books`)).robots).toEqual(['noindex, follow']);
+    // Its own learning product for its own readers, like the Korean and English lists.
+    expect((await head(request, `${simulated}/ja/books`)).robots).toEqual(['index, follow']);
     await setLanguage(page, 'en', false);
     expect((await head(request, `${simulated}/ja`)).hreflang).toEqual({ ko: 'https://coconenne.net', ja: 'https://coconenne.net/ja', 'x-default': 'https://coconenne.net' });
     expect(await sitemapLocs('/sitemap.xml')).toEqual(['https://coconenne.net/sitemap/ko.xml', 'https://coconenne.net/sitemap/ja.xml']);

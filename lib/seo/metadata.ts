@@ -37,7 +37,7 @@ export async function pageMetadata({ page, title, absoluteTitle, description, ca
   const fullTitle = social ? social.title : absoluteTitle ? title : `${title} · coconenne`;
   const shareText = social ? oneLine(social.description) : text;
   const image = card ? cardByName.get(card) : undefined;
-  const images = image ? [{ url: absoluteUrl(cardPath(image.name)), width: cardSize.width, height: cardSize.height, alt: image.alt }] : undefined;
+  const images = image ? [{ url: absoluteUrl(cardPath(image.name)), width: cardSize.width, height: cardSize.height, alt: image.altIn?.[locale] ?? image.alt }] : undefined;
   const alternateLocale = decision.languages ? Object.keys(decision.languages).filter((code) => code !== 'x-default' && code !== localeSettings[locale].htmlLang)
     .map((code) => ogLocale[code as Locale]).filter(Boolean) : undefined;
   return {

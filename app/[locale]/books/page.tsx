@@ -12,7 +12,7 @@ import { str } from '@/lib/content/content';
 import { bookOrder, seriesText } from '@/lib/content/server';
 import { Ko } from '@/components/ko-text';
 import { bimojiCopy } from '@/lib/i18n/catalog/bimoji-copy';
-import { koreanFreeEntry, koreanFreePath, koreanSeriesEntries, koreanSeriesText, type KoreanSeriesEntry } from '@/lib/i18n/catalog/korean-series';
+import { koreanEditions, koreanSeriesText, type KoreanSeriesEntry } from '@/lib/i18n/catalog/korean-series';
 import { defaultLocale, isDefaultLocale, localePath, type Locale } from '@/lib/i18n/config';
 import { editionServed } from '@/lib/i18n/editions';
 import { fill } from '@/lib/i18n/messages';
@@ -20,6 +20,7 @@ import { catalogMessages } from '@/lib/i18n/messages/catalog';
 import { showcase } from '@/lib/i18n/products';
 import { currentAvailability, currentMessages } from '@/lib/i18n/server';
 import { salesMode } from '@/lib/site/switches';
+import { freeOffer } from '@/lib/commerce/listings';
 import s from '@/app/site.module.css';
 import { pageMetadata } from '@/lib/seo/metadata';
 import { koreanFreeAvailable } from '@/lib/delivery/korean-free-workbook';
@@ -32,9 +33,9 @@ export async function generateMetadata(): Promise<Metadata> {
   const { locale } = await currentMessages();
   const c = catalogMessages[locale].books;
   // Separate subjects per language (lib/seo/policy.ts): no hreflang between /books and /en/books.
-  const own = await seriesText(isDefaultLocale(locale) ? 'bimoji-ko' : 'korean-handwriting-en', locale), series = isDefaultLocale(locale) ? str(own.title) || seriesTitle : seriesTitle;
+  const own = await seriesText(isDefaultLocale(locale) ? 'bimoji-ko' : `korean-handwriting-${locale}`, locale), series = isDefaultLocale(locale) ? str(own.title) || seriesTitle : seriesTitle;
   return pageMetadata({ page: { kind: 'books' }, title: str(own.meta_title) || fill(c.metaTitle, { series }), description: str(own.meta_description) || fill(c.metaDescription, { series }),
-    card: locale === defaultLocale ? 'bimoji-series' : locale === 'en' ? 'korean-series' : `home-${locale}` });
+    card: locale === defaultLocale ? 'bimoji-series' : locale === 'en' ? 'korean-series' : 'korean-series-ja' });
 }
 
 /** Cards of the Korean-explained Japanese workbooks in another storefront language (same products, same links). */
@@ -43,7 +44,7 @@ const bimojiCards = (locale: Exclude<Locale, 'ko'>, issues: readonly Issue[]): I
   return { slug: issue.slug, cover: issue.cover, title: bimojiCopy[locale].issueShort(issue), theme: theme.text, themeLang: theme.lang, pages: issue.pages };
 });
 
-/** Cards of the English-explained Korean Handwriting issues (preview edition: no price, no download). */
+/** Cards of the Korean Handwriting issues explained in this page's language. */
 const koreanCards = (locale: Exclude<Locale, 'ko'>, entries: readonly KoreanSeriesEntry[]): IssueCard[] => entries.map((entry) => ({
   slug: entry.slug!, cover: entry.cover, title: koreanSeriesText(locale, entry).month!,
   theme: showcase[locale].place[entry.issue!.place], themeLang: locale, pages: entry.pages,
@@ -57,7 +58,8 @@ const koreanCards = (locale: Exclude<Locale, 'ko'>, entries: readonly KoreanSeri
 export default async function Books() {
   const { locale } = await currentMessages();
   const c = catalogMessages[locale];
-  const [sale, issues, korean, bimojiOwn, koreanOwn] = await Promise.all([saleState(), bookOrder(builtInIssues, locale), bookOrder(koreanSeriesEntries, locale), seriesText('bimoji-ko', locale), seriesText('korean-handwriting-en', locale)]), outside = salesMode() === 'external';
+  const editionId = locale === 'ja' ? 'korean-handwriting-ja' : 'korean-handwriting-en', edition = koreanEditions[editionId];
+  const [sale, issues, korean, bimojiOwn, koreanOwn] = await Promise.all([saleState(), bookOrder(builtInIssues, locale), bookOrder(edition.entries, locale), seriesText('bimoji-ko', locale), seriesText(editionId, locale)]), outside = salesMode() === 'external';
   const extras = extraProducts(sale.items, 'handwriting');
   const base = supabaseConfig()?.url;
   const more = extras.length > 0 && <section className={s.section} aria-labelledby="more-products"><div className={s.sectionHead}><h2 id="more-products">{c.books.more}</h2></div>
@@ -82,9 +84,10 @@ export default async function Books() {
       <ContentMark kinds={['product', 'series']} offers />
     </div>;
   }
-  const showKorean = editionServed('korean-handwriting-en', (await currentAvailability()).served);
-  const freeOffered = locale === 'en' && showKorean && (await koreanFreeAvailable()) !== null;
-  const free = koreanSeriesText(locale, koreanFreeEntry);
+  const showKorean = editionServed(editionId, (await currentAvailability()).served);
+  const freeOutside = freeOffer(sale.listings, 'korean-free-ja') !== null;
+  const freeState = locale === 'en' ? (showKorean && (await koreanFreeAvailable()) !== null ? c.koreanSeries.availableIntro : c.free.statusTitle) : freeOutside ? c.koreanSeries.outsideFreeButton : c.koreanSeries.freeStatusTitle;
+  const free = koreanSeriesText(locale, edition.free);
   const bimoji = bimojiCopy[locale];
   const entries = [
     ...(showKorean ? korean.map((entry) => ({ url: absoluteUrl(localePath(locale, `/books/${entry.slug}`)), name: koreanSeriesText(locale, entry).title })) : []),
@@ -95,16 +98,11 @@ export default async function Books() {
     {catalogData(entries, str(koreanOwn.title) || showcase[locale].seriesTitle)}
     <StoreTabs locale={locale} now="books" />
     <Intro label={c.books.eyebrow} title={str(koreanOwn.title) || showcase[locale].seriesTitle}>{str(koreanOwn.lede) || (outside ? c.books.ledeOutside : c.books.lede)}</Intro>
-    {locale === 'ja' && <section className={`${s.note} ${s.languageNote}`} aria-labelledby="planned-edition" data-edition="korean-handwriting-ja" data-edition-status="planned">
-      <h3 id="planned-edition">{c.books.plannedTitle}</h3>
-      <p>{c.books.plannedText}</p>
-      {showKorean && <p><Link href="#english-edition">{c.books.plannedLink}</Link></p>}
-    </section>}
-    {showKorean && <section className={s.section} aria-labelledby="korean-issues" id="english-edition" data-edition="korean-handwriting-en" data-edition-status="preview">
+    {showKorean && <section className={s.section} aria-labelledby="korean-issues" id={locale === 'en' ? 'english-edition' : 'japanese-edition'} data-edition={editionId} data-edition-status="preview">
       <div className={s.sectionHead}><h2 id="korean-issues">{c.books.koreanSeriesTitle}</h2></div>
       <p className={s.meta}>{str(koreanOwn.note) || (outside ? c.books.koreanSeriesNoteOutside : c.books.koreanSeriesNote)}</p>
       {/* The free workbook's state as its own page shows it: downloadable on the English page once offered. */}
-      <p className={s.editionFree}><Link href={localePath(locale, koreanFreePath)} lang="en">{free.title}</Link> · {fill(c.common.pages, { pages: koreanFreeEntry.pages })} · {freeOffered ? c.koreanSeries.availableIntro : c.free.statusTitle}</p>
+      <p className={s.editionFree}><Link href={localePath(locale, edition.freePath)} lang={edition.language}>{free.title}</Link> · {fill(c.common.pages, { pages: edition.free.pages })} · {freeState}</p>
       <IssueGrid items={[]} cards={koreanCards(locale, korean)} locale={locale} />
     </section>}
     <section className={s.section} aria-labelledby="other-audience" data-edition="bimoji-ko" data-edition-status="sale">

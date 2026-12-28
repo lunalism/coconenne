@@ -391,7 +391,7 @@ function enPages(g: DiaryPreviewGroup): DiaryPageCopy[] {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Japanese (です・ます; 日付入り = dated, 日付フリー = undated)
+// Japanese (です・ます; 日付入り = dated, フリー日付 = undated)
 
 const jaQ = (ko: string, gloss: string) => `「${ko}」（${gloss}）`;
 const jaWeekday = ['日', '月', '火', '水', '木', '金', '土'] as const;
@@ -418,8 +418,8 @@ const jaSlot = (years: number) => (years <= 3 ? `写真1枚の欄と${JA.record}
     : `小さな写真1枚の欄と${JA.record}の欄があります。`);
 const jaEdition = (g: DiaryPreviewGroup) => {
   const kind = kindOf(g);
-  return kind === 'six' ? '6か月・日付フリー' : kind === 'yearDated' ? `1年・${g.yearFrom}年日付入り`
-    : kind === 'yearUndated' ? '1年・日付フリー' : `${yearsOf(g)}年・${g.dated ? '日付入り' : '日付フリー'}`;
+  return kind === 'six' ? '6か月・フリー日付' : kind === 'yearDated' ? `1年・${g.yearFrom}年日付入り`
+    : kind === 'yearUndated' ? '1年・フリー日付' : `${yearsOf(g)}年・${g.dated ? '日付入り' : 'フリー日付'}`;
 };
 
 const jaIntroCopy: Readonly<Record<string, DiaryIntroCopy>> = {
@@ -498,7 +498,7 @@ const jaIntroCopy: Readonly<Record<string, DiaryIntroCopy>> = {
   '4year-undated': {
     headline: ['4年のあいだ、', '同じ日ごとに', '自分へ戻ってくる場所。'],
     body: [
-      '始める月も日付も年も、ご自身で書き込む日付フリーのダイアリーです。1ページに1年目から4年目までの4つの欄があり、同じ日付の記録が順に集まります。',
+      '始める月も日付も年も、ご自身で書き込むフリー日付のダイアリーです。1ページに1年目から4年目までの4つの欄があり、同じ日付の記録が順に集まります。',
       '毎年、写真1枚と写真へのひとこと、短い記録を残してみてください。4つ目の欄を埋める頃には、最初の欄の自分が少し見慣れなくて、それでいて愛おしく感じられるはずです。',
     ],
     closing: '書かない日があっても大丈夫です。戻ってくるまで、その場所はそのまま残っていますから。',
@@ -545,7 +545,7 @@ function jaFeatures(g: DiaryPreviewGroup): DiaryIntro['features'] {
 
 function jaSummary(g: DiaryPreviewGroup): string[] {
   const duration = g.months % 12 === 0 ? `${g.months / 12}年` : `${g.months}か月`;
-  const period = !g.dated ? '日付フリー・日付は手書き'
+  const period = !g.dated ? 'フリー日付・日付は手書き'
     : g.yearFrom === g.yearTo ? `日付入り・${g.yearFrom}年1月〜12月` : `日付入り・${g.yearFrom}年1月〜${g.yearTo}年12月`;
   return [period, duration, 'デジタルダイアリー（PDF）'];
 }

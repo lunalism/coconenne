@@ -5,7 +5,7 @@ import { PolicyLinks } from '@/components/policy-links';
 import { saleState } from '@/lib/commerce/sale';
 import { freeWorkbook } from '@/lib/catalog';
 import { bimojiCopy } from '@/lib/i18n/catalog/bimoji-copy';
-import { koreanFreeEntry, koreanFreePath, koreanSeriesText } from '@/lib/i18n/catalog/korean-series';
+import { koreanEditions, koreanSeriesText } from '@/lib/i18n/catalog/korean-series';
 import { defaultLocale, localePath, type Locale, type OtherLocale } from '@/lib/i18n/config';
 import { editionServed } from '@/lib/i18n/editions';
 import { currentAvailability } from '@/lib/i18n/server';
@@ -33,7 +33,7 @@ export const Txt = ({ locale, text }: { locale: Locale; text: string }) => (loca
  * What a workbook teaches, the language of its explanations and the languages printed in its PDF, stated on the
  * page so the storefront language is never mistaken for the file's language.
  */
-export function LanguageFacts({ locale, learning, explanation, pdf }: { locale: Locale; learning?: Language; explanation?: Language; pdf: readonly Language[] }) {
+export function LanguageFacts({ locale, learning, explanation, pdf, pdfText }: { locale: Locale; learning?: Language; explanation?: Language; pdf: readonly Language[]; /** Instead of a list, when each edition of the file has its own language. */ pdfText?: string }) {
   const t = catalogMessages[locale].language;
   const names = pdf.map((code) => t.names[code]);
   return <section className={`${s.card} ${s.langFacts}`} aria-labelledby="language-facts" data-language-facts={`${learning ?? ''}|${explanation ?? ''}|${pdf.join(',')}`}>
@@ -41,7 +41,7 @@ export function LanguageFacts({ locale, learning, explanation, pdf }: { locale: 
     <dl className={s.summary}>
       {learning && <div><dt>{t.learning}</dt><dd>{t.handwriting[learning]}</dd></div>}
       {explanation && <div><dt>{t.explanation}</dt><dd>{t.names[explanation]}</dd></div>}
-      <div><dt>{t.pdf}</dt><dd>{names.length === 2 ? fill(t.list, { first: names[0], second: names[1] }) : names.join(', ')}</dd></div>
+      <div><dt>{t.pdf}</dt><dd>{pdfText ?? (names.length === 2 ? fill(t.list, { first: names[0], second: names[1] }) : names.join(', '))}</dd></div>
     </dl>
   </section>;
 }
@@ -68,19 +68,20 @@ export const koreanOrderFallback = <section className={s.note} aria-hidden="true
 
 /**
  * “Try a free workbook first” on English and Japanese pages: the free workbook that storefront features (the
- * English-explained Korean Handwriting beginner workbook, where that edition is served), else the Korean-explained
+ * Korean Handwriting beginner workbook explained in its language, where that edition is served), else the Korean-explained
  * Japanese free workbook. Each is named exactly; neither is presented as the other.
  */
 export async function FreeFirst({ locale, heading }: { locale: OtherLocale; heading: 'tryFirst' | 'freeFirst' }) {
   const c = catalogMessages[locale];
-  const korean = editionServed('korean-handwriting-en', (await currentAvailability()).served);
-  const href = localePath(locale, korean ? koreanFreePath : '/free-workbook');
-  const title = korean ? koreanSeriesText(locale, koreanFreeEntry).title : bimojiCopy[locale].free.title;
-  const label = korean ? c.koreanSeries.freeEyebrow : bimojiCopy[locale].free.label;
-  const pages = korean ? koreanFreeEntry.pages : freeWorkbook.pages;
-  return <section className={s.section} data-free-first={korean ? 'korean-handwriting-en' : 'bimoji-ko'}>
+  const id = locale === 'ja' ? 'korean-handwriting-ja' : 'korean-handwriting-en', edition = koreanEditions[id];
+  const korean = editionServed(id, (await currentAvailability()).served);
+  const href = localePath(locale, korean ? edition.freePath : '/free-workbook');
+  const title = korean ? koreanSeriesText(locale, edition.free).title : bimojiCopy[locale].free.title;
+  const label = korean ? (locale === 'ja' ? c.koreanSeries.freeEyebrowJa : c.koreanSeries.freeEyebrow) : bimojiCopy[locale].free.label;
+  const pages = korean ? edition.free.pages : freeWorkbook.pages;
+  return <section className={s.section} data-free-first={korean ? id : 'bimoji-ko'}>
     <div className={s.sectionHead}><h2>{c.common[heading]}</h2>{heading === 'freeFirst' && <ActionLink href={href} light>{c.common.freeLink}</ActionLink>}</div>
-    <p><Link href={href} lang={korean ? 'en' : undefined}>{title}</Link> · {label} · {fill(c.common.pages, { pages })}</p>
+    <p><Link href={href} lang={korean ? edition.language : undefined}>{title}</Link> · {label} · {fill(c.common.pages, { pages })}</p>
   </section>;
 }
 

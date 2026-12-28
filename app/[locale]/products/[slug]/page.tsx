@@ -41,6 +41,7 @@ type Params = { params: Promise<{ slug: string }> };
 // products are not in catalog_sale and give 404. The 12 monthly issues have built-in pages under /books.
 
 import { ExternalPurchase } from '@/components/external-purchase';
+import { DiarySample } from '@/components/outside-free';
 import { salesMode } from '@/lib/site/switches';
 import { pageMetadata } from '@/lib/seo/metadata';
 import { product as productNode, webPage } from '@/lib/seo/jsonld';
@@ -134,7 +135,7 @@ export default async function ProductPage({ params, searchParams }: Params & { s
         <div className={s.diaryHero} data-diary-hero>
           <div className={`${s.visual} ${s.heroCover}`}><ProductCover src={cover} alt={coverAlt} eager /></div>
           <div className={s.heroIntro}>{intro}</div>
-          <div className={s.heroColour}><ColourSwatches colours={view.colours} />{colourText && <p className={s.meta} data-colour-text><Ko text={colourText} /></p>}</div>
+          <div className={s.heroColour}><ColourSwatches colours={view.colours} />{outside && <p className={s.meta} data-colour-preview><Ko text={catalogMessages.ko.product.colourPreview} /></p>}{colourText && <p className={s.meta} data-colour-text><Ko text={colourText} /></p>}</div>
           <div className={s.heroBuy}><PurchaseGuard>{purchase}</PurchaseGuard></div>
         </div>
       </DiaryChoice>
@@ -182,10 +183,11 @@ export default async function ProductPage({ params, searchParams }: Params & { s
       </div>
       <PreviewGallery items={previews.items} label={`${view?.name ?? product.title} 내지 미리보기`} koText labels={catalogMessages.ko.gallery} />
     </section>}
+    {outside && view && <DiarySample locale="ko" />}
     {diary && <section className={s.section} aria-labelledby="diary-file">
       <div className={s.sectionHead}><h2 id="diary-file">파일과 이용 안내</h2></div>
       <ul className={s.usage}>
-        <li><Ko text={fill(outside ? catalogMessages.ko.product.fileDeliveryOutside : catalogMessages.ko.product.fileDelivery, { format: diaryFormat, colour: product.diary.colour ? ` · ${words.colour(product.diary.colour)}` : '' })} /></li>
+        <li><Ko text={fill(outside ? catalogMessages.ko.product.fileDeliveryOutside : catalogMessages.ko.product.fileDelivery, { format: diaryFormat, colour: outside && view ? catalogMessages.ko.product.allColours : product.diary.colour ? ` · ${words.colour(product.diary.colour)}` : '' })} /></li>
         <li><Ko text="구매한 분의 기기에서 쓰고 개인 용도로 인쇄할 수 있습니다. 파일이나 인쇄물을 다른 사람과 공유하거나 재판매·재배포할 수 없습니다." /></li>
       </ul>
     </section>}
@@ -206,7 +208,7 @@ export default async function ProductPage({ params, searchParams }: Params & { s
 
 /**
  * A product page in English or Japanese (i18n Phase 2). Same product, SKU, cover, colour choice and previews as the
- * Korean page; only the wording changes. Diaries state that their pages are printed in Korean. Products registered in
+ * Korean page; only the wording changes. Diaries state the language of their files. Products registered in
  * Studio keep their Korean title and description (no translation exists), marked as Korean. Ordering links to the
  * product's Korean page (KoreanOrder); no order form, notice or checkout runs in another language.
  */
@@ -250,14 +252,14 @@ async function LocalizedProduct({ locale, product, items }: { locale: OtherLocal
     : <div className={s.card}><h2>{c.product.intro}</h2>
         {str(own.summary) ? <p className={s.prewrap}>{str(own.summary)}</p> : product.description && <><p className={s.meta}>{c.product.koreanText}</p><p className={s.prewrap} lang="ko">{product.description}</p></>}
         <div className={s.facts}><p>{diary ? words.format : 'PDF'}</p>{facts.map((fact) => <p key={fact}>{fact}</p>)}</div></div>;
-  const languages = <LanguageFacts locale={locale} pdf={['ko']} />;
+  const languages = <LanguageFacts locale={locale} pdf={outside && view ? ['ko', 'en'] : ['ko']} pdfText={outside && view ? c.diaries.pdfEditions : undefined} />;
   const hero = view
     ? <DiaryChoice selected={product.slug} locale={locale}>
         <div className={s.diaryHero} data-diary-hero>
           <div className={`${s.visual} ${s.heroCover}`}><ProductCover src={cover} alt={fill(c.product.coverAlt, { title: `${view.name} ${view.colour}` })} eager missing={c.common.coverPreparing} /></div>
           <div className={s.heroIntro}>{about}</div>
           <div className={s.heroColour}><ColourSwatches colours={view.colours}
-            labels={{ heading: c.product.colours, selected: c.product.colourSelected, link: c.product.colourLink, loading: c.product.colourLoading }} />{colourText && <p className={s.meta} data-colour-text>{colourText}</p>}</div>
+            labels={{ heading: c.product.colours, selected: c.product.colourSelected, link: c.product.colourLink, loading: c.product.colourLoading }} />{outside && <p className={s.meta} data-colour-preview>{c.product.colourPreview}</p>}{colourText && <p className={s.meta} data-colour-text>{colourText}</p>}</div>
           <div className={s.heroBuy}><PurchaseGuard>{order}</PurchaseGuard></div>
         </div>
       </DiaryChoice>
@@ -274,7 +276,7 @@ async function LocalizedProduct({ locale, product, items }: { locale: OtherLocal
       <Intro label={seriesName ?? product.categoryName} title={title} titleLang={titleLang}><Subtitle own={own} />
         {view && <span data-selected-colour>{c.product.selectedColour} <strong className={s.keep}>{view.colour}</strong></span>}
       </Intro>
-      {diary && <p className={`${s.note} ${s.languageNote}`} data-file-language="ko">{c.diaries.fileLanguage}</p>}
+      {diary && <p className={`${s.note} ${s.languageNote}`} data-file-language={outside && view ? 'ko,en' : 'ko'}>{outside && view ? c.diaries.fileLanguageOutside : c.diaries.fileLanguage}</p>}
       {hero}
       {view && <div className={s.section}>{languages}</div>}
       {group && <section className={s.section} aria-labelledby="diary-contents">
@@ -296,10 +298,11 @@ async function LocalizedProduct({ locale, product, items }: { locale: OtherLocal
         </div>
         <PreviewGallery items={previews} label={fill(c.product.previewLabel, { title })} labels={c.gallery} />
       </section>}
+      {outside && view && <DiarySample locale={locale} />}
       {diary && <section className={s.section} aria-labelledby="diary-file">
         <div className={s.sectionHead}><h2 id="diary-file">{c.product.file}</h2></div>
         <ul className={s.usage}>
-          <li>{fill(outside ? c.product.fileDeliveryOutside : c.product.fileDelivery, { format: words.format, colour: product.diary.colour ? `${words.separator}${words.colour(product.diary.colour)}` : '' })}</li>
+          <li>{fill(outside ? c.product.fileDeliveryOutside : c.product.fileDelivery, { format: words.format, colour: outside && view ? c.product.allColours : product.diary.colour ? `${words.separator}${words.colour(product.diary.colour)}` : '' })}</li>
           <li>{c.product.fileUse}</li>
         </ul>
       </section>}

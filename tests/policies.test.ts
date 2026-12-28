@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { isTranslatedPath, koreanSections } from '../lib/i18n/config.ts';
+import { compareClauses, contentProblems } from '../lib/policies/content.ts';
 import { currentPolicy, isPolicyLocale, policies, policyByVersion, policyLocales, policySlugs, unsettled, type PolicyMode, type PolicySlug, type PolicyVersion } from '../lib/policies/index.ts';
 import { paymentChannels } from '../lib/policies/payment-channels.ts';
 import type { Block, PolicyText } from '../lib/policies/types.ts';
@@ -27,15 +28,29 @@ test('policies: Korean and English have the same clauses in the same order, with
   assert.equal(inMode('terms', 'commerce').text.ko.clauses.length, 22);
 });
 
+test('policies: Japanese drafts exist for outside sales only and follow the Korean text clause by clause', () => {
+  for (const [slug, entry] of versions) {
+    const { ko, ja } = entry.text;
+    assert.equal(!!ja, entry.mode === 'external', slug);
+    if (!ja) continue;
+    assert.equal(entry.status, 'draft');
+    assert.ok(entry.change.ja);
+    assert.deepEqual(compareClauses(ko, ja).filter(({ issue }) => issue), [], slug);
+    assert.equal(ja.summary.length, ko.summary.length);
+    assert.deepEqual(contentProblems(ja), [], slug);
+    assert.doesNotMatch(all(ja).join(''), /[가-힣]/, slug);
+  }
+});
+
 test('policies: every link leads to a page or clause that exists', () => {
-  for (const [slug, entry] of versions) for (const locale of policyLocales) for (const text of all(entry.text[locale]))
+  for (const [slug, entry] of versions) for (const locale of policyLocales) for (const text of entry.text[locale] ? all(entry.text[locale]) : [])
     for (const [, , target] of text.matchAll(/\[([^\]]+)\]\(([^)\s]+)\)/g)) {
       if (target.startsWith('https://')) continue;
       const [path, hash] = target.split('#');
       const other = path ? policySlugs.find((candidate) => `/${candidate}` === path) : slug;
       if (path === '/account') continue; // Korean only, like My library
       if (!other) { assert.ok(isTranslatedPath(path), `${slug}: ${target}`); continue; }
-      if (hash) assert.ok(inMode(other, entry.mode!).text[locale].clauses.some(({ id }) => id === hash), `${slug}: ${target}`);
+      if (hash) assert.ok(inMode(other, entry.mode!).text[locale]!.clauses.some(({ id }) => id === hash), `${slug}: ${target}`);
     }
 });
 
@@ -54,7 +69,7 @@ test('policies: drafts never reach production; a published version needs an effe
     assert.match(entry.modified, /^\d{4}-\d{2}-\d{2}$/);
     if (entry.status === 'published') {
       assert.match(entry.effective ?? '', /^\d{4}-\d{2}-\d{2}$/, slug);
-      for (const locale of policyLocales) assert.ok(!all(entry.text[locale]).some((text) => unsettled.test(text)), `${slug} ${locale}: unsettled fact`);
+      for (const locale of policyLocales) assert.ok(!entry.text[locale] || !all(entry.text[locale]).some((text) => unsettled.test(text)), `${slug} ${locale}: unsettled fact`);
     }
   }
   assert.equal(new Set(versions.map(([, entry]) => entry.version)).size, versions.length);
@@ -68,7 +83,7 @@ test('policies: routes, languages and search', () => {
       assert.deepEqual([decision.robots.index, decision.sitemap], [false, false]);
     }
   }
-  assert.equal(isPolicyLocale('ja'), false);
+  assert.equal(isPolicyLocale('ja'), true);
 });
 
 test('policies: wording that must hold', () => {

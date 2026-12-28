@@ -53,7 +53,7 @@ export function SellerSettingsView({ result, action, pending: announced, savePen
   const [savedAt, setSavedAt] = useState(result.ok ? result.updated_at : null);
   const [touched, setTouched] = useState<Partial<Record<SellerKey, boolean>>>({});
   const [reviewing, setReviewing] = useState(false);
-  const [language, setLanguage] = useState<'ko' | 'en'>('ko');
+  const [language, setLanguage] = useState<'ko' | 'en' | 'ja'>('ko');
   const reviewTitle = useRef<HTMLHeadingElement>(null);
   useEffect(() => { if (reviewing) reviewTitle.current?.focus(); }, [reviewing]);
 
@@ -150,15 +150,15 @@ export function SellerSettingsView({ result, action, pending: announced, savePen
         </div>
         <div className={s.previewFrame}>
           <h3 className={s.drawerSub}>사이트 하단</h3>
-          <div className={s.refundTabs} role="group" aria-label="미리보기 언어">{(['ko', 'en'] as const).map((item) => <Button key={item} type="button" size="compact-sm"
-            variant={language === item ? 'light' : 'default'} aria-pressed={language === item} onClick={() => setLanguage(item)}>{item === 'ko' ? '한국어 화면' : '영어 화면'}</Button>)}</div>
+          <div className={s.refundTabs} role="group" aria-label="미리보기 언어">{(['ko', 'en', 'ja'] as const).map((item) => <Button key={item} type="button" size="compact-sm"
+            variant={language === item ? 'light' : 'default'} aria-pressed={language === item} onClick={() => setLanguage(item)}>{{ ko: '한국어 화면', en: '영어 화면', ja: '일본어 화면' }[item]}</Button>)}</div>
           <div lang={language} data-footer-preview={language}><SellerFooterLines values={previewValid} pending={announced} locale={language} /></div>
         </div>
       </section>
     </div>
     {announced && <form action={savePending} className={s.card} data-pending-form>
       <h2 className={s.sectionTitle}>비어 있을 때 “(준비중)”으로 알리기</h2>
-      <p className={s.meta}>고른 항목은 비어 있으면 고객 화면에 “(준비중)”(영어는 “(Coming soon)”)으로 나옵니다. 고르지 않은 항목은 비어 있으면 나오지 않습니다. 이렇게 알려도 판매 준비에서는 입력하지 않은 항목으로 셉니다.</p>
+      <p className={s.meta}>고른 항목은 비어 있으면 고객 화면에 “(준비중)”(영어는 “(Coming soon)”, 일본어는 “（準備中）”)으로 나옵니다. 고르지 않은 항목은 비어 있으면 나오지 않습니다. 이렇게 알려도 판매 준비에서는 입력하지 않은 항목으로 셉니다.</p>
       <div className={s.stack}>{pendingKeys.map((key) => <label key={key} className={s.agree}><input type="checkbox" name={key} defaultChecked={announced.includes(key)} disabled={!savePending} /> {pendingLabel[key]}</label>)}</div>
       <PendingButton size="sm" variant="default" disabled={!savePending} pendingLabel="저장 중…">표시 방법 저장</PendingButton></form>}
     {result.history && result.history.length > 0 && <details data-seller-history><summary>변경 이력 {result.history.length}건</summary>

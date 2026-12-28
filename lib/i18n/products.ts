@@ -2,10 +2,9 @@
 // Product content, kept apart from the interface dictionaries. Pure module (relative imports) for node --test.
 //
 // Facts (titles, months, pages, places) come from the owner's English-edition catalog (v1.0; the free file is now v1.1) (lib/i18n/editions.ts).
-// Nothing here is a price, a download or a purchase: both editions are shown as not yet available.
-//   en: the English-explained edition (status preview: files exist, not registered or priced)
-//   ja: the Japanese-explained edition (status planned: no files), shown with the English edition's covers and an
-//       explicit 「英語解説版の見本」 label on every cover, never as its own cover.
+// Nothing here is a price, a download or a purchase.
+//   en: the English-explained edition
+//   ja: the Japanese-explained edition
 import { editionCovers, editions, featuredEdition, koreanFreeWorkbook, type EditionId, type KoreanIssue } from './editions.ts';
 
 export type ShowcaseLocale = 'en' | 'ja';
@@ -74,8 +73,8 @@ export const showcase: Record<ShowcaseLocale, Copy> = {
   },
   ja: {
     edition: featuredEdition.ja,
-    seriesTitle: '韓国語の手書き練習帳',
-    freeTitle: 'はじめての韓国語手書き練習帳',
+    seriesTitle: '365日、韓国語の手書き練習',
+    freeTitle: 'ハングル美文字練習帳 はじめての30日間',
     monthName: (month) => `${month}月号`,
     place: {
       Seoul: 'ソウル', Jeonju: '全州', Jeju: '済州島', Jinhae: '鎮海', Boseong: '宝城', Suncheon: '順天',
@@ -88,7 +87,7 @@ export const showcase: Record<ShowcaseLocale, Copy> = {
     panelFree: {
       eyebrow: 'はじめての方へ',
       title: 'ハングルを書いてみる',
-      text: '日本語で解説する無料の練習帳を準備しています。',
+      text: '日本語で解説する、30日間の無料練習帳です。',
     },
     panelIssue: {
       eyebrow: (month) => `${['冬', '春', '初夏', '秋'][season(month)]}の一冊`,
@@ -96,18 +95,18 @@ export const showcase: Record<ShowcaseLocale, Copy> = {
         '新しい年のソウルへ', '雪の残る全州へ', '菜の花が咲く済州島へ', '桜並木の鎮海へ', '新緑の茶畑、宝城へ', 'あじさいの咲く順天へ',
         '夏の海、江陵へ', '夏の夜の釜山へ', '秋の気配の慶州へ', '紅葉の雪岳山、束草へ', '晩秋の水原へ', '雪景色の平昌へ',
       ][issue.month - 1],
-      text: (issue) => `韓国語の手書き練習帳 ${issue.month}月号。日本語解説版を準備しています。`,
+      text: (issue) => `365日、韓国語の手書き練習 ${issue.month}月号。日本語で解説しています。`,
     },
     books: {
       eyebrow: '韓国語の手書き練習帳',
       title: 'どの月から書いてみますか？',
-      note: '表紙はすべて英語解説版の見本です。日本語解説版の内容とページ数は、決まりしだいお知らせします。',
+      note: '韓国の1年をめぐる月刊12冊を、日本語で解説しています。',
     },
-    cardMeta: () => '日本語解説版 · 準備中',
+    cardMeta: (issue) => `PDF・${issue.pages}ページ・日本語解説`,
     coverAlt: (issue) => issue
-      ? `英語解説版「365 Days of Beautiful Korean Handwriting」${issue.month}月号の表紙（見本）`
-      : '英語解説版「Beautiful Korean Handwriting」無料練習帳の表紙（見本）',
-    sampleLabel: '英語解説版の見本',
+      ? `「365日、韓国語の手書き練習」${issue.month}月号の表紙`
+      : '無料練習帳「ハングル美文字練習帳 はじめての30日間」の表紙',
+    sampleLabel: null,
     status: '準備中',
   },
 };

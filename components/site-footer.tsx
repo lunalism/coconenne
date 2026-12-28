@@ -48,9 +48,9 @@ export async function SiteFooter({ locale }: { locale: Locale }) {
       </ul></div>
       {site.social.length > 0 && <div><h2>{t.elsewhere}</h2><ul>{site.social.map((item) => <li key={item.url}><a href={item.url} target="_blank" rel="noopener">{item.name}</a></li>)}</ul></div>}
     </div>
-    {/* Seller and support details saved in Studio (migrations 9 and 18); absent when unavailable. English pages use English
-        labels and the English values that are saved; Japanese keeps the Korean block until it has a reviewed translation. */}
+    {/* Seller and support details saved in Studio (migrations 9 and 18); absent when unavailable. English and
+        Japanese pages use their own labels and the English values that are saved. */}
     <ContentMark kinds={['site']} />
-    <div id="seller" className={s.sellerBox} lang={locale === 'en' ? 'en' : 'ko'}><SellerFooter locale={locale} /></div>
+    <div id="seller" className={s.sellerBox} lang={locale}><SellerFooter locale={locale} /></div>
   </footer>;
 }

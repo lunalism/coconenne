@@ -7,12 +7,17 @@ import s from '@/app/site.module.css';
 
 const identity: SellerKey[] = ['business_name', 'representative', 'business_number', 'mail_order_number', 'registration_authority', 'address'];
 
-// The seller's legal identification exists in Korean; English pages use English labels and the English values saved in Studio.
+// The seller's legal identification exists in Korean; English and Japanese pages use their own labels and the English values saved in Studio.
 const english: Partial<Record<SellerKey, string>> = {
   business_name: 'Business name', representative: 'Representative', business_number: 'Business registration no.', mail_order_number: 'Mail-order business report no.',
   registration_authority: 'Reported to', address: 'Address', support_phone: 'Phone', support_email: 'Email', support_hours: 'Support hours', closed_days: 'Closed',
 };
-const labelIn = (locale: string, key: SellerKey) => (locale === 'en' && english[key]) || sellerFields[key].publicLabel;
+const japanese: Partial<Record<SellerKey, string>> = {
+  business_name: '商号', representative: '代表者', business_number: '事業者登録番号（韓国）', mail_order_number: '通信販売業申告番号（韓国）',
+  registration_authority: '申告先', address: '所在地', support_phone: '電話', support_email: 'メール', support_hours: '受付時間', closed_days: '休業日',
+};
+export const hostingLabel = (locale: string) => (locale === 'en' ? 'Hosting provider' : locale === 'ja' ? 'ホスティング提供会社' : '호스팅 서비스 제공자');
+const labelIn = (locale: string, key: SellerKey) => (locale === 'en' && english[key]) || (locale === 'ja' && japanese[key]) || sellerFields[key].publicLabel;
 
 function Value({ field, values, locale = 'ko' }: { field: SellerKey; values: SellerValues; locale?: string }) {
   const value = values[field];
@@ -22,7 +27,7 @@ function Value({ field, values, locale = 'ko' }: { field: SellerKey; values: Sel
   }
   if (field === 'support_phone') {
     const href = telHref(value);
-    return href ? <a href={href}>{locale === 'en' ? internationalPhone(value!) : value}</a> : <>{value}</>;
+    return href ? <a href={href}>{locale !== 'ko' ? internationalPhone(value!) : value}</a> : <>{value}</>;
   }
   return <>{value}</>;
 }
@@ -35,8 +40,8 @@ function Value({ field, values, locale = 'ko' }: { field: SellerKey; values: Sel
 export function SellerFooterLines({ values: saved, pending = [], locale = 'ko', hosting = null }: { values: SellerValues; pending?: readonly string[]; locale?: string;
   /** The company that runs the servers (lib/site/settings-server.ts; shown as the E-commerce Act's decree art. 11-4 asks). */ hosting?: string | null }) {
   const values = sellerFor(locale, saved);
-  const hosted = hosting && <p><span>{`${locale === 'en' ? 'Hosting provider' : '호스팅 서비스 제공자'} ${hosting}`}</span></p>;
-  if (!hasAnySeller(values)) return <div className={s.sellerFooter}><p data-seller="empty">{`${locale === 'en' ? 'Business details' : '판매자 정보'} ${pendingText(locale)}`}</p>{hosted}</div>;
+  const hosted = hosting && <p><span>{`${hostingLabel(locale)} ${hosting}`}</span></p>;
+  if (!hasAnySeller(values)) return <div className={s.sellerFooter}><p data-seller="empty">{`${locale === 'en' ? 'Business details' : locale === 'ja' ? '事業者情報' : '판매자 정보'} ${pendingText(locale)}`}</p>{hosted}</div>;
   // One text node per label and value (template strings), so the server HTML reads exactly as shown.
   const registered = values.mail_order_number
     ? `${labelIn(locale, 'mail_order_number')} ${values.mail_order_number}${values.registration_authority ? ` (${values.registration_authority})` : ''}`

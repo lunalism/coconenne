@@ -15,7 +15,7 @@ const choices = ['subtitle', 'summary', 'detail', 'features', 'audience', 'usage
 
 /** One text for many diaries: choose them, write it, see every one that changes, then publish all of them or none. */
 export function BulkTexts({ targets }: { targets: BulkTarget[] }) {
-  const [filter, setFilter] = useState({ months: '', kind: '', colour: '' }), [off, setOff] = useState<ReadonlySet<string>>(new Set()), [key, setKey] = useState('subtitle'), [part, setPart] = useState<'ko' | 'en'>('ko');
+  const [filter, setFilter] = useState({ months: '', kind: '', colour: '' }), [off, setOff] = useState<ReadonlySet<string>>(new Set()), [key, setKey] = useState('subtitle'), [part, setPart] = useState<'ko' | 'en' | 'ja'>('ko');
   const [value, setValue] = useState<Value>(''), [step, setStep] = useState<'write' | 'look'>('write'), [sure, setSure] = useState(false), [note, setNote] = useState(''), [busy, setBusy] = useState(false), [said, setSaid] = useState(''), [mark, setMark] = useState<string | null>(null);
   const field = fieldsOf('product').find((item) => item.key === key)!, where = field.shared ? 'shared' : part;
   const found = useMemo(() => targets.filter((item) => (!filter.months || String(item.months) === filter.months) && (!filter.kind || item.kind === filter.kind) && (!filter.colour || item.colour === filter.colour)), [targets, filter]);
@@ -31,7 +31,7 @@ export function BulkTexts({ targets }: { targets: BulkTarget[] }) {
     <div className={e.toolbar}>{(['months', 'kind', 'colour'] as const).map((name) => <NativeSelect key={name} label={{ months: '기간', kind: '형식', colour: '색상' }[name]} data={options(name, '전체')} value={filter[name]} onChange={(event) => edit(setFilter)({ ...filter, [name]: event.currentTarget.value })} />)}</div>
     <details><summary>대상 {chosen.length}개 / {targets.length}개 (눌러서 빼거나 넣기)</summary><ul className={e.items}>{found.map((item) => <li key={item.key}><Checkbox label={`${item.name} · ${item.colour}${item.open ? ' (초안 있음)' : ''}`} checked={!off.has(item.key)} onChange={(event) => { const next = new Set(off); if (event.currentTarget.checked) next.delete(item.key); else next.add(item.key); edit(setOff)(next); }} /></li>)}</ul></details>
     <div className={e.toolbar}><NativeSelect label="고칠 항목" value={key} data={choices.map((name) => ({ value: name, label: fieldsOf('product').find((item) => item.key === name)!.label }))} onChange={(event) => { edit(setKey)(event.currentTarget.value); setValue(''); }} />
-      {!field.shared && <NativeSelect label="언어" value={part} data={[{ value: 'ko', label: '한국어' }, { value: 'en', label: '영어' }]} onChange={(event) => edit(setPart)(event.currentTarget.value as 'ko' | 'en')} />}</div>
+      {!field.shared && <NativeSelect label="언어" value={part} data={[{ value: 'ko', label: '한국어' }, { value: 'en', label: '영어' }, { value: 'ja', label: '일본어' }]} onChange={(event) => edit(setPart)(event.currentTarget.value as 'ko' | 'en' | 'ja')} />}</div>
     <FieldInput field={field} part={where} value={value} files={[]} onFiles={() => {}} onChange={edit(setValue)} />
     {blocked.length > 0 && <p className={s.note} role="alert">작성 중인 초안이 있는 상품 {blocked.length}개가 들어 있습니다. 그 초안을 먼저 공개하거나 버려야 합니다: {blocked.map((item) => item.name + ' ' + item.colour).join(', ')}</p>}
     {step === 'write' ? <Button disabled={!chosen.length || blocked.length > 0} onClick={() => setStep('look')}>바뀔 내용 미리 보기</Button> : <div className={s.note} data-bulk-look>

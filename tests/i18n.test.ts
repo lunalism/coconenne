@@ -216,12 +216,10 @@ test('i18n editions: storefront locale, learning, explanation and PDF language s
 
 test('i18n editions: an unavailable edition never shows another edition as its own', () => {
   assert.deepEqual(editionCovers('korean-handwriting-en'), { from: 'korean-handwriting-en', own: true });
-  assert.deepEqual(editionCovers('korean-handwriting-ja'), { from: 'korean-handwriting-en', own: false });
+  assert.deepEqual(editionCovers('korean-handwriting-ja'), { from: 'korean-handwriting-ja', own: true });
   assert.equal(showcaseCovers('en')?.label, null);
-  assert.equal(showcaseCovers('ja')?.label, '英語解説版の見本');
-  assert.match(showcase.ja.coverAlt(koreanIssues[11]), /英語解説版/);
-  assert.match(showcase.ja.cardMeta(koreanIssues[0]), /準備中/);
-  assert.doesNotMatch(showcase.ja.cardMeta(koreanIssues[0]), /\d+ページ/); // no page count for an edition with no files
+  assert.equal(showcaseCovers('ja')?.label, null);
+  assert.doesNotMatch(showcase.ja.coverAlt(koreanIssues[0]), /英語解説版/);
   assert.match(showcase.en.cardMeta(koreanIssues[0]), /Coming soon/);
   for (const locale of ['en', 'ja'] as const) for (const issue of koreanIssues) {
     assert.doesNotMatch(`${showcase[locale].cardMeta(issue)} ${showcase[locale].panelIssue.text(issue)}`, /₩|원|円|\$|price|価格|download|ダウンロード/i);

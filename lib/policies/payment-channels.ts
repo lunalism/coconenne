@@ -1,6 +1,8 @@
 // How each payment method is refunded. The refund policy prints only the methods listed here, so a method can be added
 // or reworded without touching the other clauses. List a method only once customers can really pay with it.
-import type { Block, PolicyLocale } from './types.ts';
+import type { Block } from './types.ts';
+
+type PolicyLocale = 'ko' | 'en';
 
 type Channel = { id: string; name: Record<PolicyLocale, string>; body: Record<PolicyLocale, readonly string[]> };
 

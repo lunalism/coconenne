@@ -90,15 +90,32 @@ test('STUDIO-03 with sign-ups off in Auth the operator still signs in with Googl
 
 test('STUDIO-04 a sales link and the host name saved in Studio are on the site at once', async () => {
   const { page } = operator.device, visitor = await (await browser.newContext({ baseURL: appUrl })).newPage(), url = 'https://example-shop.gumroad.com/l/sample';
+  const buy = visitor.locator('[data-offer-state] [data-offer=true]');
   await visitor.goto('/books/bimoji-monthly-01');
-  assert.equal(await visitor.locator('[data-offer]').count(), 0, 'published, no offer in Studio');
+  assert.match(await buy.getAttribute('href'), /chrisholic\.gumroad\.com\/l\/bimoji-japanese-handwriting\?variant=1/, 'no link in Studio: the owner’s listing');
   await page.goto('/studio/links?edit=bimoji-monthly-01');
   await page.locator('[data-offer-form]').getByLabel('판매 주소').fill(url);
   await page.locator('[data-offer-form]').getByRole('button', { name: '저장' }).click();
   await page.getByRole('button', { name: '직접 열어 확인했습니다' }).click();
   await page.getByRole('status').filter({ hasText: '주소가 열리는 것을 확인했습니다' }).waitFor();
   await visitor.reload();
-  assert.equal(await visitor.locator('[data-offer]').getAttribute('href'), url);
+  assert.equal(await buy.getAttribute('href'), url);
+  // The product page twelve months share (migration 26, the real functions): one save moves the other months, never the one with its own link.
+  await page.goto('/studio/links?listing=bimoji-ko');
+  const form = page.locator('[data-listing-form="bimoji-ko"]');
+  await form.getByLabel('상품 페이지 주소').fill('https://example-shop.gumroad.com/l/moved');
+  await form.getByRole('button', { name: '저장하고 상품 페이지 확인' }).click();
+  await page.locator('[data-listing-saved]').waitFor();
+  await page.getByLabel('모든 옵션 이름까지 봤습니다').check();
+  await page.getByRole('button', { name: '직접 확인했습니다' }).click();
+  await page.locator('[data-listing-saved="listing_ok"]').waitFor();
+  await visitor.goto('/books/bimoji-monthly-02');
+  assert.match(await buy.getAttribute('href'), /example-shop\.gumroad\.com\/l\/moved\?variant=2/);
+  await visitor.goto('/books/bimoji-monthly-01');
+  assert.equal(await buy.getAttribute('href'), url);
+  assert.equal(await count('private.external_listings'), 1);
+  await page.goto('/studio/settings/policies');
+  assert.match(await page.locator('main').innerText(), /일본어/);
   await page.goto('/studio/settings/site');
   await page.getByLabel('호스팅 회사 이름').fill('Example Hosting');
   await page.locator('section').filter({ hasText: '호스팅 서비스 제공자' }).getByRole('button', { name: '저장' }).click();

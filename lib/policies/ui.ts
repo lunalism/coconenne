@@ -30,4 +30,14 @@ export const policyUi: Record<PolicyLocale, Ui> = {
     number: (n) => `${n}.`, date: day('en-US'),
     seller: { business_name: 'Business name', representative: 'Representative', business_number: 'Business registration number', mail_order_number: 'Mail-order business report number', registration_authority: 'Reported to', address: 'Address', support_email: 'Email', support_phone: 'Phone', support_hours: 'Support hours', closed_days: 'Closed', privacy_officer: 'Privacy officer', privacy_email: 'Email', privacy_phone: 'Phone' },
   },
+  ja: {
+    draftTitle: '確認用の下書きです。', draftText: 'まだ施行していない内容で、確認のうえ変わることがあります。',
+    oldText: '以前に施行した内容です。', oldLink: '現在施行中の内容を見る',
+    effective: '施行日', modified: '最終更新日', noDate: '未定', summary: '要点', contents: '目次', history: '変更履歴', others: 'そのほかのポリシー',
+    noIdentity: 'この画面では、保存された事業者情報を読み込めませんでした。', noContact: 'この画面では、保存されたお問い合わせ先を読み込めませんでした。', noPrivacy: '個人情報保護責任者とお問い合わせ先は、確認が終わりしだいここに表示します。（確認中）',
+    pending: '（準備中）', upcoming: (value) => `${value}から施行する新しい内容があります。`, upcomingLink: '新しい内容を見る', upcomingNow: 'まだ施行前の内容です。',
+    unavailableTitle: '現在、このページを読み込めません。', unavailable: 'しばらくしてからもう一度お試しください。ポリシーがなくなったわけではありません。', change: '変更内容',
+    number: (n) => `第${n}条`, date: day('ja-JP'),
+    seller: { business_name: '商号', representative: '代表者', business_number: '事業者登録番号（韓国）', mail_order_number: '通信販売業申告番号（韓国）', registration_authority: '申告先', address: '所在地', support_email: 'メール', support_phone: '電話', support_hours: '受付時間', closed_days: '休業日', privacy_officer: '個人情報保護責任者', privacy_email: 'メール', privacy_phone: '電話' },
+  },
 };

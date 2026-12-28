@@ -1,3 +1,4 @@
+import { jaChange, japanese } from './ja.ts';
 import { keepClause } from './reuse.ts';
 import type { PolicyVersion } from './types.ts';
 
@@ -179,8 +180,9 @@ const commerce: PolicyVersion = {
 const { ko, en } = commerce.text;
 const external: PolicyVersion = {
   version: 'terms-2026-12-27-external', mode: 'external', status: 'draft', effective: null, modified: '2026-12-27',
-  change: { ko: '회원가입 없는 이용과 외부 판매처 구매에 맞춘 검토용 초안', en: 'Draft for review: visiting without an account and buying on outside stores' },
+  change: { ko: '회원가입 없는 이용과 외부 판매처 구매에 맞춘 검토용 초안', en: 'Draft for review: visiting without an account and buying on outside stores', ja: jaChange },
   text: {
+    ja: japanese.terms,
     ko: {
       title: ko.title,
       description: 'coconenne 사이트를 보고, 무료 자료를 받고, 외부 판매처로 이동할 때 적용되는 약관입니다.',
@@ -212,7 +214,7 @@ const external: PolicyVersion = {
           { list: [
             '결제, 계정, 파일을 다시 받는 방법에는 외부 판매처의 약관과 개인정보 처리방침이 적용됩니다.',
             '사이트의 가격은 안내용이며 환율, 세금, 할인, 고른 옵션에 따라 실제 결제 금액과 다를 수 있습니다. 결제하기 전에 판매처의 최종 금액을 확인해 주세요.',
-            '색상이나 기간은 판매처에서 마지막으로 한 번 더 확인해 주세요.'] },
+            '상품의 언어와 기간, 옵션은 판매처에서 마지막으로 한 번 더 확인해 주세요.'] },
           'coconenne은 상품의 내용과 설명에 책임을 지고 구매한 분의 문의에 답합니다. 외부 판매처에서 샀다는 이유로 법령이 정한 coconenne의 책임이 없어지지 않습니다.',
           '환불은 [환불 정책](/refund), 파일 이용 범위는 [이용 라이선스](/license)를 따릅니다.'] },
         { id: 'links', title: '다른 사이트로 가는 링크', body: ['사이트에는 앱 마켓, GitHub 등 다른 사이트로 가는 링크가 있습니다. 그 사이트는 해당 회사가 운영하며 그곳의 약관이 적용됩니다. 잘못되었거나 위험해 보이는 링크를 발견하면 알려 주세요. 확인한 뒤 고치거나 내리겠습니다.'] },
@@ -258,7 +260,7 @@ const external: PolicyVersion = {
           { list: [
             'The store’s terms and privacy policy cover payment, your account there and downloading again.',
             'Prices on this site are for information. The amount you pay can differ because of exchange rates, tax, discounts and the option you choose. Please check the final amount at the store before you pay.',
-            'Please check the color or duration once more at the store.'] },
+            'Please check the product language, duration and option once more at the store.'] },
           'We’re responsible for what our products contain and how we describe them, and we answer questions from the people who buy them. Buying on an outside store doesn’t remove any responsibility the law places on us.',
           'The [refund policy](/refund) covers refunds, and the [license](/license) covers how you can use the files.'] },
         { id: 'links', title: 'Links to other sites', body: ['The site links to app stores, GitHub and other sites. Other companies run them, and their terms apply there. If a link looks wrong or unsafe, tell us and we’ll check it, then correct or remove it.'] },

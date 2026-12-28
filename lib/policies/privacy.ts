@@ -1,3 +1,4 @@
+import { jaChange, japanese } from './ja.ts';
 import { keepClause } from './reuse.ts';
 import type { PolicyVersion } from './types.ts';
 
@@ -199,8 +200,9 @@ const { ko, en } = commerce.text;
 const gumroadPrivacy = 'https://gumroad.com/privacy', netlifyPrivacy = 'https://www.netlify.com/privacy/';
 const external: PolicyVersion = {
   version: 'privacy-2026-12-27-external', mode: 'external', status: 'draft', effective: null, modified: '2026-12-27',
-  change: { ko: '회원가입 없는 방문, 외부 판매처, 호스팅 업체 변경 가능성을 반영한 검토용 초안', en: 'Draft for review: visits without an account, outside stores and a possible change of hosting company' },
+  change: { ko: '회원가입 없는 방문, 외부 판매처, 호스팅 업체 변경 가능성을 반영한 검토용 초안', en: 'Draft for review: visits without an account, outside stores and a possible change of hosting company', ja: jaChange },
   text: {
+    ja: japanese.privacy,
     ko: {
       title: ko.title,
       description: '방문자, 문의한 분, Gumroad 구매자의 개인정보를 각각 어떻게 다루는지 설명합니다.',

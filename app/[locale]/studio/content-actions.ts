@@ -127,10 +127,10 @@ export type BulkRow = { key: string; base: number };
  * One text for several entries at once, published together or not at all. `base` is the version the operator saw in the list of
  * targets; an entry that changed since, or has a draft, stops the whole change.
  */
-export async function bulkContent(kind: unknown, rows: BulkRow[], part: 'shared' | 'ko' | 'en', values: Record<string, unknown>, note: string): Promise<Moved> {
+export async function bulkContent(kind: unknown, rows: BulkRow[], part: 'shared' | 'ko' | 'en' | 'ja', values: Record<string, unknown>, note: string): Promise<Moved> {
   const gate = await adminForAction();
   if (!gate.ok) return fail(gate.code);
-  if ((kind !== 'product' && kind !== 'edition' && kind !== 'colour') || !Array.isArray(rows) || rows.length < 1 || rows.length > 100 || rows.some((row) => !keyOk(row?.key)) || !['shared', 'ko', 'en'].includes(part) || typeof values !== 'object' || !values) return fail('CN_CONTENT_INVALID');
+  if ((kind !== 'product' && kind !== 'edition' && kind !== 'colour') || !Array.isArray(rows) || rows.length < 1 || rows.length > 100 || rows.some((row) => !keyOk(row?.key)) || !['shared', 'ko', 'en', 'ja'].includes(part) || typeof values !== 'object' || !values) return fail('CN_CONTENT_INVALID');
   const { data: items, error: unread } = await gate.supabase.rpc('studio_content', { p_kind: kind });
   if (unread) return fail(errorCode(unread));
   const stored = new Map((items as { key: string; content: Content | null }[]).map((row) => [row.key, row.content])), next = [];

@@ -11,6 +11,9 @@ const state = async () => (await fetch(`${mock}/__state`)).json();
 const overflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 const widths = [1440, 1024, 768, 390, 320];
 const paidWorkbook = '/books/bimoji-monthly-01';
+// The buy button of the page's own product: not the free diary sample, not several months at once.
+const buy = '[data-offer-state] [data-offer=true]';
+const listing = (slug: string, option: string) => `https://chrisholic.gumroad.com/l/${slug}?variant=${encodeURIComponent(option).replace(/[()]/g, (mark) => `%${mark.charCodeAt(0).toString(16)}`)}`;
 
 test.beforeEach(async () => {
   await control({ provider: 'google', resetMfa: true, grant: null, withOrder: false, consent: true, products: [], rpc: [], authorize: [], shop: 'reset', compliance: 'reset', locales: 'reset', expireSessions: true, sales: 'reset' });
@@ -55,7 +58,7 @@ test('EXT-WEB-01: every public page opens without an account and none asks for o
 
 test('EXT-WEB-02: a checked link becomes a safe outside button with its price and notes; nothing about the visitor goes along', async ({ page }) => {
   await page.goto(`${app}/products/diary-000001`);
-  const button = page.locator('[data-offer]');
+  const button = page.locator(buy);
   await expect(button).toHaveCount(1);
   await expect(button).toHaveText('Gumroad에서 구매하기 ↗ (새 탭에서 열림)');
   expect(await button.evaluate((a: HTMLAnchorElement) => [a.href, a.target, a.rel, a.referrerPolicy])).toEqual([`${shopUrl}?variant=Sage`, '_blank', 'noopener noreferrer', 'no-referrer']);
@@ -68,23 +71,28 @@ test('EXT-WEB-02: a checked link becomes a safe outside button with its price an
   await expect(popup.locator('#ref')).toHaveText('none');
   expect(await popup.evaluate(() => window.opener)).toBeNull();
   await page.goto(`${app}/en/products/diary-000001`);
-  await expect(page.locator('[data-offer]')).toHaveText('Buy on Gumroad ↗ (opens in a new tab)');
+  await expect(page.locator(buy)).toHaveText('Buy on Gumroad ↗ (opens in a new tab)');
   await expect(page.locator('[data-offer-note]')).toHaveText('Payment and file delivery are handled by Gumroad.');
 });
 
-test('EXT-WEB-03: without a usable link there is no button: not registered, unchecked, broken, stopped, other language', async ({ page }) => {
-  const cases: [string, string, string][] = [['/products/diary-000006', 'preparing', '판매 준비 중'], ['/products/diary-000003', 'preparing', '판매 준비 중'], ['/products/diary-000004', 'preparing', '판매 준비 중'], ['/products/diary-000002', 'stopped', '판매 중지'], ['/en/products/diary-000005', 'preparing', 'Coming soon']];
+test('EXT-WEB-03: without a usable link there is no button: unchecked, broken, stopped; a product Studio never touched uses the owner’s listing', async ({ page }) => {
+  const cases: [string, string, string][] = [['/products/diary-000003', 'preparing', '판매 준비 중'], ['/products/diary-000004', 'preparing', '판매 준비 중'], ['/products/diary-000002', 'stopped', '판매 중지']];
   for (const [path, offer, text] of cases) {
     await page.goto(`${app}${path}`);
     await expect(page.locator(`[data-offer-state="${offer}"] h3`), path).toHaveText(text);
-    await expect(page.locator('[data-offer]'), path).toHaveCount(0);
-    expect(await page.content(), path).not.toContain('gumroad.com/l/');
+    await expect(page.locator(buy), path).toHaveCount(0);
+    expect(await page.content(), path).not.toMatch(/gumroad\.com\/l\/(sample|bxgvye|juwpdo)/);
   }
   await page.goto(`${app}/products/diary-000005`);
-  await expect(page.locator('[data-offer]')).toContainText('판매처로 가기');
+  await expect(page.locator(buy)).toContainText('판매처로 가기');
+  // Studio's link was for Korean pages only: English ones use the listing of the English edition.
+  await page.goto(`${app}/en/products/diary-000005`);
+  await expect(page.locator(buy).first()).toHaveAttribute('href', /chrisholic\.gumroad\.com\/l\/juwpdo/);
+  await page.goto(`${app}/products/diary-000006`);
+  await expect(page.locator(buy).first()).toHaveAttribute('href', /chrisholic\.gumroad\.com\/l\/bxgvye/);
   // This workbook has no published row in the database: the owner's checked listing answers.
   await page.goto(`${app}${paidWorkbook}`);
-  await expect(page.locator('[data-offer]')).toHaveAttribute('href', /chrisholic\.gumroad\.com\/l\/bimoji-japanese-handwriting\?variant=1/);
+  await expect(page.locator(buy)).toHaveAttribute('href', /chrisholic\.gumroad\.com\/l\/bimoji-japanese-handwriting\?variant=1/);
 });
 
 test('EXT-WEB-04: the free workbook downloads directly, signed out', async ({ page }) => {
@@ -156,11 +164,11 @@ test('EXT-WEB-08: Studio still needs the second factor; an operator links a prod
   await form.getByRole('button', { name: '저장' }).click();
   await expect(page.locator('[data-offer-edit]')).toContainText('링크 확인 전');
   await visitor.goto(`${app}/products/diary-000006`);
-  await expect(visitor.locator('[data-offer]')).toHaveCount(0);
+  await expect(visitor.locator(buy)).toHaveCount(0);
   await page.getByRole('button', { name: '직접 열어 확인했습니다' }).click();
   await expect(page.getByRole('status').filter({ hasText: '주소가 열리는 것을 확인했습니다' })).toBeVisible();
   await visitor.goto(`${app}/products/diary-000006`);
-  await expect(visitor.locator('[data-offer]')).toHaveAttribute('href', shopUrl);
+  await expect(visitor.locator(buy)).toHaveAttribute('href', shopUrl);
   await context.close();
 });
 
@@ -187,10 +195,10 @@ test('EXT-WEB-10: no sideways scrolling at any width, and the menu works on a ph
   for (const path of ['/', '/diaries', '/products/diary-000001', '/products/diary-000002', '/en/products/diary-000001', '/en/books/korean-handwriting-07', '/login?next=%2Fstudio']) { await page.goto(`${app}${path}`); for (const width of widths) { await page.setViewportSize({ width, height: 844 }); expect(await overflow(page), `${path} ${width}`).toBeLessThanOrEqual(0); } }
 });
 
-test('EXT-WEB-11: a hosting test without a database: 55 diaries as “not on sale”, English open, Japanese, drafts, demo and Studio closed, never indexed', async ({ page }) => {
+test('EXT-WEB-11: a hosting test without a database: 55 diaries on the owner’s listing, English open, Japanese, drafts, demo and Studio closed, never indexed', async ({ page }) => {
   await page.goto(`${bare}/diaries`);
-  await expect(page.locator('main')).toContainText('판매 준비 중');
-  for (const slug of ['diary-000001', 'diary-000055']) { expect((await page.goto(`${bare}/products/${slug}`))!.status(), slug).toBe(200); await expect(page.locator('[data-offer-state="preparing"]')).toHaveCount(1); }
+  await expect(page.locator('main')).toContainText('$5.99');
+  for (const slug of ['diary-000001', 'diary-000055']) { expect((await page.goto(`${bare}/products/${slug}`))!.status(), slug).toBe(200); await expect(page.locator('[data-offer-state="on_sale"]')).toHaveCount(1); }
   expect((await page.goto(`${bare}/en`))!.status()).toBe(200);
   for (const path of ['/ja', '/terms', '/privacy', '/refund', '/license', '/en/privacy', '/demo/studio/populated', '/demo/login']) expect((await page.goto(`${bare}${path}`))!.status(), path).toBe(404);
   await page.goto(`${bare}/studio`);
@@ -228,8 +236,8 @@ test('EXT-WEB-14: what members had is gone on the server: pages in every languag
   expect((await state()).rpc.filter((call: { name: string }) => /place_|card_|refund_request|report_transfer/.test(call.name) && call.name !== 'studio_card_settings')).toEqual([]);
 });
 
-test('EXT-WEB-15: without Studio’s own links the owner’s Gumroad listings open at the right month, on 24 workbooks and nothing else', async ({ page }) => {
-  const at = async (path: string) => { expect((await page.goto(`${bare}${path}`))!.status(), path).toBe(200); return page.locator('[data-offer]'); };
+test('EXT-WEB-15: without Studio’s own links the owner’s Gumroad listings open at the right month and the right diary length', async ({ page }) => {
+  const at = async (path: string) => { expect((await page.goto(`${bare}${path}`))!.status(), path).toBe(200); return page.locator(buy); };
   for (const month of [1, 7, 12]) {
     const two = String(month).padStart(2, '0'), name = ['January', 'July', 'December'][[1, 7, 12].indexOf(month)];
     await expect(await at(`/books/bimoji-monthly-${two}`)).toHaveAttribute('href', `https://chrisholic.gumroad.com/l/bimoji-japanese-handwriting?variant=${encodeURIComponent(`${month}월호`)}`);
@@ -241,9 +249,11 @@ test('EXT-WEB-15: without Studio’s own links the owner’s Gumroad listings op
   await page.goto(`${bare}/en/books`);
   await expect(page.locator('main a[href*="/books/korean-handwriting-"]').filter({ hasText: '$3.99' })).toHaveCount(12);
   await expect(await at('/free-workbook')).toHaveCount(0);
-  await expect(await at('/products/diary-000001')).toHaveCount(0);
-  await expect(page.locator('[data-offer-state="preparing"] h3')).toHaveText('판매 준비 중');
-  for (const [path, text] of [['/', '판매 준비 중'], ['/en', 'Coming soon']]) { await page.goto(`${bare}${path}`); await expect(page.locator('[data-shelf=diaries]'), path).toHaveText(text); }
+  // The five colours of one length are one purchase: the same address, and the page says so.
+  const hrefs = new Set<string>();
+  for (const slug of ['diary-000001', 'diary-000002', 'diary-000003', 'diary-000004', 'diary-000005']) { hrefs.add((await (await at(`/products/${slug}`)).first().getAttribute('href'))!); await expect(page.locator('[data-offer-colours]')).toHaveText('한 번 구매하면 다섯 가지 색상을 모두 받을 수 있어요.'); }
+  expect([...hrefs]).toEqual([listing('bxgvye', '1년 날짜형 2027 (5가지 색상)')]);
+  for (const [path, text] of [['/', '판매 중'], ['/en', 'On sale']]) { await page.goto(`${bare}${path}`); await expect(page.locator('[data-shelf=diaries]'), path).toHaveText(text); }
 });
 
 test('EXT-WEB-12: the approved home page keeps its three-cover shelf tile whole and centred', async ({ page }) => {

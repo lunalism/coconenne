@@ -33,8 +33,8 @@ export const translatedRoutes: readonly string[] = [
   // The creator portfolio (DEC-090).
   '/apps/mellow', '/projects', '/projects/*', '/about',
   // i18n Phase 2: the catalog.
-  '/books', '/books/*', '/free-workbook', '/free-workbook/korean-handwriting', '/diaries', '/products/*',
-  // Policies: written in Korean and English (lib/policies); the pages answer 404 in any other language.
+  '/books', '/books/*', '/free-workbook', '/free-workbook/korean-handwriting', '/free-workbook/korean-handwriting-ja', '/diaries', '/products/*',
+  // Policies (lib/policies). Drafts are never served as a policy in force.
   '/terms', '/privacy', '/refund', '/license',
 ];
 

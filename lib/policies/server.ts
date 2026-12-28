@@ -10,7 +10,7 @@ import { builtInView, storedView, type PolicyState, type StoredPage } from './vi
 export const policyLinks = cache(async (locale: Locale): Promise<Partial<Record<PolicySlug, string>>> => {
   if (!isPolicyLocale(locale)) return {};
   const out: Partial<Record<PolicySlug, string>> = {};
-  for (const slug of policySlugs) { const entry = currentPolicy(slug); if (entry) out[slug] = entry.text[locale].title; }
+  for (const slug of policySlugs) { const entry = currentPolicy(slug); const title = entry?.text[locale]?.title; if (title) out[slug] = title; }
   const answer = await publicRead('policy_index', { tag: tags.policies, age: ages.site });
   if (!answer) return out;
   const { data, error } = answer;

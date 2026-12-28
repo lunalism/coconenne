@@ -69,7 +69,7 @@ for (const [name, type] of [['chromium', chromium], ['webkit', webkit]] as const
       for (const path of [`${p}/books`, `${p}/projects`, `${p}/about`, `${p}/library`]) if (await page.locator(`footer a[href="${path}"]`).count()) await follow(page, `footer a[href="${path}"]`, path === `${p}/library` ? { back: false, lands: locale === 'ko' ? '/login' : path } : {});
       await page.goto(`${app}${p}/books`);
       await follow(page, `main a[href="${p}/books/bimoji-monthly-05"]`);
-      if (locale !== 'ko') await follow(page, `main a[href="${p}/books/korean-handwriting-05"]`);
+      if (locale !== 'ko') await follow(page, `main a[href="${p}/books/korean-handwriting-${locale === 'ja' ? 'ja-' : ''}05"]`);
       await follow(page, `main a[href="${p}/diaries"]`);
       await page.goto(`${app}${p}/diaries`);
       await follow(page, `main a[href*="/products/"] >> nth=4`);

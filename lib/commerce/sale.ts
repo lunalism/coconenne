@@ -5,7 +5,9 @@ import { tags } from '@/lib/cache/tags';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { freeWorkbookUrlFrom } from '@/lib/delivery/free-workbook';
 import { cardOffer, offersFor, offerView, publicOffers, type Offer, type OfferView } from '@/lib/commerce/offers';
-import { registeredFor } from '@/lib/commerce/registered-offers';
+import { listedOffers, publicListings, type Held, type Listings } from '@/lib/commerce/listings';
+import { issues } from '@/lib/catalog';
+import { koreanJaEntries, koreanSeriesEntries } from '@/lib/i18n/catalog/korean-series';
 import { saleItems, type SaleItem, type SaleRow } from '@/lib/commerce/readiness';
 import { staticCatalogue } from '@/lib/commerce/static-catalogue';
 import { mark, str } from '@/lib/content/content';
@@ -23,9 +25,11 @@ export type SaleState = {
   prices: ReadonlyMap<string, number>;
   /** Selling on outside platforms: what this page's language offers per product, workbooks without a product row included. */
   outside: ReadonlyMap<string, { view: OfferView; text: string }>;
+  /** The outside product pages (lib/commerce/listings.ts): sets, samples and free files that are no product here. Empty when nothing may be offered. */
+  listings: Listings;
 };
 
-const empty = (known: boolean): SaleState => ({ known, items: new Map(), prices: new Map(), outside: new Map() });
+const empty = (known: boolean): SaleState => ({ known, items: new Map(), prices: new Map(), outside: new Map(), listings: new Map() });
 
 /**
  * Sale readiness comes from Supabase only (public.catalog_sale: published, priced, verified file, active
@@ -33,25 +37,26 @@ const empty = (known: boolean): SaleState => ({ known, items: new Map(), prices:
  * request so the page and the footer share one query.
  *
  * Selling on outside platforms (lib/site/switches.ts), “orderable” means a checked address exists for this page's
- * language (public.external_sale, migration 24), and there is no price to order at here. Without a database the built-in
- * list of published diaries stands in, with nothing on sale.
+ * language (public.external_sale, migration 24, or the product page records of migration 26), and there is no price to
+ * order at here. Without a database the built-in list of published diaries stands in, sold as the built-in records say.
  */
 export const saleState = cache(async (): Promise<SaleState> => {
   const outside = salesMode() === 'external';
-  const [products, offers] = await Promise.all([publicRead('catalog_sale', { tag: tags.catalog }), outside && switchedOn('external_links') ? publicRead('external_sale', { tag: tags.offers }) : null]);
-  if (!products) return outside ? external(saleItems(staticCatalogue), null) : empty(true);
+  const linked = outside && switchedOn('external_links');
+  const [products, offers, pages] = await Promise.all([publicRead('catalog_sale', { tag: tags.catalog }), linked ? publicRead('external_sale', { tag: tags.offers }) : null, linked ? publicRead('external_listings', { tag: tags.offers }) : null]);
+  if (!products) return outside ? external(saleItems(staticCatalogue), new Map(), linked ? publicListings(null) : null) : empty(true);
   const { data, error } = products;
   if (error) {
     console.error(`Sale readiness query failed: ${error.message}`);
     return empty(false);
   }
   const items = await withTexts(saleItems((data ?? []) as SaleRow[]));
-  // Before migration 24 the checked listings answer; when the read fails nothing is offered: “판매 준비 중”, never an unchecked address.
-  const missing = offers?.error && beforeMigration(offers.error);
-  if (offers?.error && !missing) console.error(`Outside offers query failed: ${offers.error.code ?? 'unknown'}`);
-  if (outside) return external(items, missing ? null : publicOffers(offers?.data));
+  // Before migrations 24 and 26 the built-in records answer; when a read fails nothing is offered: “판매 준비 중”, never an unchecked address.
+  const failed = [offers, pages].map((read) => read?.error).find((read) => read && !beforeMigration(read));
+  if (failed) console.error(`Outside offers query failed: ${failed.code ?? 'unknown'}`);
+  if (outside) return external(items, publicOffers(offers?.data), linked && !failed ? publicListings(pages?.data) : null);
   const prices = new Map([...items].filter(([, item]) => item.orderable).map(([slug, item]) => [slug, item.price as number]));
-  return { known: true, items, prices, outside: new Map() };
+  return { known: true, items, prices, outside: new Map(), listings: new Map() };
 });
 
 /** The products as Studio describes them: titles, introductions and order changed there, and without what is hidden there. */
@@ -64,7 +69,7 @@ async function withTexts(items: Map<string, SaleItem>): Promise<Map<string, Sale
 }
 
 /** The published state of prices, addresses and products, for Studio's check after a change. */
-export const offersMark = cache(async () => `offers-${mark([...(await saleState()).outside].map(([slug, { view }]) => [slug, view]).sort(([a], [b]) => String(a).localeCompare(String(b))))}`);
+export const offersMark = cache(async () => { const { outside, listings } = await saleState(); return `offers-${mark([[...outside].map(([slug, { view }]) => [slug, view]).sort(([a], [b]) => String(a).localeCompare(String(b))), [...listings]])}`; });
 
 /** Active payment accounts for the order form: id and bank name only (public.checkout_payment_accounts). */
 export const checkoutAccounts = cache(async (): Promise<CheckoutAccount[] | null> => {
@@ -80,16 +85,23 @@ export const checkoutAccounts = cache(async (): Promise<CheckoutAccount[] | null
 
 export const freeWorkbookUrl = () => (switchedOn('free_downloads') ? freeWorkbookUrlFrom(process.env) : null);
 
-/** stored: null when the database has no list of offers (none configured, or before migration 24). */
-async function external(items: Map<string, SaleItem>, stored: ReadonlyMap<string, Offer[]> | null): Promise<SaleState> {
-  const locale = await currentLocale();
-  const offers = switchedOn('external_links') ? registeredFor(stored, items) : new Map<string, Offer[]>();
-  const hidden = await hiddenProducts();
-  const outside = new Map([...new Set([...items.keys(), ...offers.keys()])].filter((slug) => !hidden.has(slug)).map((slug) => {
-    const view = offerView(offersFor(offers.get(slug), locale));
+const workbooks = [...issues.map((issue) => issue.slug), ...[...koreanSeriesEntries, ...koreanJaEntries].map((entry) => entry.slug!)];
+/**
+ * An offer Studio saved for one product comes first. A product whose own offer is held back (hidden, not on sale or not
+ * checked) stays without one. Everything else is sold as its product page record says; `pages` is null when nothing may be.
+ */
+async function external(items: Map<string, SaleItem>, stored: ReadonlyMap<string, Offer[]>, pages: { listings: Listings; held: Held } | null): Promise<SaleState> {
+  const locale = await currentLocale(), hidden = await hiddenProducts();
+  const offersOf = (slug: string) => {
+    const own = offersFor(stored.get(slug), locale);
+    if (own.length) return own;
+    return !pages || pages.held.has(`${slug}|${locale}`) || pages.held.has(`${slug}|all`) ? [] : listedOffers(pages.listings, slug, locale, items.get(slug));
+  };
+  const outside = new Map([...new Set([...items.keys(), ...workbooks])].filter((slug) => !hidden.has(slug)).map((slug) => {
+    const view = offerView(offersOf(slug));
     return [slug, { view, text: cardOffer([view], locale) }] as const;
   }));
-  return { known: true, prices: new Map(), outside, items: new Map([...items].map(([slug, item]) => {
+  return { known: true, prices: new Map(), outside, listings: pages?.listings ?? new Map(), items: new Map([...items].map(([slug, item]) => {
     const own = outside.get(slug)!;
     return [slug, { ...item, price: null, orderable: own.view.state === 'on_sale', outside: own }];
   })) };

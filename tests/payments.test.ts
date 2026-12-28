@@ -102,6 +102,6 @@ test('readiness: one missing item stops only its own feature', () => {
   assert.deepEqual([off.get('계좌이체 판매')!.state, off.get('카드·간편결제 (시험)')!.state, off.get('카드·간편결제 (실제)')!.state], ['running', 'off', 'off']);
   assert.equal(rows({ deployment: null, database: true, mapped: 1 }).get('카드·간편결제 (시험)')!.state, 'running');
   assert.equal(rows({ deployment: null, database: true, mapped: 0 }).get('카드·간편결제 (시험)')!.state, 'preparing');
-  assert.deepEqual(policies.map((item) => item.state), ['running', 'check', 'running', 'preparing', 'review', 'todo', 'todo', 'todo']);
+  assert.deepEqual(policies.map((item) => item.state), ['running', 'check', 'todo', 'running', 'preparing', 'todo', 'review', 'todo', 'todo', 'todo', 'todo', 'todo']);
   assert.ok(settled('off') && settled('running') && !settled('todo'));
 });

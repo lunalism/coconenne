@@ -30,7 +30,7 @@ export function policyStatus(row: PolicyRow, now = new Date()): PolicyStatus {
 export type PolicySlot = { slug: PolicySlug; locale: PolicyLocale; live: PolicyRow | null; open: PolicyRow | null; waiting: PolicyRow | null; rows: PolicyRow[]; status: PolicyStatus;
   /** A translation whose Korean text has a newer published version than the one it was checked against. */
   outdated: boolean };
-/** The eight texts (four policies, two languages) with what applies now and what is being written. */
+/** The twelve texts (four policies, three languages) with what applies now and what is being written. */
 export function policySlots(rows: readonly PolicyRow[], now = new Date()): PolicySlot[] {
   const slot = (slug: PolicySlug, locale: PolicyLocale) => {
     const mine = rows.filter((row) => row.slug === slug && row.locale === locale).sort((a, b) => b.created_at.localeCompare(a.created_at));

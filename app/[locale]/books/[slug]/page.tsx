@@ -17,7 +17,7 @@ import { productPath } from '@/lib/commerce/readiness';
 import { saleState } from '@/lib/commerce/sale';
 import { Purchase, purchaseFallback } from '@/components/purchase';
 import { bimojiCopy } from '@/lib/i18n/catalog/bimoji-copy';
-import { findKoreanIssue, koreanSeriesText } from '@/lib/i18n/catalog/korean-series';
+import { findKoreanIssue, koreanEditions, koreanSeriesText } from '@/lib/i18n/catalog/korean-series';
 import { isDefaultLocale, localePath, type OtherLocale } from '@/lib/i18n/config';
 import { editions, editionServed } from '@/lib/i18n/editions';
 import { fill } from '@/lib/i18n/messages';
@@ -52,12 +52,12 @@ async function bimojiData(issue: Issue, slug: string, locale: Locale, name: stri
 
 /** A preview issue of 365 Days of Beautiful Korean Handwriting: facts only, never an Offer (no price, no file). */
 function koreanIssueData(entry: KoreanSeriesEntry, locale: Locale) {
-  const text = koreanSeriesText(locale, entry);
+  const text = koreanSeriesText(locale, entry), { language: explained } = koreanEditions[entry.edition];
   return <StructuredData page={{ kind: 'korean-issue', slug: entry.slug! }} nodes={({ canonical, language }) => {
     const item = workbook({
-      // Identified by its public landing page (the English page); each language names it as its page shows it.
-      path: `/en/books/${entry.slug}`, name: text.title, description: text.description, url: absoluteUrl(`/en/books/${entry.slug}`),
-      cover: entry.cover, teachesLanguage: 'ko', pdfLanguages: ['ko', 'en'], pages: entry.pages, topics: entry.source.topicsEn, free: false,
+      // Identified by the page in the language that explains it; each language names it as its page shows it.
+      path: `/${explained}/books/${entry.slug}`, name: text.title, description: text.description, url: absoluteUrl(`/${explained}/books/${entry.slug}`),
+      cover: entry.cover, teachesLanguage: 'ko', pdfLanguages: ['ko', explained], pages: entry.pages, topics: [...entry.topics], free: false,
     });
     return [webPage({ type: 'ItemPage', canonical, name: text.title, description: text.description, language, mainEntity: item['@id'] as string }), item];
   }} />;
@@ -68,7 +68,7 @@ type Params = { params: Promise<{ slug: string }> };
 /** The Korean Handwriting issue for this slug when its edition is served to this request (else null → 404). */
 async function servedKoreanIssue(slug: string) {
   const entry = findKoreanIssue(slug);
-  return entry && !(await hiddenProducts()).has(slug) && editionServed('korean-handwriting-en', (await currentAvailability()).served) ? entry : null;
+  return entry && !(await hiddenProducts()).has(slug) && editionServed(entry.edition, (await currentAvailability()).served) ? entry : null;
 }
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
@@ -86,7 +86,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const korean = await servedKoreanIssue(slug);
   if (korean) {
     const text = koreanSeriesText(locale, korean);
-    return pageMetadata({ page: { kind: 'korean-issue', slug }, title: written.title || text.title, description: written.description || text.description, card: slug });
+    return pageMetadata({ page: { kind: 'korean-issue', slug }, title: written.title || text.title, description: written.description || text.description, card: korean.edition === 'korean-handwriting-ja' ? 'korean-series-ja' : slug });
   }
   return {};
 }

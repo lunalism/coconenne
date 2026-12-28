@@ -62,7 +62,7 @@ test('CMS-WEB-01: a draft is seen by the operator only; publishing changes the s
   await publish(page);
   expect((await html(visitor, '/')).text).toContain('시험용 메인 제목입니다');
   expect((await html(visitor, '/en')).text).not.toContain('시험용');
-  await expect(page.getByRole('button', { name: /번역 검토 필요/ })).toBeVisible();
+  for (const language of ['영어', '일본어']) await expect(page.getByRole('button', { name: `${language} · 번역 검토 필요` })).toBeVisible();
   // Back to the approved text, as a new version.
   await page.locator('[data-field="ko.statement"]').getByRole('button', { name: '처음 문구로' }).click();
   await saved(page);
@@ -197,7 +197,7 @@ test('CMS-WEB-05: one text for all diaries: every target is listed first, then a
 test('CMS-WEB-06: stopping a sale takes the button off the stored page at once; a hidden product is gone', async ({ browser, page: visitor }) => {
   const { context, page } = await operator(browser);
   await visitor.goto(`${app}/products/diary-000001`);
-  await expect(visitor.locator('[data-offer]')).toHaveCount(1);
+  await expect(visitor.locator('[data-offer-state] [data-offer=true]')).toHaveCount(1);
   await page.goto('/studio/links');
   const bulk = page.locator('[data-bulk-offers]');
   await bulk.locator('summary').click();
@@ -207,7 +207,7 @@ test('CMS-WEB-06: stopping a sale takes the button off the stored page at once; 
   await bulk.getByRole('button', { name: '한꺼번에 바꾸기' }).click();
   await expect(bulk.locator('[data-content-check]')).toHaveAttribute('data-content-check', 'current', { timeout: 15000 });
   await visitor.reload();
-  await expect(visitor.locator('[data-offer]')).toHaveCount(0);
+  await expect(visitor.locator('[data-offer-state] [data-offer=true]')).toHaveCount(0);
   await page.goto('/studio/texts/product/diary-000001');
   await page.getByRole('button', { name: '비공개로 바꾸기' }).click();
   await expect(page.locator('[data-content-check]')).toHaveAttribute('data-content-check', 'current', { timeout: 15000 });

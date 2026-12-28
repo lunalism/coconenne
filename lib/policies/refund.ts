@@ -1,4 +1,5 @@
 import { channelBlocks, channelLines } from './payment-channels.ts';
+import { jaChange, japanese } from './ja.ts';
 import { keepClause } from './reuse.ts';
 import type { PolicyVersion } from './types.ts';
 
@@ -123,8 +124,9 @@ const { ko, en } = commerce.text;
 const help = { refund: 'https://gumroad.com/help/article/51-what-is-gumroads-refund-policy', library: 'https://gumroad.com/help/article/198-your-gumroad-library' };
 const external: PolicyVersion = {
   version: 'refund-2026-12-27-external', mode: 'external', status: 'draft', effective: null, modified: '2026-12-27',
-  change: { ko: 'Gumroad 구매의 환불 안내로 바꾼 검토용 초안', en: 'Draft for review: refunds for purchases on Gumroad' },
+  change: { ko: 'Gumroad 구매의 환불 안내로 바꾼 검토용 초안', en: 'Draft for review: refunds for purchases on Gumroad', ja: jaChange },
   text: {
+    ja: japanese.refund,
     ko: {
       title: ko.title,
       description: 'Gumroad에서 산 coconenne 상품의 환불 방법과, 파일에 문제가 있을 때 도움받는 방법을 설명합니다.',
@@ -153,7 +155,7 @@ const external: PolicyVersion = {
         { id: 'defects', title: '파일이나 상품에 문제가 있을 때', body: [
           '다음의 경우에는 어디에서 샀든 먼저 coconenne에 알려 주세요. 확인한 뒤 정상 파일을 드리거나 환불을 진행합니다.',
           { list: ['파일이 손상되었거나 열리지 않음', '주문한 것과 다른 상품이나 옵션을 받음', '상품 설명이나 미리보기와 내용이 다름', '결제했지만 파일을 받을 수 없음'] },
-          'Gumroad에서 색상이나 기간을 잘못 골랐을 때도 알려 주세요. 바꿔 드릴 수 있는지 확인합니다.'] },
+          'Gumroad에서 언어나 기간, 옵션을 잘못 골랐을 때도 알려 주세요. 바꿔 드릴 수 있는지 확인합니다.'] },
         { id: 'payment-disputes', title: '결제 자체에 문제가 있을 때', body: ['결제가 두 번 되었거나 하지 않은 결제가 보이면 Gumroad 고객지원에 바로 알려 주세요. coconenne에도 알려 주시면 판매 내역을 함께 확인합니다. 카드사에 이의를 제기할 권리는 그대로이며, 먼저 문의하시면 더 빨리 해결되는 경우가 많습니다.'] },
         { id: 'preview', title: '구매하기 전에 확인할 것', body: [
           '상품을 구매하기 전에 미리보기와 [이용 라이선스](/license)를 확인해 주세요. 가격과 환불 조건은 Gumroad 상품 페이지의 내용도 함께 확인해 주세요.',
@@ -189,7 +191,7 @@ const external: PolicyVersion = {
         { id: 'defects', title: 'When something is wrong with a file or product', body: [
           'In these cases, please tell us first, wherever you bought the product. We’ll check, then send a working file or arrange a refund.',
           { list: ['The file is damaged or won’t open', 'You received a different product or option from the one you ordered', 'The contents differ from the description or preview', 'You paid but can’t get the file'] },
-          'If you chose the wrong color or duration on Gumroad, let us know too. We’ll see whether we can switch it.'] },
+          'If you chose the wrong language, duration or option on Gumroad, let us know too. We’ll see whether we can switch it.'] },
         { id: 'payment-disputes', title: 'When something is wrong with the payment', body: ['If you were charged twice or see a payment you didn’t make, contact Gumroad’s support right away. Tell us as well, and we’ll check our sales record. You keep your right to dispute a charge with your card issuer, but asking us first is often quicker.'] },
         { id: 'preview', title: 'Before you buy', body: [
           'Please check the preview and the [license](/license) before you buy, and the price and refund terms on the Gumroad product page.',

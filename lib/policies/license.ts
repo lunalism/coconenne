@@ -1,3 +1,4 @@
+import { jaChange, japanese } from './ja.ts';
 import { keepClause } from './reuse.ts';
 import type { PolicyVersion } from './types.ts';
 
@@ -127,8 +128,9 @@ const commerce: PolicyVersion = {
 const { ko, en } = commerce.text;
 const external: PolicyVersion = {
   version: 'license-2026-12-27-external', mode: 'external', status: 'draft', effective: null, modified: '2026-12-27',
-  change: { ko: 'Gumroad 등 외부 판매처에서 산 상품에도 적용됨을 밝힌 검토용 초안', en: 'Draft for review: also covers products bought on outside stores such as Gumroad' },
+  change: { ko: 'Gumroad 등 외부 판매처에서 산 상품에도 적용됨을 밝힌 검토용 초안', en: 'Draft for review: also covers products bought on outside stores such as Gumroad', ja: jaChange },
   text: {
+    ja: japanese.license,
     ko: {
       title: ko.title,
       description: '무료 교재와 유료 PDF 교재, 다이어리로 할 수 있는 일과 할 수 없는 일을 설명합니다. 어디에서 샀는지와 관계없이 적용합니다.',

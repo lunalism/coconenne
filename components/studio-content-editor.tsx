@@ -14,7 +14,8 @@ import { fieldsOf } from '@/lib/content/fields';
 import e from '@/app/content-editor.module.css';
 import s from '@/app/site.module.css';
 
-type Part = 'shared' | 'ko' | 'en';
+type Part = 'shared' | 'ko' | 'en' | 'ja';
+const languages = ['ko', 'en', 'ja'] as const;
 const partName = { shared: '공통', ko: '한국어', en: '영어', ja: '일본어' } as const;
 export const shownValue = (field: Field, value: Value | undefined): string => {
   const name = (item: string) => field.options?.find((option) => option.value === item)?.label ?? item;
@@ -24,7 +25,7 @@ export const shownValue = (field: Field, value: Value | undefined): string => {
 };
 
 /**
- * One entry: its fields in Korean and English, saved as a draft two seconds after the last change. Visitors see nothing of it
+ * One entry: its fields in Korean, English and Japanese, saved as a draft two seconds after the last change. Visitors see nothing of it
  * until “공개”, which shows every difference first.
  */
 type EditorProps = { kind: ContentKind; itemKey: string; item: StudioItem | null; base: Content; history: VersionRow[]; media: StudioMedia[]; previewPath: string; publicPath: string };
@@ -38,7 +39,7 @@ function Editor({ kind, itemKey, item, base, history, media, previewPath, onMark
   const router = useRouter(), fields = fieldsOf(kind);
   const [full, setFull] = useState(() => filled(fields, base, item?.open_content ?? item?.content)), [past, setPast] = useState<Content[]>([]);
   const [draft, setDraft] = useState(item?.open ? { id: item.open.id, revision: item.open.revision } : null), [note, setNote] = useState(item?.open?.note ?? '');
-  const [state, setState] = useState<'saved' | 'waiting' | 'saving' | 'failed' | 'stale'>('saved'), [said, setSaid] = useState(''), [language, setLanguage] = useState<'ko' | 'en'>('ko');
+  const [state, setState] = useState<'saved' | 'waiting' | 'saving' | 'failed' | 'stale'>('saved'), [said, setSaid] = useState(''), [language, setLanguage] = useState<(typeof languages)[number]>('ko');
   const [panel, setPanel] = useState<'' | 'publish' | 'discard' | 'history'>(''), [when, setWhen] = useState(''), [files, setFiles] = useState(media), [busy, setBusy] = useState(false);
   // Until the page has started, typing would show in the field without being noticed, and never be stored.
   const [ready, setReady] = useState(false);
@@ -47,7 +48,7 @@ function Editor({ kind, itemKey, item, base, history, media, previewPath, onMark
   latest.current.full = full; latest.current.note = note;
   const planned = item?.open?.state === 'scheduled', locked = planned || state === 'stale';
   const wrong = useMemo(() => problems(fields, full), [fields, full]), current = useMemo(() => filled(fields, base, item?.content), [fields, base, item]);
-  const changes = useMemo(() => compare(fields, current, full), [fields, current, full]), own = sparse(fields, base, full), english = needsReview(fields, base, own, 'en');
+  const changes = useMemo(() => compare(fields, current, full), [fields, current, full]), own = sparse(fields, base, full), unread = (['en', 'ja'] as const).filter((name) => needsReview(fields, base, own, name));
 
   const save = useCallback((): Promise<boolean> => (queue.current = queue.current.then(async () => {
     if (!dirty.current) return true;
@@ -90,15 +91,15 @@ function Editor({ kind, itemKey, item, base, history, media, previewPath, onMark
     {state === 'stale' && <p className={s.note} role="alert">{said} <button type="button" onClick={() => router.refresh()}>새로 고치기</button></p>}
     {panel === 'publish' && <section className={s.card} aria-label="공개 확인" data-publish-panel><h2>방문자에게 공개합니다</h2><p>아래 {changes.length}가지가 바뀝니다. 저장만 한 초안은 방문자에게 보이지 않으며, 이 버튼을 눌러야 공개됩니다.</p>
       <Changes changes={changes} />
-      {english && <p className={s.note}>한국어가 바뀌었지만 영어는 아직 확인하지 않았습니다. 영어 화면에는 지금 영어 문구가 그대로 나갑니다.</p>}
+      {unread.map((name) => <p key={name} className={s.note}>한국어가 바뀌었지만 {partName[name]}는 아직 확인하지 않았습니다. {partName[name]} 화면에는 지금 {partName[name]} 문구가 그대로 나갑니다.</p>)}
       <TextInput label="바꾼 까닭 (기록용)" value={note} maxLength={300} onChange={(event) => { setNote(event.currentTarget.value); dirty.current = true; setState('waiting'); }} />
       <div className={e.buttons}><Button loading={busy} disabled={wrong.length > 0} onClick={() => void publish(null)}>지금 공개</Button><Button variant="default" onClick={() => setPanel('')}>취소</Button></div>
       <div className={e.when}><TextInput type="datetime-local" label="공개 예약 (한국 시각)" value={when} onChange={(event) => setWhen(event.currentTarget.value)} /><Button variant="default" loading={busy} disabled={!at || wrong.length > 0} onClick={() => void publish(at)}>예약하기</Button></div></section>}
     {wrong.length > 0 && <ul className={e.wrong} role="alert">{wrong.map((item) => <li key={item.part + item.key}>{partName[item.part]} · {item.label}: {item.text}</li>)}</ul>}
-    <div className={e.tabs} role="group" aria-label="고칠 언어">{(['ko', 'en'] as const).map((name) => <button type="button" key={name} aria-pressed={language === name} onClick={() => setLanguage(name)}>{partName[name]}{name === 'en' && english ? ' · 번역 검토 필요' : ''}</button>)}</div>
-    {language === 'en' && english && <p className={s.note}>한국어 문구가 바뀐 뒤 영어를 확인하지 않았습니다. 영어를 고치거나 그대로 두어도 되는지 본 뒤 눌러 주세요. <Button size="xs" variant="default" disabled={locked} onClick={() => change(reviewed(fields, base, full, 'en'))}>영어 확인 마침</Button></p>}
+    <div className={e.tabs} role="group" aria-label="고칠 언어">{languages.map((name) => <button type="button" key={name} aria-pressed={language === name} onClick={() => setLanguage(name)}>{partName[name]}{name !== 'ko' && unread.includes(name) ? ' · 번역 검토 필요' : ''}</button>)}</div>
+    {language !== 'ko' && unread.includes(language) && <p className={s.note}>한국어 문구가 바뀐 뒤 {partName[language]}를 확인하지 않았습니다. {partName[language]}를 고치거나 그대로 두어도 되는지 본 뒤 눌러 주세요. <Button size="xs" variant="default" disabled={locked} onClick={() => change(reviewed(fields, base, full, language))}>{partName[language]} 확인 마침</Button></p>}
     <fieldset disabled={locked || !ready} className={e.fields}>{groups.map((group) => { const inside = fields.filter((field) => field.group === group && (field.shared || language)); return <section key={group} className={s.card}><h2>{group}</h2>{inside.map((field) => { const part: Part = field.shared ? 'shared' : language;
-      return <FieldInput key={part + field.key} field={field} part={part} value={full[part]?.[field.key]} built={base[part]?.[field.key]} korean={part === 'en' ? full.ko[field.key] : undefined} files={files} onFiles={(file) => setFiles((all) => [file, ...all])} onChange={(value) => set(part, field.key, value)} />; })}</section>; })}</fieldset>
+      return <FieldInput key={part + field.key} field={field} part={part} value={full[part]?.[field.key]} built={base[part]?.[field.key]} korean={part === 'en' || part === 'ja' ? full.ko[field.key] : undefined} files={files} onFiles={(file) => setFiles((all) => [file, ...all])} onChange={(value) => set(part, field.key, value)} />; })}</section>; })}</fieldset>
     <section className={s.card}><h2>관리</h2><div className={e.buttons}>
       {(kind === 'project' || kind === 'product') && (item?.shown ?? 'shown') === 'shown' && <Button variant="default" loading={busy} onClick={() => void show('hidden')}>비공개로 바꾸기</Button>}
       {(kind === 'project' || kind === 'product') && item && item.shown !== 'shown' && <Button loading={busy} onClick={() => void show('shown')}>다시 보이기</Button>}
@@ -121,7 +122,7 @@ function History({ rows, kind, itemKey, base, full, open, say }: { rows: Version
 }
 
 export function FieldInput({ field, part, value, built, korean, files, onFiles, onChange }: { field: Field; part: Part; value: Value | undefined; built?: Value; korean?: Value; files: readonly StudioMedia[]; onFiles: (file: StudioMedia) => void; onChange: (value: Value) => void }) {
-  const label = part === 'en' ? `${field.label} (영어)` : field.label, max = field.max;
+  const label = part === 'en' || part === 'ja' ? `${field.label} (${partName[part]})` : field.label, max = field.max;
   const counted = typeof value === 'string' && max ? `${value.length}/${max}자` : '', korea = korean ? `한국어: ${shownValue(field, korean)}` : '';
   const more = [field.hint, korea, counted].filter(Boolean).join(' · ') || undefined, items = list(value);
   const back = built !== undefined && built !== null && JSON.stringify(built) !== JSON.stringify(value ?? null) && <button type="button" className={e.back} onClick={() => onChange(built)}>처음 문구로</button>;

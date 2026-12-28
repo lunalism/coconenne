@@ -1,6 +1,8 @@
 // Buying on an outside platform (migration 24). Pure module with relative imports for node --test.
 // The rules here and in private.offer_url_valid are the same; the database applies its own copy to every save.
 import type { Locale } from '../i18n/config.ts';
+import type { Language } from '../i18n/editions.ts';
+import type { ListingId } from './listings.ts';
 
 export const platforms = {
   gumroad: { name: 'Gumroad', hosts: ['gumroad.com'], enabled: true },
@@ -18,9 +20,11 @@ export type OfferState = keyof typeof offerStates;
 export const currencies = { KRW: 0, USD: 2, JPY: 0, EUR: 2 } as const;
 export type Currency = keyof typeof currencies;
 export type OfferLocale = Locale | 'all';
-export const offerLocales = { all: '모든 언어', ko: '한국어', en: '영어', ja: '일본어 (공개 전)' } as const;
+export const offerLocales = { all: '모든 언어', ko: '한국어', en: '영어', ja: '일본어' } as const;
 
-export type Offer = { platform: PlatformCode; locale: OfferLocale; state: 'on_sale' | 'stopped'; url: string | null; priceMode: PriceMode; priceMinor: number | null; currency: Currency | null; buttonLabel: string | null };
+export type Offer = { platform: PlatformCode; locale: OfferLocale; state: 'on_sale' | 'stopped'; url: string | null; priceMode: PriceMode; priceMinor: number | null; currency: Currency | null; buttonLabel: string | null;
+  /** From a product page record (lib/commerce/listings.ts): the language of the file, the name of the version there and whether the address opens it. */
+  listing?: ListingId; language?: Language; option?: string | null; direct?: boolean; allColours?: boolean; /** The product's name there. */ title?: string };
 
 export type UrlProblem = 'empty' | 'not_https' | 'wrong_host' | 'not_product' | 'parameters' | 'invalid';
 export const urlProblems: Record<UrlProblem, string> = {
@@ -97,24 +101,35 @@ const copy = {
   ko: { buy: (name: string) => `${name}에서 구매하기`, from: (p: string) => `${p}부터`, about: (p: string) => `약 ${p}`, at: (name: string) => `가격은 ${name}에서 확인`, soon: '판매 준비 중', stopped: '판매 중지', onSale: (name: string) => `${name}에서 판매 중`,
     note: (name: string) => `결제와 파일 다운로드는 ${name}에서 진행됩니다.`, tab: '새 탭에서 열림',
     price: '여기 적힌 가격은 참고용입니다. 세금, 환율, 할인에 따라 실제 결제 금액이 달라질 수 있으니 결제 화면에서 확인해 주세요.', exact: '세금이나 카드사 환율이 더해질 수 있습니다. 최종 금액은 결제 화면에서 확인해 주세요.', option: '이 상품에 맞는 옵션이 골라져 있는지 결제 전에 확인해 주세요.',
+    free: '무료', edition: { ko: '한국어판 구매하기', en: '영어판 구매하기', ja: '일본어판 구매하기' }, languages: { ko: '한국어판', en: '영어판', ja: '일본어판' }, inside: { ko: '한국어판은 PDF 안의 글이 한국어입니다.', en: '영어판은 PDF 안의 글이 영어입니다.', ja: '' }, noJapanese: '',
+    colours: '한 번 구매하면 다섯 가지 색상을 모두 받을 수 있어요.', called: (list: string) => `판매처의 상품 이름: ${list}`, choose: (option: string) => `상품 페이지에서 ‘${option}’ 옵션을 골라 주세요.`,
+    sets: '여러 달을 한 번에', half: '1~6월호 (6권)', full: '1~12월호 전체 (12권)', sample: '1월 무료 샘플 받아보기', sampleNote: (name: string) => `2027년 1월 한 달분, 35쪽, 오트밀 색상입니다. ${name} 페이지에서 무료로 받을 수 있어요.`,
     soonText: '아직 살 수 있는 곳이 없습니다. 판매를 시작하면 이 자리에 구매 버튼이 나타납니다.', stoppedText: '지금은 판매하지 않습니다. 이미 구매한 파일은 구매한 곳에서 계속 받을 수 있습니다.' },
   en: { buy: (name: string) => `Buy on ${name}`, from: (p: string) => `From ${p}`, about: (p: string) => `About ${p}`, at: (name: string) => `See the price on ${name}`, soon: 'Coming soon', stopped: 'No longer on sale', onSale: (name: string) => `On sale on ${name}`,
     note: (name: string) => `Payment and file delivery are handled by ${name}.`, tab: 'opens in a new tab',
     price: 'The price here is a guide. Taxes, exchange rates and discounts can change what you pay, so please check the total at checkout.', exact: 'Tax or your card’s exchange rate may be added. Please check the total at checkout.', option: 'Before you pay, please check that the right option is selected.',
+    free: 'Free', edition: { ko: 'Buy the Korean edition', en: 'Buy the English edition', ja: 'Buy the Japanese edition' }, languages: { ko: 'Korean edition', en: 'English edition', ja: 'Japanese edition' }, inside: { ko: 'In the Korean edition, the text inside the PDF is Korean.', en: 'In the English edition, the text inside the PDF is English.', ja: '' }, noJapanese: '',
+    colours: 'All five colors are included with your purchase.', called: (list: string) => `Name on the store: ${list}`, choose: (option: string) => `Please choose “${option}” on the product page.`,
+    sets: 'Several months at once', half: 'January to June (6 volumes)', full: 'January to December (12 volumes)', sample: 'Try January for free', sampleNote: (name: string) => `One month, January 2027: 35 pages in Oatmeal. Free from its page on ${name}.`,
     soonText: 'There is nowhere to buy this yet. The link will appear here once it goes on sale.', stoppedText: 'This is not being sold at the moment. If you already bought it, you can still download it where you bought it.' },
   ja: { buy: (name: string) => `${name}で購入する`, from: (p: string) => `${p}から`, about: (p: string) => `約${p}`, at: (name: string) => `価格は${name}で確認`, soon: '販売準備中', stopped: '販売停止', onSale: (name: string) => `${name}で販売中`,
     note: (name: string) => `お支払いとファイルのダウンロードは${name}で行われます。`, tab: '新しいタブで開きます',
     price: 'ここに表示する価格は目安です。税金や為替、割引により実際の金額が変わることがあります。', exact: '税金やカード会社の為替手数料が加わることがあります。最終金額は決済画面でご確認ください。', option: '決済の前に、正しいオプションが選ばれているかご確認ください。',
-    soonText: 'まだ購入できる場所がありません。', stoppedText: '現在は販売していません。' },
+    free: '無料', edition: { ko: '韓国語版を購入する', en: '英語版を購入する', ja: '日本語版を購入する' }, languages: { ko: '韓国語版', en: '英語版', ja: '日本語版' }, inside: { ko: '韓国語版は、PDFの中の文章が韓国語です。', en: '英語版は、PDFの中の文章が英語です。', ja: '' }, noJapanese: '日本語版はまだありません。',
+    colours: 'ご購入いただくと、全5色のPDFをダウンロードできます。', called: (list: string) => `販売サイトでの商品名：${list}`, choose: (option: string) => `商品ページで「${option}」をお選びください。`,
+    sets: 'まとめて購入する', half: '1〜6月号（6冊）', full: '1〜12月号（全12冊）', sample: '1月分の無料サンプルを見る', sampleNote: (name: string) => `2027年1月の1か月分、35ページ、カラーはオートミールです。${name}のページから無料で受け取れます。`,
+    soonText: 'まだ購入できる場所がありません。販売が始まると、ここに購入ボタンが表示されます。', stoppedText: '現在は販売していません。すでにご購入いただいたファイルは、購入した販売サイトから引き続きダウンロードできます。' },
 } as const;
 export const offerCopy = (locale: Locale) => copy[locale];
 
-export const buttonLabel = (offer: Offer, locale: Locale) => offer.buttonLabel ?? copy[locale].buy(platforms[offer.platform].name);
+/** With `named` the button says which language's edition it buys: every one but a page's own. */
+export const buttonLabel = (offer: Offer, locale: Locale, named = false) => offer.buttonLabel ?? (named && offer.language ? copy[locale].edition[offer.language] : copy[locale].buy(platforms[offer.platform].name));
 /** The price line, or null when it is hidden. Never a promise of the amount charged. */
 export function offerPrice(offer: Offer, locale: Locale): string | null {
   const t = copy[locale];
   if (offer.priceMode === 'hidden') return null;
   if (offer.priceMinor === null || !offer.currency) return t.at(platforms[offer.platform].name);
+  if (offer.priceMinor === 0) return t.free;
   const money = moneyText(offer.priceMinor, offer.currency, locale);
   return offer.priceMode === 'from' ? t.from(money) : offer.priceMode === 'about' ? t.about(money) : money;
 }

@@ -29,7 +29,7 @@ export type ReadinessFacts = {
 };
 export type ReadinessRow = { label: string; state: ReadinessState; detail?: string; href?: string; source: 'checked' | 'recorded'; key?: ReadinessKey; note?: string | null; updated_at?: string | null };
 export type ReadinessGroup = { title: string; rows: ReadinessRow[] };
-export type PolicyFact = { slug: string; title: string; published: boolean; effective: string | null; open: number;
+export type PolicyFact = { /** A Japanese text concerns the Japanese pages only and holds nothing else back. */ japanese?: boolean; slug: string; title: string; published: boolean; effective: string | null; open: number;
   /** From Studio's own versions (migration 22): the state, what to say about it and where to continue. */
   state?: ReadinessState; detail?: string; href?: string };
 /** One feature and what still keeps it from working. A missing item stops only the features listed with it. */
@@ -42,7 +42,7 @@ export const settled = (state: ReadinessState) => state === 'done' || state === 
 export function featureRows({ seller, facts, policies, closureDeployment, features, mode = 'commerce', shop = true }: { mode?: SalesMode; shop?: boolean; seller: SellerValues | null; facts: ReadinessFacts; policies: PolicyFact[]; closureDeployment: boolean; features: FeatureFacts }): FeatureRow[] {
   const row = (name: string, blockers: (string | false | null | undefined)[], state?: FeatureRow['state']): FeatureRow => { const left = blockers.filter((item): item is string => !!item); return { name, blockers: left, state: state ?? (left.length ? 'preparing' : 'running') }; };
   const { card } = features, recorded = (key: ReadinessKey) => facts.items.find((item) => item.key === key)?.state === 'done';
-  const unpublished = policies.filter((policy) => !policy.published).length;
+  const unpublished = policies.filter((policy) => !policy.published && !policy.japanese).length;
   const own = [
     row('계좌이체 판매', [facts.payment_accounts === 0 && '입금 계좌', !facts.purchase_notice && '구매 안내', !facts.download_notice && '다운로드 안내']),
     row('카드·간편결제 (시험)', !card ? ['마이그레이션 23'] : [card.deployment, !card.database && '데이터베이스 스위치', card.mapped === 0 && '결제사 상품 연결'], !card || card.deployment || !card.database ? 'off' : undefined),

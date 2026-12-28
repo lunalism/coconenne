@@ -67,7 +67,7 @@ export function tokenValue(token: PolicyToken, context: TokenContext): TokenValu
   const value = sellerFor(context.locale, context.seller)[key];
   if (!value) return { state: 'pending' };
   const phone = key === 'support_phone' || key === 'privacy_phone';
-  return { state: 'set', text: phone && context.locale === 'en' ? internationalPhone(value) : value, href: phone ? telHref(value) : key.endsWith('_email') ? mailtoHref(value) : null };
+  return { state: 'set', text: phone && context.locale !== 'ko' ? internationalPhone(value) : value, href: phone ? telHref(value) : key.endsWith('_email') ? mailtoHref(value) : null };
 }
 
 const forbidden = /[\u0001-\u001f\u007f\u200b-\u200f\u2028-\u202e\u2060-\u2064\ufeff]/u;
@@ -142,17 +142,17 @@ export function parseContent(value: unknown): PolicyText | null {
   return { title: value.title, description: value.description, summary: value.summary, clauses };
 }
 
-export type ClausePair = { id: string; ko: Clause | null; en: Clause | null; issue: 'missing_ko' | 'missing_en' | 'shape' | 'order' | null };
+export type ClausePair = { id: string; ko: Clause | null; other: Clause | null; issue: 'missing_ko' | 'missing_other' | 'shape' | 'order' | null };
 const shape = (clause: Clause) => clause.body.map((item) => `${blockKind(item)}${typeof item === 'object' && 'rows' in item ? `${item.head.length}x${item.rows.length}` : ''}`).join();
-/** Korean and English clause by clause. Finds structure that differs; whether the wording means the same is for a person. */
-export function compareClauses(ko: PolicyText, en: PolicyText): ClausePair[] {
-  const both = ko.clauses.filter((clause) => en.clauses.some(({ id }) => id === clause.id)).map(({ id }) => id);
-  const order = en.clauses.map(({ id }) => id).filter((id) => both.includes(id));
+/** Korean and one translation clause by clause. Finds structure that differs; whether the wording means the same is for a person. */
+export function compareClauses(ko: PolicyText, translated: PolicyText): ClausePair[] {
+  const both = ko.clauses.filter((clause) => translated.clauses.some(({ id }) => id === clause.id)).map(({ id }) => id);
+  const order = translated.clauses.map(({ id }) => id).filter((id) => both.includes(id));
   const pairs: ClausePair[] = ko.clauses.map((clause) => {
-    const other = en.clauses.find(({ id }) => id === clause.id) ?? null;
-    return { id: clause.id, ko: clause, en: other, issue: !other ? 'missing_en' : shape(clause) !== shape(other) ? 'shape' : both.indexOf(clause.id) !== order.indexOf(clause.id) ? 'order' : null };
+    const other = translated.clauses.find(({ id }) => id === clause.id) ?? null;
+    return { id: clause.id, ko: clause, other, issue: !other ? 'missing_other' : shape(clause) !== shape(other) ? 'shape' : both.indexOf(clause.id) !== order.indexOf(clause.id) ? 'order' : null };
   });
-  return [...pairs, ...en.clauses.filter(({ id }) => !ko.clauses.some((clause) => clause.id === id)).map((clause): ClausePair => ({ id: clause.id, ko: null, en: clause, issue: 'missing_ko' }))];
+  return [...pairs, ...translated.clauses.filter(({ id }) => !ko.clauses.some((clause) => clause.id === id)).map((clause): ClausePair => ({ id: clause.id, ko: null, other: clause, issue: 'missing_ko' }))];
 }
 /** What differs between two versions in one language. */
 export function contentChanges(before: PolicyText, after: PolicyText) {
@@ -173,5 +173,6 @@ export function freeClauseId(clauses: readonly Clause[]) {
 }
 export const blankPolicy = (locale: PolicyLocale, title: string): PolicyText => locale === 'ko'
   ? { title, description: '소개를 적어 주세요.', summary: ['핵심 내용을 적어 주세요.'], clauses: [{ id: 'purpose', title: '목적', body: ['내용을 적어 주세요.'] }] }
+  : locale === 'ja' ? { title, description: '紹介文を書いてください。', summary: ['要点を書いてください。'], clauses: [{ id: 'purpose', title: '目的', body: ['内容を書いてください。'] }] }
   : { title, description: 'Describe this policy.', summary: ['Add the key point.'], clauses: [{ id: 'purpose', title: 'Purpose', body: ['Write the text here.'] }] };
 export const policyNames: Record<PolicySlug, string> = { terms: '이용약관', privacy: '개인정보 처리방침', refund: '환불 정책', license: '이용 라이선스' };

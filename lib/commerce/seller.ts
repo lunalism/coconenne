@@ -149,7 +149,7 @@ export type PendingKey = (typeof pendingKeys)[number];
 export const pendingLabel: Record<PendingKey, string> = { support_phone: '고객 문의 전화', support_email: '고객 문의 이메일', support_hours: '문의 응대 시간', closed_days: '휴무일 안내',
   privacy_phone: '개인정보 문의 전화', privacy_email: '개인정보 문의 이메일', card_payment: '카드·간편결제' };
 export const pendingSeller = (value: unknown): PendingKey[] => (Array.isArray(value) ? pendingKeys.filter((key) => value.includes(key)) : []);
-export const pendingText = (locale: string) => (locale === 'en' ? '(Coming soon)' : '(준비중)');
+export const pendingText = (locale: string) => (locale === 'en' ? '(Coming soon)' : locale === 'ja' ? '（準備中）' : '(준비중)');
 
 /** Required fields that are still unset, in form order. */
 export const missingSeller = (values: SellerValues): SellerKey[] => sellerKeys.filter((key) => sellerFields[key].required && values[key] === null);
@@ -164,9 +164,9 @@ export const telHref = (phone: string | null): string | null => (phone && validP
 /** For readers abroad: 02-000-0003 → +82 2-123-4567. Business numbers (15xx…) have no international form and stay as they are. */
 export const internationalPhone = (phone: string): string => (phone.startsWith('0') ? `+82 ${phone.slice(1)}` : phone);
 
-/** The values a page in one language shows: English pages use the English fields that are saved and international phone numbers. */
+/** The values a page in one language shows: English and Japanese pages use the English fields that are saved (no Japanese spelling is kept) and international phone numbers. */
 export function sellerFor(locale: string, values: SellerValues): SellerValues {
-  if (locale !== 'en') return values;
+  if (locale !== 'en' && locale !== 'ja') return values;
   return { ...values, business_name: values.business_name_en ?? values.business_name, representative: values.representative_en ?? values.representative,
     address: values.address_en ?? values.address };
 }

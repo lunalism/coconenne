@@ -95,7 +95,11 @@ test('SEO-05 different learning products are never declared translations (no hre
   // /books in Korean (Japanese handwriting) and /en/books (Korean handwriting) are each primary for their own audience.
   assert.equal(decide({ kind: 'books' }, 'ko', all).robots.index, true);
   assert.equal(decide({ kind: 'books' }, 'en', all).robots.index, true);
-  assert.equal(robotsContent(decide({ kind: 'books' }, 'ja', all).robots), 'noindex, follow');
+  assert.equal(decide({ kind: 'books' }, 'ja', all).robots.index, true);
+  // The Japanese free workbook belongs to Japanese readers alone.
+  assert.equal(decide({ kind: 'korean-ja-free' }, 'ja', all).robots.index, true);
+  assert.equal(robotsContent(decide({ kind: 'korean-ja-free' }, 'ko', all).robots), 'noindex, follow');
+  assert.equal(decide({ kind: 'korean-ja-free' }, 'ja', contextFor(['en'])).robots.index, false);
   // The Korean free workbook is for Korean readers; the English one for English readers.
   assert.equal(decide({ kind: 'free' }, 'ko', all).robots.index, true);
   assert.equal(robotsContent(decide({ kind: 'free' }, 'en', all).robots), 'noindex, follow');

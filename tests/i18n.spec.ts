@@ -197,11 +197,10 @@ test('I06: the English and Japanese homepages: own copy, own shelf, no price, no
   await page.goto(`${preview}/ja`);
   await expect(page.locator('main')).not.toContainText(/₩|円|購入/);
   for (const href of await page.locator('main a[href^="/"]').evaluateAll((links) => links.map((link) => link.getAttribute('href')))) expect(href).toMatch(/^\/ja(\/|$)/);
-  // No Japanese edition exists yet: the English edition's cover is labelled as a sample and leads to the catalog.
+  // The Japanese-explained free workbook has its own page; the English edition never stands in for it.
   const sample = page.locator('[data-shelf="koreanFree"]');
-  await expect(sample).toHaveAttribute('href', '/ja/books');
-  await expect(sample).toContainText('準備中');
-  await expect(sample).toContainText('英語');
+  await expect(sample).toHaveAttribute('href', '/ja/free-workbook/korean-handwriting-ja');
+  await expect(sample).not.toContainText('英語');
 });
 
 test('I07: fonts load from the pinned CDN and Google Fonts only where needed, and the page survives without them', async ({ browser }) => {

@@ -1,6 +1,7 @@
 /* Policy pages: made to be read. One text column, contents beside it from 1000 px, folded above it below that. */
 .page { padding-top: 28px; word-break: keep-all; overflow-wrap: anywhere; line-height: 1.75; }
 :root:lang(en) .page { word-break: normal; overflow-wrap: break-word; }
+.page:lang(ja) { word-break: normal; line-break: strict; overflow-wrap: anywhere; }
 .draft { margin: 0 0 28px; padding: 12px 16px; background: #fbf0d3; color: #4d3a0c; font-size: 0.92rem; }
 .head { max-width: 46rem; }
 .head h1 { margin: 0 0 12px; }

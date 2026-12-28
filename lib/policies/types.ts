@@ -1,8 +1,9 @@
 // Shapes of the policy pages (terms, privacy, refund, licence). Pure module: relative imports only.
 export const policySlugs = ['terms', 'privacy', 'refund', 'license'] as const;
 export type PolicySlug = (typeof policySlugs)[number];
-/** Languages the policies are written in. Japanese joins here once a reviewed text exists; until then /ja/terms is a 404. */
-export const policyLocales = ['ko', 'en'] as const;
+/** Languages the policies are written in. The Korean text decides; English and Japanese are translations of it. */
+export const policyLocales = ['ko', 'en', 'ja'] as const;
+export const policyLanguage: Record<PolicyLocale, string> = { ko: '한국어', en: '영어', ja: '일본어' };
 export type PolicyLocale = (typeof policyLocales)[number];
 
 export type SellerPart = 'identity' | 'contact' | 'privacy';
@@ -37,6 +38,7 @@ export type PolicyVersion = {
   /** The day it applies from (YYYY-MM-DD, Seoul). Null until the owner sets the real publication day. */
   effective: string | null;
   modified: string;
-  change: Record<PolicyLocale, string>;
-  text: Record<PolicyLocale, PolicyText>;
+  /** Japanese exists for outside sales only (lib/policies/ja.ts); the older direct-sale texts were never translated. */
+  change: Record<'ko' | 'en', string> & { ja?: string };
+  text: Record<'ko' | 'en', PolicyText> & { ja?: PolicyText };
 };

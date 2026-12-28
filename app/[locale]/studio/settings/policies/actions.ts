@@ -9,7 +9,8 @@ import { adminForAction, requireAdmin } from '@/lib/auth/session';
 import { errorCode, errorMessage } from '@/lib/commerce/errors';
 import { isUuid } from '@/lib/commerce/labels';
 import { pendingKeys } from '@/lib/commerce/seller';
-import { isPolicyLocale, builtInPolicy, policySlugs } from '@/lib/policies';
+import type { Locale } from '@/lib/i18n/config';
+import { isPolicyLocale, builtInPolicy, policyLocales, policySlugs, type PolicyLocale } from '@/lib/policies';
 import { blankPolicy, contentProblems, parseContent, policyNames } from '@/lib/policies/content';
 
 // Every call passes the operator gate here and again in SQL (private.require_admin). Saving answers instead of
@@ -22,24 +23,25 @@ const day = (value: unknown) => (typeof value === 'string' && /^\d{4}-\d{2}-\d{2
 export async function startPolicy(form: FormData) {
   const { supabase } = await requireAdmin(studioPoliciesPath);
   const slug = policySlugs.find((item) => item === form.get('slug')), locale = form.get('locale'), from = form.get('from');
-  if (!slug || (locale !== 'ko' && locale !== 'en') || !isPolicyLocale(locale)) redirect(`${studioPoliciesPath}?error=CN_POLICY_INVALID`);
-  const stored = uuid(from);
-  const content = stored ? null : from === 'built-in' ? builtInPolicy(slug).text[locale] : blankPolicy(locale, locale === 'ko' ? policyNames[slug] : builtInPolicy(slug).text.en.title);
+  if (!slug || typeof locale !== 'string' || !isPolicyLocale(locale as Locale)) redirect(`${studioPoliciesPath}?error=CN_POLICY_INVALID`);
+  const stored = uuid(from), language = locale as PolicyLocale, builtIn = builtInPolicy(slug).text[language];
+  const content = stored ? null : from === 'built-in' && builtIn ? builtIn : blankPolicy(language, language === 'ko' ? policyNames[slug] : builtIn?.title ?? builtInPolicy(slug).text.en.title);
   const { data, error } = await supabase.rpc('studio_policy_start', { p_slug: slug, p_locale: locale, p_from: stored, p_content: content });
   if (error || typeof data !== 'string') redirect(`${studioPoliciesPath}?error=${errorCode(error)}`);
   revalidatePath(studioBase, 'layout');
   redirect(studioPolicyPath(data));
 }
 
-/** All eight texts the site was built with, as drafts. A policy that already has a version or a draft is left alone. */
+/** Every text the site was built with, as drafts. A policy that already has a version or a draft is left alone. */
 export async function importPolicies() {
   const { supabase } = await requireAdmin(studioPoliciesPath);
   const { data, error } = await supabase.rpc('studio_policies');
   if (error) redirect(`${studioPoliciesPath}?error=${errorCode(error)}`);
   const taken = new Set((data as { slug: string; locale: string; state: string }[]).filter((row) => row.state !== 'archived').map((row) => `${row.slug}:${row.locale}`));
-  for (const slug of policySlugs) for (const locale of ['ko', 'en'] as const) {
-    if (taken.has(`${slug}:${locale}`)) continue;
-    const { error: failed } = await supabase.rpc('studio_policy_start', { p_slug: slug, p_locale: locale, p_from: null, p_content: builtInPolicy(slug).text[locale] });
+  for (const slug of policySlugs) for (const locale of policyLocales) {
+    const content = builtInPolicy(slug).text[locale];
+    if (!content || taken.has(`${slug}:${locale}`)) continue;
+    const { error: failed } = await supabase.rpc('studio_policy_start', { p_slug: slug, p_locale: locale, p_from: null, p_content: content });
     if (failed) redirect(`${studioPoliciesPath}?error=${errorCode(failed)}`);
   }
   revalidatePath(studioBase, 'layout');

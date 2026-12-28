@@ -10,6 +10,6 @@ import s from '@/app/site.module.css';
  */
 export function OfferButton({ href, label, tab, primary = true }: { href: string; label: string; tab: string; primary?: boolean }) {
   const loading = useOptionsLoading(), variant = primary ? 'filled' : 'default';
-  if (loading) return <Button size="md" variant={variant} disabled aria-busy>{label}</Button>;
-  return <Button size="md" variant={variant} component="a" href={href} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer" data-offer>{label}<span aria-hidden>&nbsp;↗</span><span className={s.visuallyHidden}>{` (${tab})`}</span></Button>;
+  if (loading) return <Button size="md" className={s.offerButton} variant={variant} disabled aria-busy>{label}</Button>;
+  return <Button size="md" className={s.offerButton} variant={variant} component="a" href={href} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer" data-offer>{label}<span aria-hidden>&nbsp;↗</span><span className={s.visuallyHidden}>{` (${tab})`}</span></Button>;
 }

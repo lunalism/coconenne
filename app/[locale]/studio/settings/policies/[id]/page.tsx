@@ -12,6 +12,7 @@ import { requireAdmin } from '@/lib/auth/session';
 import { isUuid } from '@/lib/commerce/labels';
 import { publicSeller } from '@/lib/commerce/seller';
 import { parseContent, policyNames } from '@/lib/policies/content';
+import { policyLanguage } from '@/lib/policies/types';
 import { documentView } from '@/lib/policies/view';
 import { movePolicy, publishPolicy, savePolicy, startPolicy } from '../actions';
 import s from '@/app/site.module.css';
@@ -26,17 +27,17 @@ export default async function StudioPolicy({ params }: { params: Promise<{ id: s
   const [{ data, error }, { data: list }, { data: settings }] = await Promise.all([supabase.rpc('studio_policy', { p_id: id }), supabase.rpc('studio_policies'), supabase.rpc('studio_seller_settings')]);
   if (error?.message?.includes('CN_POLICY_NOT_FOUND')) notFound();
   const doc = data as PolicyDocument | null, content = parseContent(doc?.content);
-  if (error || !doc || !content || doc.locale === 'ja') throw new Error(`Policy query failed: ${error?.code ?? 'content'}`);
+  if (error || !doc || !content) throw new Error(`Policy query failed: ${error?.code ?? 'content'}`);
   const rows = (list ?? []) as PolicyRow[], now = new Date(), status = policyStatus(doc, now);
   const seller = settings ? publicSeller((settings as { values?: unknown }).values) : null;
   const live = rows.find((row) => row.slug === doc.slug && row.locale === doc.locale && row.in_force && row.id !== id);
   const before = live ? parseContent(((await supabase.rpc('studio_policy', { p_id: live.id })).data as PolicyDocument | null)?.content) : null;
-  const language = doc.locale === 'ko' ? '한국어' : 'English';
+  const language = policyLanguage[doc.locale];
   const editable = doc.state === 'draft' || doc.state === 'review';
   // An earlier version comes back as the start of a new draft; the published one is never changed.
   const writing = rows.some((row) => row.slug === doc.slug && row.locale === doc.locale && ['draft', 'review', 'scheduled'].includes(row.state) && row.id !== id);
   return <StudioShell title={`${policyNames[doc.slug]} · ${language}`} path={path} access={access} description={<>{policyStatusLabel[status]}{doc.version ? ` · 버전 ${doc.version}` : ''} · <Link href={studioPoliciesPath}>정책 목록</Link></>}>
-    {editable ? <PolicyEditor key={id} doc={{ ...doc, content }} before={before} seller={seller} listHref={studioPoliciesPath} previewHref={`${path}/preview`} compareHref={`${studioPoliciesPath}/compare/${doc.slug}`}
+    {editable ? <PolicyEditor key={id} doc={{ ...doc, content }} before={before} seller={seller} listHref={studioPoliciesPath} previewHref={`${path}/preview`} compareHref={`${studioPoliciesPath}/compare/${doc.slug}${doc.locale === 'ja' ? '?with=ja' : ''}`}
       sources={rows.filter((row) => row.slug === doc.slug && row.locale === 'ko' && row.version).map((row) => ({ id: row.id, label: `버전 ${row.version} · ${row.effective_on} 시행` }))}
       actions={{ save: savePolicy, move: movePolicy, publish: publishPolicy }} />
       : <div className={s.studioBody} data-policy-readonly={status}>

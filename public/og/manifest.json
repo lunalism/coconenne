@@ -21,8 +21,8 @@
       "path": "public/og/home-ja.jpg",
       "width": 1200,
       "height": 630,
-      "bytes": 78492,
-      "sha256": "72a2d7182349bc893c227f5c0efd5425e133f9c88190f113978b2cd435f49ebc",
+      "bytes": 77599,
+      "sha256": "551edb80be1377d132ab26b8e7c036da81dd51d655f7ee9605270fafc3c49f70",
       "cover": null
     },
     {
@@ -79,6 +79,22 @@
       "height": 630,
       "bytes": 89027,
       "sha256": "d48b37a36a0d7be612a7ec32dadfa1beb82e85aa32955f722b32036d377ee381",
+      "cover": null
+    },
+    {
+      "path": "public/og/korean-ja-free.jpg",
+      "width": 1200,
+      "height": 630,
+      "bytes": 102654,
+      "sha256": "3998f5ab5ef06cb680a7e86411f2724d72347aebe843dda3f88dba9460c3483f",
+      "cover": null
+    },
+    {
+      "path": "public/og/korean-series-ja.jpg",
+      "width": 1200,
+      "height": 630,
+      "bytes": 96064,
+      "sha256": "02f0ffa132c01709080621875d9eb82d8de245adff3a02f9d4b907fcb0a2bff4",
       "cover": null
     },
     {
@@ -293,8 +309,8 @@
       "path": "public/og/diaries-ja.jpg",
       "width": 1200,
       "height": 630,
-      "bytes": 40565,
-      "sha256": "afe20540f30ee372bb77d3f81369f9c5fc7ac5319dc1e1224898a2aabe792910",
+      "bytes": 40525,
+      "sha256": "237df508ceaa5db4f21b6f2b9d9782ee1618b8eaf36ed18f04ce4d8cd95572a6",
       "cover": null
     },
     {

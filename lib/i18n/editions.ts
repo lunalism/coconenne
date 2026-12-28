@@ -40,8 +40,12 @@ export const editions = {
    * English. 13 PDFs in the owner's folder (Base Lang = ENG: the free workbook v1.1, the 12 monthly issues v1.0). Not registered as products; no price.
    */
   'korean-handwriting-en': { id: 'korean-handwriting-en', series: 'korean-handwriting', learning: 'ko', explanation: 'en', pdfLanguages: ['ko', 'en'], currency: 'KRW', status: 'preview' },
-  /** Japanese-explained edition of the Korean series. The owner's Base Lang = JPN folder is empty. */
-  'korean-handwriting-ja': { id: 'korean-handwriting-ja', series: 'korean-handwriting', learning: 'ko', explanation: 'ja', pdfLanguages: ['ko', 'ja'], currency: 'KRW', status: 'planned' },
+  /**
+   * 365日、韓国語の手書き練習 + はじめての30日間: the same series explained in Japanese. 13 PDFs in the owner's folder
+   * (Base Lang = JPN), sold on the outside store. January and the free workbook have Japanese covers; the files of the
+   * other months carry the English edition's cover.
+   */
+  'korean-handwriting-ja': { id: 'korean-handwriting-ja', series: 'korean-handwriting', learning: 'ko', explanation: 'ja', pdfLanguages: ['ko', 'ja'], currency: 'KRW', status: 'preview' },
 } as const satisfies Record<string, Edition>;
 
 export type EditionId = keyof typeof editions;
@@ -63,7 +67,7 @@ export const featuredEdition: Record<Locale, EditionId> = {
  * naming that other edition (sampleOf), never as its own.
  */
 export function editionCovers(id: EditionId): { from: EditionId; own: boolean } | null {
-  const edition = editions[id];
+  const edition: Edition = editions[id];
   if (edition.status !== 'planned') return { from: id, own: true };
   const sibling = (Object.values(editions) as Edition[]).find((other) => other.series === edition.series && other.status !== 'planned');
   return sibling ? { from: sibling.id as EditionId, own: false } : null;
@@ -72,16 +76,16 @@ export function editionCovers(id: EditionId): { from: EditionId; own: boolean } 
 /**
  * Storefront languages a preview edition is shown for (i18n Phase 2). Its preview pages exist only while one of these
  * languages is served to the request (public or previewed, lib/i18n/availability.ts); otherwise they are 404 in every
- * language, Korean included, so a Korean-only deployment shows nothing of it. The Japanese storefront shows the
- * English-explained edition, clearly named as such, until its own edition exists.
+ * language, Korean included, so a Korean-only deployment shows nothing of it.
  */
 export const editionAudience: Partial<Record<EditionId, readonly Locale[]>> = {
   'korean-handwriting-en': ['en', 'ja'],
+  'korean-handwriting-ja': ['ja'],
 };
 
 /** Whether an edition's pages may be served: sale editions always; preview editions only for their audience. */
 export function editionServed(id: EditionId, served: readonly Locale[]): boolean {
-  const edition = editions[id];
+  const edition: Edition = editions[id];
   if (edition.status === 'sale') return true;
   if (edition.status === 'planned') return false;
   return (editionAudience[id] ?? []).some((code) => served.includes(code));
