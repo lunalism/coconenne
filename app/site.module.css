@@ -1283,7 +1283,8 @@ a.swatchOption:hover .swatchDot { box-shadow: 0 0 0 2px #fffefb, 0 0 0 3px #9aa4
 .listingForm > label { display: grid; gap: 4px; }
 .listingForm > label:has(> input[type='checkbox']) { display: block; }
 /* A long label breaks on the narrowest phones instead of widening the page. */
-.offerButton { height: auto; min-height: 42px; max-width: 100%; }
+.offerButton { display: inline-flex; align-items: center; justify-content: center; height: auto; min-height: 42px; max-width: 100%; }
+.offerButton :global(.mantine-Button-inner) { height: auto; }
 .offerButton :global(.mantine-Button-label) { white-space: normal; }
 .offerSets { margin-top: 14px; padding-top: 12px; border-top: 1px solid #d4d8cb; }
 .offerSets h3 { margin: 0 0 4px; font-size: 0.9375rem; }
@@ -1326,6 +1327,8 @@ a.swatchOption:hover .swatchDot { box-shadow: 0 0 0 2px #fffefb, 0 0 0 3px #9aa4
 .topicList li { break-inside: avoid; margin-bottom: 4px; }
 .keep { white-space: nowrap; }
 /* Diary preview introduction: facts, then the action sentence on its own line (same muted lede style). */
+.editionChoice { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
+.editionChoice button { min-height: 44px; }
 .previewLede { display: grid; gap: 4px; max-width: 46rem; color: var(--color-muted); }
 .previewLede p { margin: 0; }
 /* Diary “안에 담긴 구성” (DEC-080): a grid of at most two columns, chosen by the list's own width — two only when each

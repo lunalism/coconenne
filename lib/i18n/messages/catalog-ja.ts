@@ -139,6 +139,7 @@ export const catalogJa = {
   diaries: {
     sampleTitle: 'まずは1か月分から',
     pdfEditions: '韓国語版は韓国語、英語版は英語',
+    fileLanguageBoth: 'ダイアリーには韓国語版と英語版があります。日本語版はまだありません。プレビューでは、どちらの版のページもご覧いただけます。',
     fileLanguageOutside: 'ダイアリーには韓国語版と英語版があります。日本語版はまだありません。このページのプレビューは韓国語版のもので、英語版も構成は同じです。英語版のページは、1月分の無料サンプルでご覧いただけます。',
     metaTitle: 'デジタルダイアリー',
     metaDescription: 'coconenneのデジタルダイアリー（PDF）。6か月から5年まで、日付入りとフリー日付。1回のご購入で全5色が使えます。韓国語版と英語版があります。',
@@ -176,6 +177,8 @@ export const catalogJa = {
   },
   product: {
     allColours: '・全5色入り',
+    previewEdition: { legend: 'プレビューする版', ko: '韓国語版', en: '英語版' },
+    previewFactsEdition: '実際の{edition}のPDF（全{total}ページ）から選んだ{count}ページです。',
     colourPreview: 'カラーを選ぶと、表紙と中のページをその色でご覧いただけます。どの色を選んでも、ご購入いただいたファイルには全5色が入っています。',
     intro: '商品について',
     paidNote: 'ご入金の確認後、本棚からダウンロード',

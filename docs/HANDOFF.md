@@ -1,4 +1,12 @@
 # Handoff
+## 2026-12-28 · Ready to rehearse the move (DEC-125 to DEC-127) — not released
+
+Branch `feature/production-readiness` = `feature/japanese-gumroad-integration` + English diary previews + migration 27. Not merged, nothing in production changed.
+- **English previews:** `node scripts/diary-previews.mjs --edition en --source <folder>` writes `public/previews/diary-en/` (ignored by Git). Copy that folder into the checkout that is deployed; without it the pages show the Korean edition only.
+- **Migration 27** only replaces the publish function of migration 22 with one more word in its check. Order for production: 18, 22, 16, 19, 20, 21, 23, 24, 25, 26, 27.
+- **Fixed on the way:** the labels of the buy buttons sat at the top of the button; an English or Japanese sentence that quotes a Korean label was broken into pieces; the draft preview in Studio had no Japanese button.
+- **Test database:** the leftover “in preparation” link of the first diary is gone; all 110 links of the 55 diaries work. Look for such rows in production before the move: a saved link comes before the product page.
+- **Next:** the owner's decisions, then the production steps, each with its own approval.
 ## 2026-12-28 · Japanese pages and every product page on Gumroad (DEC-121 to DEC-124) — not released
 
 Branch `feature/japanese-gumroad-integration` = `feature/studio-cms-performance` + Japanese + migration 26. Not merged, nothing in production changed; Japanese is public only on the private test deploy.

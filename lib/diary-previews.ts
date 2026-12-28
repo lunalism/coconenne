@@ -330,7 +330,7 @@ const isPreviewColour = (value: string | null | undefined): value is DiaryPrevie
   !!value && (diaryPreviewColours as readonly string[]).includes(value);
 
 export type DiaryPreviewItem = Preview & { width: number; height: number; colourNote: string; exactColour: boolean };
-export type DiaryPreviewSet = { group: DiaryPreviewGroup; items: DiaryPreviewItem[]; sampleLabel: string; selectedLabel: string | null; allExact: boolean };
+export type DiaryPreviewSet = { group: DiaryPreviewGroup; items: DiaryPreviewItem[]; sampleLabel: string; selected: DiaryPreviewColour | null; selectedLabel: string | null; allExact: boolean };
 
 /**
  * The preview set for one SKU: the edition's pages, with the `everyColour` pages from the selected colour's own file
@@ -349,5 +349,5 @@ export function diaryPreviewSet(group: DiaryPreviewGroup, colour: string | null)
       colourNote: exact ? `고른 색상 · ${colourLabel(shown)}` : `${colourLabel(shown)} 색상 견본`,
     };
   });
-  return { group, items, sampleLabel, selectedLabel: selected ? colourLabel(selected) : null, allExact: items.every((item) => item.exactColour) };
+  return { group, items, sampleLabel, selected, selectedLabel: selected ? colourLabel(selected) : null, allExact: items.every((item) => item.exactColour) };
 }

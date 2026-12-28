@@ -179,7 +179,7 @@ const commerce: PolicyVersion = {
 /** The creative studio: no accounts and no orders here; paid products are sold on outside stores. */
 const { ko, en } = commerce.text;
 const external: PolicyVersion = {
-  version: 'terms-2026-12-27-external', mode: 'external', status: 'draft', effective: null, modified: '2026-12-27',
+  version: 'terms-2026-12-27-external', mode: 'external', status: 'draft', effective: null, modified: '2026-12-28',
   change: { ko: '회원가입 없는 이용과 외부 판매처 구매에 맞춘 검토용 초안', en: 'Draft for review: visiting without an account and buying on outside stores', ja: jaChange },
   text: {
     ja: japanese.terms,
@@ -188,7 +188,7 @@ const external: PolicyVersion = {
       description: 'coconenne 사이트를 보고, 무료 자료를 받고, 외부 판매처로 이동할 때 적용되는 약관입니다.',
       summary: [
         'coconenne은 Chris가 만드는 앱, 서체, 교재, 다이어리와 창작 활동을 소개하는 개인 크리에이티브 스튜디오입니다.',
-        '회원가입 없이 사이트를 보고 무료 교재를 받을 수 있습니다.',
+        '회원가입 없이 사이트를 보고 사이트의 무료 교재를 받을 수 있습니다.',
         '유료 상품은 Gumroad 같은 외부 판매처에서 삽니다. 결제와 파일 전달은 그곳에서 이루어집니다.',
       ],
       clauses: [
@@ -208,7 +208,7 @@ const external: PolicyVersion = {
         { id: 'content', title: '공개 콘텐츠 이용', body: [
           '사이트의 글, 사진, 영상, 미리보기는 자유롭게 볼 수 있고 페이지 링크도 공유할 수 있습니다.',
           '사진, 영상, 상품 이미지를 다른 곳에 옮겨 싣거나 영리 목적으로 쓰려면 먼저 문의해 주세요. 저작권법이 허용하는 인용은 허락 없이 할 수 있습니다.'] },
-        { id: 'free', title: '무료 자료', body: ['무료 교재는 가입하거나 이메일을 적지 않고 받을 수 있습니다. 개인 학습과 비영리 교육에 자유롭게 인쇄해 쓸 수 있으며, 자세한 범위는 [이용 라이선스](/license#free)에 있습니다.'] },
+        { id: 'free', title: '무료 자료', body: ['이 사이트에서 나누어 주는 무료 교재는 가입하거나 이메일을 적지 않고 받을 수 있습니다. Gumroad에서 나누어 주는 무료 자료는 Gumroad의 절차에 따라 받습니다. 개인 학습과 비영리 교육에 자유롭게 인쇄해 쓸 수 있으며, 자세한 범위는 [이용 라이선스](/license#free)에 있습니다.'] },
         { id: 'external-stores', title: '외부 판매처에서 구매하기', body: [
           '유료 상품은 Gumroad 등 외부 판매처에서 삽니다. 구매 버튼을 누르면 그 사이트가 열리고, 그곳에서 결제하고 파일을 받습니다. coconenne은 카드 정보를 받지 않습니다.',
           { list: [
@@ -226,7 +226,8 @@ const external: PolicyVersion = {
         keepClause(ko, 'interruption', { body: [
           '점검이나 장애, 외부 서비스의 문제로 사이트가 잠시 멈출 수 있습니다. 예정된 점검은 미리 알립니다.',
           'Gumroad에서 산 파일을 받지 못했을 때는 Gumroad 고객지원이나 coconenne에 알려 주세요. 해결을 돕고, 파일을 제공할 수 없으면 [환불 정책](/refund#defects)에 따라 환불을 진행합니다.'] }),
-        keepClause(ko, 'liability'), keepClause(ko, 'disputes'), keepClause(ko, 'law'), keepClause(ko, 'effective'),
+        keepClause(ko, 'liability'), keepClause(ko, 'disputes'), keepClause(ko, 'law'),
+        keepClause(ko, 'effective', { body: ['시행일과 변경 이력은 이 페이지 끝에 적습니다. 한국어와 다른 언어의 내용이 다르면 한국어 내용을 기준으로 하되, 이용자에게 유리하게 해석합니다.'] }),
       ],
     },
     en: {
@@ -234,7 +235,7 @@ const external: PolicyVersion = {
       description: 'The terms that apply when you visit coconenne, download free material or follow a link to an outside store.',
       summary: [
         'coconenne is Chris’s personal creative studio. The site introduces the apps, typefaces, workbooks, diaries and other work made here.',
-        'You can browse the site and download free workbooks without an account.',
+        'You can browse the site and download the free workbooks on it without an account.',
         'You buy paid products on outside stores such as Gumroad, which take the payment and deliver the file.',
       ],
       clauses: [
@@ -254,7 +255,7 @@ const external: PolicyVersion = {
         { id: 'content', title: 'Using what’s on the site', body: [
           'You’re free to view the text, photos, videos and previews on the site and to share links to its pages.',
           'Please ask first if you’d like to republish photos, videos or product images, or use them commercially. You don’t need permission for quotations that copyright law allows.'] },
-        { id: 'free', title: 'Free material', body: ['You can download free workbooks without signing up or giving an email address. You can print them freely for personal study and non-profit education. The [license](/license#free) has the details.'] },
+        { id: 'free', title: 'Free material', body: ['You can download the free workbooks on this site without signing up or giving an email address. Free items offered on Gumroad follow Gumroad’s own steps. You can print them freely for personal study and non-profit education. The [license](/license#free) has the details.'] },
         { id: 'external-stores', title: 'Buying on an outside store', body: [
           'You buy paid products on Gumroad or another outside store. The buy button opens that store, where you pay and receive the file. We don’t receive your card details.',
           { list: [

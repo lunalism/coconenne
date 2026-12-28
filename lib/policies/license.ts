@@ -44,7 +44,7 @@ const commerce: PolicyVersion = {
             ['학원 수업, 유료 강의와 유료 모임에서 쓰기', '먼저 문의'],
             ['인쇄물이나 파일을 팔기, 유료 상품에 넣기', '불가'],
           ] },
-          '다른 사람에게 소개할 때는 [무료 교재 페이지](/free-workbook)의 링크를 알려 주세요. 누구나 가입하지 않고 받을 수 있습니다.',
+          '다른 사람에게 소개할 때는 [무료 교재 페이지](/free-workbook)의 링크를 알려 주세요.',
           '원본 PDF를 다른 곳에 다시 올리거나 파일로 나눠 주는 것, 저작권과 출처 표시를 지우는 것, 고친 파일을 자신이 만든 것처럼 배포하는 것은 허용하지 않습니다.'] },
         { id: 'paid', title: '구매한 교재와 다이어리', body: ['구매한 분은 다음과 같이 쓸 수 있습니다.', { list: [
           '본인의 휴대전화, 태블릿, 컴퓨터에서 사용. 기기 수는 제한하지 않습니다.', '본인이 쓸 인쇄. 여러 번 인쇄해도 됩니다.', '손글씨, 사진, 스티커를 넣거나 본인이 쓰기 편하게 고치기', '본인만 볼 수 있는 저장 공간이나 클라우드에 백업'] }] },
@@ -101,7 +101,7 @@ const commerce: PolicyVersion = {
             ['Classes at a commercial academy, paid courses and paid groups', 'Ask first'],
             ['Selling copies or the file, or including it in a paid product', 'No'],
           ] },
-          'To recommend one, share the link to the [free workbook page](/free-workbook). Anyone can download it there without signing up.',
+          'To recommend one, share the link to the [free workbook page](/free-workbook).',
           'You can’t upload the original PDF elsewhere, pass it on as a file, remove the copyright or source notice, or distribute an edited version as your own.'] },
         { id: 'paid', title: 'Workbooks and diaries you buy', body: ['As the buyer, you can:', { list: [
           'use the file on your own phones, tablets and computers, with no limit on the number', 'print it for yourself, as many times as you like', 'add handwriting, photos and stickers, or adapt it for your own use', 'back it up to storage or a cloud that only you can see'] }] },
@@ -127,7 +127,7 @@ const commerce: PolicyVersion = {
 /** The creative studio: no accounts and no orders here; paid products are sold on outside stores. */
 const { ko, en } = commerce.text;
 const external: PolicyVersion = {
-  version: 'license-2026-12-27-external', mode: 'external', status: 'draft', effective: null, modified: '2026-12-27',
+  version: 'license-2026-12-27-external', mode: 'external', status: 'draft', effective: null, modified: '2026-12-28',
   change: { ko: 'Gumroad 등 외부 판매처에서 산 상품에도 적용됨을 밝힌 검토용 초안', en: 'Draft for review: also covers products bought on outside stores such as Gumroad', ja: jaChange },
   text: {
     ja: japanese.license,
@@ -137,7 +137,7 @@ const external: PolicyVersion = {
       summary: ['무료 교재와, Gumroad 등 외부 판매처에서 산 상품에 적용합니다.', ...ko.summary],
       clauses: [
         keepClause(ko, 'scope', { body: [
-          '이 라이선스는 coconenne이 만든 PDF 교재와 PDF 다이어리에 적용합니다. 사이트에서 받은 무료 교재와 Gumroad 같은 외부 판매처에서 산 상품이 모두 포함됩니다.',
+          '이 라이선스는 coconenne이 만든 PDF 교재와 PDF 다이어리에 적용합니다. 사이트나 Gumroad에서 받은 무료 교재와, 외부 판매처에서 산 상품이 모두 포함됩니다.',
           '파일의 저작권은 coconenne이나 해당 권리자에게 있습니다. 이용자는 아래 범위에서 파일을 쓸 권리를 얻습니다.'] }),
         { id: 'stores', title: '외부 판매처에서 산 상품', body: [
           'Gumroad에서 산 파일의 이용 범위도 이 라이선스를 따릅니다. 상품 페이지에 더 넓은 이용을 허락한다고 적혀 있으면 그 내용을 적용합니다.',
@@ -153,7 +153,7 @@ const external: PolicyVersion = {
       summary: ['This license covers free workbooks and products bought on Gumroad or another outside store.', ...en.summary],
       clauses: [
         keepClause(en, 'scope', { body: [
-          'This license covers the PDF workbooks and PDF diaries that coconenne makes: free workbooks from this site and products bought on outside stores such as Gumroad.',
+          'This license covers the PDF workbooks and PDF diaries that coconenne makes: free workbooks from this site or Gumroad, and products bought on outside stores.',
           'The copyright in the files belongs to coconenne or its respective owners. You get the right to use the files as described below.'] }),
         { id: 'stores', title: 'Products bought on outside stores', body: [
           'This license also sets out how you can use files bought on Gumroad. If the product page there allows more, you can do what it allows.',

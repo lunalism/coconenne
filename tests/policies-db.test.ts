@@ -92,6 +92,9 @@ test('POLICY-DB-04: text is checked: scripts in links, unknown shapes and unknow
   await fails(s.save(id, { ...text(), clauses: [...text().clauses, ...text().clauses] }, null), 'CN_POLICY_INVALID');
   await s.save(id, text('T', 'See [refunds](/refund#remedy), [mail](mailto:a@example.test), {{support.phone}}. **Important** 확인 중'), await s.day());
   await fails(s.publish(id), 'CN_POLICY_UNSETTLED');
+  // Migration 27: the Japanese wording for “to be confirmed” is caught as well.
+  await s.save(id, text('T', '保管期間：確認中'), await s.day());
+  await fails(s.publish(id), 'CN_POLICY_UNSETTLED');
   await s.move(id, 'archived');
   for (const slug of policySlugs) for (const locale of ['ko', 'en'] as const) assert.match(await s.start(policies[slug][0].text[locale], null, slug, locale), /^[0-9a-f-]{36}$/, `${slug} ${locale}`);
   await s.db.close();
@@ -158,7 +161,7 @@ test('POLICY-DB-08: the policies can go live first: 18 and 22, then 16, 19–21 
     await db.close();
     return rows;
   };
-  assert.equal(migrationFiles.length, 26);
+  assert.equal(migrationFiles.length, 27);
   const to = (n: number) => Array.from({ length: n }, (_, i) => i + 1);
   assert.deepEqual(await shape([...to(15), 17, 18, 22, 16, 19, 20, 21, 23, 24, 25, 26]), await shape(to(26)));
 });

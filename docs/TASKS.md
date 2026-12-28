@@ -1,4 +1,13 @@
 # Work queue
+## 2026-12-28 · Ready for the move (DEC-125 to DEC-127)
+
+| ID | State | Next |
+|---|---|---|
+| PREV-EN | Built; private test deploy only | Owner approves the pictures for the website, and separately for this repository |
+| POL-12 | Drafts corrected in three languages | Legal review and the owner's decisions |
+| BAK-01 | Backup and restore proven with the test project | Owner decides where the key is kept, then production and the schedule |
+| SALE-02 | Migrations 26 and 27 on the test database only | Production with the others, after a backup and approval |
+
 ## 2026-12-28 · Japanese and Gumroad (DEC-121 to DEC-124)
 
 | ID | State | Next |

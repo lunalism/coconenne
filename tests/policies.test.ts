@@ -100,7 +100,7 @@ test('policies: wording that must hold', () => {
   assert.match(ko('terms'), /이미 받은 파일은 .* 계속 쓸 수 있습니다/);
   assert.match(ko('license'), /개인 학습과 비영리 교육을 위해 자유롭게 인쇄하고 수업에 필요한 만큼 무료로 나누어 사용할 수 있습니다/);
   // Business details come from Studio, never from these files.
-  for (const file of ['terms', 'privacy', 'refund', 'license']) assert.doesNotMatch(readFileSync(new URL(`../lib/policies/${file}.ts`, import.meta.url), 'utf8'), /\d{3}-\d{2}-\d{5}|@(?!supabase\.com|vercel\.com)[a-z]+\.|01\d-\d{3,4}-\d{4}/);
+  for (const file of ['terms', 'privacy', 'refund', 'license']) assert.doesNotMatch(readFileSync(new URL(`../lib/policies/${file}.ts`, import.meta.url), 'utf8'), /\d{3}-\d{2}-\d{5}|@(?!supabase\.com|vercel\.com|netlify\.com)[a-z]+\.|01\d-\d{3,4}-\d{4}/);
 });
 
 test('policies: a review deployment shows the drafts written for the way products are sold', () => {

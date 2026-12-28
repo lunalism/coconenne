@@ -1,6 +1,7 @@
 // The site as it runs by default: products are sold on outside platforms and visitors never sign in. 3282 has the mock database,
 // 3283 none (an open hosting test). Own-shop behaviour is tested in the other files, as COCONENNE_SALES_MODE=commerce.
 import { expect, test, type Browser, type Page } from '@playwright/test';
+import { existsSync } from 'node:fs';
 import { seedDiaries } from './support/diary-fixture.mjs';
 import { mockOffer } from './support/mock-sales.mjs';
 import { totp } from './support/totp.mjs';
@@ -287,4 +288,65 @@ test('EXT-WEB-13: the line break a free Netlify deploy writes into <head> does n
   expect(errors).toEqual([]);
   expect(await page.evaluate(() => document.head.innerHTML.includes('hosting comment'))).toBe(true);
   await expect(page.locator('[data-hosting-badge]')).toHaveCount(1);
+});
+
+test('EXT-WEB-LAYOUT: button labels sit in the middle; a sentence that quotes a Korean label stays one running sentence', async ({ page }) => {
+  await control({ locales: { en: true, ja: true } });
+  for (const width of [390, 1440]) for (const prefix of ['', '/en', '/ja']) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(`${app}${prefix}/products/diary-000001`);
+    const offset = await page.locator('[data-offer-state] a[data-offer]').evaluateAll((all) => all.flatMap((a) => {
+      const label = a.querySelector('.mantine-Button-label'); if (!label) return [];
+      const box = a.getBoundingClientRect(), text = label.getBoundingClientRect();
+      return [Math.abs((box.top + box.bottom) / 2 - (text.top + text.bottom) / 2)];
+    }));
+    expect(offset.length, `${prefix} ${width}`).toBeGreaterThan(0);
+    expect(Math.max(...offset), `${prefix} ${width}`).toBeLessThanOrEqual(2);
+    if (prefix) expect(await page.locator('[data-diary-contents] span[lang=ko]').evaluateAll((all) => all.every((span) => getComputedStyle(span).display === 'inline'))).toBe(true);
+  }
+  await control({ locales: 'reset' }); await control({ locales: { en: true } });
+});
+
+// The English edition's pictures are not in the repository (DEC-125): this runs where the build has them.
+test('EXT-WEB-EDITIONS: the inside pages follow the chosen edition in every language; colour, page and scroll position stay', async ({ page }) => {
+  test.skip(!existsSync('public/previews/diary-en'), 'no English pictures in this checkout');
+  await control({ locales: { en: true, ja: true } });
+  const choice = page.locator('[data-preview-editions]'), facts = page.locator('[data-preview-colours]'), figures = page.locator('main figure img');
+  const folder = async () => figures.evaluateAll((all) => [...new Set(all.map((img) => (decodeURIComponent(img.getAttribute('src') ?? '').match(/previews\/(diary(?:-en)?)\//) ?? [])[1]))]);
+  for (const [prefix, names, first, facts1, facts2] of [
+    ['', ['한국어판', '영어판'], 0, '실제 한국어판 PDF(', '실제 영어판 PDF('],
+    ['/en', ['Korean edition', 'English edition'], 1, 'PDF of the Korean edition', 'PDF of the English edition'],
+    ['/ja', ['韓国語版', '英語版'], 0, '実際の韓国語版のPDF', '実際の英語版のPDF'],
+  ] as const) {
+    await page.goto(`${app}${prefix}/products/diary-000001`);
+    await expect(choice.getByRole('button')).toHaveText([...names]);
+    await expect(choice.getByRole('button', { name: names[first] })).toHaveAttribute('aria-pressed', 'true');
+    expect(await folder(), prefix).toEqual([first ? 'diary-en' : 'diary']);
+    await expect(facts).toContainText(first ? facts2 : facts1);
+    const other = first ? 0 : 1, count = await figures.count();
+    await choice.getByRole('button', { name: names[other] }).scrollIntoViewIfNeeded();
+    const top = () => choice.evaluate((node) => Math.round(node.getBoundingClientRect().top)), before = await top();
+    await choice.getByRole('button', { name: names[other] }).click();
+    await expect(facts).toContainText(other ? facts2 : facts1);
+    expect(await folder(), prefix).toEqual([other ? 'diary-en' : 'diary']);
+    expect(await figures.count()).toBe(count);
+    expect(Math.abs(await top() - before), 'nothing moves under the pointer').toBeLessThanOrEqual(1);
+    if (other) expect(await page.locator('main figure figcaption').allInnerTexts().then((all) => all.join(' '))).not.toMatch(/오늘의 기록|이날을 기억할/);
+  }
+  // Another colour is another product page: the edition stays chosen, and the page does not jump.
+  await page.goto(`${app}/products/diary-000001`);
+  await choice.getByRole('button', { name: '영어판' }).click();
+  await page.locator('[data-diary-colours]').scrollIntoViewIfNeeded();
+  const y = await page.evaluate(() => window.scrollY), from = page.url();
+  await page.locator('[data-diary-colours] a').first().click();
+  await expect(page).not.toHaveURL(from);
+  await expect(page.locator('[data-diary-colours]')).toHaveAttribute('data-diary-colours', /.*/);
+  expect(Math.abs(await page.evaluate(() => window.scrollY) - y)).toBeLessThanOrEqual(2);
+  await expect(choice.getByRole('button', { name: '영어판' })).toHaveAttribute('aria-pressed', 'true');
+  expect(await folder()).toEqual(['diary-en']);
+  // The large view shows the English page too.
+  await page.locator('main figure a').first().click();
+  await expect(page.locator('[data-preview-viewer] [data-viewer-stage] img')).toHaveAttribute('src', /diary-en/);
+  for (const width of widths) { await page.setViewportSize({ width, height: 900 }); expect(await overflow(page), `${width}`).toBeLessThanOrEqual(0); }
+  await control({ locales: 'reset' }); await control({ locales: { en: true } });
 });

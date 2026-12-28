@@ -1,10 +1,13 @@
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import type { NextConfig } from 'next';
 import { buildMarks } from './lib/site/environment.ts';
 
 const config: NextConfig = {
   devIndicators: false,
   // Which host built this, for a running function that is not told (lib/site/environment.ts).
-  env: buildMarks(process.env),
+  // The English diary previews are not in the repository: the pages offer them only when this build has the pictures.
+  env: { ...buildMarks(process.env), DIARY_EN_PREVIEWS: existsSync(join(process.cwd(), 'public/previews/diary-en')) ? '1' : '' },
   experimental: { authInterrupts: true },
   images: {
     // Only workbook covers and interior previews are optimized; no remote sources.

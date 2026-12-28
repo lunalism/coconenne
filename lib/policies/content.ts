@@ -5,7 +5,7 @@ import { internationalPhone, mailtoHref, sellerFor, telHref, type SellerKey, typ
 import type { Block, Clause, PolicyLocale, PolicySlug, PolicyText } from './types.ts';
 
 /** Marks a fact that is not settled yet. A published version must not contain it. */
-export const unsettled = /확인 중|to be confirmed/i;
+export const unsettled = /확인 중|確認中|to be confirmed/i;
 
 /** Saved details a policy can print. `key` null: about the version itself. */
 export const policyTokens = {

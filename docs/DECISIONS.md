@@ -239,3 +239,13 @@ Terms, privacy policy, refund policy and licence in Korean and English (`/terms`
 ## DEC-124 · 2026-12-28 · Implementation; Japanese policies are drafts
 - Written clause by clause beside the Korean text and compared in Studio. A Korean change marks them “번역 검토 필요”. Nothing is in force before a legal review and the owner's approval.
 - The free Japanese-explained workbook and the conjugation table are handed out on the store; no file of them is published here.
+
+## DEC-125 · 2026-12-28 · Owner and implementation; diary previews in both editions
+The inside pages follow the edition a visitor chooses: Korean or English, in every site language. The English page starts with the English edition, the Korean and Japanese pages with the Korean one; Japanese names the edition and never claims a Japanese PDF. The choice survives a change of colour or duration and never moves the page. The English pictures are the same 103 pages, colours and size as the Korean ones and are rendered from the owner's 55 English files, whose checksums are recorded (`lib/diary-previews-en.ts`). They stay out of this public repository until the owner approves that separately; a build without them shows the Korean edition only.
+Showing something on the website and putting it into this public repository are two approvals. New previews of paid products need both before a push.
+
+## DEC-126 · 2026-12-28 · Implementation; an unfinished policy cannot be published in Japanese either
+The database refused to publish a text that still says “확인 중” or “to be confirmed”. Migration 27 adds 「確認中」. Facts corrected in the drafts of all three languages: which free workbooks need no sign-up, Gumroad's part (merchant of record, card disputes), what a seller sees of a buyer, how long the hosts keep access logs, where Supabase works, and the operator's preview cookie. Still drafts; nothing is in force.
+
+## DEC-127 · 2026-12-28 · Owner; an independent backup that opens elsewhere
+The database, Storage files and content are backed up with PostgreSQL's own tools, encrypted before they reach a disk, and restored in a separate local environment. Passwords, authenticator secrets, sessions and recovery codes are never part of it: after a move the operator signs in again, is granted the role again and registers an authenticator again. Tool, schedule and keys live outside this repository. No production data has been taken; that and the schedule need the owner's approval.

@@ -139,6 +139,7 @@ export const catalogEn = {
   diaries: {
     sampleTitle: 'Try one month first',
     pdfEditions: 'Korean in the Korean edition, English in the English edition',
+    fileLanguageBoth: 'The diary comes in an English edition and a Korean edition. You can preview pages from both.',
     fileLanguageOutside: 'The diary comes in an English edition and a Korean edition. The pages previewed on this site are from the Korean edition; the English edition has the same layout, and its free January sample shows it in English.',
     metaTitle: 'Digital diaries',
     metaDescription: 'coconenne digital diaries (PDF): from six months to five years, dated or undated, with all five colours in one purchase. In an English and a Korean edition.',
@@ -176,6 +177,8 @@ export const catalogEn = {
   },
   product: {
     allColours: ' · all five colors included',
+    previewEdition: { legend: 'Edition to preview', ko: 'Korean edition', en: 'English edition' },
+    previewFactsEdition: '{count} pages from the actual PDF of the {edition} ({total} pages).',
     colourPreview: 'Choosing a color changes the preview. Whichever one you look at, your purchase includes all five.',
     intro: 'About this product',
     paidNote: 'download from My library once payment is confirmed',

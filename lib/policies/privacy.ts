@@ -199,7 +199,7 @@ const commerce: PolicyVersion = {
 const { ko, en } = commerce.text;
 const gumroadPrivacy = 'https://gumroad.com/privacy', netlifyPrivacy = 'https://www.netlify.com/privacy/';
 const external: PolicyVersion = {
-  version: 'privacy-2026-12-27-external', mode: 'external', status: 'draft', effective: null, modified: '2026-12-27',
+  version: 'privacy-2026-12-27-external', mode: 'external', status: 'draft', effective: null, modified: '2026-12-28',
   change: { ko: '회원가입 없는 방문, 외부 판매처, 호스팅 업체 변경 가능성을 반영한 검토용 초안', en: 'Draft for review: visits without an account, outside stores and a possible change of hosting company', ja: jaChange },
   text: {
     ja: japanese.privacy,
@@ -218,10 +218,10 @@ const external: PolicyVersion = {
           { label: '처리 목적과 항목', head: ['대상과 목적', '항목', '구분', '법적 근거'], rows: [
             ['모든 방문자: 사이트 제공과 보안', 'IP 주소, 브라우저 정보, 요청한 주소, 접속 시각', '자동 생성', '정당한 이익(안전한 운영)'],
             ['문의한 분: 답변', '이메일 주소와 문의 내용', '선택', '이용자의 요청에 따른 조치'],
-            ['Gumroad 구매자: 문의, 환불, 판매 확인', 'Gumroad가 판매자에게 보여 주는 이메일 주소, 이름(적은 경우), 국가, 상품, 금액, 구매한 날', '판매처에서 생성', '계약의 이행, 법령상 의무'],
+            ['Gumroad 구매자: 문의, 환불, 판매 확인', 'Gumroad가 판매자에게 보여 주는 이메일 주소, 이름(적은 경우), 국가, 우편번호(IP 주소로 추정한 값일 수 있음), 유입 사이트, 이메일 수신 여부, 상품, 금액, 구매한 날', '판매처에서 생성', '계약의 이행, 법령상 의무'],
             ['운영자: 관리 화면 접근', '운영자의 Google 계정 정보, 두 단계 인증 등록 정보, 작업 기록', '필수', '정당한 이익(안전한 운영)'],
           ] },
-          '무료 교재는 가입하거나 이메일을 적지 않고 받습니다. 파일은 저장소를 맡은 Supabase에서 바로 전송되므로 Supabase에 접속 기록이 생깁니다.'] },
+          '이 사이트에서 나누어 주는 무료 교재는 가입하거나 이메일을 적지 않고 받습니다. 파일은 저장소를 맡은 Supabase에서 바로 전송되므로 Supabase에 접속 기록이 생깁니다.'] },
         { id: 'stores', title: 'Gumroad 등 외부 판매처', body: [
           '구매 버튼은 Gumroad 페이지로 가는 링크입니다. coconenne은 링크에 이용자의 이름이나 이메일 같은 정보를 붙이지 않습니다. 브라우저가 어느 사이트에서 왔는지를 Gumroad에 알려 줄 수는 있습니다.',
           { list: [
@@ -235,7 +235,7 @@ const external: PolicyVersion = {
         keepClause(ko, 'retention', { body: [
           '목적을 이루면 지체 없이 지웁니다. 법령이 보관하도록 정한 기록은 그 기간 동안 보관합니다.',
           { label: '보유 기간', head: ['정보', '기간', '근거'], rows: [
-            ['호스팅·데이터베이스 업체의 접속 기록', '확인 중: 이용 중인 요금제의 보관 기간', '안전한 운영'],
+            ['호스팅·데이터베이스 업체의 접속 기록', 'Netlify: 접속 기록 30일, 별도 보관소 최대 13개월(보안 기록은 더 길 수 있음). Supabase: 무료 요금제 기준 1일. Vercel: 확인 중', '안전한 운영'],
             ['문의 이메일', '답변을 마친 뒤 3년', '문의와 분쟁 처리'],
             ['Gumroad 판매 내역 가운데 coconenne이 따로 보관하는 거래 기록', '5년', '전자상거래법 시행령 제6조, 세법'],
             ['소비자 불만과 분쟁 처리 기록', '3년', '전자상거래법 시행령 제6조'],
@@ -256,20 +256,21 @@ const external: PolicyVersion = {
           '사이트의 데이터베이스와 파일은 Supabase의 서울 리전에 있습니다. 아래 업체는 해외 회사이거나 해외에서 정보를 처리할 수 있습니다. 서비스를 제공하는 데 필요한 처리위탁과 보관이며, 개인정보 보호법 제28조의8에 따라 여기에 공개합니다.',
           { label: '국외 이전', head: ['받는 자와 연락처', '국가', '항목', '시기와 방법', '목적과 보유 기간'], rows: [
             ['Vercel Inc. (privacy@vercel.com) — 호스팅에 이용하는 경우', '미국', 'IP 주소, 브라우저 정보, 요청한 주소, 접속 시각', '사이트에 접속할 때 네트워크로 전송', '호스팅과 보안. 기간은 확인 중'],
-            [`Netlify, Inc. ([개인정보 안내](${netlifyPrivacy})) — 호스팅에 이용하는 경우`, '미국', 'IP 주소, 브라우저 정보, 요청한 주소, 접속 시각', '사이트에 접속할 때 네트워크로 전송', '호스팅과 보안. 기간은 확인 중'],
-            ['Supabase (privacy@supabase.com)', '저장: 대한민국. 해외 접근 국가는 확인 중', '접속 기록', '무료 교재를 받을 때 네트워크로 전송', '파일 저장과 전송. 위탁 계약이 끝나거나 보유 기간이 지날 때까지'],
+            [`Netlify, Inc. (privacy@netlify.com, [개인정보 안내](${netlifyPrivacy})) — 호스팅에 이용하는 경우`, '미국', 'IP 주소, 브라우저 정보, 요청한 주소, 접속 시각', '사이트에 접속할 때 네트워크로 전송', '호스팅과 보안. 접속 기록 30일, 별도 보관소 최대 13개월(보안 기록은 더 길 수 있음)'],
+            ['Supabase (privacy@supabase.com)', '저장: 대한민국. 지원과 하위 처리: 미국, 싱가포르 등([하위 처리자 목록](https://supabase.com/legal/subprocessors))', '접속 기록', '무료 교재를 받을 때 네트워크로 전송', '파일 저장과 전송. 위탁 계약이 끝나거나 보유 기간이 지날 때까지'],
             ['Microsoft', '확인 중', '이메일 주소와 문의 내용', '이메일로 문의할 때', '문의 답변. 답변을 마친 뒤 3년'],
           ] },
           '호스팅 업체 없이는 사이트를 보여 드릴 수 없습니다. 이전을 원하지 않으면 사이트 이용을 멈추거나 이메일로 문의하지 않을 수 있습니다.',
           'Gumroad에서 구매하면 이용자가 미국 회사인 Gumroad에 정보를 직접 제공하게 됩니다.'] },
         keepClause(ko, 'external'),
         { id: 'cookies', title: '쿠키', body: [
-          '사이트가 동작하는 데 필요한 쿠키만 씁니다. 방문자에게는 언어를 직접 골랐을 때만 쿠키가 생깁니다. 나머지는 운영자가 관리 화면에 로그인할 때만 씁니다.',
+          '사이트가 동작하는 데 필요한 쿠키만 씁니다. 방문자에게는 언어를 직접 골랐을 때만 쿠키가 생깁니다. 나머지는 운영자가 관리 화면에 로그인하거나 초안을 미리 볼 때만 씁니다.',
           { label: '쿠키', head: ['쿠키', '용도', '기간'], rows: [
             ['cn_locale', '직접 고른 언어 기억', '1년'],
             ['sb-…-auth-token', '운영자의 로그인 상태 유지', '로그아웃하거나 만료될 때까지'],
             ['sb-…-code-verifier', '로그인 과정의 안전 확인', '로그인이 끝날 때까지'],
             ['cn_auth_next', '로그인한 뒤 돌아갈 페이지 기억', '10분'],
+            ['cn_draft', '운영자의 초안 미리보기', '1시간'],
           ] },
           '광고 쿠키, 맞춤형 광고, 방문 분석 도구를 쓰지 않습니다. 방문 분석을 시작하게 되면 먼저 이 방침을 바꾸고 알립니다. 쿠키는 브라우저 설정에서 지우거나 막을 수 있으며, 막아도 공개 페이지는 볼 수 있습니다.',
           'Gumroad 등 다른 사이트로 이동하면 그 사이트의 쿠키 정책이 적용됩니다.'] },
@@ -300,10 +301,10 @@ const external: PolicyVersion = {
           { label: 'Purposes and data', head: ['Who and why', 'Data', 'Type', 'Legal basis'], rows: [
             ['All visitors: providing and protecting the site', 'IP address, browser details, address requested, time of access', 'Created automatically', 'Legitimate interest (safe operation)'],
             ['People who contact us: answering', 'Email address and message', 'Optional', 'Acting on your request'],
-            ['Gumroad customers: support, refunds, checking sales', 'What Gumroad shows us as the seller: email address, name if given, country, product, amount, date of purchase', 'Created at the store', 'Performing our contract, legal duty'],
+            ['Gumroad customers: support, refunds, checking sales', 'What Gumroad shows us as the seller: email address, name if given, country, postal code (may be estimated from the IP address), referring site, email preference, product, amount, date of purchase', 'Created at the store', 'Performing our contract, legal duty'],
             ['The operator: access to the admin pages', 'The operator’s Google account details, two-step verification registration, log of actions', 'Required', 'Legitimate interest (safe operation)'],
           ] },
-          'You can get free workbooks without signing up or giving an email address. The file comes straight from Supabase, which stores our files, so Supabase has an access log of the download.'] },
+          'You can get the free workbooks on this site without signing up or giving an email address. The file comes straight from Supabase, which stores our files, so Supabase has an access log of the download.'] },
         { id: 'stores', title: 'Gumroad and other outside stores', body: [
           'The buy button is a link to a Gumroad page. We don’t add your name, email address or any other details about you to it. Your browser may tell Gumroad which site you came from.',
           { list: [
@@ -317,7 +318,7 @@ const external: PolicyVersion = {
         keepClause(en, 'retention', { body: [
           'We delete data without delay once its purpose is met. Records the law tells us to keep are kept for the set period.',
           { label: 'Retention periods', head: ['Data', 'Period', 'Basis'], rows: [
-            ['Access logs at our hosting and database providers', 'To be confirmed: the period set by our plan', 'Safe operation'],
+            ['Access logs at our hosting and database providers', 'Netlify: access logs for 30 days, then up to 13 months in archive (security logs may be kept longer). Supabase: 1 day on its Free plan. Vercel: to be confirmed', 'Safe operation'],
             ['Support emails', '3 years after we’ve answered', 'Handling questions and disputes'],
             ['Transaction records of Gumroad sales that we keep ourselves', '5 years', 'Article 6, Enforcement Decree of Korea’s E-Commerce Act; tax law'],
             ['Records of complaints and disputes', '3 years', 'Same as above'],
@@ -338,20 +339,21 @@ const external: PolicyVersion = {
           'The site’s database and files are in Supabase’s Seoul region. The companies below are based abroad or may process data abroad. These transfers are processing and storage we need to provide the service, and we disclose them here under Article 28-8 of Korea’s Personal Information Protection Act.',
           { label: 'Transfers outside Korea', head: ['Recipient and contact', 'Country', 'Data', 'When and how', 'Purpose and period'], rows: [
             ['Vercel Inc. (privacy@vercel.com), when it hosts the site', 'United States', 'IP address, browser details, address requested, time of access', 'Over the network when you visit the site', 'Hosting and security. Period to be confirmed'],
-            [`Netlify, Inc. ([privacy information](${netlifyPrivacy})), when it hosts the site`, 'United States', 'IP address, browser details, address requested, time of access', 'Over the network when you visit the site', 'Hosting and security. Period to be confirmed'],
-            ['Supabase (privacy@supabase.com)', 'Stored in Korea. Countries with access to be confirmed', 'Access logs', 'Over the network when you download a free workbook', 'File storage and delivery. Until our contract with it or the retention period ends'],
+            [`Netlify, Inc. (privacy@netlify.com, [privacy information](${netlifyPrivacy})), when it hosts the site`, 'United States', 'IP address, browser details, address requested, time of access', 'Over the network when you visit the site', 'Hosting and security. Access logs for 30 days, then up to 13 months in archive (security logs may be kept longer)'],
+            ['Supabase (privacy@supabase.com)', 'Stored in Korea. Support and sub-processing: United States, Singapore and others ([list of sub-processors](https://supabase.com/legal/subprocessors))', 'Access logs', 'Over the network when you download a free workbook', 'File storage and delivery. Until our contract with it or the retention period ends'],
             ['Microsoft', 'To be confirmed', 'Email address and message', 'When you email us', 'Answering you. 3 years after we’ve answered'],
           ] },
           'We can’t show you the site without a hosting company. If you don’t want these transfers, you can stop using the site or choose not to email us.',
           'If you buy on Gumroad, you give your data directly to Gumroad, a company in the United States.'] },
         keepClause(en, 'external'),
         { id: 'cookies', title: 'Cookies', body: [
-          'We use only the cookies the site needs to work. For visitors, a cookie is set only when you choose a language. The others are used only when the operator signs in to the admin pages.',
+          'We use only the cookies the site needs to work. For visitors, a cookie is set only when you choose a language. The others are used only when the operator signs in to the admin pages or previews a draft.',
           { label: 'Cookies', head: ['Cookie', 'Use', 'Lasts'], rows: [
             ['cn_locale', 'Remembers the language you chose', '1 year'],
             ['sb-…-auth-token', 'Keeps the operator signed in', 'Until you sign out or it expires'],
             ['sb-…-code-verifier', 'Protects the sign-in process', 'Until sign-in finishes'],
             ['cn_auth_next', 'Remembers the page to return to after sign-in', '10 minutes'],
+            ['cn_draft', 'The operator’s draft preview', '1 hour'],
           ] },
           'We use no advertising cookies, targeted ads or visitor analytics. If we start using analytics, we’ll change this policy and tell you first. You can delete or block cookies in your browser, and the public pages will still work.',
           'When you go to another site such as Gumroad, its cookie policy applies.'] },

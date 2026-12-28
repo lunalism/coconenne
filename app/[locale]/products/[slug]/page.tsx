@@ -9,7 +9,7 @@ import { str } from '@/lib/content/content';
 import { contentsNow, diaryWordsNow, introNow, ownText } from '@/lib/content/server';
 import { DiaryPurchase } from '@/components/diary-purchase';
 import { Ko } from '@/components/ko-text';
-import { PreviewGallery } from '@/components/preview-gallery';
+import { DiaryPreviews, type EditionPreview } from '@/components/diary-previews';
 import { NavSection } from '@/components/nav-section';
 import { ProductCover } from '@/components/product-cover';
 import { Purchase, purchaseFallback } from '@/components/purchase';
@@ -22,7 +22,8 @@ import { catalogPathFor, coverUrl, diaryFacts, isIssueSlug, productPath } from '
 import { saleState } from '@/lib/commerce/sale';
 import { supabaseConfig } from '@/lib/supabase/config';
 import { diaryIntro } from '@/lib/diary-intros';
-import { diaryPreviewGroup, diaryPreviewSet } from '@/lib/diary-previews';
+import { diaryPreviewGroup, diaryPreviewSet, type DiaryPreviewItem, type DiaryPreviewSet } from '@/lib/diary-previews';
+import { englishEditionTitle, englishPreviewSrc, forEnglishEdition } from '@/lib/diary-previews-en';
 import { FreeFirst, KoreanOrder, koreanOrderFallback, LanguageFacts, MarkKorean, Prose } from '@/components/catalog-bits';
 import { diaryCopy } from '@/lib/i18n/catalog/diary-copy';
 import { diaryFactsIn } from '@/lib/i18n/catalog/diary-words';
@@ -171,17 +172,8 @@ export default async function ProductPage({ params, searchParams }: Params & { s
     </section>}
     {previews && <section className={s.section} aria-labelledby="diary-preview">
       <div className={s.sectionHead}><h2 id="diary-preview">내지 미리보기</h2></div>
-      {/* Facts first; the action sentence is its own line (DEC-079), so it is never split across the end of
-          a long paragraph. It wraps naturally only where the column is too narrow for it. */}
-      <div className={s.previewLede} data-preview-colours>
-        <p><Ko text={`실제 PDF(${previews.group.total}쪽)에서 고른 ${previews.items.length}쪽입니다. ${previews.allExact
-          ? `모든 쪽이 고른 색상(${previews.selectedLabel})의 내지입니다.`
-          : previews.selectedLabel
-            ? `‘${previews.items.find((item) => item.exactColour)?.title}’ 쪽은 고른 색상(${previews.selectedLabel})의 내지이고, 나머지 쪽은 ${previews.sampleLabel} 색상 견본입니다. 색상마다 바탕과 강조색만 다르고 구성과 문구는 같습니다.`
-            : `모든 쪽이 ${previews.sampleLabel} 색상 견본입니다. 색상마다 바탕과 강조색만 다르고 구성과 문구는 같습니다.`}`} /></p>
-        <p data-preview-action><Ko text="페이지를 누르면 크게 볼 수 있습니다." /></p>
-      </div>
-      <PreviewGallery items={previews.items} label={`${view?.name ?? product.title} 내지 미리보기`} koText labels={catalogMessages.ko.gallery} />
+      <DiaryPreviews editions={previewEditions('ko', previews, previews.items, words)} first="ko" label={`${view?.name ?? product.title} 내지 미리보기`}
+        action={catalogMessages.ko.product.previewAction} choice={catalogMessages.ko.product.previewEdition} koText labels={catalogMessages.ko.gallery} />
     </section>}
     {outside && view && <DiarySample locale="ko" />}
     {diary && <section className={s.section} aria-labelledby="diary-file">
@@ -204,6 +196,22 @@ export default async function ProductPage({ params, searchParams }: Params & { s
   </>;
   // Diary pages only (DEC-078): Korean lines break at spaces; other products are rendered exactly as before.
   return diary ? <div className={s.koProse}>{page}</div> : page;
+}
+
+/** This build has the English edition's pages (next.config.ts), and the site sells that edition. */
+const englishPreviews = process.env.DIARY_EN_PREVIEWS === '1' && salesMode() === 'external';
+/** The previews of both editions: the same pages and colours; the English ones quote what the English file prints. */
+function previewEditions(locale: 'ko' | OtherLocale, set: DiaryPreviewSet, items: readonly DiaryPreviewItem[], words: Awaited<ReturnType<typeof diaryWordsNow>>): { ko: EditionPreview; en?: EditionPreview } {
+  const c = catalogMessages[locale].product;
+  const selected = items.find((item) => item.exactColour);
+  const colour = { selected: words.colour(set.selected ?? ''), sample: words.colour(set.group.sample) };
+  const facts = (edition: 'ko' | 'en', shown: readonly DiaryPreviewItem[]) => `${fill(englishPreviews ? c.previewFactsEdition : c.previewFacts, { edition: c.previewEdition[edition], total: set.group.total, count: shown.length })} ${
+    set.allExact ? fill(c.previewAllExact, colour) : set.selectedLabel ? fill(c.previewMixed, { page: shown[items.indexOf(selected!)]?.title ?? '', ...colour }) : fill(c.previewSample, colour)}`;
+  const korean = { items, facts: facts('ko', items) };
+  if (!englishPreviews) return { ko: korean };
+  const english = items.map((item, at) => ({ ...item, src: englishPreviewSrc(item.src), title: englishEditionTitle(set.group.pages[at], item.title, locale),
+    caption: forEnglishEdition(item.caption, locale), alt: forEnglishEdition(item.alt, locale) }));
+  return { ko: korean, en: { items: english, facts: facts('en', english) } };
 }
 
 /**
@@ -276,27 +284,20 @@ async function LocalizedProduct({ locale, product, items }: { locale: OtherLocal
       <Intro label={seriesName ?? product.categoryName} title={title} titleLang={titleLang}><Subtitle own={own} />
         {view && <span data-selected-colour>{c.product.selectedColour} <strong className={s.keep}>{view.colour}</strong></span>}
       </Intro>
-      {diary && <p className={`${s.note} ${s.languageNote}`} data-file-language={outside && view ? 'ko,en' : 'ko'}>{outside && view ? c.diaries.fileLanguageOutside : c.diaries.fileLanguage}</p>}
+      {diary && <p className={`${s.note} ${s.languageNote}`} data-file-language={outside && view ? 'ko,en' : 'ko'}>{outside && view ? englishPreviews ? c.diaries.fileLanguageBoth : c.diaries.fileLanguageOutside : c.diaries.fileLanguage}</p>}
       {hero}
       {view && <div className={s.section}>{languages}</div>}
       {group && <section className={s.section} aria-labelledby="diary-contents">
         <div className={s.sectionHead}><h2 id="diary-contents">{c.product.contents}</h2></div>
         <ul role="list" className={s.contentsGrid} data-diary-contents={group.key}>{contents.map((item) =>
           <li key={item.id} data-content={item.id}>
-            <strong>{item.label}<span className={s.visuallyHidden}>: </span></strong><MarkKorean text={item.text} />
+            <strong>{item.label}<span className={s.visuallyHidden}>: </span></strong><span><MarkKorean text={item.text} /></span>
           </li>)}</ul>
       </section>}
       {set && previews && <section className={s.section} aria-labelledby="diary-preview">
         <div className={s.sectionHead}><h2 id="diary-preview">{c.product.preview}</h2></div>
-        <div className={s.previewLede} data-preview-colours>
-          <p>{fill(c.product.previewFacts, { total: set.group.total, count: previews.length })} {set.allExact
-            ? fill(c.product.previewAllExact, { selected: words.colour(product.diary.colour ?? '') })
-            : set.selectedLabel
-              ? fill(c.product.previewMixed, { page: previews.find((item) => item.exactColour)?.title ?? '', selected: words.colour(product.diary.colour ?? ''), sample: words.colour(set.group.sample) })
-              : fill(c.product.previewSample, { sample: words.colour(set.group.sample) })}</p>
-          <p data-preview-action>{c.product.previewAction}</p>
-        </div>
-        <PreviewGallery items={previews} label={fill(c.product.previewLabel, { title })} labels={c.gallery} />
+        <DiaryPreviews editions={previewEditions(locale, set, previews, words)} first={locale === 'en' ? 'en' : 'ko'} label={fill(c.product.previewLabel, { title })}
+          action={c.product.previewAction} choice={c.product.previewEdition} labels={c.gallery} />
       </section>}
       {outside && view && <DiarySample locale={locale} />}
       {diary && <section className={s.section} aria-labelledby="diary-file">

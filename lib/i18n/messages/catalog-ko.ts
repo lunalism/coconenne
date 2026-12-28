@@ -143,6 +143,7 @@ export const catalogKo = {
   diaries: {
     sampleTitle: '먼저 한 달만 써 보기',
     pdfEditions: '한국어판은 한국어, 영어판은 영어',
+    fileLanguageBoth: '한국어판과 영어판이 있습니다. 미리보기에서 두 판을 골라 볼 수 있습니다.',
     fileLanguageOutside: '한국어판과 영어판이 있습니다. 이 페이지의 미리보기는 한국어판입니다.',
     metaTitle: '디지털 다이어리',
     metaDescription: '6개월부터 5년까지, 날짜가 있는 판과 없는 판, 다섯 가지 색상의 coconenne 디지털 다이어리(PDF)입니다.',
@@ -180,6 +181,8 @@ export const catalogKo = {
   },
   product: {
     allColours: ' · 다섯 가지 색상 모두 포함',
+    previewEdition: { legend: '미리 볼 판', ko: '한국어판', en: '영어판' },
+    previewFactsEdition: '실제 {edition} PDF({total}쪽)에서 고른 {count}쪽입니다.',
     colourPreview: '색상을 고르면 표지와 내지를 그 색으로 미리 볼 수 있어요. 어떤 색을 골라도 구매하면 다섯 가지를 모두 받습니다.',
     intro: '소개',
     paidNote: '결제 확인 후 내 서재에서 받기',

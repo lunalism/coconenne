@@ -187,3 +187,6 @@ review-shots/
 
 # Netlify CLI output and link to a project
 .netlify
+
+# English diary previews: shown in the private test site only until the owner approves putting them in this public repository.
+public/previews/diary-en/

@@ -138,7 +138,7 @@ export default async function Diaries({ searchParams }: { searchParams: Promise<
   return <Prose locale={locale}>{data}<StoreTabs locale={locale} now="diaries" /><Intro label={t.diaries.eyebrow} title={t.diaries.title}>
       <Txt locale={locale} text={str(own.lede) || t.diaries.lede} />
     </Intro>
-    {!korean && <p className={`${s.note} ${s.languageNote}`} data-file-language={outside ? 'ko,en' : 'ko'}>{outside ? t.diaries.fileLanguageOutside : t.diaries.fileLanguage}</p>}
+    {!korean && <p className={`${s.note} ${s.languageNote}`} data-file-language={outside ? 'ko,en' : 'ko'}>{outside ? process.env.DIARY_EN_PREVIEWS === '1' ? t.diaries.fileLanguageBoth : t.diaries.fileLanguageOutside : t.diaries.fileLanguage}</p>}
     {!sale.known ? <p className={s.note} role="status">{t.diaries.unknown}</p>
       : all.length === 0 ? <div className={`${s.card} ${s.diaryPreparing}`}>
           <div className={s.diaryCovers} aria-label={t.diaries.coversLabel} role="group">{diaryCovers.map((cover, index) =>
