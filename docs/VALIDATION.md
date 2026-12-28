@@ -1013,3 +1013,10 @@ Synthetic data on one computer unless stated otherwise; production was only open
 - Unit and database tests 434/434; Chromium 163 and WebKit 163 pass, 2 skipped in each. SELLER-WEB-02 is new: notice in Studio, the number and the commission's link in three languages, “(준비중)” for a missing phone.
 - Not deployed to the test host yet: a deploy would end the running 24-hour observation of stored pages. The GoTrue/PostgREST stack tests were not repeated; only a Studio notice and tests changed.
 - Not checked: the commission's result page, which asks for a human check.
+
+## 2026-12-28 Restore of the real production backup
+- The owner made the read-only backup: 28 tables, 633 rows, 290 files (264.9 MB), 229 s, production unchanged before and after. The token was revoked and refused, and no temporary login is left. Both key copies open every file.
+- Restored on this computer only, in an encrypted disk with outside network blocked: 23/23. Row counts, content, all 290 file checksums, rules, functions and triggers agree; one account and one order, the test order unchanged from start to end. Today's code and the new code both open; 13 migrations apply; the way back works.
+- Sign-in was checked against a local authentication server with a stand-in for Google. Authenticator secrets are not in a backup, so the operator enrols again after a full rebuild.
+- The disk was closed and removed. The owner confirms that the public mailbox sends and receives.
+- Still open: production accepts new accounts until the day of the move.
