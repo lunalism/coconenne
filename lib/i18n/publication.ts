@@ -4,7 +4,8 @@
 //
 // Reads go to public.storefront_locale_publication() with the publishable key over GET (a stable SQL function, so
 // PostgREST answers GET), never with a user's session: the answer is the same for everyone.
-//   cached  Page renders. Next.js data cache, tag `storefront-locales`, at most 5 minutes old. The Studio change action
+//   cached  Page renders. Next.js data cache, tag `storefront-locales`, at most 5 minutes old (a day where pages are stored:
+//           the shortest read decides how long a page is kept). The Studio change action
 //           calls updateTag('storefront-locales'), so the next request after a change re-reads the database.
 //   fresh   proxy.ts, only for requests that ask for a non-default language (/en…, /ja…, or the home page with a
 //           saved language choice). Never cached, so opening or closing a language takes effect at the very next
@@ -12,7 +13,8 @@
 // Any failure (network, timeout, missing function before migration 17, malformed answer) throws inside the source;
 // loadLocaleAvailability then answers Korean-only (`source: 'fallback'`). It never opens a language by mistake.
 import { loadLocaleAvailability, parsePublication, declaredPublicationSource, type LocaleAvailability, type LocalePublicationSource } from '@/lib/i18n/availability';
-import { tags } from '@/lib/cache/tags';
+import { pageCacheOn } from '@/lib/cache/routes';
+import { ages, tags } from '@/lib/cache/tags';
 import { supabaseConfig } from '@/lib/supabase/config';
 
 /** Cache tag of the publication read; invalidated by the Studio change action. */
@@ -36,7 +38,7 @@ export function publicationSource(mode: 'cached' | 'fresh'): LocalePublicationSo
         method: 'GET',
         headers: { apikey: publishableKey, Accept: 'application/json' },
         signal: AbortSignal.timeout(timeoutMs),
-        ...(mode === 'fresh' ? { cache: 'no-store' as const } : { next: { revalidate: 300, tags: [publicationTag, tags.all] } }),
+        ...(mode === 'fresh' ? { cache: 'no-store' as const } : { next: { revalidate: pageCacheOn() ? ages.site : 300, tags: [publicationTag, tags.all] } }),
       });
       if (!response.ok) throw new Error(`storefront locale publication: HTTP ${response.status}`);
       return parsePublication(await response.json());

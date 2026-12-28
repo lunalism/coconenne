@@ -59,6 +59,8 @@ test('CACHE-ACTION: no server action reaches code that asks which page it is on 
 test('CACHE-AGE: stored pages are kept for a day (a visitor waits when one is too old), and planned changes do not depend on that age', () => {
   const base = join(root, 'app/site-cache');
   for (const name of readdirSync(base, { recursive: true, encoding: 'utf8' }).filter((item) => item.endsWith('page.tsx'))) assert.match(readFileSync(join(base, name), 'utf8'), /export const revalidate = 86400;/, name);
+  // The shortest read inside a page decides for the whole page. The sitemap is made per request and may be shorter.
+  for (const name of readdirSync(join(root, 'lib'), { recursive: true, encoding: 'utf8' }).filter((item) => item.endsWith('.ts') && item !== 'seo/catalog.ts')) assert.doesNotMatch(readFileSync(join(root, 'lib', name), 'utf8'), /next: \{ revalidate: \d/, name);
   const due = readFileSync(join(root, 'app/api/content/due/route.ts'), 'utf8');
   assert.match(due, /unstable_cache\(.*\['due', last\]\)/);
   assert.doesNotMatch(due, /revalidate: \d/);

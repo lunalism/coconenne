@@ -44,7 +44,7 @@ export const contentMark = cache(async (kind: ContentKind) => `${kind}-${mark(aw
 
 /** When something planned is due next. Only a time; null when nothing is planned or it cannot be told. */
 export const nextDue = cache(async (): Promise<string | null> => {
-  const answer = await publicRead('content_schedule', { tag: tags.schedule, age: ages.list }).catch(() => null);
+  const answer = await publicRead('content_schedule', { tag: tags.schedule, age: ages.list }); // a stored page that cannot tell is not kept
   return (answer?.data as { next?: string | null } | null)?.next ?? null;
 });
 
