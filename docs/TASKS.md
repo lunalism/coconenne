@@ -1,11 +1,21 @@
 # Work queue
+## 2026-12-28 · Stored pages and content in Studio (DEC-117 to DEC-120)
+
+| ID | State | Next |
+|---|---|---|
+| CMS-01 | Built; checked on the private test deploy with the real sign-in | Owner reviews on a phone |
+| CMS-02 | Migration 25 on the test database only | Production with 18, 22, 16, 19–24, after a backup and approval |
+| PERF-01 | Done: stored pages | Watch credits for a month after the move |
+| CMS-03 | Open: Japanese texts | Owner decides; the language stays closed |
+| STG-02 | A wrong code is refused on the real service: checked | Second authenticator, physical iPhone |
+
 ## 2026-12-28 · Real test environment (DEC-114 to DEC-116)
 
 | ID | State | Next |
 |---|---|---|
 | STG-01 | Done: test database, sign-in, second factor, Studio on Netlify | Owner reviews |
 | STG-02 | Not checked: a wrong 6-digit code on the real service, recovery of a lost authenticator, a physical iPhone | Owner, with the checklist |
-| STG-03 | Open: 0.5–1.0 s slower from Korea | Owner decides: short caching, a paid region, or stay on Vercel |
+| STG-03 | Solved by stored pages (PERF-01) | |
 | STU-03 | Done with STG-01 | |
 
 ## 2026-12-27 · Creative studio on Netlify (DEC-111 to DEC-113)

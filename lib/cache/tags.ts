@@ -17,5 +17,9 @@ export const tags = {
 export const contentTag = (kind: string) => `content-${kind}`;
 /** The host's copies of pictures and videos (app/api/media). */
 export const mediaTag = 'content-media';
-/** Longest age of an answer, in seconds. Studio changes do not wait for it. */
-export const ages = { site: 600, list: 300, detail: 60 } as const;
+/**
+ * Longest age of an answer, in seconds. Studio changes and planned ones do not wait for it. A day, because the host makes a visitor
+ * wait while it renews a page that is too old: with a few minutes, most visits to a quiet site were such a visit (2 to 4 seconds).
+ */
+const day = 86400;
+export const ages = { site: day, list: day, detail: day } as const;

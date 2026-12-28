@@ -214,7 +214,7 @@ Terms, privacy policy, refund policy and licence in Korean and English (`/terms`
 - The reviewed texts of the built-in workbooks and diary series stay in the code; the approved pages do not change. The edit form says so. Texts of other products registered in Studio are shown as saved.
 ## DEC-117 · 2026-12-28 · Implementation; public pages are stored once for every visitor
 - `proxy.ts` sends a public address to `app/site-cache/[edition]`, which reads no cookie. Studio, sign-in, the callback, APIs, actions, search terms and an operator's preview keep the per-request tree. The address `site-cache` itself is not open.
-- Each page carries the names of what it was made from (`lib/cache/tags.ts`). A change in Studio expires those names only. Ages (60 to 600 s) are the second line, not the way a change arrives.
+- Each page carries the names of what it was made from (`lib/cache/tags.ts`). A change in Studio expires those names only. The age (one day) is the second line, not the way a change arrives. It was 60 to 600 s at first; on the real host a visitor waited 2 to 4 s at the first visit after that time, which on a quiet site is most visits.
 - `COCONENNE_PAGE_CACHE=on` switches it on; without it every page is made per request, as before.
 - A page that is being made while something changes could keep the old text. Studio therefore expires the same names again four seconds later (`settleChange`).
 - A page that cannot be stored without the database is not stored as an empty page: the visitor gets the per-request page.

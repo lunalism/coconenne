@@ -1,7 +1,7 @@
 import { openEdition } from '@/lib/i18n/server';
 import Page, { generateMetadata as metadata } from '@/app/[locale]/books/[slug]/page';
 
-export const revalidate = 60;
+export const revalidate = 86400;
 export const generateStaticParams = () => [];
 type Params = { params: Promise<{ slug: string }> };
 export const generateMetadata = ({ params }: Params) => metadata({ params });

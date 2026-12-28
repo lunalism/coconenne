@@ -1,4 +1,14 @@
 # Handoff
+## 2026-12-28 · Stored public pages, and texts, projects and pictures in Studio (DEC-117 to DEC-120) — not released
+
+Branch `feature/studio-cms-performance` = `feature/creative-studio-netlify-ready` + stored pages + migration 25. Not merged, nothing in production changed. Read [CONTENT](CONTENT.md) and [NETLIFY](NETLIFY.md) first.
+- **Speed:** a visitor gets a finished page from the nearest server; no function and no database question. Numbers: VALIDATION.
+- **Studio:** 홈페이지, 프로젝트, 상품 문구, 미디어 are new; 판매 링크 has changes for many at once. The approved design and texts are the starting point; an empty database shows them.
+- **Migration 25** only adds. It is applied to the test database, not to production. Order for production: 18, 22, 16, 19, 20, 21, 23, 24, 25.
+- **Found on the real host or by the whole suite, fixed:** an order in shop mode stopped because an action asked which page it was on (`lib/commerce/order-sale.ts`; CACHE-ACTION guards the rule); an open page reloaded a planned change before the host had dropped its old copy; typing before Studio had started was shown and not stored; phones downloaded workbook covers at three times the needed width.
+- **Setting:** `COCONENNE_PAGE_CACHE=on` per deploy context. Without it the site works as before, slower.
+- **Not checked:** a physical iPhone; playing a video larger than about 5 MB through `/api/media` on the real host; real monthly usage.
+- **Next:** the owner's review, then production database, policies and the domain, each with its own approval.
 ## 2026-12-28 · Netlify with a real test database and real sign-in (DEC-114 to DEC-116) — not released
 
 Same branch, not merged, nothing in production changed. A separate Supabase test project (Free, Seoul, synthetic data only) and the private Netlify deploy ran together for the first time.

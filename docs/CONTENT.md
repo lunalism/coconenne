@@ -23,7 +23,7 @@ A planned publication has no timer of its own. The database answers with it once
 |---|---|
 | Migration 25 is missing | The approved texts from the code; Studio says that the migration is missing |
 | The database does not answer | Stored pages stay; new ones fall back to the per-request page |
-| Expiring fails | Studio shows it, with a retry; otherwise the age of the page ends it (60 to 600 s) |
+| Expiring fails | Studio shows it, with a retry; otherwise the age of the page ends it (one day) |
 
 ## Adding a field
 Add it to `lib/content/fields.ts` and its approved text to `defaults.ts`, then read it where the page shows it. No migration is needed: the database checks size and shape, the server checks the fields.
