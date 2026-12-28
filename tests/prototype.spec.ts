@@ -2217,7 +2217,7 @@ test('PRODUCT-01: Studio registers products singly and in bulk by category with 
     await expect(page.getByRole('link', { name: '상품 등록', exact: true })).toBeVisible();
     await page.getByRole('link', { name: '여러 상품 등록' }).click();
     await expect(page).toHaveURL(`${app}/studio/products/bulk`);
-    await expect(page.getByRole('navigation', { name: '운영 메뉴' }).first().getByRole('link', { name: '상품' })).toHaveAttribute('aria-current', 'page');
+    await expect(page.getByRole('navigation', { name: '운영 메뉴' }).first().getByRole('link', { name: '상품', exact: true })).toHaveAttribute('aria-current', 'page');
     // No slug input anywhere; the format is shown, not reserved.
     await expect(page.getByLabel(/주소 이름|slug/)).toHaveCount(0);
 

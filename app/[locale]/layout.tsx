@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { Suspense } from 'react';
 import { HeaderAuth } from '@/components/header-auth';
 import { LanguageSwitcher } from '@/components/language-switcher';
+import { Opened } from '@/components/opened';
 import { DraftBar, SiteNotice } from '@/components/site-notice';
 import { PreviewNotice } from '@/components/preview-notice';
 import { NavigationProgress } from '@/components/navigation-progress';
@@ -83,6 +84,7 @@ export default async function Layout({ children }: { children: React.ReactNode }
             <HeaderAuth locale={locale} />
           </div>
         </header>
+        <Opened />
         <PreviewNotice />
         <DraftBar />
         <SiteNotice locale={locale} />
