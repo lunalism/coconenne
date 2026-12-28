@@ -279,3 +279,6 @@ Each buy button names Gumroad, and the text under it says that coconenne makes t
 
 ## DEC-137 · 2026-12-28 · Implementation; the filing state is separate from the public number
 Studio keeps where a change report stands (not filed, received, accepted) for the operator only. Received is not accepted. The public number changes only when the operator edits it; no receipt number is stored.
+
+## DEC-138 · 2026-12-28 · Owner decision and implementation; Gumroad says "No refunds allowed"
+The owner set a refund policy on all eleven Gumroad products and chose "No refunds allowed". The site's refund policy now says what that label means: it limits refunds for a change of mind, not refunds for a faulty or wrong file and not rights set by law. The six free products let a visitor choose to pay; that amount follows the same terms as a paid product, so the policy no longer says only that free material has nothing to refund.

@@ -33,12 +33,17 @@ test('RELEASE-02: missing texts, unfinished words, dead links and unmatched clau
 });
 
 test('REFUND-TEXT: the limit, its exceptions and both periods say the same in three languages; nothing is called non-refundable', () => {
+  // An amount chosen freely for a free product follows the terms of a paid one.
+  for (const [locale, text] of [['ko', /무료 상품에 원해서 금액을 냈다면 유료 상품과 같은 기준/], ['en', /chose to pay for a free product on Gumroad, the same terms apply/], ['ja', /無料商品に任意で金額をお支払いいただいた場合は、有料の商品と同じ基準/]] as const) assert.match(all('refund', locale), text);
   assert.match(all('refund', 'ko'), /제공받은 날부터 3개월 이내, 그 사실을 안 날 또는 알 수 있었던 날부터 30일 이내/);
   assert.match(all('refund', 'en'), /within 3 months of the day it was supplied and within 30 days of the day you learned, or could have learned/);
   assert.match(all('refund', 'ja'), /提供を受けた日から3か月以内、かつその事実を知った日または知ることができた日から30日以内/);
   for (const [locale, limit, never] of [['ko', /법령이 허용하는 범위에서 단순 변심에 따른 환불이 제한됩니다/, /(절대|어떤 경우에도|일절)[^.]*환불/], ['en', /to the extent the law allows/, /no refunds|non-refundable under any/i], ['ja', /法令が認める範囲で/, /一切返金|いかなる場合も/]] as const) {
     assert.match(all('refund', locale), limit); assert.match(offerCopy(locale).refund, limit);
-    assert.doesNotMatch(all('refund', locale), never); assert.doesNotMatch(offerCopy(locale).refund, never);
+    // Gumroad's own label may be quoted, once, and only together with what it does not cover.
+    const quoted = { ko: /‘No refunds allowed’\(환불 불가\)라고 표시됩니다\. 단순 변심에 따른 환불을 제한한다는 뜻이며, 파일이나 상품에 문제가 있을 때와 법이 정한 환불 권리에는 적용하지 않습니다/, en: /“No refunds allowed”\. This limits refunds for a change of mind\. It doesn’t apply when something is wrong with a file or product, or to refund rights set by law/, ja: /「No refunds allowed」（返金不可）と表示されます。お客様のご都合による返金を制限するという意味で、ファイルや商品に問題があるときと、法律で定められた返金の権利には適用しません/ }[locale];
+    assert.match(all('refund', locale), quoted);
+    assert.doesNotMatch(all('refund', locale).replace(quoted, ''), never); assert.doesNotMatch(offerCopy(locale).refund, never);
   }
   for (const locale of policyLocales) assert.ok(builtInPolicy('privacy', 'external').text[locale]!.clauses.some(({ id }) => id === 'apps'));
 });

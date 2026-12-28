@@ -134,12 +134,13 @@ const external: PolicyVersion = {
         '디지털 상품의 특성상 제공이 시작된 이후에는 관련 법령이 허용하는 범위에서 단순 변심에 따른 환불이 제한됩니다. 구매 전 미리보기와 상품 구성을 확인해 주세요.',
         '유료 상품은 Gumroad에서 판매합니다. 환불에는 그 상품 페이지에 적힌 환불 조건, Gumroad의 정책, 관계 법령이 적용됩니다.',
         '파일에 문제가 있거나 상품이 설명과 다르면 구매한 곳과 관계없이 coconenne에 알려 주세요. 환불이나 정상 파일로 해결해 드립니다.',
-        '무료 교재는 결제가 없어 환불할 금액이 없습니다. 파일에 문제가 있으면 알려 주세요.',
+        '무료로 받은 자료는 결제가 없어 환불할 금액이 없습니다. Gumroad의 무료 상품에 원해서 금액을 냈다면 유료 상품과 같은 기준을 적용합니다. 파일에 문제가 있으면 알려 주세요.',
       ],
       clauses: [
         { id: 'overview', title: '한눈에 보기', body: [{ label: '구매한 곳별 환불 방법', head: ['구매한 곳', '적용하는 기준', '요청하는 곳'], rows: [
           ['Gumroad', '상품 페이지의 환불 조건, Gumroad 정책, 관계 법령', 'Gumroad 영수증의 문의처 또는 coconenne 문의처'],
-          ['무료 교재', '환불할 금액 없음', '파일 문제는 coconenne 문의처'],
+          ['Gumroad 무료 상품에 원해서 낸 금액', 'Gumroad에서 산 유료 상품과 같음', 'Gumroad 영수증의 문의처 또는 coconenne 문의처'],
+          ['무료로 받은 자료', '환불할 금액 없음', '파일 문제는 coconenne 문의처'],
         ] }] },
         { id: 'digital', title: '디지털 상품의 환불 기준', body: [
           '유료 상품은 다운로드 방식으로 제공되는 디지털 콘텐츠입니다. 디지털 콘텐츠의 제공이 개시된 이후에는 관련 법령이 허용하는 범위에서 단순 변심에 따른 환불이 제한됩니다.',
@@ -148,7 +149,7 @@ const external: PolicyVersion = {
         { id: 'gumroad', title: 'Gumroad에서 산 상품', body: [
           'Gumroad가 공식 판매 처리자(merchant of record)로서 결제, 세금, 환불을 처리하고 파일을 전달합니다. 상품을 만들고 설명하며 구매한 분을 돕는 일은 coconenne이 맡습니다.',
           { list: [
-            '상품마다 환불 조건이 다를 수 있습니다. 구매하기 전에 Gumroad 상품 페이지에 표시된 조건을 확인해 주세요.',
+            'Gumroad 상품 페이지에는 ‘No refunds allowed’(환불 불가)라고 표시됩니다. 단순 변심에 따른 환불을 제한한다는 뜻이며, 파일이나 상품에 문제가 있을 때와 법이 정한 환불 권리에는 적용하지 않습니다. 구매하기 전에 상품 페이지의 조건도 확인해 주세요.',
             `Gumroad는 자체 판단으로 구매한 날부터 90일 안에 환불할 수 있습니다. 자세한 내용은 [Gumroad의 환불 정책](${help.refund})에 있습니다.`,
             'Gumroad 안내에 따르면 유럽연합의 소비자는 구매한 날부터 14일, 브라질의 소비자는 제공받은 날부터 7일 안에 구매를 철회할 수 있습니다. 상품에 환불 불가라고 적혀 있어도 마찬가지입니다.',
             '한국을 비롯해 이용자가 사는 나라의 법이 정한 청약철회와 환불 권리는 상품 페이지의 조건과 관계없이 그대로입니다.',
@@ -176,12 +177,13 @@ const external: PolicyVersion = {
         'Because these are digital products, refunds for a change of mind are limited, to the extent the law allows, once delivery has begun. Please check the preview and what’s included before you buy.',
         'Our paid products are sold on Gumroad. The refund terms on the product page, Gumroad’s policy and the law apply to those purchases.',
         'If a file is faulty or a product isn’t as described, tell us, wherever you bought it. We’ll put it right with a refund or a working file.',
-        'Free workbooks cost nothing, so there’s nothing to refund. If a file has a problem, let us know.',
+        'If you got a file for free, there’s nothing to refund. If you chose to pay for a free product on Gumroad, the same terms apply as for a paid product. If a file has a problem, let us know.',
       ],
       clauses: [
         { id: 'overview', title: 'At a glance', body: [{ label: 'Refunds by place of purchase', head: ['Where you bought', 'What applies', 'Where to ask'], rows: [
           ['Gumroad', 'Refund terms on the product page, Gumroad’s policy and the law', 'The contact on your Gumroad receipt, or coconenne'],
-          ['Free workbooks', 'Nothing to refund', 'coconenne, for problems with a file'],
+          ['An amount you chose to pay for a free product on Gumroad', 'The same as for a paid product on Gumroad', 'The contact on your Gumroad receipt, or coconenne'],
+          ['Files you got for free', 'Nothing to refund', 'coconenne, for problems with a file'],
         ] }] },
         { id: 'digital', title: 'Refunds for digital products', body: [
           'Our paid products are digital content that you download. Once delivery has begun, refunds for a change of mind are limited to the extent the law allows.',
@@ -190,7 +192,7 @@ const external: PolicyVersion = {
         { id: 'gumroad', title: 'Products bought on Gumroad', body: [
           'Gumroad is the merchant of record: it handles payment, tax and refunds, and delivers the file. We make and describe the products, and we support the people who buy them.',
           { list: [
-            'Refund terms can differ by product. Please check the terms shown on the Gumroad product page before you buy.',
+            'Our Gumroad product pages say “No refunds allowed”. This limits refunds for a change of mind. It doesn’t apply when something is wrong with a file or product, or to refund rights set by law. Please check the terms on the product page before you buy.',
             `Gumroad may give a refund at its own discretion within 90 days of purchase. See [Gumroad’s refund policy](${help.refund}).`,
             'Gumroad says that consumers in the European Union can withdraw within 14 days of purchase, and consumers in Brazil within 7 days of delivery, even if a product is marked as non-refundable.',
             'Rights to withdraw or get a refund under the law where you live, including Korean law, apply whatever the product page says.',
