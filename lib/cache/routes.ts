@@ -18,7 +18,7 @@ export function pageCacheOn(env: Env = process.env): boolean {
 }
 
 const fixed = new Set(['/', '/projects', '/about', '/apps/mellow', '/fonts/fumiune', '/books', '/diaries', '/free-workbook',
-  '/free-workbook/korean-handwriting', '/terms', '/privacy', '/refund', '/license']);
+  '/free-workbook/korean-handwriting', '/free-workbook/korean-handwriting-ja', '/terms', '/privacy', '/refund', '/license']);
 const slugged = /^\/(books|products|projects)\/[a-z0-9][a-z0-9-]{0,79}$/;
 /** Parameters that other sites add to a link and no page reads. Next.js adds `_rsc` to its own requests. */
 const ignored = /^(_rsc|utm_[a-z_]+|gclid|gbraid|wbraid|fbclid|igsh|igshid|msclkid|yclid|n_[a-z_]+|ref|si)$/;

@@ -1,6 +1,6 @@
 // Which visits are answered from stored pages (lib/cache/routes.ts), and what no stored page may hold.
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { diaryFilterPath, diaryFilterQuery, pageCacheOn, storedPage } from '../lib/cache/routes.ts';
@@ -64,4 +64,16 @@ test('CACHE-AGE: stored pages are kept for a day (a visitor waits when one is to
   const due = readFileSync(join(root, 'app/api/content/due/route.ts'), 'utf8');
   assert.match(due, /unstable_cache\(.*\['due', last\]\)/);
   assert.doesNotMatch(due, /revalidate: \d/);
+});
+
+test('CACHE-JA: Japanese pages are stored apart from the other languages, and every fixed page has its stored twin', () => {
+  const none = new URLSearchParams();
+  for (const path of ['/', '/books', '/diaries', '/free-workbook/korean-handwriting-ja', '/books/korean-handwriting-ja-01', '/products/diary-000001']) {
+    const stored = (['ko', 'en', 'ja'] as const).map((locale) => storedPage(locale, path, none));
+    assert.equal(new Set(stored).size, 3, path);
+    assert.ok(stored.every((item, index) => item?.startsWith(`/site-cache/${['ko', 'en', 'ja'][index]}`)), path);
+  }
+  const root = new URL('../app/', import.meta.url);
+  const pages = readdirSync(new URL('[locale]/free-workbook/', root), { withFileTypes: true }).filter((item) => item.isDirectory()).map((item) => item.name);
+  for (const name of pages) { assert.ok(existsSync(new URL(`site-cache/[edition]/free-workbook/${name}/page.tsx`, root)), name); assert.ok(storedPage('ja', `/free-workbook/${name}`, none), name); }
 });
