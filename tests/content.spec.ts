@@ -32,7 +32,8 @@ async function operator(browser: Browser, width = 1200) {
   await expect(page.locator('[data-refresh-site] [data-content-check]')).toHaveAttribute('data-content-check', 'current', { timeout: 15000 });
   return { context, page };
 }
-const saved = (page: Page) => expect(page.locator('[data-save-state]')).toHaveAttribute('data-save-state', 'saved', { timeout: 10000 });
+/** The change was noticed, and then stored: right after typing the page may still say “saved” about the text before. */
+const saved = async (page: Page) => { const state = page.locator('[data-save-state]'); await expect(state).toHaveAttribute('data-save-state', /waiting|saving/); await expect(state).toHaveAttribute('data-save-state', 'saved', { timeout: 10000 }); };
 async function publish(page: Page) {
   await page.getByRole('button', { name: '공개하기…' }).click();
   await page.locator('[data-publish-panel]').getByRole('button', { name: '지금 공개' }).click();
@@ -218,6 +219,8 @@ test('CMS-WEB-07: a second window never overwrites the first', async ({ browser 
   await other.goto('/studio/home');
   await other.locator('[data-field="ko.hero_line"] input').fill('두 번째 창');
   await saved(other);
+  // A page that has not started yet takes no typing: it would be shown and never stored.
+  expect((await (await page.request.get(`${app}/studio/home`)).text())).toMatch(/<fieldset[^>]*disabled/);
   await page.locator('[data-field="ko.hero_line"] input').fill('다시 첫 번째 창');
   await expect(page.locator('[data-save-state]')).toHaveAttribute('data-save-state', 'stale', { timeout: 10000 });
   await expect(page.locator('[data-field="ko.hero_line"] input')).toHaveValue('다시 첫 번째 창');

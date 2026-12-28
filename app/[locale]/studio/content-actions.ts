@@ -8,6 +8,7 @@ import { adminForAction, requireAdmin } from '@/lib/auth/session';
 import { publicFetch } from '@/lib/cache/read';
 import { refreshPublic } from '@/lib/cache/refresh';
 import { draftCookie } from '@/lib/cache/routes';
+import { siteOrigin } from '@/lib/supabase/config';
 import { errorCode, errorMessage } from '@/lib/commerce/errors';
 import { isUuid } from '@/lib/commerce/labels';
 import { blankContent, isContentKind, mark, parseContent, problems, sparse, type Content, type ContentKind } from '@/lib/content/content';
@@ -163,7 +164,7 @@ export async function refreshAll(kind: unknown = 'home'): Promise<Moved> {
 /** This browser shows drafts for an hour, to the operator only (lib/content/server.ts asks the database). */
 export async function startPreview(path: string): Promise<void> {
   await requireAdmin(studioPreviewPath);
-  (await cookies()).set(draftCookie, '1', { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', path: '/', maxAge: 3600 });
+  (await cookies()).set(draftCookie, '1', { httpOnly: true, secure: siteOrigin()?.startsWith('https://') ?? process.env.NODE_ENV === 'production', sameSite: 'lax', path: '/', maxAge: 3600 });
   redirect(`${studioPreviewPath}?path=${encodeURIComponent(/^\/[a-z0-9/_-]*$/i.test(path) ? path : '/')}`);
 }
 export async function endPreview() {

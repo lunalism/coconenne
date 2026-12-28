@@ -40,6 +40,9 @@ function Editor({ kind, itemKey, item, base, history, media, previewPath, onMark
   const [draft, setDraft] = useState(item?.open ? { id: item.open.id, revision: item.open.revision } : null), [note, setNote] = useState(item?.open?.note ?? '');
   const [state, setState] = useState<'saved' | 'waiting' | 'saving' | 'failed' | 'stale'>('saved'), [said, setSaid] = useState(''), [language, setLanguage] = useState<'ko' | 'en'>('ko');
   const [panel, setPanel] = useState<'' | 'publish' | 'discard' | 'history'>(''), [when, setWhen] = useState(''), [files, setFiles] = useState(media), [busy, setBusy] = useState(false);
+  // Until the page has started, typing would show in the field without being noticed, and never be stored.
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
   const latest = useRef({ full, note, draft }), queue = useRef<Promise<boolean>>(Promise.resolve(true)), dirty = useRef(false);
   latest.current.full = full; latest.current.note = note;
   const planned = item?.open?.state === 'scheduled', locked = planned || state === 'stale';
@@ -94,7 +97,7 @@ function Editor({ kind, itemKey, item, base, history, media, previewPath, onMark
     {wrong.length > 0 && <ul className={e.wrong} role="alert">{wrong.map((item) => <li key={item.part + item.key}>{partName[item.part]} · {item.label}: {item.text}</li>)}</ul>}
     <div className={e.tabs} role="group" aria-label="고칠 언어">{(['ko', 'en'] as const).map((name) => <button type="button" key={name} aria-pressed={language === name} onClick={() => setLanguage(name)}>{partName[name]}{name === 'en' && english ? ' · 번역 검토 필요' : ''}</button>)}</div>
     {language === 'en' && english && <p className={s.note}>한국어 문구가 바뀐 뒤 영어를 확인하지 않았습니다. 영어를 고치거나 그대로 두어도 되는지 본 뒤 눌러 주세요. <Button size="xs" variant="default" disabled={locked} onClick={() => change(reviewed(fields, base, full, 'en'))}>영어 확인 마침</Button></p>}
-    <fieldset disabled={locked} className={e.fields}>{groups.map((group) => { const inside = fields.filter((field) => field.group === group && (field.shared || language)); return <section key={group} className={s.card}><h2>{group}</h2>{inside.map((field) => { const part: Part = field.shared ? 'shared' : language;
+    <fieldset disabled={locked || !ready} className={e.fields}>{groups.map((group) => { const inside = fields.filter((field) => field.group === group && (field.shared || language)); return <section key={group} className={s.card}><h2>{group}</h2>{inside.map((field) => { const part: Part = field.shared ? 'shared' : language;
       return <FieldInput key={part + field.key} field={field} part={part} value={full[part]?.[field.key]} built={base[part]?.[field.key]} korean={part === 'en' ? full.ko[field.key] : undefined} files={files} onFiles={(file) => setFiles((all) => [file, ...all])} onChange={(value) => set(part, field.key, value)} />; })}</section>; })}</fieldset>
     <section className={s.card}><h2>관리</h2><div className={e.buttons}>
       {(kind === 'project' || kind === 'product') && (item?.shown ?? 'shown') === 'shown' && <Button variant="default" loading={busy} onClick={() => void show('hidden')}>비공개로 바꾸기</Button>}
