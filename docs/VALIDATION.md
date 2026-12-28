@@ -987,3 +987,11 @@ Three kinds of check, kept apart. Only the separate test project was written to.
 - **PAY-03 explained:** the provider is asked at most every ten seconds per order, so a correct answer can take about 12.5 s; the test waited 8 s. The test now waits 15 s. It was never load.
 - **Speed from Korea,** median of 5, five pages, PC and phone size: first answer Vercel 0.21–0.35 s, Netlify 0.85–1.18 s; largest picture or text 0.36–0.59 s against 1.02–1.50 s. The Netlify deploy is behind its team login, so the conditions are not exactly equal.
 - **Not checked:** a wrong 6-digit code and refusal of another Google account as seen by the server (the owner saw the refusal), recovery of a lost authenticator, automatic renewal after one hour, a physical iPhone, credits and speed of a public deploy with a database.
+
+## 2026-12-28 Ready to rehearse the move (DEC-125 to DEC-127)
+Same machines and synthetic data as before; production was only opened as a visitor.
+- Typecheck and build pass. Unit and database tests 422/422. Simultaneous requests 48/48. Real GoTrue and PostgREST 35/35. Chromium 162 and WebKit 162 passed, 2 skipped in each (they need the owner's files). A build without the English pictures: 23 passed, the edition test skipped.
+- **Real host:** 55 diary pages in three languages, 110 links, 22 options, both samples. Store pages: 64 of 64 option names and prices equal to this repository.
+- **Move of the database:** rehearsed on PostgreSQL 17 at production's stage with synthetic rows: 11 migrations in 0.3 s, accounts, orders, products and operators unchanged, same schema as a new database (1,130 items), all 57 calls of today's production code still answered.
+- **First visit after a deploy:** 6.0 s for the very first page, median 0.6 s for the next 29, 0.1 s from the second visit. `scripts/warm.mjs` opens them beforehand.
+- **Not checked:** a physical iPhone, a native reader, a real purchase, a restore into a new hosted project, a real domain change.
