@@ -4,12 +4,13 @@ Decisions: DEC-117 to DEC-119. Code: `lib/content`, `lib/admin/content*.ts`, `ap
 ## Who changes what
 | In Studio, without a deploy | In the code |
 |---|---|
-| Home page and site texts, notice, search titles (Korean, English) | Layout, colours, type, spacing, animation |
+| Home page and site texts, notice, search titles (Korean, English, Japanese) | Layout, colours, type, spacing, animation |
 | Projects: add, order, show on the home page, hide, pictures, links | The built-in Mellow page and its interactive scenes |
 | Titles, subtitles and descriptions of products, series, colours | PDF previews and covers made from the source files |
 | Sale links, prices shown, sale state, one or many | Which platforms are allowed |
 | Pictures and short videos | Upload limits |
-| Policies, seller details, languages | A new kind of page; Japanese texts |
+| Policies, seller details, languages | A new kind of page |
+| Product pages on the store: address, versions, prices, free samples | Which month or diary uses which version |
 
 ## How a change reaches visitors
 1. The database keeps a new version and answers Studio.

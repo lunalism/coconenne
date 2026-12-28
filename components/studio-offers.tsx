@@ -28,7 +28,7 @@ export function OffersView({ result, base, edit = '', edition = '', saved, actio
   const rows = data.offers.filter((row) => row.slug === edit);
   return <div className={s.studioBody} data-offers>
     {saved && savedText[saved] && <p className={s.note} role="status">{savedText[saved]}</p>}
-    <p className={s.meta}>공개 상품 {sum.published}개 · 구매 버튼이 보이는 상품 <strong data-selling>{sum.selling}</strong>개 · 링크 없음 {sum.without}개 · 확인 전 {sum.unchecked}개 · 확인 필요 {sum.problem}개</p>
+    <p className={s.meta}>공개 상품 {sum.published}개 · 상품별 링크로 파는 상품 <strong data-selling>{sum.selling}</strong>개 · 상품 페이지 연결을 쓰는 상품 {sum.without}개 · 확인 전 {sum.unchecked}개 · 확인 필요 {sum.problem}개</p>
     {product && <section className={s.studioSection} aria-labelledby="offer-edit" data-offer-edit={product.slug}>
       <div className={s.noticeHead}><h2 id="offer-edit" className={s.sectionTitle}>{product.title}</h2><Link href={path}>목록으로</Link></div>
       {rows.map((row) => <article key={row.id} className={s.card}><OfferHead row={row} published={product.status === 'published'} />
@@ -74,7 +74,7 @@ export function StudioHome({ base, offers, site, seller, policies, shop = true }
   const sum = offers.ok ? offerSummary(offers.data) : null, open = policies?.filter((policy) => !policy.published) ?? [];
   const cards: { title: string; value: ReactNode; detail: ReactNode; href: string; tone: string }[] = [
     { title: '공개 상품', value: site.ok ? `${site.data.products.published}개` : '확인 안 됨', detail: site.ok ? `작성 중 ${site.data.products.draft}개` : missing(site.code), href: `${base}/products`, tone: 'muted' },
-    { title: '판매 링크', value: sum ? `${sum.selling} / ${sum.published}` : '확인 안 됨', detail: sum ? `링크 없음 ${sum.without}개 · 확인 전 ${sum.unchecked}개 · 확인 필요 ${sum.problem}개` : missing(offers.ok ? '' : offers.code), href: `${base}/links`, tone: sum?.problem ? 'danger' : sum && sum.selling === sum.published ? 'ok' : 'warn' },
+    { title: '판매 링크', value: sum ? `${sum.selling} / ${sum.published}` : '확인 안 됨', detail: sum ? `상품 페이지 연결 사용 ${sum.without}개 · 확인 전 ${sum.unchecked}개 · 확인 필요 ${sum.problem}개` : missing(offers.ok ? '' : offers.code), href: `${base}/links`, tone: sum?.problem ? 'danger' : sum && sum.selling === sum.published ? 'ok' : 'warn' },
     { title: '사업자 정보', value: seller === null ? '확인 안 됨' : seller.length ? `${seller.length}개 비어 있음` : '모두 입력함', detail: seller?.join(', ') || '필수 공개 항목', href: `${base}/settings/seller`, tone: seller?.length ? 'warn' : 'ok' },
     { title: '정책', value: policies === null ? '확인 안 됨' : `${policies.length - open.length} / ${policies.length} 공개`, detail: open.length ? `공개 전: ${open.map((policy) => policy.title).join(', ')}` : '모든 정책이 공개되어 있습니다', href: `${base}/settings/policies`, tone: open.length ? 'warn' : 'ok' },
   ];

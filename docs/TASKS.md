@@ -1,4 +1,14 @@
 # Work queue
+## 2026-12-28 · Japanese and Gumroad (DEC-121 to DEC-124)
+
+| ID | State | Next |
+|---|---|---|
+| JA-01 | Built; checked on the private test deploy with the real Studio | A native reader and the owner review the texts |
+| JA-02 | Four policy drafts | Legal review, then the owner's approval |
+| JA-03 | February to December have the English cover in the owner's files | Owner decides on Japanese covers |
+| SALE-01 | 64 of 64 versions open correctly on Gumroad | Check again after any change on Gumroad (Studio does it on saving) |
+| SALE-02 | Migration 26 on the test database only | Production with the others, after a backup and approval |
+
 ## 2026-12-28 · Stored pages and content in Studio (DEC-117 to DEC-120)
 
 | ID | State | Next |

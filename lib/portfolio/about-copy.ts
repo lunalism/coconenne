@@ -109,7 +109,7 @@ export const about: Record<'ko' | 'en' | 'ja', AboutCopy> = {
       ]
     },
     work: {
-      title: 'していること',
+      title: '取り組んでいること',
       items: [
         { name: 'ITエンジニアリング', text: 'グローバルなIT環境の運用とユーザーサポート' },
         { name: 'アプリ開発', text: 'iPhoneとMacで使うアプリ', href: '/apps/mellow' },
@@ -128,6 +128,6 @@ export const about: Record<'ko' | 'en' | 'ja', AboutCopy> = {
     },
     tools: { title: '使っている道具', text: 'いまの制作と、これまでの仕事で実際に使っているものです。', groups: [ [ 'IT', 'Microsoft 365, Azure, Entra ID, Intune, Jira' ], [ 'Apple', 'Swift, SwiftUI, Xcode, AVFoundation' ], [ 'Web', 'React, Next.js, TypeScript' ], [ 'Backend', 'Supabase, PostgreSQL' ], [ 'Infrastructure', 'Vercel, GitHub' ], [ 'AI', 'ChatGPT, Codex, Claude Code' ], [ 'Creative', 'FFmpeg、フォント制作ツール' ] ] },
     beyond: { title: '仕事を離れたChris', text: '旅先で歩いていて、足を止めた場所です。どれも自分で撮りました。', topics: [ '日本の旅', '写真と動画', '日本語の勉強', '音楽とジャズ', '手書きとタイポグラフィ', 'モータースポーツ' ] },
-    contact: { title: 'お話ししませんか', text: 'ご一緒できそうなことや気になることがあれば、気軽にご連絡ください。', mail: [ [ 'お仕事のお問い合わせ', '[お仕事] ' ], [ 'コラボレーション・講演', '[コラボ・講演] ' ] ], elsewhere: 'ほかの場所' }
+    contact: { title: 'お話ししませんか', text: 'ご一緒できそうなことや気になることがあれば、気軽にご連絡ください。', mail: [ [ 'お仕事のお問い合わせ', '[お仕事] ' ], [ 'コラボレーション・講演', '[コラボ・講演] ' ] ], elsewhere: 'SNS・外部リンク' }
   }
 };

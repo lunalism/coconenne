@@ -74,7 +74,7 @@ export const cardList: readonly Card[] = [
     covers: diaryCovers, alt: '日々をあつめるダイアリーの表紙3種（1年・3年・5年）' },
   { name: 'fumiune-ko', locale: 'ko', eyebrow: '서체 개발', title: ['FUMIUNE'], note: '한국어, 영어, 일본어를 함께 지원할 다국어 서체를 준비하고 있습니다.', covers: [], alt: 'FUMIUNE 서체 개발 이야기' },
   { name: 'fumiune-en', locale: 'en', eyebrow: 'Typeface in progress', title: ['FUMIUNE'], note: 'A typeface that writes Korean, English and Japanese together', covers: [], alt: 'FUMIUNE, a typeface in progress' },
-  { name: 'fumiune-ja', locale: 'ja', eyebrow: '書体の開発', title: ['FUMIUNE'], note: '韓国語・英語・日本語をいっしょに書ける、多言語の書体', covers: [], alt: '書体FUMIUNEの開発' },
+  { name: 'fumiune-ja', locale: 'ja', eyebrow: '書体の開発', title: ['FUMIUNE'], note: '韓国語・英語・日本語に対応する、多言語の書体', covers: [], alt: '書体FUMIUNEの開発' },
 ];
 
 export const cardByName = new Map(cardList.map((card) => [card.name, card]));

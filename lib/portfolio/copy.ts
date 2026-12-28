@@ -180,7 +180,7 @@ export const portfolio = {
     meta: {
       home: [ 'coconenne. — Chrisがつくるアプリと文字、記録の道具', 'iPhoneのVlogアプリMellow、手書き練習帳、デジタルダイアリー、書体FUMIUNE。Chrisが企画から制作まで手がけるcoconenneです。' ],
       projects: [ 'プロジェクト', 'Chrisがつくったアプリと書体、そしていま制作中のもの。' ],
-      about: [ 'Chrisについて', 'ITエンジニアとしての歩み、していること、つくり方、使っている道具。coconenneをつくるChrisの紹介です。' ]
+      about: [ 'Chrisについて', 'ITエンジニアとしての歩み、取り組んでいること、つくり方、使っている道具。coconenneをつくるChrisの紹介です。' ]
     },
     statement: '日々の小さな瞬間を見つけて、\u200bそれを残すための道具をつくっています。',
     hero: {
@@ -206,7 +206,7 @@ export const portfolio = {
       close: '閉じる'
     },
     places: { kamakura: 'Kamakura, Japan', tokyo: 'Tokyo, Japan', kasukabe: 'Kasukabe, Japan' },
-    photoAlt: { kamakura: '海へと下る鎌倉の坂道', tokyo: '明かりのともる東京の夜の通り', kasukabe: '石畳の続く、晴れた日の春日部の通り' },
+    photoAlt: { kamakura: '海へと下る鎌倉の坂道', tokyo: '明かりのともる東京の夜の通り', kasukabe: 'ブロック舗装の続く、晴れた日の春日部の通り' },
     projects: {
       title: 'いま、\u200bつくっているもの。',
       titleAll: 'プロジェクト',

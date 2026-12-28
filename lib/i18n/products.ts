@@ -100,7 +100,7 @@ export const showcase: Record<ShowcaseLocale, Copy> = {
     books: {
       eyebrow: '韓国語の手書き練習帳',
       title: 'どの月から書いてみますか？',
-      note: '韓国の1年をめぐる月刊12冊を、日本語で解説しています。',
+      note: '韓国の1年をめぐる月刊12冊があります。解説はすべて日本語です。',
     },
     cardMeta: (issue) => `PDF・${issue.pages}ページ・日本語解説`,
     coverAlt: (issue) => issue

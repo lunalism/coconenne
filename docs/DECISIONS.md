@@ -227,3 +227,15 @@ Terms, privacy policy, refund policy and licence in Korean and English (`/terms`
 - Checked by their content, made again without camera data, kept in a private bucket. `/api/media` hands a file to visitors only while a published text uses it.
 ## DEC-120 · 2026-12-28 · Implementation; credentials and output
 - Anything that prints headers, cookies, redirects, environment values or a host's output goes through `scripts/mask-secrets.mjs`. Check for presence and length, not the value. An address is printed without its query.
+## DEC-121 · 2026-12-28 · Owner; Japanese is a full storefront language
+- Order in the header: 한국어, English, 日本語, no flags. The approved design stays; only texts, line breaking and the typeface of Japanese pages differ. Korean and English pages load no Japanese typeface beyond the three signs of the language name.
+- The code still refuses Japanese without a database that says it is public. Production stays closed until the owner opens it.
+## DEC-122 · 2026-12-28 · Owner and implementation; one record per product page on the store (migration 26)
+- Eleven Gumroad pages, 64 versions. Months, sets and diary lengths point at a version by rule, so an address, a name or a price is changed once. Precedence: a link saved for one product, then the record in Studio, then the record in the code. A held, stopped or unchecked single link hides the button; it does not fall through.
+- Saving asks the store's public page whether names and prices agree. A version whose name differs is linked to the product page only, with its name written beside the button.
+## DEC-123 · 2026-12-28 · Owner; a diary is one purchase with five colours
+- The 55 colour pages stay. The five of one length open the same version, and the page says that all colours are included. Colour choice is a preview.
+- The language of a page and of a file are separate. Korean pages lead with the Korean edition, English pages with the English one, Japanese pages name both and say that there is no Japanese edition.
+## DEC-124 · 2026-12-28 · Implementation; Japanese policies are drafts
+- Written clause by clause beside the Korean text and compared in Studio. A Korean change marks them “번역 검토 필요”. Nothing is in force before a legal review and the owner's approval.
+- The free Japanese-explained workbook and the conjugation table are handed out on the store; no file of them is published here.

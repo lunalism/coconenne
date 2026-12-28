@@ -1,4 +1,13 @@
 # Handoff
+## 2026-12-28 · Japanese pages and every product page on Gumroad (DEC-121 to DEC-124) — not released
+
+Branch `feature/japanese-gumroad-integration` = `feature/studio-cms-performance` + Japanese + migration 26. Not merged, nothing in production changed; Japanese is public only on the private test deploy.
+- **Japanese:** every public page, the Japanese-explained Korean workbooks (twelve months and the free one), Studio fields and policy drafts. Who sees it is decided in Studio → 언어 관리, not by a deploy.
+- **Sale links:** `lib/commerce/listings.ts` holds the owner's eleven product pages with 64 versions. Studio → 판매 링크 changes one page, and every month, length or colour that uses it follows. A link saved for a single product still comes first.
+- **Migration 26** only adds one private table and its functions. Applied to the test database. Order for production: 18, 22, 16, 19, 20, 21, 23, 24, 25, 26.
+- **Policies:** Japanese drafts of all four, none in force. They need a legal review; the questions are outside the repository.
+- **Not checked:** a physical iPhone, a native reader, a real purchase.
+- **Next:** owner review, then production steps, each with its own approval.
 ## 2026-12-28 · Stored public pages, and texts, projects and pictures in Studio (DEC-117 to DEC-120) — not released
 
 Branch `feature/studio-cms-performance` = `feature/creative-studio-netlify-ready` + stored pages + migration 25. Not merged, nothing in production changed. Read [CONTENT](CONTENT.md) and [NETLIFY](NETLIFY.md) first.

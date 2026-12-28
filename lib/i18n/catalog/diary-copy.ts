@@ -434,7 +434,7 @@ const jaIntroCopy: Readonly<Record<string, DiaryIntroCopy>> = {
   '1year-dated-2027': {
     headline: ['2027年、', '自分だけが知る', '小さな瞬間で満たす1年。'],
     body: [
-      '1月1日（金）から12月31日まで、日付と曜日が入ったページが1日ずつ待っています。',
+      '1月1日（金）から12月31日まで、日付と曜日が入ったページが、1日に1ページずつ待っています。',
       '写真を1枚置いて、その日を覚えておくひとことを書いてみてください。何でもない火曜日も、1年が終わる頃には、あなたらしい物語になっているはずです。',
     ],
     closing: 'すべての日を埋めなくても大丈夫です。残した日々が集まって、あなたの2027年になるのですから。',
@@ -480,7 +480,7 @@ const jaIntroCopy: Readonly<Record<string, DiaryIntroCopy>> = {
     closing: '毎日すてきな話を書く必要はありません。その日のあなたが残っていれば、それで十分ですから。',
   },
   '2year-undated': {
-    headline: ['いつ始めても、', '1年後の同じ日に', 'もうひとりの私が待っている。'],
+    headline: ['いつ始めても、', '1年後の同じ日の自分が', '待っています。'],
     body: [
       '始める月を決めて、日付はご自身で書き込みます。1ページに1年目と2年目の欄があるので、1年後に同じ日付へ戻って、そのすぐ下に続きを書くことになります。',
       '写真1枚と数行の記録、その日を覚えておくひとことがあれば十分です。2年分の同じ日が1枚に集まれば、そのあいだの自分を静かに見比べることができます。',
@@ -496,7 +496,7 @@ const jaIntroCopy: Readonly<Record<string, DiaryIntroCopy>> = {
     closing: 'もう一度開いた日、過去の自分の文章がうれしそうに迎えてくれるはずです。',
   },
   '4year-undated': {
-    headline: ['4年のあいだ、', '同じ日ごとに', '自分へ戻ってくる場所。'],
+    headline: ['4年のあいだ、', '同じ日が来るたびに', '自分に戻ってくる場所。'],
     body: [
       '始める月も日付も年も、ご自身で書き込むフリー日付のダイアリーです。1ページに1年目から4年目までの4つの欄があり、同じ日付の記録が順に集まります。',
       '毎年、写真1枚と写真へのひとこと、短い記録を残してみてください。4つ目の欄を埋める頃には、最初の欄の自分が少し見慣れなくて、それでいて愛おしく感じられるはずです。',
@@ -545,7 +545,7 @@ function jaFeatures(g: DiaryPreviewGroup): DiaryIntro['features'] {
 
 function jaSummary(g: DiaryPreviewGroup): string[] {
   const duration = g.months % 12 === 0 ? `${g.months / 12}年` : `${g.months}か月`;
-  const period = !g.dated ? 'フリー日付・日付は手書き'
+  const period = !g.dated ? 'フリー日付・日付はご自身で記入'
     : g.yearFrom === g.yearTo ? `日付入り・${g.yearFrom}年1月〜12月` : `日付入り・${g.yearFrom}年1月〜${g.yearTo}年12月`;
   return [period, duration, 'デジタルダイアリー（PDF）'];
 }
@@ -567,7 +567,7 @@ function jaContents(g: DiaryPreviewGroup): DiaryContentItem[] {
       case 'six':
       case 'yearUndated':
         if (id === 'pages') return [pagesLabel, kind === 'six'
-          ? `${months}か月分、1か月31ページずつ用意されていて、日付はご自身で書き込みます。短い月やお休みした日のページは空けておきます。`
+          ? `${months}か月分、1か月31ページずつ用意されていて、日付はご自身で書き込みます。日数の少ない月の余ったページや、お休みした日のページは空けておきます。`
           : `${months}か月分、1か月31ページずつ用意されていて、日付はご自身で書き込みます。好きな月に始めて、余ったページは空けておきます。`];
         if (id === 'daily') return ['1日1ページ', undatedDaily];
         if (id === 'start') return ['はじめに', undatedStart];

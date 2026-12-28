@@ -114,7 +114,7 @@ const copy = {
     soonText: 'There is nowhere to buy this yet. The link will appear here once it goes on sale.', stoppedText: 'This is not being sold at the moment. If you already bought it, you can still download it where you bought it.' },
   ja: { buy: (name: string) => `${name}で購入する`, from: (p: string) => `${p}から`, about: (p: string) => `約${p}`, at: (name: string) => `価格は${name}で確認`, soon: '販売準備中', stopped: '販売停止', onSale: (name: string) => `${name}で販売中`,
     note: (name: string) => `お支払いとファイルのダウンロードは${name}で行われます。`, tab: '新しいタブで開きます',
-    price: 'ここに表示する価格は目安です。税金や為替、割引により実際の金額が変わることがあります。', exact: '税金やカード会社の為替手数料が加わることがあります。最終金額は決済画面でご確認ください。', option: '決済の前に、正しいオプションが選ばれているかご確認ください。',
+    price: 'ここに表示する価格は目安です。税金や為替、割引により、実際のお支払い金額が変わることがあります。決済画面でご確認ください。', exact: '税金が加わったり、カード会社の為替レートが適用されたりすることがあります。最終金額は決済画面でご確認ください。', option: '決済の前に、正しいオプションが選ばれているかご確認ください。',
     free: '無料', edition: { ko: '韓国語版を購入する', en: '英語版を購入する', ja: '日本語版を購入する' }, languages: { ko: '韓国語版', en: '英語版', ja: '日本語版' }, inside: { ko: '韓国語版は、PDFの中の文章が韓国語です。', en: '英語版は、PDFの中の文章が英語です。', ja: '' }, noJapanese: '日本語版はまだありません。',
     colours: 'ご購入いただくと、全5色のPDFをダウンロードできます。', called: (list: string) => `販売サイトでの商品名：${list}`, choose: (option: string) => `商品ページで「${option}」をお選びください。`,
     sets: 'まとめて購入する', half: '1〜6月号（6冊）', full: '1〜12月号（全12冊）', sample: '1月分の無料サンプルを見る', sampleNote: (name: string) => `2027年1月の1か月分、35ページ、カラーはオートミールです。${name}のページから無料で受け取れます。`,

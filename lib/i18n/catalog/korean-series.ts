@@ -82,7 +82,7 @@ const jaDescription = (locale: Locale, { issue, days, pages }: KoreanSeriesEntry
   en: `A monthly workbook for writing Korean by hand, one theme a day. The ${enMonths[issue.month - 1]} issue has ${days} days on ${pages} pages. Each day has three pages: five words, three expressions and one example sentence, then a grammar point and a sentence of your own. The explanations are in Japanese.`,
   ko: `날마다 하나의 주제로 한국어를 손으로 쓰는 월간 교재입니다. ${issue.month}월호는 ${days}일 과정, 전체 ${pages}쪽입니다. 하루 3쪽씩 단어 5개, 표현 3개, 예문 1개를 연습하고 문법을 확인한 뒤 자신의 문장을 씁니다. 해설은 일본어입니다.`,
 }[locale] : {
-  ja: `ハングルをはじめて書く方のための、全${pages}ページの無料練習帳です。文字のしくみ、子音と母音、パッチムから始めて、音楽やドラマ、食事、旅行の言葉を書き、後半ではファンレターや日記にも挑戦します。1日2〜3ページ、${days}日間が目安です。`,
+  ja: `ハングルをはじめて書く方のための、全${pages}ページの無料練習帳です。文字のしくみ、子音と母音、パッチムから始めて、音楽やドラマ、食べ物、旅行の言葉を書き、後半ではファンレターや日記にも挑戦します。1日2〜3ページ、${days}日間が目安です。`,
   en: `A free ${pages}-page workbook for writing Hangul for the first time, explained in Japanese. It starts with how the letters work, consonants, vowels and batchim, goes on to words about music, dramas, food and travel, and ends with a fan letter and a diary entry. The suggested pace is two or three pages a day for ${days} days.`,
   ko: `한글을 처음 쓰는 분을 위한 전체 ${pages}쪽의 무료 교재이며 해설은 일본어입니다. 글자의 짜임과 자음, 모음, 받침부터 시작해 음악과 드라마, 음식, 여행에 관한 말을 쓰고, 뒤에서는 팬레터와 일기도 써 봅니다. 하루 2~3쪽, ${days}일을 기준으로 합니다.`,
 }[locale];

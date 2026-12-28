@@ -12,6 +12,17 @@ Application build/tests/browser layout/transaction races/provider delivery/real 
 Local clone synchronization: blocked by session filesystem write permissions.
 Legal compliance not certified; final terms/current requirements to be verified at launch.
 
+## 2026-12-28 Japanese pages and Gumroad product pages (DEC-121 to DEC-124)
+Local runs: Node 26.15, PostgreSQL 17, Playwright's Chromium and WebKit, synthetic data. “Real host” is the private Netlify test deploy with the Supabase test project; production was not touched.
+- Typecheck and build pass. Unit and database tests 418/418. PostgreSQL with simultaneous requests 48/48. Real GoTrue and PostgREST 35/35. Every Chromium and WebKit test passes, 2 skipped in each (they need the owner's files). One WebKit timing test (NAV-01) failed once while five parts ran at the same time and passed alone and in the last full run.
+- **Gumroad:** each of the 64 versions and the 6 pages without versions was opened once in a real browser, about nine seconds apart, without ordering: the page chose the named version and showed the price of this site, 70 of 70. Gumroad shows visitors in Korea an amount in won.
+- **Real host:** 290 addresses in three languages. All links on 91 product pages in each language, and the 12 Japanese-only ones, lead to a verified version. Closing Japanese in Studio closed its pages in 1.5 s, opening took 1.5 s; a changed price was on the site after 1.0 s. A Japanese text was published in Japanese only and put back. Studio's own check of a product page got an answer from Gumroad.
+- **Found on the real host, fixed:** the page of the free Japanese-explained workbook was not stored and took 2.1 s; CACHE-JA now guards that every such page has its stored twin.
+- **Design:** 78 captures in Korean and English before and after at 390, 768 and 1440. 18 are identical to the pixel; the others differ in the count of the footer, sale states and the approved additions. No page is wider than the screen at thirteen widths.
+- **Size:** Korean and English home pages within 3 KB of before. Diary pages on a computer grew by 60 to 95 KB, mostly letter shapes for new words.
+- A second reader went through all Japanese texts (about 1140) and the corrections are in. Not a native speaker's review.
+- Not checked: a physical iPhone, a real purchase, a native reader, Japanese law.
+
 ## 2026-12-28 Stored pages and managed content (DEC-117 to DEC-120)
 At `45a20e3`. Local runs: Node 26.15, PostgreSQL 17.12, Playwright's Chromium and WebKit, synthetic data. “Real host” is the private Netlify test deploy with the Supabase test project; production was not touched.
 - Typecheck and build pass. Unit and database tests 406/406. PostgreSQL with simultaneous requests 48/48. Real GoTrue and PostgREST 35/35. Chromium 153 passed and WebKit 153 passed, 2 skipped in each (they need the owner’s files), none failed.
