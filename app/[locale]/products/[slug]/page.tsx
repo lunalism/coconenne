@@ -3,6 +3,10 @@ import Link from 'next/link';
 import { Suspense } from 'react';
 import { notFound, permanentRedirect } from 'next/navigation';
 import { ColourSwatches, DiaryChoice, PurchaseGuard } from '@/components/diary-options';
+import { ContentMark } from '@/components/content-mark';
+import { ProductExtras, Subtitle } from '@/components/product-extras';
+import { str } from '@/lib/content/content';
+import { contentsNow, diaryWordsNow, introNow, ownText } from '@/lib/content/server';
 import { DiaryPurchase } from '@/components/diary-purchase';
 import { Ko } from '@/components/ko-text';
 import { PreviewGallery } from '@/components/preview-gallery';
@@ -11,8 +15,8 @@ import { ProductCover } from '@/components/product-cover';
 import { Purchase, purchaseFallback } from '@/components/purchase';
 import { ActionLink, ErrorNote, Intro } from '@/components/storefront';
 import { freeWorkbook, won } from '@/lib/catalog';
-import { colourLabel, diaryFormat } from '@/lib/commerce/diary';
-import { DIARY_SERIES, diaryOptions, knownSeries, seriesMembers } from '@/lib/commerce/diary-series';
+import { diaryFormat } from '@/lib/commerce/diary';
+import { DIARY_SERIES, diaryOptions, seriesMembers } from '@/lib/commerce/diary-series';
 import { errorMessage } from '@/lib/commerce/errors';
 import { catalogPathFor, coverUrl, diaryFacts, isIssueSlug, productPath } from '@/lib/commerce/readiness';
 import { saleState } from '@/lib/commerce/sale';
@@ -21,7 +25,7 @@ import { diaryIntro } from '@/lib/diary-intros';
 import { diaryPreviewGroup, diaryPreviewSet } from '@/lib/diary-previews';
 import { FreeFirst, KoreanOrder, koreanOrderFallback, LanguageFacts, MarkKorean, Prose } from '@/components/catalog-bits';
 import { diaryCopy } from '@/lib/i18n/catalog/diary-copy';
-import { diaryFactsIn, diaryWordsFor } from '@/lib/i18n/catalog/diary-words';
+import { diaryFactsIn } from '@/lib/i18n/catalog/diary-words';
 import { isDefaultLocale, localePath, type OtherLocale } from '@/lib/i18n/config';
 import { priceIn } from '@/lib/i18n/format';
 import { fill } from '@/lib/i18n/messages';
@@ -69,15 +73,14 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const diary = product.category === 'diary';
   const page = { kind: 'product' as const, slug, shared: diary };
   const card = diary ? `diaries-${locale}` : `home-${locale}`;
-  const fallback = catalogMessages[locale].diaries.metaDescription;
+  const fallback = catalogMessages[locale].diaries.metaDescription, words = await diaryWordsNow(locale), own = await ownText('product', slug, locale);
   if (!isDefaultLocale(locale)) {
-    const words = diaryWordsFor[locale];
     const view = product.series ? diaryOptions(seriesMembers(sale.items.values(), product.series), product, String, words) : null;
-    return pageMetadata({ page, title: view ? `${view.name}${words.separator}${view.colour}` : product.title, description: fallback, card });
+    return pageMetadata({ page, title: str(own.meta_title) || str(own.title) || (view ? `${view.name}${words.separator}${view.colour}` : product.title), description: str(own.meta_description) || str(own.summary) || fallback, card });
   }
   // A grouped diary (DEC-073) is titled by its shared product name and selected colour; others by their own title.
-  const view = product.series ? diaryOptions(seriesMembers(sale.items.values(), product.series), product) : null;
-  return pageMetadata({ page, title: view ? `${view.name} · ${view.colour}` : product.title, description: product.description || fallback, card });
+  const view = product.series ? diaryOptions(seriesMembers(sale.items.values(), product.series), product, String, words) : null;
+  return pageMetadata({ page, title: str(own.meta_title) || str(own.title) || (view ? `${view.name} · ${view.colour}` : product.title), description: str(own.meta_description) || product.description || fallback, card });
 }
 
 export default async function ProductPage({ params, searchParams }: Params & { searchParams: Promise<{ error?: string }> }) {
@@ -90,13 +93,15 @@ export default async function ProductPage({ params, searchParams }: Params & { s
   // i18n Phase 2: the same product (same SKU, cover, price, previews) described in English or Japanese.
   if (!isDefaultLocale(locale)) return <LocalizedProduct locale={locale} product={product} items={sale.items} />;
   const { error } = await searchParams, outside = salesMode() === 'external';
+  const words = await diaryWordsNow(locale), own = await ownText('product', slug, locale), colourText = product.diary.colour ? str((await ownText('colour', product.diary.colour, locale)).text) : '';
   // A member of a known series (DEC-073) offers the colours of exactly its edition; other editions are separate
   // products, listed below as related products, never as purchase options.
-  const view = product.series ? diaryOptions(seriesMembers(sale.items.values(), product.series), product, won) : null;
-  const seriesName = view && product.series ? knownSeries[product.series].name : null;
+  const view = product.series ? diaryOptions(seriesMembers(sale.items.values(), product.series), product, won, words) : null;
+  if (view && str(own.title)) view.name = str(own.title);
+  const seriesName = view && product.series ? words.series[product.series] ?? null : null;
   const cover = coverUrl(product.coverPath, supabaseConfig()?.url);
   const diary = product.category === 'diary';
-  const facts = diary ? diaryFacts(product.diary)
+  const facts = diary ? diaryFacts(product.diary, words.colour)
     : product.issue.month ? [`${product.issue.year ? `${product.issue.year}년 ` : ''}${product.issue.month}월호`] : [];
   // Diaries (DEC-075): price and “구매하기” here; the order form is on the separate checkout page of this SKU.
   // Previews only for a series member whose edition matches an inspected PDF exactly (lib/diary-previews.ts).
@@ -106,8 +111,8 @@ export default async function ProductPage({ params, searchParams }: Params & { s
     {outside ? <ExternalPurchase slug={product.slug} locale={locale} /> : diary ? <DiaryPurchase slug={product.slug} /> : <Purchase slug={product.slug} title={product.title} />}</Suspense>;
   // Reviewed editorial introduction (DEC-077) only for an edition matched exactly to an inspected PDF group; the
   // database description stays as stored and is shown for every other product.
-  const editorial = group ? diaryIntro(group) : null;
-  const intro = editorial
+  const editorial = group ? await introNow(group.key, locale, diaryIntro(group)) : null, contents = group ? await contentsNow(group.key, locale, group.contents) : [];
+  const intro = editorial && !str(own.summary)
     ? <section className={`${s.card} ${s.diaryIntro}`} aria-labelledby="diary-intro-title" data-diary-intro={editorial.key}>
         <h2 id="diary-intro-title" className={s.introHeadline}>{editorial.headline.map((line, n) => <span key={n}><Ko text={line} /></span>)}</h2>
         <div className={s.introBody}>{editorial.body.map((line) => <p key={line}><Ko text={line} /></p>)}</div>
@@ -129,7 +134,7 @@ export default async function ProductPage({ params, searchParams }: Params & { s
         <div className={s.diaryHero} data-diary-hero>
           <div className={`${s.visual} ${s.heroCover}`}><ProductCover src={cover} alt={coverAlt} eager /></div>
           <div className={s.heroIntro}>{intro}</div>
-          <div className={s.heroColour}><ColourSwatches colours={view.colours} /></div>
+          <div className={s.heroColour}><ColourSwatches colours={view.colours} />{colourText && <p className={s.meta} data-colour-text><Ko text={colourText} /></p>}</div>
           <div className={s.heroBuy}><PurchaseGuard>{purchase}</PurchaseGuard></div>
         </div>
       </DiaryChoice>
@@ -142,13 +147,13 @@ export default async function ProductPage({ params, searchParams }: Params & { s
       </div>;
   const data = productData(product, { locale, name: view ? `${view.name} · ${view.colour}` : product.title, cover,
     // The product as the page shows it: the reviewed introduction where there is one, otherwise the stored description.
-    description: editorial ? editorial.body.join(' ') : product.description || product.title,
+    description: editorial && !str(own.summary) ? editorial.body.join(' ') : product.description || product.title,
     pageDescription: product.description || (diary ? catalogMessages.ko.diaries.metaDescription : product.title), colour: view ? view.colour : null });
   const page = <>{data}<NavSection href={catalogPathFor(product.category)} />
     {/* Grouped diaries (DEC-073): the heading is the shared product name, as on its card and in the colour card;
         the selected colour is shown on its own line. The database title, SKU, checkout target and order snapshot
         are unchanged (the checkout page still names the exact SKU). Standalone or ambiguous products keep their title. */}
-    <Intro label={seriesName ?? product.categoryName} title={view ? view.name : product.title} koTitle={diary}>
+    <Intro label={seriesName ?? product.categoryName} title={view ? view.name : product.title} koTitle={diary}><Subtitle own={own} />
       {view && <span data-selected-colour>선택한 색상 <strong className={s.keep}>{view.colour}</strong></span>}
     </Intro>
     {hero}
@@ -157,7 +162,7 @@ export default async function ProductPage({ params, searchParams }: Params & { s
       {/* Two columns where the section is wide enough, one otherwise (DEC-080). Every item is one cell and the DOM order
           (fixed by item id in the manifest) is the reading order, row by row. Label in bold, then each sentence on its
           own line (DEC-079). */}
-      <ul role="list" className={s.contentsGrid} data-diary-contents={previews.group.key}>{previews.group.contents.map((item) =>
+      <ul role="list" className={s.contentsGrid} data-diary-contents={previews.group.key}>{contents.map((item) =>
         <li key={item.id} data-content={item.id}>
           <strong>{item.label}<span className={s.visuallyHidden}>: </span></strong>
           {item.text.split(/(?<=[.])\s+/).map((sentence) => <span key={sentence}><Ko text={sentence} />{' '}</span>)}
@@ -180,10 +185,11 @@ export default async function ProductPage({ params, searchParams }: Params & { s
     {diary && <section className={s.section} aria-labelledby="diary-file">
       <div className={s.sectionHead}><h2 id="diary-file">파일과 이용 안내</h2></div>
       <ul className={s.usage}>
-        <li><Ko text={fill(outside ? catalogMessages.ko.product.fileDeliveryOutside : catalogMessages.ko.product.fileDelivery, { format: diaryFormat, colour: product.diary.colour ? ` · ${colourLabel(product.diary.colour)}` : '' })} /></li>
+        <li><Ko text={fill(outside ? catalogMessages.ko.product.fileDeliveryOutside : catalogMessages.ko.product.fileDelivery, { format: diaryFormat, colour: product.diary.colour ? ` · ${words.colour(product.diary.colour)}` : '' })} /></li>
         <li><Ko text="구매한 분의 기기에서 쓰고 개인 용도로 인쇄할 수 있습니다. 파일이나 인쇄물을 다른 사람과 공유하거나 재판매·재배포할 수 없습니다." /></li>
       </ul>
     </section>}
+    <ProductExtras own={own} locale={locale} /><ContentMark kinds={['product', 'series', 'edition', 'colour']} offers />
     {view && view.related.length > 0 && <section className={s.section} aria-labelledby="diary-related">
       <div className={s.sectionHead}><h2 id="diary-related">같은 시리즈의 다른 다이어리</h2></div>
       <p className={s.meta}>기간이나 날짜 형식이 다른 다이어리는 별도 상품입니다. 열면 그 상품의 표지·가격·구매로 바뀝니다.</p>
@@ -204,11 +210,12 @@ export default async function ProductPage({ params, searchParams }: Params & { s
  * Studio keep their Korean title and description (no translation exists), marked as Korean. Ordering links to the
  * product's Korean page (KoreanOrder); no order form, notice or checkout runs in another language.
  */
-function LocalizedProduct({ locale, product, items }: { locale: OtherLocale; product: SaleItem; items: ReadonlyMap<string, SaleItem> }) {
+async function LocalizedProduct({ locale, product, items }: { locale: OtherLocale; product: SaleItem; items: ReadonlyMap<string, SaleItem> }) {
   const c = catalogMessages[locale];
-  const words = diaryWordsFor[locale];
+  const words = await diaryWordsNow(locale), own = await ownText('product', product.slug, locale), colourText = product.diary.colour ? str((await ownText('colour', product.diary.colour, locale)).text) : '';
   const price = (amount: number) => priceIn(locale, amount);
   const view = product.series ? diaryOptions(seriesMembers(items.values(), product.series), product, price, words) : null;
+  if (view && str(own.title)) view.name = str(own.title);
   const seriesName = view && product.series ? words.series[product.series] ?? null : null;
   const cover = coverUrl(product.coverPath, supabaseConfig()?.url);
   const diary = product.category === 'diary';
@@ -224,9 +231,9 @@ function LocalizedProduct({ locale, product, items }: { locale: OtherLocale; pro
       alt: fill(c.product.colourAlt, { alt: page?.alt ?? item.alt, colour }),
       colourNote: item.exactColour ? fill(c.product.colourExact, { colour }) : fill(c.product.colourSample, { colour }) };
   }) : null;
-  const intro = group ? copy.intro(group) : null;
+  const intro = group && !str(own.summary) ? await introNow(group.key, locale, copy.intro(group)) : null, contents = group ? await contentsNow(group.key, locale, copy.contents(group)) : [];
   const title = view ? view.name : product.title;
-  const titleLang = view ? undefined : 'ko';
+  const titleLang = view || str(own.title) ? undefined : 'ko';
   const koreanPath = productPath(product.slug);
   const outside = salesMode() === 'external';
   const order = <Suspense fallback={koreanOrderFallback}>{outside ? <ExternalPurchase slug={product.slug} locale={locale} /> : <KoreanOrder locale={locale} slug={product.slug} koreanPath={koreanPath} />}</Suspense>;
@@ -241,7 +248,7 @@ function LocalizedProduct({ locale, product, items }: { locale: OtherLocale; pro
         <p className={s.introSummary} data-diary-summary>{intro.summary.map((part, n) => <span key={part}>{n > 0 && words.separator}<span className={s.keep}>{part}</span></span>)}</p>
       </section>
     : <div className={s.card}><h2>{c.product.intro}</h2>
-        {product.description && <><p className={s.meta}>{c.product.koreanText}</p><p className={s.prewrap} lang="ko">{product.description}</p></>}
+        {str(own.summary) ? <p className={s.prewrap}>{str(own.summary)}</p> : product.description && <><p className={s.meta}>{c.product.koreanText}</p><p className={s.prewrap} lang="ko">{product.description}</p></>}
         <div className={s.facts}><p>{diary ? words.format : 'PDF'}</p>{facts.map((fact) => <p key={fact}>{fact}</p>)}</div></div>;
   const languages = <LanguageFacts locale={locale} pdf={['ko']} />;
   const hero = view
@@ -250,7 +257,7 @@ function LocalizedProduct({ locale, product, items }: { locale: OtherLocale; pro
           <div className={`${s.visual} ${s.heroCover}`}><ProductCover src={cover} alt={fill(c.product.coverAlt, { title: `${view.name} ${view.colour}` })} eager missing={c.common.coverPreparing} /></div>
           <div className={s.heroIntro}>{about}</div>
           <div className={s.heroColour}><ColourSwatches colours={view.colours}
-            labels={{ heading: c.product.colours, selected: c.product.colourSelected, link: c.product.colourLink, loading: c.product.colourLoading }} /></div>
+            labels={{ heading: c.product.colours, selected: c.product.colourSelected, link: c.product.colourLink, loading: c.product.colourLoading }} />{colourText && <p className={s.meta} data-colour-text>{colourText}</p>}</div>
           <div className={s.heroBuy}><PurchaseGuard>{order}</PurchaseGuard></div>
         </div>
       </DiaryChoice>
@@ -264,7 +271,7 @@ function LocalizedProduct({ locale, product, items }: { locale: OtherLocale; pro
       pageDescription: diary ? catalogMessages[locale].diaries.metaDescription : undefined, colour: view ? view.colour : null })}
     <div data-product-page={product.slug} data-sku={product.slug}>
       <NavSection href={catalogPathFor(product.category)} />
-      <Intro label={seriesName ?? product.categoryName} title={title} titleLang={titleLang}>
+      <Intro label={seriesName ?? product.categoryName} title={title} titleLang={titleLang}><Subtitle own={own} />
         {view && <span data-selected-colour>{c.product.selectedColour} <strong className={s.keep}>{view.colour}</strong></span>}
       </Intro>
       {diary && <p className={`${s.note} ${s.languageNote}`} data-file-language="ko">{c.diaries.fileLanguage}</p>}
@@ -272,7 +279,7 @@ function LocalizedProduct({ locale, product, items }: { locale: OtherLocale; pro
       {view && <div className={s.section}>{languages}</div>}
       {group && <section className={s.section} aria-labelledby="diary-contents">
         <div className={s.sectionHead}><h2 id="diary-contents">{c.product.contents}</h2></div>
-        <ul role="list" className={s.contentsGrid} data-diary-contents={group.key}>{copy.contents(group).map((item) =>
+        <ul role="list" className={s.contentsGrid} data-diary-contents={group.key}>{contents.map((item) =>
           <li key={item.id} data-content={item.id}>
             <strong>{item.label}<span className={s.visuallyHidden}>: </span></strong><MarkKorean text={item.text} />
           </li>)}</ul>
@@ -302,6 +309,7 @@ function LocalizedProduct({ locale, product, items }: { locale: OtherLocale; pro
         <ul className={s.relatedList}>{view.related.map((entry) => <li key={entry.key}>
           <Link href={localePath(locale, productPath(entry.slug))}>{entry.name}</Link><span className={s.meta}>{entry.price}</span></li>)}</ul>
       </section>}
+      <ProductExtras own={own} locale={locale} /><ContentMark kinds={['product', 'series', 'edition', 'colour']} offers />
       <FreeFirst locale={locale} heading="freeFirst" />
     </div>
   </Prose>;

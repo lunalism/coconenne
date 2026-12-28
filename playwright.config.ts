@@ -152,5 +152,12 @@ export default defineConfig({
         COCONENNE_PUBLIC_LOCALES: 'en,ja', COCONENNE_PREVIEW_LOCALES: 'ja', COCONENNE_SEARCH_INDEXING: 'enabled', COCONENNE_FREE_WORKBOOK_URL: 'http://127.0.0.1:54329/free/test-free-workbook.pdf' },
       url: 'http://127.0.0.1:3283',
     },
+    // The site as it runs on Netlify: visitors get stored pages (COCONENNE_PAGE_CACHE), texts come from Studio (tests/content.spec.ts).
+    {
+      command: 'pnpm start --port 3285',
+      env: { COCONENNE_SALES_MODE: 'external', COCONENNE_PAGE_CACHE: 'on', COCONENNE_OFFER_CHECK: 'off', COCONENNE_DEMO: '0', SUPABASE_URL: 'http://127.0.0.1:54329', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_mock',
+        SUPABASE_SECRET_KEY: 'sb_secret_mock', COCONENNE_SITE_URL: 'http://127.0.0.1:3285', COCONENNE_FREE_WORKBOOK_URL: 'http://127.0.0.1:54329/free/test-free-workbook.pdf' },
+      url: 'http://127.0.0.1:3285',
+    },
   ],
 });

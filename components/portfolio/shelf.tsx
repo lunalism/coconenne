@@ -11,7 +11,7 @@ import { localePath, type Locale } from '@/lib/i18n/config';
 import { editionServed, koreanIssuesFromThisMonth } from '@/lib/i18n/editions';
 import { showcase } from '@/lib/i18n/products';
 import { currentAvailability } from '@/lib/i18n/server';
-import { portfolio } from '@/lib/portfolio/copy';
+import { homeCopy } from '@/lib/content/server';
 import { supabaseConfig } from '@/lib/supabase/config';
 import { koreanSeriesEntries } from '@/lib/i18n/catalog/korean-series';
 import { salesMode } from '@/lib/site/switches';
@@ -26,7 +26,7 @@ const koreanFreeCover = '/covers/korean-handwriting-en-free.jpg';
  * covers for the planned edition, labelled as samples.
  */
 export async function Shelf({ locale }: { locale: Locale }) {
-  const t = portfolio[locale].shelf, { status } = t;
+  const t = (await homeCopy(locale)).t.shelf, { status } = t;
   const [sale, availability, koreanFree] = await Promise.all([saleState(), currentAvailability(), koreanFreeAvailable()]);
   const months = locale === 'ko' ? issuesFromThisMonth() : koreanIssuesFromThisMonth();
   // The series this page shows. The Japanese page only samples another edition, so it never calls it on sale.

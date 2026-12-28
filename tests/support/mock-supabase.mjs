@@ -4,6 +4,7 @@
 // credentials. It does not talk to Google or Supabase. Tokens are ES256 JWTs
 // signed with a throwaway key served from a JWKS endpoint, so the app's real
 // signature verification path (getClaims) runs.
+import { freshContent, handleContentPublic, handleContentStorage, handleContentStudio } from './mock-content.mjs';
 import { freshSales, handleSalesPublic, handleSalesSession } from './mock-sales.mjs';
 import { closureOf, freshCompliance, handleClosureService, handleCompliance } from './mock-compliance.mjs';
 import { seedRefundOrders } from './mock-refunds.mjs';
@@ -147,6 +148,7 @@ createServer(async (request, response) => {
   // TEST ONLY: the free workbook's public file.
   if (path === '/free/test-free-workbook.pdf') { response.writeHead(200, { 'Content-Type': 'application/pdf' }); return response.end('%PDF-1.4 TEST ONLY'); }
   if (path === '/health') return send(response, 200, { ok: true });
+  if (state.content && await handleContentStorage({ content: state.content, path, request, raw: () => raw, send, response })) return;
 
   // --- Telegram Bot API (TEST ONLY): records what the app sent; the token itself is never stored ---
   const telegram = /^\/telegram\/bot([^/]+)\/sendMessage$/.exec(path);
@@ -205,10 +207,13 @@ createServer(async (request, response) => {
     labels: undefined, approvedAt: undefined, revoked: [...state.revoked.keys()],
     replacement: state.replacement && { ...state.replacement },
     approved: [...state.approved], registered: [...state.registered].map(([session, entry]) => ({ session, factor: entry.factor })),
-    locales: [...state.locales.values()], publicObjects: state.publicObjects.size, sales: state.sales ?? null,
+    locales: [...state.locales.values()], publicObjects: state.publicObjects.size, sales: state.sales ?? null, content: state.content ? { ...state.content, objects: Object.keys(state.content.objects) } : null,
   });
   if (path === '/__control' && request.method === 'POST') {
-    const { resetMfa, deleteFactors, ageThrottle, ageReplacement, ageSessions, compliance, shop, locales, publicObjects, sales, ...rest } = JSON.parse(body);
+    const { resetMfa, deleteFactors, ageThrottle, ageReplacement, ageSessions, compliance, shop, locales, publicObjects, sales, content, ...rest } = JSON.parse(body);
+    // TEST ONLY: texts managed in Studio (migration 25); 'reset' is a database without it, 'empty' one with nothing written yet.
+    if (content === 'reset') state.content = null; else if (content === 'empty') state.content = freshContent();
+    else if (content?.dueIn) for (const row of state.content.versions) if (row.state === 'scheduled') row.publish_at = new Date(Date.now() + content.dueIn).toISOString();
     // TEST ONLY: outside offers and closed orders/members (migration 24); 'reset' is a database without it.
     if (sales === 'reset') state.sales = null; else if (sales) state.sales = { ...freshSales(), ...sales };
     if (publicObjects === 'reset') { state.publicObjects = new Map(); state.publicReads = []; }
@@ -457,7 +462,9 @@ createServer(async (request, response) => {
 
   // TEST ONLY: this mock is a database before migrations 22 and 23. The site must then use the texts in the code and offer
   // no card payment. Policies and payments with the real functions are in tests/stack/payments-policies.stack.mjs.
+  if (state.content && handleContentPublic({ content: state.content, path, query: url.searchParams, body, send, response })) return;
   if (state.sales && handleSalesPublic({ sales: state.sales, shop: state.shop, path, send, response })) return;
+  if (/^\/rest\/v1\/rpc\/(content_public|content_schedule|media_public|media_object|external_sale|site_public)$/.test(path)) return send(response, 404, { code: 'PGRST202', message: 'Could not find the function (TEST ONLY)' });
   if (/^\/rest\/v1\/rpc\/(policy_page|policy_index|card_option)$/.test(path)) return send(response, 404, { code: 'PGRST202', message: 'Could not find the function (TEST ONLY)' });
 
   // Storefront language publication for everyone (public.storefront_locale_publication(); PostgREST answers GET for a
@@ -474,6 +481,10 @@ createServer(async (request, response) => {
   // TEST ONLY rows (synthetic slugs/prices) are set through /__control.
   const downloadConsent = state.consent;
   if (handlePublic({ shop: state.shop, path, request, url, body, raw, send, response, legacyProducts: state.products, downloadConsent })) return;
+  if (path === '/rest/v1/products' && request.method === 'GET' && url.searchParams.get('slug')?.startsWith('eq.') && bearerIsOperator(request) && url.searchParams.get('select') === 'title,description') {
+    const found = state.shop.shopProducts.find((p) => `eq.${p.slug}` === url.searchParams.get('slug'));
+    return send(response, 200, (request.headers.accept ?? '').includes('vnd.pgrst.object') ? found ?? null : found ? [found] : []);
+  }
   if (path === '/rest/v1/products' && request.method === 'GET' && !bearerIsOperator(request)) {
     return send(response, 200, [...state.products, ...state.shop.shopProducts.filter((p) => p.status === 'published').map(({ asset, verified, ...p }) => p)]);
   }
@@ -575,6 +586,7 @@ createServer(async (request, response) => {
       if (path.startsWith('/rest/v1/rpc/')) state.rpc.push({ name: path.slice('/rest/v1/rpc/'.length), args: JSON.parse(body || '{}') });
       return;
     }
+    if (state.content && handleContentStudio({ content: state.content, session, operator, path, body, send, response, audit })) return;
     if (state.sales && handleSalesSession({ sales: state.sales, shop: state.shop, session, operator, path, body, send, response, audit })) return;
     if (path === '/rest/v1/rpc/is_admin') return send(response, 200, operator);
     if (handleSession({ shop: state.shop, path, request, url, body, send, response, session, operator, downloadConsent: state.consent,

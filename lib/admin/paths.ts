@@ -8,11 +8,15 @@ export const studioBase = '/studio';
 export const studioMfaPath = `${studioBase}/mfa`;
 export const studioSections = [
   { key: '', name: '요약' },
+  { key: 'home', name: '홈페이지' },
+  { key: 'projects', name: '프로젝트' },
   { key: 'orders', name: '주문·입금' },
   { key: 'payments', name: '결제' },
   { key: 'refunds', name: '환불' },
   { key: 'sales', name: '매출' },
   { key: 'products', name: '상품' },
+  { key: 'texts', name: '상품 문구' },
+  { key: 'media', name: '미디어' },
   { key: 'links', name: '판매 링크' },
   { key: 'downloads', name: '다운로드' },
   { key: 'analytics', name: '방문 분석' },
@@ -21,6 +25,12 @@ export const studioSections = [
 export type StudioSection = (typeof studioSections)[number]['key'];
 
 export const studioPath = (section: StudioSection = '') => (section ? `${studioBase}/${section}` : studioBase);
+
+/** Texts managed in Studio (lib/content). A project key is its address; a product text is named by kind and key. */
+const contentKey = /^[a-z0-9][a-z0-9_-]{0,79}$/;
+export const studioProjectPath = (key: string) => `${studioPath('projects')}/${key}`;
+export const studioTextPath = (kind: 'series' | 'edition' | 'colour' | 'product', key: string) => `${studioPath('texts')}/${kind}/${key}`;
+export const studioPreviewPath = `${studioBase}/preview`;
 
 /** One order in Studio (Telegram notification button, order list links). The id must be a UUID. */
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -64,6 +74,8 @@ const unusedSettings: Record<SalesMode, readonly string[]> = { commerce: [], ext
 const unusedSections: Record<SalesMode, readonly string[]> = { commerce: ['links'], external: ['payments', 'sales'] };
 /** Sections about orders made on this site. With outside sales they form their own group, shown while such orders exist. */
 const earlierSections: readonly string[] = ['orders', 'refunds', 'downloads'];
+/** Texts and pictures of the site; the local review copy (/demo/studio) has none. */
+const contentSections: readonly string[] = ['home', 'projects', 'texts', 'media'];
 /** Settings that only orders made on this site need. */
 const shopSettings: readonly string[] = ['payment-accounts', 'payments', 'notices', 'holidays', 'privacy'];
 /** Studio pages of the preserved own shop: 404 while the switch shop_studio is off (requireAdmin, after it knows the operator). */
@@ -79,12 +91,13 @@ export const settingsNavFor = (base: string, mode: SalesMode = 'commerce', shop 
  * `base` is /studio, or /demo/studio for the local synthetic review copy (same items, never authorized by it).
  */
 export const studioNavFor = (base: string, mode: SalesMode = 'commerce', shop = true) => [
-  ...studioSections.filter(({ key }) => !unusedSections[mode].includes(key) && (shop || !earlierSections.includes(key))).map(({ key, name }) => {
+  ...studioSections.filter(({ key }) => !unusedSections[mode].includes(key) && (base === studioBase || !contentSections.includes(key)) && (shop || !earlierSections.includes(key))).map(({ key, name }) => {
     const href = key ? `${base}/${key}` : base;
     return { href, name: mode === 'external' && !key ? '대시보드' : name, earlier: mode === 'external' && earlierSections.includes(key), current: (path: string) => path === href || (!!key && path.startsWith(`${href}/`)) };
   }),
-  ...(mode === 'external' ? [{ href: `${base}/settings/policies`, name: '정책', earlier: false, current: (path: string) => path.startsWith(`${base}/settings/policies`) }] : []),
-  { href: `${base}/settings/${mode === 'external' ? 'site' : 'security'}`, name: '설정', earlier: false, current: (path: string) => path === `${base}/settings` || (path.startsWith(`${base}/settings/`) && !(mode === 'external' && path.startsWith(`${base}/settings/policies`))) },
+  ...(mode === 'external' ? [{ href: `${base}/settings/policies`, name: '정책', earlier: false, current: (path: string) => path.startsWith(`${base}/settings/policies`) },
+    { href: `${base}/settings/seller`, name: '사업자 정보', earlier: false, current: (path: string) => path.startsWith(`${base}/settings/seller`) }] : []),
+  { href: `${base}/settings/${mode === 'external' ? 'site' : 'security'}`, name: '설정', earlier: false, current: (path: string) => path === `${base}/settings` || (path.startsWith(`${base}/settings/`) && !(mode === 'external' && /\/settings\/(policies|seller)/.test(path))) },
 ];
 export const studioNav = studioNavFor(studioBase);
 
@@ -96,6 +109,9 @@ export function safeStudioPath(value: unknown): string {
     || value === studioPoliciesPath || value === studioSitePath || value === studioPaymentsSettingsPath) return value;
   // One policy version (lower-case UUID only), so a new login returns to the text being written.
   if (/^\/studio\/settings\/policies\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value)) return value;
+  const text = /^\/studio\/(?:projects|texts\/(?:series|edition|colour|product))\/([^/]+)$/.exec(value);
+  if (text && contentKey.test(text[1])) return value;
+  if (value === studioPreviewPath) return value;
   if (value === `${studioPath('products')}/new` || value === `${studioPath('products')}/bulk` || value === `${studioPath('products')}/series`) return value;
   // One product's edit route (a slug, never one of the fixed pages above), so a reload or a new login reopens its drawer.
   if (/^\/studio\/products\/[a-z0-9-]{1,63}$/.test(value) && !['new', 'bulk', 'series'].includes(value.slice('/studio/products/'.length))) return value;

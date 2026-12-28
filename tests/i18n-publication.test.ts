@@ -121,13 +121,14 @@ test('publication: the proxy hands its fresh answer to the render; a client copy
 
 test('publication: reads are cached for pages (tag invalidated by Studio) and fresh in the proxy; never with a user session', () => {
   const source = read('lib/i18n/publication.ts');
-  assert.match(source, /publicationTag = 'storefront-locales'/);
-  assert.match(source, /mode === 'fresh' \? \{ cache: 'no-store' as const \} : \{ next: \{ revalidate: 60, tags: \[publicationTag\] \} \}/);
+  assert.match(source, /publicationTag = tags\.languages/);
+  assert.match(read('lib/cache/tags.ts'), /languages: 'storefront-locales'/);
+  assert.match(source, /mode === 'fresh' \? \{ cache: 'no-store' as const \} : \{ next: \{ revalidate: 300, tags: \[publicationTag, tags\.all\] \} \}/);
   assert.match(source, /method: 'GET'/);
   assert.doesNotMatch(source, /Authorization|cookies\(/);
   assert.match(read('proxy.ts'), /publicationSource\('fresh'\)/);
   const actions = read('app/[locale]/studio/actions.ts');
-  assert.match(actions, /updateTag\(publicationTag\)/);
+  assert.match(actions, /refreshPublic\('languages'\)/);
   assert.match(actions, /export async function setLanguagePublication[\s\S]*?await requireAdmin\(/);
 });
 

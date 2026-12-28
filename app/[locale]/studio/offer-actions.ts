@@ -3,7 +3,7 @@
 import { redirect } from 'next/navigation';
 import { studioBase, studioPath, studioSitePath } from '@/lib/admin/paths';
 import { defaultVariant, editionUrls, offerGroups, parseOffer, probeOffer, variantField, type OffersData } from '@/lib/admin/offers';
-import { requireAdmin } from '@/lib/auth/session';
+import { adminForAction, requireAdmin } from '@/lib/auth/session';
 import { refreshPublic } from '@/lib/cache/refresh';
 import { errorCode, errorMessage } from '@/lib/commerce/errors';
 import { isUuid } from '@/lib/commerce/labels';
@@ -65,6 +65,31 @@ export async function saveEdition(key: string, _previous: OfferSaveState, form: 
   }
   refresh();
   return { status: 'saved', count: ids.length };
+}
+
+/** Sale state and price of many links at once. Each keeps its address, so nothing has to be checked again. It says how many were done if it has to stop. */
+export async function bulkOffers(rows: { id: string; revision: number }[], state: string, price: { mode: string; currency: string; amount: string } | null): Promise<{ ok: boolean; count: number; message: string }> {
+  const gate = await adminForAction();
+  if (!gate.ok) return { ok: false, count: 0, message: errorMessage(gate.code) ?? '다시 로그인해 주세요.' };
+  const no = (message: string, count = 0) => ({ ok: false, count, message }), { data, error } = await gate.supabase.rpc('studio_external_offers');
+  if (error || !Array.isArray(rows) || !rows.length || rows.length > 200) return no('판매 링크를 불러오지 못했습니다. 아무것도 바뀌지 않았습니다.');
+  const all = (data as OffersData).offers, found = rows.map((row) => all.find((item) => item.id === row.id && item.revision === row.revision));
+  if (found.some((row) => !row)) return no('그 사이 바뀐 판매 링크가 있습니다. 화면을 새로 고친 뒤 다시 해 주세요. 아무것도 바뀌지 않았습니다.');
+  const next = found.map((row) => {
+    const form = new Map<string, unknown>([['platform', row!.platform], ['locale', row!.locale], ['url', row!.url], ['external_ref', row!.external_ref ?? ''], ['button_label', row!.button_label ?? ''], ['sort_order', String(row!.sort_order)],
+      ['visible', row!.visible ? 'on' : ''], ['state', state || row!.state], ['price_mode', price?.mode ?? 'at_seller'], ['currency', price?.currency ?? ''], ['price', price?.amount ?? '']]);
+    const parsed = parseOffer(form);
+    return parsed.ok ? { row: row!, values: price ? parsed.values : { ...parsed.values, price_mode: row!.price_mode, price_minor: row!.price_minor, currency: row!.currency } } : null;
+  });
+  if (next.some((item) => !item)) return no('가격이나 판매 상태를 확인해 주세요. 아무것도 바뀌지 않았습니다.');
+  let count = 0;
+  for (const item of next) {
+    const { error: failed } = await gate.supabase.rpc('studio_external_offer_save', { p_slug: item!.row.slug, p_platform: item!.row.platform, p_locale: item!.row.locale, p_revision: item!.row.revision, p_values: item!.values });
+    if (failed) { refresh(); return no(`${count}개까지 바꾼 뒤 멈췄습니다. ${errorMessage(errorCode(failed)) ?? ''}`, count); }
+    count += 1;
+  }
+  refresh();
+  return { ok: true, count, message: `${count}개를 바꿨습니다.` };
 }
 
 const back = (slug: string, query: string): never => redirect(`${studioPath('links')}?${validSlug(slug) ? `edit=${slug}&` : ''}${query}`);

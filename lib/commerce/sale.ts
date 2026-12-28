@@ -8,6 +8,8 @@ import { cardOffer, offersFor, offerView, publicOffers, type Offer, type OfferVi
 import { registeredFor } from '@/lib/commerce/registered-offers';
 import { saleItems, type SaleItem, type SaleRow } from '@/lib/commerce/readiness';
 import { staticCatalogue } from '@/lib/commerce/static-catalogue';
+import { mark, str } from '@/lib/content/content';
+import { hiddenProducts, productTexts } from '@/lib/content/server';
 import { currentLocale } from '@/lib/i18n/server';
 import { salesMode, switchedOn } from '@/lib/site/switches';
 import type { CheckoutAccount } from '@/lib/commerce/types';
@@ -43,7 +45,7 @@ export const saleState = cache(async (): Promise<SaleState> => {
     console.error(`Sale readiness query failed: ${error.message}`);
     return empty(false);
   }
-  const items = saleItems((data ?? []) as SaleRow[]);
+  const items = await withTexts(saleItems((data ?? []) as SaleRow[]));
   // Before migration 24 the checked listings answer; when the read fails nothing is offered: “판매 준비 중”, never an unchecked address.
   const missing = offers?.error && beforeMigration(offers.error);
   if (offers?.error && !missing) console.error(`Outside offers query failed: ${offers.error.code ?? 'unknown'}`);
@@ -51,6 +53,18 @@ export const saleState = cache(async (): Promise<SaleState> => {
   const prices = new Map([...items].filter(([, item]) => item.orderable).map(([slug, item]) => [slug, item.price as number]));
   return { known: true, items, prices, outside: new Map() };
 });
+
+/** The products as Studio describes them: titles, introductions and order changed there, and without what is hidden there. */
+async function withTexts(items: Map<string, SaleItem>): Promise<Map<string, SaleItem>> {
+  const [hidden, texts] = await Promise.all([hiddenProducts(), productTexts(await currentLocale())]);
+  return new Map([...items].filter(([slug]) => !hidden.has(slug)).map(([slug, item]) => {
+    const own = texts.get(slug);
+    return [slug, own ? { ...item, title: str(own.title) || item.title, description: str(own.summary) || item.description, sortOrder: typeof own.sort === 'number' ? own.sort : item.sortOrder } : item];
+  }));
+}
+
+/** The published state of prices, addresses and products, for Studio's check after a change. */
+export const offersMark = cache(async () => `offers-${mark([...(await saleState()).outside].map(([slug, { view }]) => [slug, view]).sort(([a], [b]) => String(a).localeCompare(String(b))))}`);
 
 /** Active payment accounts for the order form: id and bank name only (public.checkout_payment_accounts). */
 export const checkoutAccounts = cache(async (): Promise<CheckoutAccount[] | null> => {
@@ -70,7 +84,8 @@ export const freeWorkbookUrl = () => (switchedOn('free_downloads') ? freeWorkboo
 async function external(items: Map<string, SaleItem>, stored: ReadonlyMap<string, Offer[]> | null): Promise<SaleState> {
   const locale = await currentLocale();
   const offers = switchedOn('external_links') ? registeredFor(stored, items) : new Map<string, Offer[]>();
-  const outside = new Map([...new Set([...items.keys(), ...offers.keys()])].map((slug) => {
+  const hidden = await hiddenProducts();
+  const outside = new Map([...new Set([...items.keys(), ...offers.keys()])].filter((slug) => !hidden.has(slug)).map((slug) => {
     const view = offerView(offersFor(offers.get(slug), locale));
     return [slug, { view, text: cardOffer([view], locale) }] as const;
   }));

@@ -1,5 +1,10 @@
 import type { Metadata } from 'next';
 import { perRequest } from '@/lib/cache/render';
+import { ContentMark } from '@/components/content-mark';
+import { ProductExtras } from '@/components/product-extras';
+import { list, str } from '@/lib/content/content';
+import { freeKeys } from '@/lib/content/defaults';
+import { ownText } from '@/lib/content/server';
 import { LanguageFacts, Prose } from '@/components/catalog-bits';
 import { PolicyLinks } from '@/components/policy-links';
 import { FreePdfLink } from '@/components/free-pdf-link';
@@ -62,7 +67,7 @@ export default async function FreeWorkbook() {
   if (!isDefaultLocale(locale)) return <LocalizedFree locale={locale} url={url} />;
   const c = catalogMessages.ko;
   const download = fill(c.free.download, { size });
-  const guide = koreanFreeGuide;
+  const guide = koreanFreeGuide, own = await ownText('product', freeKeys.bimoji, locale);
   return <div className={s.koProse}>
     <StructuredData page={{ kind: 'free' }} nodes={({ canonical, language }) => {
       const item = workbook({
@@ -79,8 +84,8 @@ export default async function FreeWorkbook() {
       ];
     }} />
     <StoreTabs locale="ko" now="free" />
-    <Intro label="무료 워크북" title={freeWorkbook.title}>
-      {freeWorkbook.label}. <Ko text={url ? '로그인 없이 무료로 받을 수 있습니다.' : '로그인 없이 무료로 받을 수 있도록 배포를 준비하고 있습니다.'} />
+    <Intro label="무료 워크북" title={str(own.title) || freeWorkbook.title}>
+      {str(own.subtitle) || freeWorkbook.label}. <Ko text={url ? '로그인 없이 무료로 받을 수 있습니다.' : '로그인 없이 무료로 받을 수 있도록 배포를 준비하고 있습니다.'} />
     </Intro>
     <div className={s.split}><div className={s.visual}><CoverImage src={freeWorkbook.cover} alt={freeWorkbook.coverAlt} sizes="(max-width: 650px) 76vw, 330px" priority /></div>
       <div className={s.stack}>
@@ -106,8 +111,9 @@ export default async function FreeWorkbook() {
       <PreviewGallery items={freePreviews} label="무료 워크북 미리 보기" koText labels={c.gallery} />
     </section>
     <section className={s.section} aria-labelledby="free-usage"><div className={s.sectionHead}><h2 id="free-usage">이렇게 사용하세요</h2></div>
-      <ol className={s.usage}>{freeUsage.map((line) => <li key={line}><Ko text={line} /></li>)}</ol>
+      <ol className={s.usage}>{(list(own.usage).length ? list(own.usage) : freeUsage).map((line) => <li key={line}><Ko text={line} /></li>)}</ol>
     </section>
+    <ProductExtras own={own} locale={locale} shown={['usage']} /><ContentMark kinds={['product']} />
     {url && <FreeGuideSections locale="ko" guide={guide} pages={freeWorkbook.pages} size={size} />}
     <section className={s.ctaBand} aria-labelledby="free-cta"><div><h2 id="free-cta">오늘 한 장부터 시작해 보세요</h2>
       <p><Ko text={url ? `A4 PDF ${freeWorkbook.pages}쪽 · ${size} · 로그인 없이 무료` : '배포 준비 중입니다. 준비가 끝나면 여기에서 바로 받을 수 있습니다.'} /></p></div>
@@ -116,15 +122,15 @@ export default async function FreeWorkbook() {
   </div>;
 }
 
-function LocalizedFree({ locale, url }: { locale: OtherLocale; url: string | null }) {
+async function LocalizedFree({ locale, url }: { locale: OtherLocale; url: string | null }) {
   const copy = bimojiCopy[locale];
   const c = catalogMessages[locale];
-  const edition = editions['bimoji-ko'];
+  const edition = editions['bimoji-ko'], own = await ownText('product', freeKeys.bimoji, locale);
   const download = fill(c.free.download, { size });
   return <Prose locale={locale}>
     <div data-edition={edition.id} data-edition-status={edition.status} data-product-page="free-workbook">
       <StoreTabs locale={locale} now="free" />
-      <Intro label={c.free.eyebrow} title={copy.free.title}>{copy.free.label}. {url ? c.free.ready : c.free.preparing}</Intro>
+      <Intro label={c.free.eyebrow} title={str(own.title) || copy.free.title}>{str(own.subtitle) || copy.free.label}. {url ? c.free.ready : c.free.preparing}</Intro>
       <div className={s.split}><div className={s.visual}><CoverImage src={freeWorkbook.cover} alt={copy.free.coverAlt} sizes="(max-width: 650px) 76vw, 330px" priority /></div>
         <div className={s.stack}>
           <section className={s.card}><h2>{c.free.contents}</h2>
@@ -148,8 +154,9 @@ function LocalizedFree({ locale, url }: { locale: OtherLocale; url: string | nul
         <PreviewGallery items={copy.freePreviews} label={c.free.preview} labels={c.gallery} />
       </section>
       <section className={s.section} aria-labelledby="free-usage"><div className={s.sectionHead}><h2 id="free-usage">{c.common.usage}</h2></div>
-        <ol className={s.usage}>{copy.freeUsage.map((line) => <li key={line}>{line}</li>)}</ol>
+        <ol className={s.usage}>{(list(own.usage).length ? list(own.usage) : copy.freeUsage).map((line) => <li key={line}>{line}</li>)}</ol>
       </section>
+      <ProductExtras own={own} locale={locale} shown={['usage']} /><ContentMark kinds={['product']} />
       <section className={s.ctaBand} aria-labelledby="free-cta"><div><h2 id="free-cta">{c.free.ctaTitle}</h2>
         <p>{url ? fill(c.free.ctaReady, { pages: freeWorkbook.pages, size }) : c.free.ctaPreparing}</p></div>
         {url && <DownloadButton url={url} placement="bottom" label={download} />}

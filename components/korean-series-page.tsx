@@ -4,6 +4,11 @@ import { Suspense } from 'react';
 import { koreanOrderFallback, LanguageFacts, Prose } from '@/components/catalog-bits';
 import { ExternalPurchase } from '@/components/external-purchase';
 import { salesMode } from '@/lib/site/switches';
+import { ContentMark } from '@/components/content-mark';
+import { ProductExtras, Subtitle } from '@/components/product-extras';
+import { list, str } from '@/lib/content/content';
+import { freeKeys } from '@/lib/content/defaults';
+import { ownText } from '@/lib/content/server';
 import { PolicyLinks } from '@/components/policy-links';
 import { FreePdfLink } from '@/components/free-pdf-link';
 import { FreeUseNote } from '@/components/free-use-note';
@@ -36,9 +41,10 @@ import s from '@/app/site.module.css';
  */
 export type FreeDownload = { url: string; size: string; pages: Preview[]; inline: readonly number[] };
 
-export function KoreanSeriesPage({ locale, entry, download, guide }: { locale: Locale; entry: KoreanSeriesEntry; download?: FreeDownload; guide?: FreeGuide | null }) {
+export async function KoreanSeriesPage({ locale, entry, download, guide }: { locale: Locale; entry: KoreanSeriesEntry; download?: FreeDownload; guide?: FreeGuide | null }) {
   const c = catalogMessages[locale];
-  const text = koreanSeriesText(locale, entry);
+  const own = await ownText('product', entry.slug ?? freeKeys.korean, locale), built = koreanSeriesText(locale, entry);
+  const text = { ...built, title: str(own.title) || built.title, description: str(own.summary) || built.description };
   const edition = editions['korean-handwriting-en'];
   const free = entry.issue === null;
   const place = entry.issue ? (locale === 'ko' ? entry.issue.place : showcase[locale].place[entry.issue.place]) : null;
@@ -46,7 +52,7 @@ export function KoreanSeriesPage({ locale, entry, download, guide }: { locale: L
     <div data-edition={edition.id} data-edition-status={edition.status} data-product-page={entry.slug ?? 'korean-handwriting-free'}>
       {free && <StoreTabs locale={locale} now="free" />}
       <Intro label={free ? c.koreanSeries.freeEyebrow : c.koreanSeries.eyebrow} title={text.title} titleLang={locale === text.titleLang ? undefined : text.titleLang}>
-        {text.month ? `${text.month} · ${place}` : download ? c.koreanSeries.availableIntro : c.koreanSeries.status}
+        <Subtitle own={own} />{text.month ? `${text.month} · ${place}` : download ? c.koreanSeries.availableIntro : c.koreanSeries.status}
       </Intro>
       {locale === 'ja' && <p className={`${s.note} ${s.languageNote}`} data-planned-note>{c.koreanSeries.plannedNote}</p>}
       <div className={s.split}>
@@ -55,7 +61,7 @@ export function KoreanSeriesPage({ locale, entry, download, guide }: { locale: L
           <section className={s.card} aria-labelledby="korean-contents"><h2 id="korean-contents">{c.koreanSeries.contents}</h2>
             <p>{text.description}</p>
             <div className={s.facts}>
-              <p>{fill(c.koreanSeries.facts, { pages: entry.pages })}</p>
+              <p>{fill(c.koreanSeries.facts, { pages: typeof own.pages === 'number' ? own.pages : entry.pages })}</p>
               <p>{fill(c.koreanSeries.lessons, { days: entry.days })}</p>
             </div>
           </section>
@@ -80,7 +86,7 @@ export function KoreanSeriesPage({ locale, entry, download, guide }: { locale: L
             whole={{ inline: download.inline, browse: fill(c.koreanSeries.browseAll, { pages: entry.pages }) }} />
         </section>
         <section className={s.section} aria-labelledby="korean-usage"><div className={s.sectionHead}><h2 id="korean-usage">{c.koreanSeries.usageTitle}</h2></div>
-          <ol className={s.usage}>{c.koreanSeries.usage.map((line) => <li key={line}>{line}</li>)}</ol>
+          <ol className={s.usage}>{(list(own.usage).length ? list(own.usage) : c.koreanSeries.usage).map((line) => <li key={line}>{line}</li>)}</ol>
           <p className={s.meta}>{c.koreanSeries.licence}</p>
         </section>
       </> : <section className={s.section} aria-labelledby="korean-preview"><div className={s.sectionHead}><h2 id="korean-preview">{c.koreanSeries.preview}</h2></div>
@@ -105,6 +111,7 @@ export function KoreanSeriesPage({ locale, entry, download, guide }: { locale: L
         <p>{fill(c.koreanSeries.ctaText, { pages: entry.pages, size: download.size })}</p></div>
         <FreePdfLink url={download.url} placement="bottom">{fill(c.koreanSeries.download, { size: download.size })}</FreePdfLink>
       </section>}
+      <ProductExtras own={own} locale={locale} shown={download ? ['usage', 'pages'] : ['pages']} /><ContentMark kinds={['product']} offers />
     </div>
   </Prose>;
 }

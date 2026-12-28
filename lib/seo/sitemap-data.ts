@@ -5,6 +5,7 @@ import { loadLocaleAvailability } from '@/lib/i18n/availability';
 import type { Locale } from '@/lib/i18n/config';
 import { publicationSource } from '@/lib/i18n/publication';
 import { publishedCatalog } from '@/lib/seo/catalog';
+import { publishedContent } from '@/lib/seo/content';
 import { indexingMode, indexingOn } from '@/lib/seo/indexing';
 import { candidatePages, sitemapUrls, type SitemapUrl } from '@/lib/seo/policy';
 
@@ -20,14 +21,14 @@ export async function sitemapState(): Promise<SitemapState> {
   const mode = indexingMode();
   if (!indexingOn(mode)) return { status: 'off' };
   const availability = await loadLocaleAvailability(publicationSource('cached'));
-  let catalog;
+  let catalog, content;
   try {
-    catalog = await publishedCatalog();
+    [catalog, content] = await Promise.all([publishedCatalog(), publishedContent()]);
   } catch (error) {
     console.error('sitemap: catalog read failed', error instanceof Error ? error.message : error);
     return { status: 'unavailable' };
   }
-  const pages = candidatePages(catalog, { issueSlugs: issues.map((issue) => issue.slug), koreanFreePublic: koreanFreeAccess().state === 'public' });
+  const pages = candidatePages(catalog, { issueSlugs: issues.map((issue) => issue.slug), koreanFreePublic: koreanFreeAccess().state === 'public', ...content });
   const context = { mode, publicLocales: availability.public };
   const byLocale = new Map<Locale, SitemapUrl[]>();
   for (const locale of availability.public) {

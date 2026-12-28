@@ -8,7 +8,8 @@ import { messages } from '@/lib/i18n/messages';
 import { journalVisible } from '@/lib/journal';
 import { policyPath, policySlugs } from '@/lib/policies';
 import { policyLinks } from '@/lib/policies/server';
-import { github } from '@/lib/portfolio/copy';
+import { ContentMark } from '@/components/content-mark';
+import { siteCopy } from '@/lib/content/server';
 import { switchesFrom } from '@/lib/site/switches';
 import s from '@/app/site.module.css';
 
@@ -18,13 +19,13 @@ export async function SiteFooter({ locale }: { locale: Locale }) {
   const on = switchesFrom();
   const to = (href: string) => localePath(locale, href);
   // A policy is linked once it can be read in this language (lib/policies/server.ts); until then it is named as not ready.
-  const shown = await policyLinks(locale);
+  const [shown, site] = await Promise.all([policyLinks(locale), siteCopy(locale)]);
   const policyLabels = { terms: t.terms, privacy: t.privacy, refund: t.refund, license: t.license };
   return <footer className={s.footer}>
     <div className={s.footerTop}>
       <div>
         <Link className={s.brand} href={to('/')}>coconenne<span className={s.brandDot}>.</span></Link>
-        <p>{t.line}</p>
+        <p>{site.footerLine}</p>
         {/* The availability line describes the Korean storefront's products; other languages leave it out. */}
         {locale === defaultLocale && <FooterStatus />}
         <FooterAuth locale={locale} />
@@ -41,14 +42,15 @@ export async function SiteFooter({ locale }: { locale: Locale }) {
       <div><h2>{t.info}</h2><ul>
         {policySlugs.map((slug) => <li key={slug}>{shown[slug] ? <Link href={to(policyPath(slug))}>{policyLabels[slug]}</Link>
           : <>{policyLabels[slug]} <span>({t.pending})</span></>}</li>)}
-        <li><a href="#seller">{t.contact}</a></li>
+        <li><a href={site.contactUrl.startsWith('/') ? to(site.contactUrl) : site.contactUrl || '#seller'}>{t.contact}</a></li>
         {/* The one way in for people who bought here before the site moved to outside sales. */}
         {!on.visitor_login && on.library && on.member_login && <li><Link href={to('/library')} data-earlier-orders>{t.earlier}</Link></li>}
       </ul></div>
-      <div><h2>{t.elsewhere}</h2><ul><li><a href={github} target="_blank" rel="noopener">GitHub</a></li></ul></div>
+      {site.social.length > 0 && <div><h2>{t.elsewhere}</h2><ul>{site.social.map((item) => <li key={item.url}><a href={item.url} target="_blank" rel="noopener">{item.name}</a></li>)}</ul></div>}
     </div>
     {/* Seller and support details saved in Studio (migrations 9 and 18); absent when unavailable. English pages use English
         labels and the English values that are saved; Japanese keeps the Korean block until it has a reviewed translation. */}
+    <ContentMark kinds={['site']} />
     <div id="seller" className={s.sellerBox} lang={locale === 'en' ? 'en' : 'ko'}><SellerFooter locale={locale} /></div>
   </footer>;
 }

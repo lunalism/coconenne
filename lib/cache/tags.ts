@@ -15,6 +15,7 @@ export const tags = {
 } as const;
 /** Texts and pictures managed in Studio, one name per kind (home, projects, products, ...). */
 export const contentTag = (kind: string) => `content-${kind}`;
-export const contentItemTag = (kind: string, key: string) => `content-${kind}-${key}`;
+/** The host's copies of pictures and videos (app/api/media). */
+export const mediaTag = 'content-media';
 /** Longest age of an answer, in seconds. Studio changes do not wait for it. */
 export const ages = { site: 600, list: 300, detail: 60 } as const;

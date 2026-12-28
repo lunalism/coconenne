@@ -25,13 +25,18 @@ export async function publicRead(name: string, options: { args?: Args; tag: stri
     const { data, error } = await supabase.rpc(name, options.args);
     return { data, error };
   }
+  return publicFetch(name, options.args ?? {}, { next: { revalidate: options.age ?? ages.list, tags: [tags.all, ...[options.tag].flat()] } });
+}
+
+/** The same question as a visitor without a session, over GET with the publishable key. Null without a database. */
+export async function publicFetch(name: string, args: Args, how: Pick<RequestInit, 'cache' | 'next'>): Promise<ReadAnswer | null> {
   const settings = supabaseConfig();
   if (!settings) return null;
-  const query = new URLSearchParams(Object.entries(options.args ?? {}).flatMap(([key, value]) => (value === null ? [] : [[key, String(value)]])));
+  const query = new URLSearchParams(Object.entries(args).flatMap(([key, value]) => (value === null ? [] : [[key, String(value)]])));
   const response = await fetch(`${settings.url}/rest/v1/rpc/${name}${query.size ? `?${query}` : ''}`, {
     headers: { apikey: settings.publishableKey, Accept: 'application/json' },
     signal: AbortSignal.timeout(5000),
-    next: { revalidate: options.age ?? ages.list, tags: [tags.all, ...[options.tag].flat()] },
+    ...how,
   });
   const body: unknown = await response.json().catch(() => null);
   if (response.ok) return { data: body, error: null };

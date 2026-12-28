@@ -2,7 +2,7 @@ import 'server-only';
 import { revalidatePath, updateTag } from 'next/cache';
 import { studioBase } from '@/lib/admin/paths';
 import { pageCacheOn } from '@/lib/cache/routes';
-import { contentTag, tags } from '@/lib/cache/tags';
+import { contentTag, mediaTag, tags } from '@/lib/cache/tags';
 
 /**
  * What a change in Studio makes out of date. Each name is on the answers it came from and on every stored page made from them
@@ -16,10 +16,12 @@ const changed = {
   seller: [tags.seller],
   hosting: [tags.hosting, tags.offers],
   languages: [tags.languages],
-  home: [contentTag('home'), tags.schedule],
+  home: [contentTag('home'), tags.schedule, mediaTag],
+  /** Footer, notice and links: on every page. */
+  site: [contentTag('site'), tags.schedule],
   /** Its own page, the list, the home page and the sitemap. */
-  project: [contentTag('project'), tags.schedule],
-  product: [contentTag('product'), tags.schedule],
+  project: [contentTag('project'), tags.schedule, mediaTag],
+  product: [contentTag('product'), tags.schedule, mediaTag],
   series: [contentTag('series'), tags.schedule],
   edition: [contentTag('edition'), tags.schedule],
   colour: [contentTag('colour'), tags.schedule],

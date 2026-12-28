@@ -2,6 +2,9 @@ import type { Metadata } from 'next';
 import Image from 'next/image';
 import Link from 'next/link';
 import { FreeFirst, Prose, Txt } from '@/components/catalog-bits';
+import { ContentMark } from '@/components/content-mark';
+import { str } from '@/lib/content/content';
+import { diaryWordsNow, seriesText } from '@/lib/content/server';
 import { DiaryGuide } from '@/components/diary-guide';
 import { FilterPanel } from '@/components/filter-panel';
 import { Ko } from '@/components/ko-text';
@@ -14,7 +17,6 @@ import { coverUrl, diaryFilterOptions, extraProducts, matchesDiary, parseDiaryFi
 import { groupCatalog } from '@/lib/commerce/diary-series';
 import { saleState } from '@/lib/commerce/sale';
 import { supabaseConfig } from '@/lib/supabase/config';
-import { diaryWordsFor } from '@/lib/i18n/catalog/diary-words';
 import { isDefaultLocale, localePath, type Locale } from '@/lib/i18n/config';
 import { diaryWords as homeDiaryWords } from '@/lib/i18n/home';
 import { fill } from '@/lib/i18n/messages';
@@ -30,7 +32,8 @@ export async function generateMetadata(): Promise<Metadata> {
   const locale = await currentLocale();
   const c = catalogMessages[locale].diaries;
   // Filtered views (?duration=…&colour=…) share this canonical, the unfiltered catalog; only it is in the sitemap.
-  return pageMetadata({ page: { kind: 'diaries' }, title: c.metaTitle, description: c.metaDescription, card: `diaries-${locale}` });
+  const own = await seriesText('coconenne-diary', locale);
+  return pageMetadata({ page: { kind: 'diaries' }, title: str(own.meta_title) || c.metaTitle, description: str(own.meta_description) || c.metaDescription, card: `diaries-${locale}` });
 }
 
 const filterHref = (locale: Locale, filter: DiaryFilter) => {
@@ -50,11 +53,11 @@ const filterHref = (locale: Locale, filter: DiaryFilter) => {
  * one not in use is display:none, so neither is ever a hidden focus target. A selection the list no longer offers stays
  * applied and is named (“지금 없음”), never dropped. The same filter query works in every storefront language.
  */
-function DiaryCatalog({ all, filter, items, base, locale }: {
+async function DiaryCatalog({ all, filter, items, base, locale }: {
   all: Parameters<typeof diaryFilterOptions>[0]; filter: DiaryFilter; items: Parameters<typeof diaryFilterOptions>[0]; base: string | undefined; locale: Locale;
 }) {
   const t = catalogMessages[locale].diaries;
-  const words = diaryWordsFor[locale];
+  const words = await diaryWordsNow(locale);
   const options = diaryFilterOptions(all);
   const count = groupCatalog(items, words).length;
   const href = (next: DiaryFilter) => filterHref(locale, next);
@@ -116,7 +119,7 @@ function DiaryCatalog({ all, filter, items, base, locale }: {
 export default async function Diaries({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const locale = await currentLocale();
   const t = catalogMessages[locale];
-  const sale = await saleState();
+  const [sale, own, words] = await Promise.all([saleState(), seriesText('coconenne-diary', locale), diaryWordsNow(locale)]);
   const all = extraProducts(sale.items, 'diary');
   const filter = parseDiaryFilter(await searchParams);
   const items = all.filter((item) => matchesDiary(item, filter));
@@ -124,14 +127,14 @@ export default async function Diaries({ searchParams }: { searchParams: Promise<
   const korean = isDefaultLocale(locale);
   const alts = korean ? diaryCovers.map((cover) => cover.alt) : homeDiaryWords[locale].coverAlts;
   // SEO Phase 3 (DEC-088): the diary cards this view shows (one per edition card, linked to the colour it opens).
-  const cards = groupCatalog(items, diaryWordsFor[locale]).map((entry) => entry.kind === 'edition'
+  const cards = groupCatalog(items, words).map((entry) => entry.kind === 'edition'
     ? { url: absoluteUrl(localePath(locale, productPath(entry.representative.slug))), name: entry.name }
     : { url: absoluteUrl(localePath(locale, productPath(entry.item.slug))), name: entry.item.title });
   const data = <StructuredData page={{ kind: 'diaries' }} nodes={({ canonical, language }) =>
     [webPage({ type: 'CollectionPage', canonical, name: t.diaries.title, description: t.diaries.metaDescription, language, ...(cards.length ? { mainEntity: `${canonical}#items` } : {}) }),
       ...(cards.length ? [itemList(canonical, cards)] : [])]} />;
   return <Prose locale={locale}>{data}<StoreTabs locale={locale} now="diaries" /><Intro label={t.diaries.eyebrow} title={t.diaries.title}>
-      <Txt locale={locale} text={t.diaries.lede} />
+      <Txt locale={locale} text={str(own.lede) || t.diaries.lede} />
     </Intro>
     {!korean && <p className={`${s.note} ${s.languageNote}`} data-file-language="ko">{t.diaries.fileLanguage}</p>}
     {!sale.known ? <p className={s.note} role="status">{t.diaries.unknown}</p>
@@ -143,8 +146,9 @@ export default async function Diaries({ searchParams }: { searchParams: Promise<
       : <DiaryCatalog all={all} filter={filter} items={items} base={base} locale={locale} />}
     <section className={s.section} aria-labelledby="diary-choose"><div className={s.sectionHead}><h2 id="diary-choose">{t.diaries.howTo}</h2></div>
       <DiaryGuide locale={locale} />
-      <p className={s.meta}><Txt locale={locale} text={t.diaries.seriesNote} /></p>
+      <p className={s.meta}><Txt locale={locale} text={str(own.note) || t.diaries.seriesNote} /></p>
     </section>
+    <ContentMark kinds={['product', 'series', 'colour']} offers />
     {korean ? <section className={s.section}><div className={s.sectionHead}><h2>{t.common.tryFirst}</h2></div>
       <p><span className={s.keep}><Link href="/free-workbook">{freeWorkbook.title}</Link> ·</span> <Ko text={`${freeWorkbook.label} (${freeWorkbook.pages}쪽)`} /></p>
     </section> : <FreeFirst locale={locale} heading="tryFirst" />}

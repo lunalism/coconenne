@@ -146,7 +146,7 @@ export const urlExample = (category: string) => `/products/${category}-000001`;
 export const generatedSlug = /^[a-z][a-z0-9]{1,19}-\d{6,}$/;
 
 /** Diary facts for the product page, only those that are set. */
-export function diaryFacts(diary: DiaryDetails): string[] {
+export function diaryFacts(diary: DiaryDetails, colour: (code: string) => string = colourLabel): string[] {
   const facts: string[] = [];
   if (diary.dated === true) {
     const range = diary.yearFrom === null ? ''
@@ -156,7 +156,7 @@ export function diaryFacts(diary: DiaryDetails): string[] {
   }
   if (diary.dated === false) facts.push('만년형 (날짜를 직접 적어 언제든 시작)');
   if (diary.durationMonths) facts.push(diary.durationMonths % 12 === 0 && diary.durationMonths >= 12 ? `${diary.durationMonths / 12}년(${diary.durationMonths}개월) 분량` : `${diary.durationMonths}개월 분량`);
-  if (diary.colour) facts.push(`색상 ${colourLabel(diary.colour)}`);
+  if (diary.colour) facts.push(`색상 ${colour(diary.colour)}`);
   return facts;
 }
 

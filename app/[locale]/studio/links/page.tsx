@@ -1,4 +1,8 @@
 import { OffersView, type OffersResult } from '@/components/studio-offers';
+import { BulkOffers } from '@/components/studio-bulk-offers';
+import { ContentCheck } from '@/components/content-check';
+import { refreshAll } from '@/app/[locale]/studio/content-actions';
+import { offersMark } from '@/lib/commerce/sale';
 import { StudioShell } from '@/components/studio-shell';
 import { checkOffer, confirmOffer, removeOffer, saveEdition, saveOffer } from '@/app/[locale]/studio/offer-actions';
 import type { OffersData } from '@/lib/admin/offers';
@@ -15,6 +19,8 @@ export default async function StudioLinks({ searchParams }: { searchParams: Prom
   const result: OffersResult = error ? { ok: false, code: error.code ?? 'unknown' } : { ok: true, data: data as OffersData };
   const text = (value: unknown) => (typeof value === 'string' ? value : '');
   return <StudioShell title="판매 링크" path={studioPath('links')} access={access} problem={errorMessage(query.error)} description="유료 상품을 살 수 있는 외부 판매처 주소를 관리합니다. 결제와 파일 전달은 판매처가 맡습니다.">
+    {result.ok && !query.edit && !query.edition && <BulkOffers data={result.data} mark={await offersMark()} />}
+    {result.ok && (query.saved || query.edition) && <ContentCheck mark={await offersMark()} path="/books" refresh={refreshAll} />}
     <OffersView result={result} base={studioBase} edit={text(query.edit)} edition={text(query.edition)} saved={text(query.saved)}
       actions={{ save: saveOffer, edition: saveEdition, check: checkOffer, confirm: confirmOffer, remove: removeOffer }} />
   </StudioShell>;

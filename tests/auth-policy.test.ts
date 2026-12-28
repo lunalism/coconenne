@@ -29,12 +29,15 @@ test('STUDIO paths: one base, and the second-factor step returns only to studio 
   for (const ok of ['/studio', '/studio/orders', '/studio/products', '/studio/downloads', '/studio/audit', '/studio/settings/security']) assert.equal(safeStudioPath(ok), ok);
   assert.equal(studioSecurityPath, '/studio/settings/security');
   // Navigation: operations sections, then 설정, which is current on any settings page and only there.
-  assert.deepEqual(studioNav.map((item) => item.name), ['요약', '주문·입금', '결제', '환불', '매출', '상품', '다운로드', '방문 분석', '감사 기록', '설정']);
+  assert.deepEqual(studioNav.map((item) => item.name), ['요약', '홈페이지', '프로젝트', '주문·입금', '결제', '환불', '매출', '상품', '상품 문구', '미디어', '다운로드', '방문 분석', '감사 기록', '설정']);
   const current = (path: string) => studioNav.filter((item) => item.current(path)).map((item) => item.name);
   assert.deepEqual(current('/studio'), ['요약']);
   assert.deepEqual(current('/studio/settings/security'), ['설정']);
   assert.deepEqual(current('/studio/settings'), ['설정']);
   assert.deepEqual(current('/studio/settingsx'), []);
+  assert.deepEqual(current('/studio/texts/colour/sage'), ['상품 문구']);
+  for (const ok of ['/studio/home', '/studio/projects/on-the-frame', '/studio/texts/colour/dusty_blue', '/studio/media', '/studio/preview']) assert.equal(safeStudioPath(ok), ok);
+  for (const no of ['/studio/projects/../x', '/studio/texts/other/sage', '/studio/projects/A', '/studio/texts/colour/a/b']) assert.equal(safeStudioPath(no), '/studio');
   for (const other of ['/studio/mfa', '/studio/unknown', '/admin', '/admin/orders', '/library', 'https://evil.example/studio',
     '//evil.example/studio', '/studio/orders?x=1', '/studio/../library', '/studio/settings', '/studio/settings/security/x', '', null, 42]) {
     assert.equal(safeStudioPath(other), '/studio', String(other));

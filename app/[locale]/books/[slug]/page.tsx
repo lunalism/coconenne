@@ -4,6 +4,10 @@ import { Suspense } from 'react';
 import { notFound, permanentRedirect } from 'next/navigation';
 import { Ko } from '@/components/ko-text';
 import { KoreanOrder, koreanOrderFallback, LanguageFacts, Prose } from '@/components/catalog-bits';
+import { ContentMark } from '@/components/content-mark';
+import { ProductExtras, Subtitle } from '@/components/product-extras';
+import { list, str } from '@/lib/content/content';
+import { hiddenProducts, ownText } from '@/lib/content/server';
 import { KoreanSeriesPage } from '@/components/korean-series-page';
 import { PreviewGallery } from '@/components/preview-gallery';
 import { ActionLink, CoverImage, ErrorNote, Intro } from '@/components/storefront';
@@ -64,24 +68,25 @@ type Params = { params: Promise<{ slug: string }> };
 /** The Korean Handwriting issue for this slug when its edition is served to this request (else null → 404). */
 async function servedKoreanIssue(slug: string) {
   const entry = findKoreanIssue(slug);
-  return entry && editionServed('korean-handwriting-en', (await currentAvailability()).served) ? entry : null;
+  return entry && !(await hiddenProducts()).has(slug) && editionServed('korean-handwriting-en', (await currentAvailability()).served) ? entry : null;
 }
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { slug } = await params;
   const locale = await currentLocale();
-  const issue = findIssue(slug);
+  const issue = (await hiddenProducts()).has(slug) ? undefined : findIssue(slug), own = await ownText('product', slug, locale);
+  const written = { title: str(own.meta_title) || str(own.title), description: str(own.meta_description) || str(own.summary) };
   if (issue) {
     // Primary (Korean storefront) only while its catalog_sale row is published; a failed read counts as unpublished.
     const page = { kind: 'bimoji-issue' as const, slug, published: (await saleState()).items.has(slug) };
-    if (isDefaultLocale(locale)) return pageMetadata({ page, title: issue.title, card: slug,
-      description: `${issue.shortTitle} · ${issue.theme} · A4 PDF ${issue.pages}쪽, ${issue.days}일 과정. ${issueSummary}` });
-    return pageMetadata({ page, title: bimojiCopy[locale].issueTitle(issue), description: bimojiCopy[locale].summary, card: slug });
+    if (isDefaultLocale(locale)) return pageMetadata({ page, title: written.title || issue.title, card: slug,
+      description: written.description || `${issue.shortTitle} · ${issue.theme} · A4 PDF ${issue.pages}쪽, ${issue.days}일 과정. ${issueSummary}` });
+    return pageMetadata({ page, title: written.title || bimojiCopy[locale].issueTitle(issue), description: written.description || bimojiCopy[locale].summary, card: slug });
   }
   const korean = await servedKoreanIssue(slug);
   if (korean) {
     const text = koreanSeriesText(locale, korean);
-    return pageMetadata({ page: { kind: 'korean-issue', slug }, title: text.title, description: text.description, card: slug });
+    return pageMetadata({ page: { kind: 'korean-issue', slug }, title: written.title || text.title, description: written.description || text.description, card: slug });
   }
   return {};
 }
@@ -100,7 +105,8 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
 export default async function IssuePage({ params, searchParams }: Params & { searchParams: Promise<{ error?: string }> }) {
   const { slug } = await params;
   const locale = await currentLocale();
-  const issue = findIssue(slug);
+  const issue = findIssue(slug), own = await ownText('product', slug, locale);
+  if ((await hiddenProducts()).has(slug)) notFound();
   const { error } = await searchParams;
   if (!issue) {
     const korean = await servedKoreanIssue(slug);
@@ -111,19 +117,19 @@ export default async function IssuePage({ params, searchParams }: Params & { sea
     if (!product) notFound();
     permanentRedirect(localePath(locale, productPath(slug)));
   }
-  if (!isDefaultLocale(locale)) return <>{await bimojiData(issue, slug, locale, bimojiCopy[locale].issueTitle(issue), bimojiCopy[locale].summary)}<LocalizedIssue locale={locale} issue={issue} slug={slug} /></>;
+  if (!isDefaultLocale(locale)) return <>{await bimojiData(issue, slug, locale, str(own.title) || bimojiCopy[locale].issueTitle(issue), str(own.summary) || bimojiCopy[locale].summary)}<LocalizedIssue locale={locale} issue={issue} slug={slug} /></>;
   const previews = issuePreviews(issue);
   const c = catalogMessages.ko;
 
   // Korean wrapping (DEC-081): the storefront content is in .koProse; the order form (Purchase) is left as it is.
-  return <>{await bimojiData(issue, slug, locale, issue.title, `${issue.shortTitle} · ${issue.theme} · A4 PDF ${issue.pages}쪽, ${issue.days}일 과정. ${issueSummary}`)}<div className={s.koProse}><Intro label={`월간 교재 · ${issue.shortTitle}`} title={issue.title}><span lang={issue.themeLang}>{issue.theme}</span></Intro></div>
+  return <>{await bimojiData(issue, slug, locale, str(own.title) || issue.title, str(own.summary) || `${issue.shortTitle} · ${issue.theme} · A4 PDF ${issue.pages}쪽, ${issue.days}일 과정. ${issueSummary}`)}<div className={s.koProse}><Intro label={`월간 교재 · ${issue.shortTitle}`} title={str(own.title) || issue.title}><Subtitle own={own} /><span lang={issue.themeLang}>{issue.theme}</span></Intro></div>
     <div className={s.split}><div className={s.visual}><CoverImage src={issue.cover} alt={issue.coverAlt} sizes="(max-width: 650px) 76vw, 330px" priority /></div>
       <div className={s.stack}>
         <ErrorNote error={errorMessage(error)} />
         <div className={s.koProse}><div className={s.card}><h2>교재 구성</h2>
-          <p>{issueSummary}</p>
+          <p>{str(own.summary) || issueSummary}</p>
           <div className={s.facts}>
-            <p>A4 PDF · {issue.pages}쪽 (연습 {issue.practicePages}쪽)</p>
+            <p>A4 PDF · {typeof own.pages === 'number' ? own.pages : issue.pages}쪽 (연습 {issue.practicePages}쪽)</p>
             <p>{issue.days}일 과정 · 하루 3쪽</p>
             <p>단어 {issue.words}개 · 일상 표현 {issue.expressions}개 · 응용 문장 {issue.sentences}개{issue.grammar ? ' · 오늘의 문법' : ''}</p>
             <p className={s.meta}>표지 제목 <span lang="ja">{printedSeriesTitle} {issue.month}月号</span></p>
@@ -139,8 +145,9 @@ export default async function IssuePage({ params, searchParams }: Params & { sea
       <PreviewGallery items={previews} label={`${issue.shortTitle} 미리 보기`} koText labels={c.gallery} />
     </section>
     <section className={s.section} aria-labelledby="issue-usage"><div className={s.sectionHead}><h2 id="issue-usage">이렇게 사용하세요</h2></div>
-      <ol className={s.usage}>{issueUsage.map((line) => <li key={line}><Ko text={line} /></li>)}</ol>
+      <ol className={s.usage}>{(list(own.usage).length ? list(own.usage) : issueUsage).map((line) => <li key={line}><Ko text={line} /></li>)}</ol>
     </section>
+    <ProductExtras own={own} locale={locale} shown={['usage', 'pages']} /><ContentMark kinds={['product']} offers />
     <section className={s.section}><div className={s.sectionHead}><h2>먼저 무료 워크북으로</h2><ActionLink href="/free-workbook" light>무료 워크북 보기</ActionLink></div>
       <p><span className={s.keep}><Link href="/free-workbook">{freeWorkbook.title}</Link> ·</span> <Ko text={`${freeWorkbook.label} · ${freeWorkbook.pages}쪽`} /></p>
     </section>
@@ -149,19 +156,19 @@ export default async function IssuePage({ params, searchParams }: Params & { sea
 }
 
 /** The same Korean-explained Japanese workbook, described in English or Japanese. No order form: see KoreanOrder. */
-function LocalizedIssue({ locale, issue, slug }: { locale: OtherLocale; issue: Issue; slug: string }) {
-  const copy = bimojiCopy[locale];
+async function LocalizedIssue({ locale, issue, slug }: { locale: OtherLocale; issue: Issue; slug: string }) {
+  const copy = bimojiCopy[locale], own = await ownText('product', slug, locale);
   const c = catalogMessages[locale];
   const theme = copy.theme(issue);
   const short = copy.issueShort(issue);
   const edition = editions['bimoji-ko'];
   return <Prose locale={locale}>
     <div data-edition={edition.id} data-edition-status={edition.status} data-product-page={slug}>
-      <Intro label={fill(c.issue.eyebrow, { short })} title={copy.issueTitle(issue)}><span lang={theme.lang}>{theme.text}</span></Intro>
+      <Intro label={fill(c.issue.eyebrow, { short })} title={str(own.title) || copy.issueTitle(issue)}><Subtitle own={own} /><span lang={theme.lang}>{theme.text}</span></Intro>
       <div className={s.split}><div className={s.visual}><CoverImage src={issue.cover} alt={copy.coverAlt(issue)} sizes="(max-width: 650px) 76vw, 330px" priority /></div>
         <div className={s.stack}>
           <section className={s.card} aria-labelledby="issue-contents"><h2 id="issue-contents">{c.issue.contents}</h2>
-            <p>{copy.summary}</p>
+            <p>{str(own.summary) || copy.summary}</p>
             <div className={s.facts}>
               {copy.facts(issue).map((fact) => <p key={fact}>{fact}</p>)}
               <p className={s.meta}>{c.issue.printedTitle} <span lang="ja">{printedSeriesTitle} {issue.month}月号</span></p>
@@ -176,8 +183,9 @@ function LocalizedIssue({ locale, issue, slug }: { locale: OtherLocale; issue: I
         <PreviewGallery items={copy.previews(issue)} label={fill(c.issue.preview, { short })} labels={c.gallery} />
       </section>
       <section className={s.section} aria-labelledby="issue-usage"><div className={s.sectionHead}><h2 id="issue-usage">{c.common.usage}</h2></div>
-        <ol className={s.usage}>{copy.usage.map((line) => <li key={line}>{line}</li>)}</ol>
+        <ol className={s.usage}>{(list(own.usage).length ? list(own.usage) : copy.usage).map((line) => <li key={line}>{line}</li>)}</ol>
       </section>
+      <ProductExtras own={own} locale={locale} shown={['usage']} /><ContentMark kinds={['product']} offers />
       {/* This workbook's own free companion (same audience: Japanese handwriting, Korean explanations). */}
       <section className={s.section}><div className={s.sectionHead}><h2>{c.common.freeFirst}</h2><ActionLink href={localePath(locale, '/free-workbook')} light>{c.common.freeLink}</ActionLink></div>
         <p><Link href={localePath(locale, '/free-workbook')}>{copy.free.title}</Link> · {copy.free.label} · {fill(c.common.pages, { pages: freeWorkbook.pages })}</p>

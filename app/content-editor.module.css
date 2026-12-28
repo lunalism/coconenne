@@ -1,0 +1,42 @@
+/* Studio → 홈페이지, 프로젝트, 상품 문구, 미디어. One column: the same on a phone and on a wide screen. */
+.editor { display: grid; gap: 16px; min-width: 0; }
+.bar { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px; padding: 10px 0; background: var(--color-bg, #faf9f4); border-bottom: 1px solid var(--color-border); }
+.bar p { margin: 0; overflow-wrap: anywhere; }
+.buttons, .toolbar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.toolbar { gap: 12px 24px; align-items: end; }
+.buttons > button:not([class*="mantine"]), .back, .tabs button { min-height: 36px; min-width: 36px; padding: 4px 10px; font: inherit; font-size: 0.88rem; color: inherit; background: none; border: 1px solid var(--color-border); cursor: pointer; }
+.buttons > button:disabled { opacity: .45; cursor: default; }
+.back { justify-self: start; min-height: 28px; border: 0; padding: 2px 0; text-decoration: underline; }
+.tabs { display: flex; gap: 6px; }
+.tabs button[aria-pressed="true"] { background: #e8ede1; font-weight: var(--weight-strong); }
+.fields { display: grid; gap: 16px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.fields > section { display: grid; gap: 18px; }
+.field, .lines, .picker, .upload { display: grid; gap: 6px; min-width: 0; }
+.field input, .field textarea, .field select, .upload input, .when input { font-size: 16px; }
+.label { margin: 0; font-weight: 500; font-size: 0.9rem; }
+.line { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: start; }
+.pair { display: grid; gap: 4px; }
+.order, .chosen, .grid, .list, .changes, .history { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.order li, .chosen li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border: 1px solid var(--color-border); }
+.thumb { display: grid; place-items: center; width: 120px; height: 90px; object-fit: contain; background: var(--color-surface); }
+.grid { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); max-height: 420px; overflow-y: auto; }
+.grid button { width: 100%; padding: 6px; font: inherit; font-size: 0.8rem; background: none; border: 1px solid var(--color-border); cursor: pointer; overflow-wrap: anywhere; }
+.library { display: grid; gap: 12px; padding: 12px; border: 1px solid var(--color-border); }
+.list > li { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 16px; padding: 14px 0; border-top: 1px solid var(--color-border); }
+.file { display: grid; gap: 6px; font-weight: 500; font-size: 0.9rem; }
+.file, .upload, .list > li > * { min-width: 0; }
+.file input { width: 100%; min-width: 0; }
+.upload p, .list p { overflow-wrap: anywhere; }
+.wrong { margin: 0; color: #8f2a1b; }
+.when { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin-top: 12px; }
+.changes li { display: grid; gap: 2px; overflow-wrap: anywhere; }
+.changes del { color: var(--color-muted, #666); }
+.changes ins { text-decoration: none; }
+.history summary { cursor: pointer; padding: 6px 0; }
+.items { width: 100%; list-style: none; margin: 0; padding: 0; }
+.items > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 16px; align-items: center; padding: 12px 0; border-top: 1px solid var(--color-border); }
+.items p { margin: 0; }
+.devices { display: flex; flex-wrap: wrap; gap: 6px; }
+.frame { height: calc(100vh - 220px); min-height: 520px; overflow: auto; border: 1px solid var(--color-border); background: var(--color-surface); }
+.frame iframe { display: block; height: 100%; margin-inline: auto; border: 0; background: #fff; }
+@media (max-width: 650px) { .bar { position: static; } .line { grid-template-columns: minmax(0, 1fr); } .list > li, .items > li { grid-template-columns: minmax(0, 1fr); } }

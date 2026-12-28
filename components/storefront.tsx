@@ -8,7 +8,7 @@ import { DiaryCardCover } from './diary-card-cover';
 import { ProductCover } from './product-cover';
 import { KeepColours, Ko } from '@/components/ko-text';
 import { defaultLocale, localePath, type Locale } from '@/lib/i18n/config';
-import { diaryWordsFor } from '@/lib/i18n/catalog/diary-words';
+import { diaryWordsNow } from '@/lib/content/server';
 import { fill } from '@/lib/i18n/messages';
 import { catalogMessages } from '@/lib/i18n/messages/catalog';
 import { priceIn } from '@/lib/i18n/format';
@@ -56,9 +56,9 @@ export function IssueGrid({ items, locale = defaultLocale, cards }: { items: rea
  * /products/<slug>. Each edition of a known diary series (duration, date format and record period) forms one card
  * (DEC-073) that opens a listed colour of it; its price counts only products that can be ordered now.
  */
-export function ProductGrid({ items, covers, previews = true, locale = defaultLocale }: { items: readonly SaleItem[]; covers: ReadonlyMap<string, string | null>; previews?: boolean; locale?: Locale }) {
+export async function ProductGrid({ items, covers, previews = true, locale = defaultLocale }: { items: readonly SaleItem[]; covers: ReadonlyMap<string, string | null>; previews?: boolean; locale?: Locale }) {
   const korean = locale === defaultLocale;
-  const words = diaryWordsFor[locale];
+  const words = await diaryWordsNow(locale);
   const diary = new Set(items.filter((item) => item.category === 'diary').map((item) => item.slug));
   const cards = catalogCards(items, (amount) => priceIn(locale, amount), (item) => (item.category === 'diary' ? diarySummary(item.diary, words) : ''), { previews }, words);
   // Titles of products outside a known diary series are the database's Korean titles, marked as Korean.
