@@ -148,6 +148,8 @@ body:has([data-portfolio]) .shell { width: 100%; }
 .cardPreview { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; pointer-events: none; }
 .cardCover[data-preview='on'] .cardPreview { opacity: 1; }
 @media (prefers-reduced-motion: no-preference) { .cardPreview { transition: opacity 240ms ease; } }
+/* Small files round their height; the approved shape of a workbook cover stays whatever file a screen gets. */
+.tileArt .issueCover { aspect-ratio: 384 / 543; }
 .coverImage { display: block; width: 100%; height: auto; box-shadow: 0 1px 4px rgb(0 0 0 / 18%); }
 .facts { display: grid; gap: 6px; margin-top: 10px; }
 .facts p { margin: 0; }

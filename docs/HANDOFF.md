@@ -7,7 +7,8 @@ Branch `feature/studio-cms-performance` = `feature/creative-studio-netlify-ready
 - **Migration 25** only adds. It is applied to the test database, not to production. Order for production: 18, 22, 16, 19, 20, 21, 23, 24, 25.
 - **Found on the real host or by the whole suite, fixed:** an order in shop mode stopped because an action asked which page it was on (`lib/commerce/order-sale.ts`; CACHE-ACTION guards the rule); an open page reloaded a planned change before the host had dropped its old copy; typing before Studio had started was shown and not stored; phones downloaded workbook covers at three times the needed width.
 - **Setting:** `COCONENNE_PAGE_CACHE=on` per deploy context. Without it the site works as before, slower.
-- **Not checked:** a physical iPhone; playing a video larger than about 5 MB through `/api/media` on the real host; real monthly usage.
+- **Kept for a day:** with 1 to 10 minutes a visitor to a quiet site waited 2 to 4 s for the renewal. Every read inside a page must use `ages`; the shortest one decides (CACHE-AGE).
+- **Not checked:** a physical iPhone; real monthly usage; more than one operator at once on the real host.
 - **Next:** the owner's review, then production database, policies and the domain, each with its own approval.
 ## 2026-12-28 · Netlify with a real test database and real sign-in (DEC-114 to DEC-116) — not released
 

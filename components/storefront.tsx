@@ -44,7 +44,7 @@ export function IssueGrid({ items, locale = defaultLocale, cards }: { items: rea
   const list: readonly IssueCard[] = cards ?? items.map((issue) => ({ slug: issue.slug, cover: issue.cover, title: issue.shortTitle, theme: issue.theme, themeLang: issue.themeLang, pages: issue.pages }));
   const t = catalogMessages[locale].common;
   return <div className={s.grid}>{list.map((issue) => <Link key={issue.slug} href={localePath(locale, `/books/${issue.slug}`)} className={s.tile}>
-    <div className={s.tileArt}><CoverImage src={issue.cover} alt="" sizes="(max-width: 650px) 30vw, 220px" /></div>
+    <div className={s.tileArt}><CoverImage className={s.issueCover} src={issue.cover} alt="" sizes="(max-width: 650px) 30vw, 220px" /></div>
     <h3>{issue.title}</h3>
     <p className={s.meta} lang={issue.themeLang}>{issue.theme}</p>
     <p className={s.meta}>{locale === defaultLocale ? <>PDF · {issue.pages}쪽 · </> : <>{fill(t.pdfPages, { pages: issue.pages })} · </>}<IssuePrice slug={issue.slug} locale={locale} /></p>
