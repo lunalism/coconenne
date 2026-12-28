@@ -123,7 +123,7 @@ test('publication: reads are cached for pages (tag invalidated by Studio) and fr
   const source = read('lib/i18n/publication.ts');
   assert.match(source, /publicationTag = tags\.languages/);
   assert.match(read('lib/cache/tags.ts'), /languages: 'storefront-locales'/);
-  assert.match(source, /mode === 'fresh' \? \{ cache: 'no-store' as const \} : \{ next: \{ revalidate: 300, tags: \[publicationTag, tags\.all\] \} \}/);
+  assert.match(source, /mode === 'fresh' \? \{ cache: 'no-store' as const \} : \{ next: \{ revalidate: pageCacheOn\(\) \? ages\.site : 300, tags: \[publicationTag, tags\.all\] \} \}/);
   assert.match(source, /method: 'GET'/);
   assert.doesNotMatch(source, /Authorization|cookies\(/);
   assert.match(read('proxy.ts'), /publicationSource\('fresh'\)/);
