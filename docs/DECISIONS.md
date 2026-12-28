@@ -261,3 +261,9 @@ Refunds for a change of mind are limited, as far as the law allows, once deliver
 
 ## DEC-131 · 2026-12-28 · Implementation; two things prepared and not shown
 The Japanese page 特定商取引法に基づく表記 (`/ja/legal`) opens only for the operator and on a developer's computer. The link to the Korean commission's business page appears by itself once a mail-order report number is saved. Who must display what when Gumroad resells needs a professional's answer.
+
+## DEC-132 · 2026-12-28 · Owner; mail-order report done, no business phone yet
+The mail-order business report is complete and its number is already saved and public; a move keeps it, and the commission's check link appears beside it in three languages. Studio tells the operator when the number is missing. There is no business phone until there is income: pages say “(준비중)”, “(Coming soon)”, “（準備中）”, and support is by email. A private number is never published. Whether the site may open without a phone number is a separate decision before publishing, since the disclosure rules name one.
+
+## DEC-133 · 2026-12-28 · Implementation; credentials of a one-time production backup
+The token is typed by the owner, lives in one process's memory, expires within an hour and is deleted right after the copy; the tool checks that it no longer works. Database logins travel through a pipe, not an argument, an environment variable or a file. A change to the tool repeats the test with made-up credentials.

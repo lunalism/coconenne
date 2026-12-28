@@ -236,7 +236,7 @@ createServer(async (request, response) => {
     if (shop === 'reset') { state.shop = freshShop(); if (!compliance) state.compliance = freshCompliance(); }
     else if (shop && typeof shop === 'object') {
       if (shop.seed) seedShop(state.shop, { pdfSha, pdfBytes: pdf.length, accounts: shop.seed, product: shop.product !== false });
-      for (const key of ['purchaseConsent', 'failCreate', 'loseCreate', 'loseSeries', 'loseStatus', 'sellerFail', 'noticeFail', 'faults', 'putDelayMs', 'losePut', 'losePutUnanswered', 'failPut', 'failVerify', 'refundMetricsPatch']) if (key in shop) state.shop[key] = shop[key];
+      for (const key of ['sellerPending', 'purchaseConsent', 'failCreate', 'loseCreate', 'loseSeries', 'loseStatus', 'sellerFail', 'noticeFail', 'faults', 'putDelayMs', 'losePut', 'losePutUnanswered', 'failPut', 'failVerify', 'refundMetricsPatch']) if (key in shop) state.shop[key] = shop[key];
       // TEST ONLY: preset seller values (synthetic), as if saved in Studio.
       // TEST ONLY: simulate a draft changed elsewhere (its hash no longer matches what the page loaded).
       if (shop.noticeStale) { const d = state.shop.notices.find((x) => x.id === shop.noticeStale); if (d) d.body_sha256 = 'f'.repeat(64); }

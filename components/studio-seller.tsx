@@ -104,6 +104,9 @@ export function SellerSettingsView({ result, action, pending: announced, savePen
     {!saved.support_phone && <div className={s.note} role="note" data-phone-missing>
       <strong>판매 준비 미완료 · 사업용 전화번호가 없습니다</strong>
       <p>인터넷 판매자는 전화번호를 표시해야 합니다. 번호가 정해지면 아래 ‘고객 문의 전화’에 적어 주세요. 저장하기 전까지 고객 화면에는 {announced?.includes('support_phone') ? '“전화 (준비중)”으로 나옵니다' : '전화 항목이 나오지 않습니다'}.</p></div>}
+    {!saved.mail_order_number && <div className={s.note} role="note" data-mail-order-missing>
+      <strong>통신판매업 신고번호가 없습니다</strong>
+      <p>신고증에 적힌 번호를 아래 ‘통신판매업 신고번호’에 그대로 적어 주세요. 저장하면 한국어, 영어, 일본어 화면 하단에 번호와 공정거래위원회 확인 링크가 함께 나옵니다.</p></div>}
     {missing.length > 0
       ? <p className={s.meta} data-missing>아직 입력하지 않은 필수 공개 항목: <span className={s.missingValue}>{names(missing)}</span></p>
       : <p className={s.meta}>필수 공개 항목을 모두 입력했습니다.</p>}

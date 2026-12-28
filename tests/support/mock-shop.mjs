@@ -218,6 +218,8 @@ export function handlePublic(ctx) {
     return true;
   }
   // Seller display fields for everyone (SQL: public.seller_info(), anon + authenticated); internal metadata never included.
+  // After migration 22 the same values come with the empty ones to announce. Only for a test that asks for it; otherwise this is a database before it.
+  if (path === '/rest/v1/rpc/seller_public' && shop.sellerPending && !shop.sellerFail) { send(response, 200, { values: shop.seller.values, pending: shop.sellerPending }); return true; }
   if (path === '/rest/v1/rpc/seller_public') { send(response, 404, { code: 'PGRST202', message: 'Could not find the function (TEST ONLY)' }); return true; }
   if (path === '/rest/v1/rpc/seller_info') {
     if (shop.sellerFail === 'public') { send(response, 404, { code: 'PGRST202', message: 'Could not find the function public.seller_info' }); return true; }

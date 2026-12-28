@@ -1008,3 +1008,8 @@ Synthetic data on one computer unless stated otherwise; production was only open
 - **Restore, then the whole move, then back** on a synthetic backup at production's stage: 23/23, with sign-in of the restored operator, a new authenticator, the policies and today's production build on the changed database. It found that accounts put back with SQL cannot sign in while Auth's token columns are NULL; they have to be ''.
 - **Pages opened beforehand:** `scripts/warm.mjs` found no list while indexing is off; it now follows links (315 pages locally). On the test deploy: median 572 ms for the first visit, 95 ms afterwards, 7.5 s for the very first request.
 - **Not checked:** the backup of production and its restore, a physical iPhone, a native reader, a real domain change, legal sufficiency.
+
+## 2026-12-28 Mail-order number notice and missing phone (DEC-132, DEC-133)
+- Unit and database tests 434/434; Chromium 163 and WebKit 163 pass, 2 skipped in each. SELLER-WEB-02 is new: notice in Studio, the number and the commission's link in three languages, “(준비중)” for a missing phone.
+- Not deployed to the test host yet: a deploy would end the running 24-hour observation of stored pages. The GoTrue/PostgREST stack tests were not repeated; only a Studio notice and tests changed.
+- Not checked: the commission's result page, which asks for a human check.

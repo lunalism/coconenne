@@ -223,6 +223,29 @@ test('SELLER-WEB-01: the phone number is missing until it is saved, then appears
   await plain.context.close();
 });
 
+test('SELLER-WEB-02: the operator is told that the mail-order number is missing; once saved, three languages show it with the official check, and a missing phone says so', async ({ browser, request }) => {
+  await control({ shop: { seed: 'two', sellerPending: ['support_phone', 'support_email', 'support_hours'], seller: { business_name: '합성상점 코코', business_number: '000-00-00000', support_email: 'help@example.test' } } });
+  const { context, page } = await operator(browser);
+  const read = async (path: string) => (await request.get(en + path)).text();
+  await page.goto('/studio/settings/seller');
+  await expect(page.locator('[data-mail-order-missing]')).toContainText('신고증에 적힌 번호');
+  expect(await read('/')).not.toContain('ftc.go.kr');
+  await page.getByLabel('통신판매업 신고번호').fill('2000-합성구-0001');
+  await page.getByRole('button', { name: '변경 내용 확인' }).click();
+  await page.getByRole('button', { name: '공개 정보 저장' }).click();
+  await expect(page.getByRole('status').filter({ hasText: '공개 정보를 저장했습니다' })).toBeVisible();
+  await page.reload();
+  await expect(page.locator('[data-mail-order-missing]')).toHaveCount(0);
+  for (const [path, phone] of [['/', '전화 (준비중)'], ['/en', 'Phone (Coming soon)'], ['/ja', '電話 （準備中）']]) {
+    const html = await read(path);
+    expect(html, path).toContain('2000-합성구-0001');
+    expect(html, path).toContain('https://www.ftc.go.kr/bizCommPop.do?wrkr_no=0000000000');
+    expect(html, path).toContain(phone);
+    expect(html, path).toContain('mailto:help@example.test');
+  }
+  await context.close();
+});
+
 test('DEADLINE-WEB-01: urgent refunds first; a withdrawal before receipt cannot be refused; the delay reason keeps the deadline', async ({ browser }) => {
   const seed = await seeded();
   const { context, page } = await operator(browser);
