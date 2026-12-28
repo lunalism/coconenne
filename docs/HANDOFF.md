@@ -1,4 +1,11 @@
 # Handoff
+## 2026-12-28 · Everything opens at the move; sale controls (DEC-139 to DEC-141) — not released
+
+Same branch `feature/final-production-readiness`. Not merged, nothing in production changed.
+- **Migration 31** adds `private.sale_controls` and replaces three sale functions. Order for production: 18, 22, 16, 19, 20, 21, 23, 24, 25, 26, 27, 28, 29, 30, 31.
+- **Studio → 판매 링크:** pause and resume selling, history. Default: everything on.
+- **At the move:** publish the twelve policies and the Japanese disclosure together, before DNS changes. No buy button is held back.
+- **Next:** the move, with its own approval.
 ## 2026-12-28 · Roles, typefaces and the Japanese disclosure (DEC-134 to DEC-137) — not released
 
 Same branch `feature/final-production-readiness`. Not merged, nothing in production changed.

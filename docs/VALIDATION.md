@@ -1034,3 +1034,15 @@ Synthetic data on one computer unless stated otherwise; production was only open
 - **Buy buttons:** 237 product pages in three languages, 876 links, all to the recorded store pages, new tab, no opener, no referrer.
 - **Not checked:** 24 hours of storage (running), an iPhone, Studio on the new alias with a real Google account, migration 30 on a copy of the real production backup.
 - **After the owner set the Gumroad refund policies (2026-12-28, read as a visitor):** all 11 public product pages show "No refunds allowed" with fine print. 64 options match in name and price. The refund policy text was changed to say what the label means and how an amount paid for a free product is treated (DEC-138): unit tests 439 of 439, 876 buy links correct, the refund page at 320, 390 and 1280 px in three languages without overflow, the home page unchanged.
+
+## 2026-12-28 · Sale controls and the full opening (DEC-139 to DEC-141)
+- **Unit and database:** 451 tests in 50 files, all passed (POLICY-DB-08 first counted 30 migrations; there are 31). Type check and build clean.
+- **Browser, Chromium:** 165 passed, 2 skipped (they need the owner's PDF). **WebKit:** 165 passed, 2 skipped. One part of the WebKit run first failed because its test server sat on port 6679, which browsers block; the whole part passed on another port. WebKit on a Mac is not an iPhone.
+- **CHECKOUT-01 in WebKit, cause found:** leaving a page while its `router.refresh()` is under way takes the visitor back. Reproduced on purpose 8 of 8 times (Chromium 0 of 8). The new check of a page left open does not have it: 0 of 8.
+- **Real Auth, PostgREST and PostgreSQL on this computer:** 18 + 12 + 10. STUDIO-09 pauses one language and all and puts a setting back. STUDIO-10 opens the twelve policies, the Japanese disclosure and the buy buttons in three languages together, with members and orders shut.
+- **Concurrency on PostgreSQL 17:** 53 checks.
+- **Move rehearsal with 15 database files:** 21 of 21; the result equals a new database in 1,222 comparisons.
+- **Pictures against the build before (a4c246f):** 81 screens. 75 identical, among them the home page at nine widths in three languages. The six others are the refund policy, whose text was changed on purpose.
+- **Buy buttons:** 237 product pages, 876 links, no error.
+- **Gumroad, read as a visitor:** 11 products public. Names, prices and versions unchanged. The fine print of the paid Bimoji workbook now names faulty files and statutory rights.
+- **Not checked:** 24 hours of storage (running), migration 31 on the test database, Studio's new controls with a real Google account, an iPhone.

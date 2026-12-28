@@ -23,7 +23,7 @@ export async function availabilityText() {
     return true;
   });
   const others = new Set(counted.map(([slug]) => slug)), items = [...sale.items].filter(([slug]) => !sale.outside.has(slug) || others.has(slug));
-  return availabilityLine(issues.map((issue) => issue.slug), new Map([...items, ...counted.map(([slug, { view }]) => [slug, { ...sale.items.get(slug), slug, orderable: view.state === 'on_sale' }] as const)]), sale.known, !!freeWorkbookUrl(), salesMode() === 'external' ? '' : undefined);
+  return availabilityLine(issues.map((issue) => issue.slug), new Map([...items, ...counted.map(([slug, { view }]) => [slug, { ...sale.items.get(slug), slug, orderable: view.state === 'on_sale' }] as const)]), sale.known, !!(await freeWorkbookUrl()), salesMode() === 'external' ? '' : undefined);
 }
 
 export async function FooterStatus({ className }: { className?: string }) {

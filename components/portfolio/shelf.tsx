@@ -25,7 +25,7 @@ import s from '@/app/portfolio.module.css';
  */
 export async function Shelf({ locale }: { locale: Locale }) {
   const t = (await homeCopy(locale)).t.shelf, { status } = t;
-  const [sale, availability, koreanFree] = await Promise.all([saleState(), currentAvailability(), koreanFreeAvailable()]);
+  const [sale, availability, koreanFree, free] = await Promise.all([saleState(), currentAvailability(), koreanFreeAvailable(), freeWorkbookUrl()]);
   const japanese = locale === 'ja', edition = koreanEditions[japanese ? 'korean-handwriting-ja' : 'korean-handwriting-en'];
   const months = locale === 'ko' ? issuesFromThisMonth() : koreanIssuesFromThisMonth().map(({ month }) => ({ month, cover: edition.entries[month - 1].cover }));
   // The series this page shows.
@@ -39,7 +39,7 @@ export async function Shelf({ locale }: { locale: Locale }) {
   // The current month in front, the next two behind it.
   const [now, next, after] = months, fan = [next, now, after];
   const items = {
-    bimojiFree: { href: localePath(locale, '/free-workbook'), tone: s.warm, state: freeWorkbookUrl() ? status.free : status.freeSoon, art: <Cover src={freeWorkbook.cover} alt={t.bimojiFree.alt} /> },
+    bimojiFree: { href: localePath(locale, '/free-workbook'), tone: s.warm, state: free ? status.free : status.freeSoon, art: <Cover src={freeWorkbook.cover} alt={t.bimojiFree.alt} /> },
     // The Korean page opens the English page, where the download is. The Japanese-explained one is handed out on the store.
     koreanFree: !served ? null : { href: `/${edition.language}${edition.freePath}`, tone: s.cool, state: japanese ? (freeOffer(sale.listings, 'korean-free-ja') ? status.freeOutside : status.freeSoon) : koreanFree ? status.free : status.freeSoon, art: <Cover src={edition.free.cover} alt={t.koreanFree.alt} /> },
     monthly: { href: localePath(locale, '/books'), tone: '', state: locale === 'ko' || outside ? selling(monthly.some((slug) => (outside ? sale.outside.get(slug)?.view.state === 'on_sale' : sale.items.get(slug)?.orderable))) : status.soon,

@@ -52,6 +52,7 @@ const labels: Record<string, string> = {
   external_listing_saved: '판매 상품 페이지 저장',
   external_listing_checked: '판매 상품 페이지 확인',
   external_listing_reset: '판매 상품 페이지를 처음 값으로 되돌림',
+  sale_controls_saved: '전체·언어별 판매 설정 변경',
   site_switch: '사이트 운영 스위치 변경',
   site_settings_saved: '사이트 설정 변경',
   content_started: '콘텐츠 초안 만들기',

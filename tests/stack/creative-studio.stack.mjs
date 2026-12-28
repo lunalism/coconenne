@@ -125,6 +125,34 @@ test('STUDIO-04 a sales link and the host name saved in Studio are on the site a
   await visitor.context().close();
 });
 
+test('STUDIO-09 selling is paused for one language and for all, and an earlier setting comes back, on the site at once', async () => {
+  const { page } = operator.device, visitor = await (await browser.newContext({ baseURL: appUrl })).newPage(), buy = visitor.locator('[data-offer-state] [data-offer=true]');
+  const buttons = async (path) => { await visitor.goto(path); return buy.count(); }, book = '/books/bimoji-monthly-03';
+  const change = async (names) => {
+    await page.goto('/studio/links');
+    for (const name of names) await page.locator(`[data-sale-control="${name}"] input`).click();
+    await page.locator('[data-sale-form]').getByLabel('바뀔 내용을 확인했습니다').check();
+    await page.locator('[data-sale-form]').getByRole('button', { name: '저장' }).click();
+    await page.locator('[data-sale-controls]').getByRole('status').filter({ hasText: '저장했습니다' }).waitFor();
+  };
+  const locks = () => rows(`select name, enabled, changed_at from private.feature_switches order by name`), before = await locks();
+  assert.equal(await buttons(book), 1);
+  await change(['en']);
+  assert.equal(await buttons(book), 1, 'the other language still sells');
+  await change(['all']);
+  assert.equal(await buttons(book), 0);
+  assert.match(await visitor.locator('[data-offer-state="stopped"]').innerText(), /일시 판매 중단/);
+  await page.locator('[data-sale-history] summary').click();
+  await page.locator('[data-sale-row="1"]').getByLabel('이때의 설정을 다시 씁니다').check();
+  await page.locator('[data-sale-row="1"]').getByRole('button', { name: '되돌리기' }).click();
+  await page.locator('[data-sale-controls="3"]').waitFor();
+  assert.equal(await buttons(book), 1);
+  await change(['en']);
+  assert.equal(await count('private.sale_controls'), 4, 'every change is kept');
+  assert.deepEqual(await locks(), before, 'the locks of the own shop did not move');
+  await visitor.context().close();
+});
+
 const nextCode = () => new Promise((resolve) => setTimeout(resolve, 30_000 - (Date.now() % 30_000) + 500)); // Auth accepts a code once
 test('STUDIO-06 a spare authenticator is added from Studio: only after a fresh code, one at a time, and the first one stays', async () => {
   const { page } = operator.device, security = '/studio/settings/security', factors = () => rows(`select f.id, f.status, a.revoked_at from auth.mfa_factors f left join private.studio_factors a on a.factor_id = f.id order by f.created_at`);
@@ -311,6 +339,34 @@ test('STUDIO-08 特定商取引法に基づく表記: written, shown, linked, hi
   await page.goto('/studio/settings/readiness');
   const reasons = await page.locator('section[aria-label="정책과 법정표시를 공개하지 못하는 이유"]').innerText();
   assert.match(reasons, /일본 특정상거래법 표시/); assert.match(reasons, /고객지원 전화|전화/);
+  await visitor.context().close();
+}, { timeout: 120_000 });
+
+test('STUDIO-10 as on the day of the move: twelve policies, the Japanese disclosure and every buy button open together; members, orders and Studio stay shut', async () => {
+  const { page } = operator.device, visitor = await (await browser.newContext({ baseURL: appUrl })).newPage(), html = async (path) => (await visitor.request.get(path)).text();
+  await page.goto('/studio/settings/legal');
+  await page.getByLabel(/볼 수 있게 하기/).check(); await page.getByLabel(/하단에 링크/).check(); await page.getByLabel(/없이 공개하는/).check();
+  await page.getByRole('button', { name: '표시 방법 저장' }).click(); await page.waitForURL(/saved=display/);
+  const buttons = async (lang) => { await visitor.goto(`${lang}/books/bimoji-monthly-03`); return visitor.locator('[data-offer-state] [data-offer=true]').count(); };
+  for (const lang of ['', '/en', '/ja']) {
+    for (const slug of ['terms', 'privacy', 'refund', 'license']) assert.match(await html(`${lang}/${slug}`), /data-policy-status="published"/, `${lang}/${slug}`);
+    assert.equal(await buttons(lang), 1, lang);
+    assert.equal(await visitor.locator('a[href*="/login"], a[href*="/library"], a[href*="/studio"], a[href*="/orders"], a[href*="/checkout"]').count(), 0, lang);
+    assert.equal(await visitor.locator('[data-legal-link]').count(), lang === '/ja' ? 1 : 0, lang);
+  }
+  assert.match(await html('/ja/legal'), /data-japan-legal="published"/);
+  for (const path of ['/library', '/account', '/orders/00000000-0000-4000-8000-000000000001']) assert.equal((await visitor.request.get(path)).status(), 404, path);
+  // Japanese alone can be paused and resumed; the disclosure and the policies stay.
+  for (const [left, state] of [[0, 'stopped'], [1, 'on_sale']]) {
+    await page.goto('/studio/links');
+    await page.locator('[data-sale-control="ja"] input').click();
+    await page.locator('[data-sale-form]').getByLabel('바뀔 내용을 확인했습니다').check();
+    await page.locator('[data-sale-form]').getByRole('button', { name: '저장' }).click();
+    await page.locator('[data-sale-controls]').getByRole('status').filter({ hasText: '저장했습니다' }).waitFor();
+    assert.deepEqual([await buttons('/ja'), await visitor.locator('[data-offer-state]').getAttribute('data-offer-state')], [left, state]);
+    assert.deepEqual([await buttons(''), await buttons('/en')], [1, 1]);
+    assert.match(await html('/ja/legal'), /data-japan-legal="published"/);
+  }
   await visitor.context().close();
 }, { timeout: 120_000 });
 

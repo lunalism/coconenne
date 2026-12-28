@@ -464,7 +464,7 @@ createServer(async (request, response) => {
   // no card payment. Policies and payments with the real functions are in tests/stack/payments-policies.stack.mjs.
   if (state.content && handleContentPublic({ content: state.content, path, query: url.searchParams, body, send, response })) return;
   if (state.sales && handleSalesPublic({ sales: state.sales, shop: state.shop, path, send, response })) return;
-  if (/^\/rest\/v1\/rpc\/(content_public|content_schedule|media_public|media_object|external_sale|external_listings|site_public)$/.test(path)) return send(response, 404, { code: 'PGRST202', message: 'Could not find the function (TEST ONLY)' });
+  if (/^\/rest\/v1\/rpc\/(content_public|content_schedule|media_public|media_object|external_sale|external_listings|sale_controls|site_public)$/.test(path)) return send(response, 404, { code: 'PGRST202', message: 'Could not find the function (TEST ONLY)' });
   if (/^\/rest\/v1\/rpc\/(policy_page|policy_index|legal_status|card_option)$/.test(path)) return send(response, 404, { code: 'PGRST202', message: 'Could not find the function (TEST ONLY)' });
 
   // Storefront language publication for everyone (public.storefront_locale_publication(); PostgREST answers GET for a

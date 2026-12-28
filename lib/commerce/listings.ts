@@ -100,7 +100,7 @@ export function listingOffer(listing: Listing | undefined, key: string | null): 
   const state = listing.state !== 'on_sale' ? listing.state : option?.state ?? 'on_sale';
   if (state === 'preparing') return null;
   const price = option ? option.priceMinor : listing.priceMinor;
-  return { platform: 'gumroad', locale: 'all', state, url: state === 'stopped' ? null : option?.checked ? withVariant(listing.url, option.name) : listing.url, priceMode: price === null ? 'at_seller' : 'exact', priceMinor: price,
+  return { platform: 'gumroad', locale: 'all', state, url: state !== 'on_sale' ? null : option?.checked ? withVariant(listing.url, option.name) : listing.url, priceMode: price === null ? 'at_seller' : 'exact', priceMinor: price,
     currency: price === null ? null : listing.currency, buttonLabel: null, listing: listing.id, language: listing.language, option: option?.name ?? null, direct: option?.checked ?? false, allColours: listing.allColours, title: listing.title };
 }
 

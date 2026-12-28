@@ -40,7 +40,7 @@ export async function generateMetadata(): Promise<Metadata> {
     // a no-sign-in download); before that, the earlier description. Sharing keeps the H1 as a short title.
     await perRequest();
     const guide = koreanFreeGuide;
-    if (freeWorkbookUrl()) return pageMetadata({ page, title: guide.search.title, absoluteTitle: true, description: guide.search.description, card: 'bimoji-free', social: guide.social });
+    if (await freeWorkbookUrl()) return pageMetadata({ page, title: guide.search.title, absoluteTitle: true, description: guide.search.description, card: 'bimoji-free', social: guide.social });
     return pageMetadata({ page, title: freeWorkbook.title, card: 'bimoji-free',
       description: `${freeWorkbook.label} · A4 PDF ${freeWorkbook.pages}쪽. 기본 획부터 히라가나·가타카나, 한자 단어, 문장과 손편지까지 ${freeWorkbook.plan}으로 연습합니다.` });
   }
@@ -64,7 +64,7 @@ function DownloadButton({ url, placement, label }: { url: string; placement: 'to
  */
 export default async function FreeWorkbook() {
   await perRequest(); // read the delivery setting per request
-  const url = freeWorkbookUrl();
+  const url = await freeWorkbookUrl();
   const locale = await currentLocale();
   if (!isDefaultLocale(locale)) return <LocalizedFree locale={locale} url={url} />;
   const c = catalogMessages.ko;

@@ -6,6 +6,8 @@ import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { freeWorkbookUrlFrom } from '@/lib/delivery/free-workbook';
 import { cardOffer, offersFor, offerView, publicOffers, type Offer, type OfferView } from '@/lib/commerce/offers';
 import { listedOffers, publicListings, type Held, type Listings } from '@/lib/commerce/listings';
+import { controlledListings, controlledView } from '@/lib/commerce/controls';
+import { saleControls } from '@/lib/commerce/controls-server';
 import { issues } from '@/lib/catalog';
 import { koreanJaEntries, koreanSeriesEntries } from '@/lib/i18n/catalog/korean-series';
 import { saleItems, type SaleItem, type SaleRow } from '@/lib/commerce/readiness';
@@ -69,7 +71,7 @@ async function withTexts(items: Map<string, SaleItem>): Promise<Map<string, Sale
 }
 
 /** The published state of prices, addresses and products, for Studio's check after a change. */
-export const offersMark = cache(async () => { const { outside, listings } = await saleState(); return `offers-${mark([[...outside].map(([slug, { view }]) => [slug, view]).sort(([a], [b]) => String(a).localeCompare(String(b))), [...listings]])}`; });
+export const offersMark = cache(async () => { const [{ outside, listings }, { free }] = await Promise.all([saleState(), saleControls()]); return `offers-${mark([free, [...outside].map(([slug, { view }]) => [slug, view]).sort(([a], [b]) => String(a).localeCompare(String(b))), [...listings]])}`; });
 
 /** Active payment accounts for the order form: id and bank name only (public.checkout_payment_accounts). */
 export const checkoutAccounts = cache(async (): Promise<CheckoutAccount[] | null> => {
@@ -83,7 +85,8 @@ export const checkoutAccounts = cache(async (): Promise<CheckoutAccount[] | null
   return (data ?? []) as CheckoutAccount[];
 });
 
-export const freeWorkbookUrl = () => (switchedOn('free_downloads') ? freeWorkbookUrlFrom(process.env) : null);
+/** The free workbook of this site, unless the deployment or the operator (migration 31) switched it off. */
+export const freeWorkbookUrl = async () => (switchedOn('free_downloads') && (await saleControls()).free ? freeWorkbookUrlFrom(process.env) : null);
 
 const workbooks = [...issues.map((issue) => issue.slug), ...[...koreanSeriesEntries, ...koreanJaEntries].map((entry) => entry.slug!)];
 /**
@@ -91,17 +94,17 @@ const workbooks = [...issues.map((issue) => issue.slug), ...[...koreanSeriesEntr
  * checked) stays without one. Everything else is sold as its product page record says; `pages` is null when nothing may be.
  */
 async function external(items: Map<string, SaleItem>, stored: ReadonlyMap<string, Offer[]>, pages: { listings: Listings; held: Held } | null): Promise<SaleState> {
-  const locale = await currentLocale(), hidden = await hiddenProducts();
+  const locale = await currentLocale(), hidden = await hiddenProducts(), controls = await saleControls();
   const offersOf = (slug: string) => {
     const own = offersFor(stored.get(slug), locale);
     if (own.length) return own;
     return !pages || pages.held.has(`${slug}|${locale}`) || pages.held.has(`${slug}|all`) ? [] : listedOffers(pages.listings, slug, locale, items.get(slug));
   };
   const outside = new Map([...new Set([...items.keys(), ...workbooks])].filter((slug) => !hidden.has(slug)).map((slug) => {
-    const view = offerView(offersOf(slug));
+    const view = controlledView(offerView(offersOf(slug)), controls, locale);
     return [slug, { view, text: cardOffer([view], locale) }] as const;
   }));
-  return { known: true, prices: new Map(), outside, listings: pages?.listings ?? new Map(), items: new Map([...items].map(([slug, item]) => {
+  return { known: true, prices: new Map(), outside, listings: pages ? controlledListings(pages.listings, controls, locale) : new Map(), items: new Map([...items].map(([slug, item]) => {
     const own = outside.get(slug)!;
     return [slug, { ...item, price: null, orderable: own.view.state === 'on_sale', outside: own }];
   })) };

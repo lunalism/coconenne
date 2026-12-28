@@ -10,6 +10,8 @@ import { refreshPublic } from '@/lib/cache/refresh';
 import { errorCode, errorMessage } from '@/lib/commerce/errors';
 import { isUuid } from '@/lib/commerce/labels';
 import { validSlug } from '@/lib/commerce/readiness';
+import { parseControls } from '@/lib/commerce/controls';
+import { salesMode } from '@/lib/site/switches';
 
 // Outside offers and site switches (migration 24). requireAdmin() here and private.require_admin() in SQL both decide.
 
@@ -121,6 +123,8 @@ export async function removeOffer(id: string, revision: number, slug: string, _f
 
 export async function setSiteSwitch(name: string, on: boolean, form: FormData) {
   const { supabase } = await requireAdmin(studioSitePath);
+  // Sold elsewhere: nothing in Studio brings this site's own orders or membership back. Going back is a planned step with its own SQL.
+  if (on && salesMode() === 'external') redirect(`${studioSitePath}?error=CN_SWITCH_CLOSED`);
   if (form.get('confirmed') !== 'on') redirect(`${studioSitePath}?error=CN_SWITCH_INVALID`);
   const { error } = await supabase.rpc('studio_site_switch', { p_name: name, p_on: on });
   refresh();
@@ -131,6 +135,25 @@ export async function saveSite(form: FormData) {
   const { error } = await supabase.rpc('studio_site_save', { p_hosting_provider: String(form.get('hosting') ?? '') });
   refresh();
   redirect(`${studioSitePath}?${error ? `error=${errorCode(error)}` : 'saved=site'}`);
+}
+
+/** Selling as a whole and per language (migration 31). The form says what will change; the server takes it only with that confirmed. */
+export async function saveSaleControls(revision: number, _previous: OfferSaveState, form: FormData): Promise<OfferSaveState> {
+  const { supabase } = await requireAdmin(studioPath('links'));
+  const data = parseControls(form), note = String(form.get('note') ?? '').trim();
+  if (!Number.isInteger(revision) || form.get('confirmed') !== 'on') return invalid('바뀔 내용을 확인했다고 표시해 주세요.');
+  if (!data) return invalid(errorMessage('CN_SALE_INVALID')!);
+  const { error } = await supabase.rpc('studio_sale_controls_save', { p_revision: revision, p_data: data, p_note: note || null, p_restore: null });
+  if (error) return invalid(errorMessage(errorCode(error))!);
+  refresh();
+  redirect(`${studioPath('links')}?saved=controls`);
+}
+export async function restoreSaleControls(id: number, revision: number, form: FormData) {
+  const { supabase } = await requireAdmin(studioPath('links'));
+  if (form.get('confirmed') !== 'on') redirect(`${studioPath('links')}?error=CN_SALE_INVALID`);
+  const { error } = await supabase.rpc('studio_sale_controls_save', { p_revision: revision, p_data: null, p_note: null, p_restore: id });
+  refresh();
+  redirect(`${studioPath('links')}?${error ? `error=${errorCode(error)}` : 'saved=controls'}`);
 }
 
 const toListing = (id: string, query: string): never => redirect(`${studioPath('links')}?listing=${encodeURIComponent(id)}&${query}`);

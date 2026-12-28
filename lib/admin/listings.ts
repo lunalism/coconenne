@@ -1,6 +1,6 @@
 // Studio → 판매 링크 → 상품 페이지 (migration 26). Pure module with relative imports for node --test.
 import { builtInListing, builtInListings, diaryLanguages, listingIds, listingValues, storedShape, workbookRef, type Listing, type ListingId, type ListingValues } from '../commerce/listings.ts';
-import { checkOfferUrl, currencies, urlProblems, type Currency, type OfferState } from '../commerce/offers.ts';
+import { checkOfferUrl, currencies, offerStates, urlProblems, type Currency, type OfferState } from '../commerce/offers.ts';
 import { linkNotes, minorAmount, type OffersData, type Tone } from './offers.ts';
 
 export type ListingRow = { id: string; data: unknown; link_state: Listing['link']; link_note: string | null; checked_at: string | null; revision: number; updated_at: string };
@@ -14,11 +14,11 @@ export function listingViews(rows: readonly ListingRow[]): ListingView[] {
   });
 }
 
-export type ListingStatus = '정상 연결' | '옵션 검증 완료' | '상품 주소만 연결' | '확인 필요' | '판매 준비 중' | '판매 중단';
-const tones: Record<ListingStatus, Tone> = { '정상 연결': 'ok', '옵션 검증 완료': 'ok', '상품 주소만 연결': 'warn', '확인 필요': 'danger', '판매 준비 중': 'muted', '판매 중단': 'muted' };
+export type ListingStatus = '정상 연결' | '옵션 검증 완료' | '상품 주소만 연결' | '확인 필요' | '판매 준비 중' | '일시 판매 중단' | '판매 종료';
+const tones: Record<ListingStatus, Tone> = { '정상 연결': 'ok', '옵션 검증 완료': 'ok', '상품 주소만 연결': 'warn', '확인 필요': 'danger', '판매 준비 중': 'muted', '일시 판매 중단': 'muted', '판매 종료': 'muted' };
 export const listingTone = (status: ListingStatus) => tones[status];
 export function listingStatus(listing: Listing): ListingStatus {
-  if (listing.state !== 'on_sale') return listing.state === 'stopped' ? '판매 중단' : '판매 준비 중';
+  if (listing.state !== 'on_sale') return offerStates[listing.state] as ListingStatus;
   if (listing.link !== 'ok') return '확인 필요';
   if (!listing.options.length) return '정상 연결';
   return listing.options.filter((option) => option.state === 'on_sale').every((option) => option.checked) ? '옵션 검증 완료' : '상품 주소만 연결';

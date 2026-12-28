@@ -77,7 +77,7 @@ test('EXT-WEB-02: a checked link becomes a safe outside button with its price an
 });
 
 test('EXT-WEB-03: without a usable link there is no button: unchecked, broken, stopped; a product Studio never touched uses the owner’s listing', async ({ page }) => {
-  const cases: [string, string, string][] = [['/products/diary-000003', 'preparing', '판매 준비 중'], ['/products/diary-000004', 'preparing', '판매 준비 중'], ['/products/diary-000002', 'stopped', '판매 중지']];
+  const cases: [string, string, string][] = [['/products/diary-000003', 'preparing', '판매 준비 중'], ['/products/diary-000004', 'preparing', '판매 준비 중'], ['/products/diary-000002', 'stopped', '일시 판매 중단']];
   for (const [path, offer, text] of cases) {
     await page.goto(`${app}${path}`);
     await expect(page.locator(`[data-offer-state="${offer}"] h3`), path).toHaveText(text);
@@ -171,6 +171,69 @@ test('EXT-WEB-08: Studio still needs the second factor; an operator links a prod
   await visitor.goto(`${app}/products/diary-000006`);
   await expect(visitor.locator(buy)).toHaveAttribute('href', shopUrl);
   await context.close();
+});
+
+test('EXT-WEB-CONTROLS: Studio switches selling off for one language, for all and for the free files, says what changes first, and puts an earlier setting back; the own shop stays shut', async ({ browser, page: visitor }) => {
+  test.setTimeout(120_000);
+  const { context, page } = await operator(browser), form = page.locator('[data-sale-form]'), toggle = (name: string) => page.locator(`[data-sale-control="${name}"] input`);
+  const save = async () => { await form.getByLabel('바뀔 내용을 확인했습니다').check(); await form.getByRole('button', { name: '저장' }).click(); await expect(page.locator('[data-sale-controls]').getByRole('status').filter({ hasText: '저장했습니다' })).toBeVisible(); await expect(page.locator('[data-sale-changes]')).toHaveCount(0); };
+  const shows = async (path: string, count: number, note?: string) => { await visitor.goto(`${app}${path}`); if (count) await expect(visitor.locator(buy).first(), path).toBeVisible(); else await expect(visitor.locator(buy), path).toHaveCount(0); if (note) await expect(visitor.locator('[data-offer-state="stopped"]'), path).toContainText(note); };
+  await page.goto('/studio/links');
+  await expect(page.locator('[data-sale-control]')).toHaveCount(6);
+  await expect(page.locator('[data-sale-changes]')).toHaveCount(0);
+  // English only.
+  await toggle('en').uncheck();
+  await expect(page.locator('[data-sale-changes]')).toContainText('영어 화면의 구매 버튼: 끄기');
+  await form.getByRole('button', { name: '저장' }).click();
+  expect((await state()).sales.controls, 'not without the confirmation').toHaveLength(0);
+  await save();
+  await shows('/en/products/diary-000001', 0, 'Sales are paused for now');
+  await shows(`/en${paidWorkbook}`, 0);
+  await shows('/products/diary-000001', 1); await shows(paidWorkbook, 1);
+  // Everything, with a notice, while the page is open in another tab.
+  await toggle('all').uncheck();
+  await page.getByText('판매를 멈춘 동안 보일 안내 문구').click();
+  await form.locator('input[name="notice_ko"]').fill('점검 중입니다.');
+  await save();
+  await shows(paidWorkbook, 0, '점검 중입니다.'); await shows('/products/diary-000001', 0, '점검 중입니다.');
+  expect(await visitor.content()).not.toMatch(/gumroad\.com\/l\/(sample|bxgvye|juwpdo)/);
+  await visitor.goto(`${app}/diaries`);
+  await expect(visitor.locator('[data-diary-sample] [data-offer=true]').first()).toBeVisible();
+  // The free ones have switches of their own.
+  await toggle('outside_free').uncheck(); await toggle('free').uncheck(); await save();
+  await visitor.reload();
+  await expect(visitor.locator('[data-diary-sample]')).toHaveCount(0);
+  await visitor.goto(`${app}/free-workbook`);
+  await expect(visitor.locator('main a[href$=".pdf"], main a[href*="download"]')).toHaveCount(0);
+  // Back to the first setting: only English off.
+  await page.locator('[data-sale-history] summary').click();
+  await page.locator('[data-sale-row="1"]').getByLabel('이때의 설정을 다시 씁니다').check();
+  await page.locator('[data-sale-row="1"]').getByRole('button', { name: '되돌리기' }).click();
+  await expect(page.locator('[data-sale-controls="4"]')).toBeVisible();
+  await expect(toggle('all')).toBeChecked(); await expect(toggle('en')).not.toBeChecked();
+  await shows(paidWorkbook, 1); await shows(`/en${paidWorkbook}`, 0);
+  for (const width of widths) { await page.setViewportSize({ width, height: 900 }); expect(await overflow(page), String(width)).toBeLessThanOrEqual(0); }
+  // This site's own orders and membership cannot be opened from Studio.
+  await page.goto('/studio/settings/site');
+  await expect(page.locator('[data-site-switch="own_orders"], [data-site-switch="new_members"]').getByRole('button', { name: '열기' })).toHaveCount(0);
+  expect((await state()).sales.switches).toEqual({ own_orders: false, new_members: false });
+  await context.close();
+});
+
+test('EXT-WEB-FRESH: a page left open loses a withdrawn buy button when the visitor comes back to it, and asks nothing before', async ({ page }) => {
+  await page.clock.install();
+  await page.goto(`${app}${paidWorkbook}`);
+  await expect(page.locator(buy)).toBeVisible();
+  const all = { all: true, ko: true, en: true, ja: true, free: true, outside_free: true, notice_ko: null, notice_en: null, notice_ja: null };
+  await control({ sales: { controls: [{ id: 1, data: { ...all, ko: false }, note: null, restored_from: null, at: new Date().toISOString() }] } });
+  const back = () => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await back();
+  await page.waitForTimeout(500);
+  await expect(page.locator(buy), 'a short look away asks nothing').toBeVisible();
+  await page.clock.fastForward(6 * 60_000);
+  await back();
+  await expect(page.locator(buy)).toHaveCount(0);
+  await expect(page.locator('[data-offer-state="stopped"]')).toBeVisible();
 });
 
 test('EXT-WEB-09: the colours of a diary edition are linked in one step, each to its own version', async ({ browser }) => {

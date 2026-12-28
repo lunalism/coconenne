@@ -1,3 +1,4 @@
+import { FreshSale } from '@/components/fresh-sale';
 import { OfferCard } from '@/components/offer-card';
 import { PolicyLinks } from '@/components/policy-links';
 import { setOffers } from '@/lib/commerce/listings';
@@ -9,5 +10,5 @@ import type { Locale } from '@/lib/i18n/config';
 export async function ExternalPurchase({ slug, locale }: { slug: string; locale: Locale }) {
   const { known, outside, listings } = await saleState();
   const view: OfferView = outside.get(slug)?.view ?? { state: 'preparing' };
-  return <><OfferCard view={view} locale={locale} unknown={!known} sets={setOffers(listings, slug)} />{view.state === 'on_sale' && <PolicyLinks locale={locale} show={['refund', 'license']} />}</>;
+  return <><FreshSale /><OfferCard view={view} locale={locale} unknown={!known} sets={setOffers(listings, slug)} />{view.state === 'on_sale' && <PolicyLinks locale={locale} show={['refund', 'license']} />}</>;
 }

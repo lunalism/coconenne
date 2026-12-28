@@ -19,7 +19,7 @@ const fromRow = (row: OfferRow | null, locale: string): Draft => ({ platform: ro
 function previewOf(draft: Draft): OfferView {
   const parsed = parseOffer({ get: (name) => (name === 'visible' ? (draft.visible ? 'on' : null) : draft[name as keyof Draft] ?? null) });
   if (!parsed.ok || !draft.visible || draft.state === 'preparing') return { state: 'preparing' };
-  if (draft.state === 'stopped') return { state: 'stopped' };
+  if (draft.state === 'stopped' || draft.state === 'ended') return { state: draft.state };
   const { values } = parsed;
   const offer: Offer = { platform: parsed.platform, locale: parsed.locale, state: 'on_sale', url: values.url, priceMode: values.price_mode, priceMinor: values.price_minor, currency: values.currency, buttonLabel: values.button_label };
   return { state: 'on_sale', offers: [offer] };

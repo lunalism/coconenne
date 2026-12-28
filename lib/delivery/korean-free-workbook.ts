@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { createReadStream, statSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { isAbsolute, join, relative, resolve } from 'node:path';
+import { saleControls } from '@/lib/commerce/controls-server';
 import { switchedOn } from '@/lib/site/switches';
 import { koreanFreeEntry } from '@/lib/i18n/catalog/korean-series';
 import { koreanFreeAccessFrom, koreanFreePageFile, manifestMatches, type KoreanFreeAccess, type KoreanFreeFile } from '@/lib/delivery/korean-free-access';
@@ -70,6 +71,7 @@ export const koreanFreeReviewPdf = '/api/free-workbook/korean-handwriting';
 const reviewPages = '/api/free-workbook/korean-handwriting/pages/';
 
 export async function koreanFreeAvailable(): Promise<KoreanFreeDelivery | null> {
+  if (!(await saleControls()).free) return null;
   const access = koreanFreeAccess();
   if (access.state === 'public') {
     // Supabase Storage answers with Content-Disposition: attachment and this file name when `download` is given.

@@ -282,3 +282,18 @@ Studio keeps where a change report stands (not filed, received, accepted) for th
 
 ## DEC-138 · 2026-12-28 · Owner decision and implementation; Gumroad says "No refunds allowed"
 The owner set a refund policy on all eleven Gumroad products and chose "No refunds allowed". The site's refund policy now says what that label means: it limits refunds for a change of mind, not refunds for a faulty or wrong file and not rights set by law. The six free products let a visitor choose to pay; that amount follows the same terms as a paid product, so the policy no longer says only that free material has nothing to refund.
+
+## DEC-139 · 2026-12-28 · Owner decision; everything opens at the move, in three languages at once
+At the move the whole public site opens in Korean, English and Japanese at the same scope: works, paid and free products, every buy button to Gumroad (Japanese pages too), the four policies in each language, the Japanese disclosure, support and business information. Opening only the works and free files first, or holding back the Japanese buy buttons, was considered and not chosen. What stays closed: visitor accounts, the library, own orders, bank transfer, card payment and own refunds. The missing business phone number stays "in preparation"; that text is not treated as meeting a legal duty to show a number.
+
+## DEC-140 · 2026-12-28 · Implementation; one place to pause selling (migration 31)
+Studio → 판매 링크 → 전체 판매 설정 switches outside selling off and on: all, Korean, English, Japanese, the free workbooks of this site, and the free products on Gumroad, with an optional notice per language. Each language is independent. No saved setting means everything is on, so the move needs no action here.
+- Every change is a new row that is never edited; an earlier setting can be put back. A change needs the operator, the second factor and a confirmation that lists what will change.
+- A pause takes the links away from the page itself, not only the button. If the settings cannot be read, no link is offered.
+- These settings cannot reach the site's own shop. While the site sells outside, Studio also refuses to open own orders or membership (`CN_SWITCH_CLOSED`); going back is a planned step with its own SQL.
+- "판매 종료" (`ended`) is new beside "일시 판매 중단" (`stopped`).
+- It is about this site only: Gumroad keeps selling to anyone who has the address, and a free file already opened stays at its address.
+
+## DEC-141 · 2026-12-28 · Implementation; a page left open, and why it does not use `router.refresh()`
+A page with buy buttons looks at its current version when the visitor comes back to the tab after five minutes or with the back button, and reloads only if the sale changed.
+Found while tracing the CHECKOUT-01 failure in WebKit: if the visitor leaves by a full navigation while a `router.refresh()` is under way, WebKit cancels that request before the page unloads, and Next.js answers a failed request by opening the old address. The visitor is taken back (8 of 8 in WebKit, 0 of 8 in Chromium with a slowed answer). The new feature therefore asks with its own request. The preserved shop's download still refreshes this way; its test now waits for the refresh. Fix it there before the shop is ever reopened.

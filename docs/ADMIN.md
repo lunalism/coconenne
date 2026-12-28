@@ -201,3 +201,9 @@ curl -X DELETE "https://<project-ref>.supabase.co/auth/v1/admin/users/<admin-use
 **Revoke an operator:** `update public.admin_grants set revoked_at = now() where user_id = '<admin-user-uuid>';`. This is audited and ends studio sessions immediately.
 
 **Locked out by the throttle:** wait for the 15-minute window. Repeated lockouts in `/studio/audit` mean someone holds a session: revoke the grant and sign out everywhere.
+
+## Pausing and resuming sales (after migration 31)
+Studio → 판매 링크 → 전체 판매 설정. Six switches: 전체, 한국어, 영어, 일본어, 무료 교재 받기 (이 사이트), 외부 무료 상품 연결. Change a switch, read what will change, confirm, save. Visitors' pages change without a deploy. 변경 기록 puts an earlier setting back. One product: change its state (판매 중, 판매 준비 중, 일시 판매 중단, 판매 종료) in the product page or the product's own link.
+- It hides the links of this site. Gumroad keeps selling to anyone who has the address; unpublish there too when a sale must really stop.
+- A maintenance notice for every page is the site notice under 텍스트.
+- Own orders and membership cannot be opened here while the site sells outside.

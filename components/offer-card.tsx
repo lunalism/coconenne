@@ -8,7 +8,7 @@ import s from '@/app/site.module.css';
 export function OfferCard({ view, locale, unknown = false, sets = [] }: { view: OfferView; locale: Locale; unknown?: boolean; sets?: readonly { key: 'half' | 'full'; offer: Offer }[] }) {
   const t = offerCopy(locale), text = (value: string) => (locale === 'ko' ? <Ko text={value} /> : value);
   if (view.state !== 'on_sale') return <section className={s.note} aria-labelledby="offer-title" data-offer-state={unknown ? 'unknown' : view.state}>
-    <h3 id="offer-title">{view.state === 'stopped' ? t.stopped : t.soon}</h3><p>{text(view.state === 'stopped' ? t.stoppedText : t.soonText)}</p></section>;
+    <h3 id="offer-title">{view.state === 'preparing' ? t.soon : t[view.state]}</h3><p>{text(view.state === 'preparing' ? t.soonText : view.state === 'ended' ? t.endedText : view.notice ?? t.stoppedText)}</p></section>;
   const [first] = view.offers, name = platforms[first.platform].name, priceOf = (offer: Offer) => offerPrice(offer, locale);
   // The same product in more than one language: each button names its edition, and its price where they differ.
   const languages = [...new Set(view.offers.map((offer) => offer.language))].filter((code) => code !== undefined), named = languages.length > 1;

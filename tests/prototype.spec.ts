@@ -2174,6 +2174,9 @@ test('CHECKOUT-01: bank-transfer order to verified download; snapshots survive a
     await page.getByRole('button', { name: '교재 파일 받기' }).click();
     await expect(page.locator('main').getByRole('status').filter({ hasText: '전체 파일을 수신했습니다' })).toBeVisible({ timeout: 15_000 });
 
+    // The page refreshes itself after the download. Leaving before that is done takes WebKit back to the old address (DEC-141).
+    await page.waitForLoadState('networkidle');
+
     // Mobile checkout layout.
     await page.setViewportSize({ width: 360, height: 740 });
     await page.goto('/books/bimoji-monthly-01');
