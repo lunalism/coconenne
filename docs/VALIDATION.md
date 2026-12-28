@@ -1024,8 +1024,12 @@ Synthetic data on one computer unless stated otherwise; production was only open
 ## 2026-12-28 Roles, typefaces and the Japanese disclosure (DEC-134 to DEC-137)
 
 - **Unit and database:** 439 of 439. Type check clean. `tests/legal-db.test.ts` covers migration 30.
-- **Browser, Chromium:** 165 tests in five parts, 164 passed at first; SELLER-01 counted 17 fields and there are now 20, corrected and passed. WebKit: see the end of this section.
+- **Browser, Chromium:** 165 tests in five parts: 162 passed, 2 skipped (they need the owner's PDF), 1 failed. SELLER-01 counted 17 fields and there are now 20; corrected and passed.
+- **Browser, WebKit:** 162 passed, 2 skipped, 1 failed. CHECKOUT-01 (the preserved shop) went to a page while another navigation was still running; three separate repeats passed. The cause is not proven. WebKit on a Mac is not an iPhone.
 - **Real Auth, PostgREST and PostgreSQL on this computer:** account closure 18, payments and policies 12, creative studio 8 (STUDIO-08 is new: write, show, link, hide, restore). Concurrency: 53 checks in three files.
 - **Pictures before and after, pixel by pixel:** home at 320, 375, 390, 430, 768, 1024, 1280, 1440 and 1920 px and eight other pages at 390 and 1440 px, in three languages. Identical everywhere except the two product pages, which grew by the new text (54 to 156 px). One difference on Mellow (English, 1440 px) was a moment of the film and did not come back in three repeats. No sideways scrolling.
 - **Connections:** 59 screens in three languages, no request to another company's server, one cookie (`cn_locale`, only after choosing a language), nothing in browser storage.
 - **Move rehearsal with 14 database files:** 21 of 21; the result equals a new database in 1,207 comparisons.
+- **Private deploy on Netlify (commit a4c246f, own alias, test database with migration 30):** no other company's server on seven visits; first visit 1.24 MB and 65 requests on the home page; stored pages answer in 0.09 s (median of 15); largest paint 0.7 to 1.8 s on a first visit, 0.2 s on a return; layout shift at most 0.023. `/ja/legal` is a 404 while hidden. Data in the test database is the same before and after migration 30.
+- **Buy buttons:** 237 product pages in three languages, 876 links, all to the recorded store pages, new tab, no opener, no referrer.
+- **Not checked:** 24 hours of storage (running), an iPhone, Studio on the new alias with a real Google account, migration 30 on a copy of the real production backup.

@@ -1,6 +1,6 @@
 // 特定商取引法に基づく表記 for the Japanese pages: the starting text Studio imports (migration 30), apart from the twelve policies. Pure data.
 // Names, address, phone and email are printed from the details saved in Studio. The rows say what coconenne and Gumroad each do. They
-// do not say who is the 販売業者 in the sense of the law: that is not settled (docs/POLICIES.md), and Gumroad's own terms are quoted as such.
+// do not say who is the 販売業者 in the sense of the law: that is not settled (docs/DECISIONS.md, DEC-136), and Gumroad's own terms are quoted as such.
 import type { PolicyText } from './types.ts';
 
 export const japanLegalTitle = '特定商取引法に基づく表記';
