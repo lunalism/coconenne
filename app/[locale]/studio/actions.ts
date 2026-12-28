@@ -17,7 +17,7 @@ import {
   cleanNoticeBody, cleanNoticeNote, cleanNoticeTitle, isNoticeKind, noticeDraftErrors, noticeNoteError,
   type NoticeActivateState, type NoticeDraftState,
 } from '@/lib/commerce/notices';
-import { firstSellerKeys, parseSeller, sellerFormInput, sellerKeys, type SellerKey, type SellerSaveState } from '@/lib/commerce/seller';
+import { firstSellerKeys, secondSellerKeys, parseSeller, sellerFormInput, sellerKeys, type SellerKey, type SellerSaveState } from '@/lib/commerce/seller';
 import { verifyStoredAsset } from '@/lib/admin/assets';
 import { createServiceClient } from '@/lib/supabase/service';
 import { deliverTransferNotice } from '@/lib/notify/operator';
@@ -352,10 +352,11 @@ export async function saveSellerSettings(_previous: SellerSaveState, form: FormD
   const revision = Number(form.get('revision'));
   if (!Number.isInteger(revision) || revision < 0) return { status: 'error', values: parsed.values, code: 'CN_SELLER_FIELDS' };
   let { data, error } = await supabase.rpc('studio_seller_settings_save', { p_values: parsed.values, p_revision: revision });
-  // Before migration 18 the database knows only the first ten fields. Save those when nothing else was entered.
-  if (error && errorCode(error) === 'CN_SELLER_FIELDS' && sellerKeys.every((key) => firstSellerKeys.includes(key) || parsed.values[key] === null)) {
+  // A database before migration 30 (or 18) knows fewer fields. Save those it knows when nothing else was entered.
+  for (const known of [secondSellerKeys, firstSellerKeys]) {
+    if (!error || errorCode(error) !== 'CN_SELLER_FIELDS' || !sellerKeys.every((key) => known.includes(key) || parsed.values[key] === null)) break;
     ({ data, error } = await supabase.rpc('studio_seller_settings_save', {
-      p_values: Object.fromEntries(firstSellerKeys.map((key) => [key, parsed.values[key]])), p_revision: revision }));
+      p_values: Object.fromEntries(known.map((key) => [key, parsed.values[key]])), p_revision: revision }));
   }
   if (error) return { status: 'error', values: parsed.values, code: errorCode(error) };
   const result = data as { revision: number; changed: string[] };

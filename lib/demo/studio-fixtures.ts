@@ -390,7 +390,7 @@ function syntheticSeller(): SellerValues {
     mail_order_number: '제0000-합성-00001호', registration_authority: '합성구청', support_phone: '02-000-0000', support_email: 'help@example.test',
     support_hours: '합성 응대 시간 안내 문구', confirmation_timing: '합성 입금 확인 안내 문구', closed_days: '합성 휴무 안내 문구',
     business_name_en: 'Synthetic Shop Coco', representative_en: 'Synthetic Representative', address_en: '1 Test-ro, Example-gu, Synthetic City',
-    privacy_officer: '합성 담당자', privacy_phone: null, privacy_email: 'privacy@example.test',
+    privacy_officer: '합성 담당자', privacy_phone: null, privacy_email: 'privacy@example.test', business_name_ja: null, representative_ja: null, address_ja: null,
   };
 }
 

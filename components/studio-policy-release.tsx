@@ -2,7 +2,7 @@ import { Checkbox, TextInput } from '@mantine/core';
 import Link from 'next/link';
 import { PendingButton } from '@/components/pending-button';
 import { exactKst } from '@/lib/admin/list';
-import { releaseReady, type ReleaseCheck, type ReleaseState } from '@/lib/admin/policy-release';
+import { releaseReady, type LegalCandidate, type ReleaseCheck, type ReleaseState } from '@/lib/admin/policy-release';
 import { sellerFields, type SellerKey } from '@/lib/commerce/seller';
 import { blockTexts, policyNames } from '@/lib/policies/content';
 import { policyLanguage, type PolicyText } from '@/lib/policies/types';
@@ -24,8 +24,8 @@ function Reading({ text }: { text: PolicyText }) {
     })}</section>)}</>;
 }
 
-export function PolicyReleaseView({ base, state, code, checks, saved, approve, withdraw, publish, restore }: {
-  base: string; state: ReleaseState | null; code?: string; checks: ReleaseCheck[]; saved?: string; approve: Action; withdraw: Action; publish: Action; restore: Action;
+export function PolicyReleaseView({ base, state, code, checks, saved, legal = null, approve, withdraw, publish, restore }: {
+  base: string; state: ReleaseState | null; code?: string; checks: ReleaseCheck[]; saved?: string; /** 特定商取引法に基づく表記, when a draft waits (migration 30). */ legal?: LegalCandidate | null; approve: Action; withdraw: Action; publish: Action; restore: Action;
 }) {
   if (!state) return <div className={s.studioBody}><p className={s.loadError} role="alert">불러오지 못했습니다 (오류 코드 <code>{code ?? 'unknown'}</code>). 마이그레이션 29가 적용되었는지 확인해 주세요. 공개된 정책은 그대로입니다.</p></div>;
   const { approved, missing, today, history, candidates } = state, ready = releaseReady(checks), changed = approved?.documents.filter((doc) => doc.changed) ?? [];
@@ -57,6 +57,10 @@ export function PolicyReleaseView({ base, state, code, checks, saved, approve, w
         <input type="hidden" name="release" value={approved.id} />
         <TextInput type="date" name="effective_on" label="공통 시행일 (한국 시간)" defaultValue={today} min={today} required maw={260} />
         {lacking}
+        {legal && <div className={s.card} data-release-legal={legal.problems.length}>
+          <Checkbox name="legal" value={`${legal.document}:${legal.sha256}`} disabled={legal.problems.length > 0} label="일본 특정상거래법 표시도 같은 순간에 공개하고, 일본어 화면 하단에 링크를 보입니다." />
+          {legal.problems.length > 0 && <ul>{legal.problems.map((line) => <li key={line}>{line}</li>)}</ul>}
+          <details><summary>공개할 내용 읽기</summary><div lang="ja"><h3>{legal.text.title}</h3><Reading text={legal.text} /></div></details></div>}
         <Checkbox name="confirmed" required label="12개를 지금 공개합니다. 공개한 버전은 고치거나 지울 수 없습니다." />
         <div><PendingButton disabled={missing.required.length > 0} pendingLabel="공개하는 중…">정책 12종 함께 공개</PendingButton></div>
       </form> : <p className={s.meta}>먼저 12개를 승인해 주세요.</p>}

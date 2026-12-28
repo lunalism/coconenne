@@ -26,12 +26,14 @@ const size: Record<SellerKey, string> = {
   registration_authority: s.sellerShort, address: s.sellerFull, support_phone: s.sellerShort, support_email: s.sellerLong,
   support_hours: s.sellerFull, confirmation_timing: s.sellerFull,
   business_name_en: s.sellerFull, representative_en: s.sellerFull, address_en: s.sellerFull, closed_days: s.sellerFull,
+  business_name_ja: s.sellerFull, representative_ja: s.sellerFull, address_ja: s.sellerFull,
   privacy_officer: s.sellerShort, privacy_phone: s.sellerShort, privacy_email: s.sellerLong,
 };
 const groups: { title: string; keys: SellerKey[] }[] = [
   { title: '사업자 정보', keys: ['business_name', 'representative', 'business_number', 'mail_order_number', 'registration_authority', 'address'] },
   { title: '고객 지원', keys: ['support_phone', 'support_email', 'support_hours', 'closed_days', 'confirmation_timing'] },
   { title: '영문 표기', keys: ['business_name_en', 'representative_en', 'address_en'] },
+  { title: '일본어 표기', keys: ['business_name_ja', 'representative_ja', 'address_ja'] },
   { title: '개인정보 문의처', keys: ['privacy_officer', 'privacy_email', 'privacy_phone'] },
 ];
 

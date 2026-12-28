@@ -1020,3 +1020,12 @@ Synthetic data on one computer unless stated otherwise; production was only open
 - Sign-in was checked against a local authentication server with a stand-in for Google. Authenticator secrets are not in a backup, so the operator enrols again after a full rebuild.
 - The disk was closed and removed. The owner confirms that the public mailbox sends and receives.
 - Still open: production accepts new accounts until the day of the move.
+
+## 2026-12-28 Roles, typefaces and the Japanese disclosure (DEC-134 to DEC-137)
+
+- **Unit and database:** 439 of 439. Type check clean. `tests/legal-db.test.ts` covers migration 30.
+- **Browser, Chromium:** 165 tests in five parts, 164 passed at first; SELLER-01 counted 17 fields and there are now 20, corrected and passed. WebKit: see the end of this section.
+- **Real Auth, PostgREST and PostgreSQL on this computer:** account closure 18, payments and policies 12, creative studio 8 (STUDIO-08 is new: write, show, link, hide, restore). Concurrency: 53 checks in three files.
+- **Pictures before and after, pixel by pixel:** home at 320, 375, 390, 430, 768, 1024, 1280, 1440 and 1920 px and eight other pages at 390 and 1440 px, in three languages. Identical everywhere except the two product pages, which grew by the new text (54 to 156 px). One difference on Mellow (English, 1440 px) was a moment of the film and did not come back in three repeats. No sideways scrolling.
+- **Connections:** 59 screens in three languages, no request to another company's server, one cookie (`cn_locale`, only after choosing a language), nothing in browser storage.
+- **Move rehearsal with 14 database files:** 21 of 21; the result equals a new database in 1,207 comparisons.

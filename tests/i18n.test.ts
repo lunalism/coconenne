@@ -1,7 +1,7 @@
 // i18n Phases 1–2: locale configuration, locale availability, proxy routing decisions, return paths, analytics paths, dictionaries,
 // edition/language mapping and font delivery. Pure modules only (node --test).
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { countablePath } from '../lib/analytics/policy.ts';
@@ -234,16 +234,19 @@ test('i18n editions: Korean Handwriting issues follow the owner catalog and the 
   for (const locale of ['en', 'ja'] as const) assert.equal(showcase[locale].topics.length, 12);
 });
 
-test('i18n fonts: pinned Pretendard CDN files match app/fonts.css; Klee One loads only where needed', () => {
+test('i18n fonts: every font file is in public/ with its licence and matches its stylesheet; Klee One loads only where needed', () => {
   const css = readFileSync(join(root, 'app/fonts.css'), 'utf8');
-  assert.match(pretendardPreload, /^https:\/\/cdn\.jsdelivr\.net\/gh\/orioncactus\/pretendard@v1\.3\.9\//);
+  assert.match(pretendardPreload, /^\/webfonts\/pretendard-1\.3\.9\//);
+  for (let n = 0; n < pretendardSlices; n += 1) assert.equal(readFileSync(join(root, 'public', pretendardSlice(n))).subarray(0, 4).toString('latin1'), 'wOF2');
   for (let n = 0; n < pretendardSlices; n += 1) assert.ok(css.includes(`font-weight: 45 920; font-display: swap; src: url('${pretendardSlice(n)}') format('woff2'); unicode-range: U+`), `slice ${n}`);
   assert.equal((css.match(/font-family: 'Pretendard';/g) ?? []).length, pretendardSlices);
   assert.match(css.split('\n').find((line) => line.includes(pretendardPreload))!, /U\+20-22/); // the preloaded slice has the Latin text
   assert.match(css, /'Pretendard Fallback'; src: local\('Arial'\)/);
-  assert.equal(kleeOneStylesheet('ja', true), 'https://fonts.googleapis.com/css2?family=Klee+One:wght@400;600&display=swap');
-  assert.equal(kleeOneStylesheet('ko', true), 'https://fonts.googleapis.com/css2?family=Klee+One:wght@400&text=%E6%97%A5%E6%9C%AC%E8%AA%9E&display=swap');
-  assert.equal(kleeOneStylesheet('ko', false), null); // production Korean: no Google Fonts request at all
+  assert.equal(kleeOneStylesheet('ja', true), '/webfonts/klee-one-v14/klee-one.css');
+  assert.equal(kleeOneStylesheet('ko', true), '/webfonts/klee-one-v14/label.css');
+  for (const file of ['klee-one.css', 'label.css']) for (const [, url] of readFileSync(join(root, 'public/webfonts/klee-one-v14', file), 'utf8').matchAll(/url\(['"]?([^'")]+)/g)) { assert.match(url, /^\/webfonts\/klee-one-v14\//); assert.ok(existsSync(join(root, 'public', url)), url); }
+  for (const licence of ['pretendard-1.3.9/LICENSE.txt', 'klee-one-v14/OFL.txt']) assert.match(readFileSync(join(root, 'public/webfonts', licence), 'utf8'), /SIL OPEN FONT LICENSE/i);
+  assert.equal(kleeOneStylesheet('ko', false), null); // production Korean: no second typeface at all
   assert.equal(kleeOneStylesheet('en', false), null);
   // Local Pretendard files stay as the rollback path.
   assert.ok(readFileSync(join(root, 'lib/typography.ts'), 'utf8').includes('Pretendard-SemiBold.subset.woff2'));

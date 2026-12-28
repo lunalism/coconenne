@@ -28,6 +28,8 @@ export type ReadinessFacts = {
   items: { key: string; state: ReadinessState; note: string | null; updated_at: string | null }[];
 };
 export type ReadinessRow = { label: string; state: ReadinessState; detail?: string; href?: string; source: 'checked' | 'recorded'; key?: ReadinessKey; note?: string | null; updated_at?: string | null };
+/** What keeps the twelve policies and the Japanese disclosure from being made public now. Null: the database is before migrations 29 and 30. */
+export type PublicationFacts = { policies: { ready: number; required: SellerKey[]; acceptable: SellerKey[] } | null; legal: { started: boolean; required: SellerKey[]; acceptable: SellerKey[]; visible: boolean } | null };
 export type ReadinessGroup = { title: string; rows: ReadinessRow[] };
 export type PolicyFact = { /** A Japanese text concerns the Japanese pages only and holds nothing else back. */ japanese?: boolean; slug: string; title: string; published: boolean; effective: string | null; open: number;
   /** From Studio's own versions (migration 22): the state, what to say about it and where to continue. */
@@ -58,13 +60,21 @@ export function featureRows({ seller, facts, policies, closureDeployment, featur
   ];
 }
 
-export function readinessGroups({ seller, facts, refunds, policies, closureDeployment, base, mode = 'commerce', shop = true }: { mode?: SalesMode; shop?: boolean;
+/** Said wherever the number is missing: the owner decides, the site does not call it lawful. */
+export const noPhone = '방문자에게 “(준비중)”으로 나옵니다. 전자상거래법과 일본 특정상거래법이 이 사이트에 적용되면 전화번호 표시는 의무이고, “준비중” 표시로 충족된다는 근거는 찾지 못했습니다';
+export function readinessGroups({ seller, facts, refunds, policies, closureDeployment, base, mode = 'commerce', shop = true, publication }: { mode?: SalesMode; shop?: boolean; publication?: PublicationFacts;
   seller: SellerValues | null; facts: ReadinessFacts; refunds: RefundMetrics | null; policies: PolicyFact[]; closureDeployment: boolean; base: string;
 }): ReadinessGroup[] {
   const missing = seller ? missingSeller(seller) : null;
   const settings = (page: string) => `${base}/settings/${page}`;
   const field = (key: SellerKey): ReadinessRow => ({ label: sellerFields[key].label, source: 'checked', href: settings('seller'),
-    state: !missing ? 'check' : missing.includes(key) ? 'todo' : 'done', detail: !missing ? '저장된 값을 불러오지 못했습니다' : missing.includes(key) ? '입력하지 않음' : undefined });
+    state: !missing ? 'check' : missing.includes(key) ? 'todo' : 'done', detail: !missing ? '저장된 값을 불러오지 못했습니다' : missing.includes(key) ? (key === 'support_phone' ? noPhone : '입력하지 않음') : undefined });
+  const names = (keys: readonly SellerKey[]) => keys.map((key) => sellerFields[key].label.replace(' (선택)', '')).join(', ');
+  const blocked = (label: string, href: string, live: boolean, reasons: (string | false)[], accept: readonly SellerKey[]): ReadinessRow => {
+    const stops = reasons.filter((reason): reason is string => !!reason);
+    return { label, source: 'checked', href, state: live ? 'done' : stops.length ? 'todo' : 'check',
+      detail: live ? undefined : [stops.length ? `지금은 공개할 수 없습니다: ${stops.join(' · ')}` : '공개할 수 있습니다', accept.length > 0 && `없이 공개하려면 직접 확인해야 하는 항목: ${names(accept)}`].filter(Boolean).join('. ') };
+  };
   const recorded = (key: ReadinessKey): ReadinessRow => {
     const item = facts.items.find((row) => row.key === key);
     return { label: readinessItems[key], source: 'recorded', key, state: item?.state ?? 'check', note: item?.note, updated_at: item?.updated_at };
@@ -77,6 +87,11 @@ export function readinessGroups({ seller, facts, refunds, policies, closureDeplo
       ...policies.map((policy): ReadinessRow => policy.state ? { label: policy.title, source: 'checked', state: policy.state, detail: policy.detail, href: policy.href } : check(policy.title, policy.published && policy.open === 0, policy.open ? 'check' : 'todo',
         [policy.published ? null : '초안', policy.effective ? null : '시행일 없음', policy.open ? `확인 중인 항목 ${policy.open}개` : null].filter(Boolean).join(' · '))),
       recorded('policy_dates'), recorded('privacy_officer'), recorded('overseas'), recorded('sns_scope')] },
+    ...(!publication ? [] : [{ title: '정책과 법정표시를 공개하지 못하는 이유', rows: [
+      ...(publication.policies ? [blocked('정책 12종 함께 공개', settings('policies/release'), policies.length > 0 && policies.every((policy) => policy.published),
+        [publication.policies.ready < 12 && `초안 ${publication.policies.ready}/12`, publication.policies.required.length > 0 && `빈 사업자 정보: ${names(publication.policies.required)}`], publication.policies.acceptable)] : []),
+      ...(publication.legal ? [blocked('일본 특정상거래법 표시', settings('legal'), publication.legal.visible,
+        [!publication.legal.started && '초안 없음', publication.legal.required.length > 0 && `빈 사업자 정보: ${names(publication.legal.required)}`], publication.legal.acceptable)] : [])] }]),
     // Members, orders and refunds of this site: only while its own shop is managed here.
     ...(!shop ? [] : [{ title: '회원·주문', rows: [
       check('회원 탈퇴 기능', facts.closure_enabled && closureDeployment, 'setup', `${facts.closure_enabled ? '데이터베이스 켜짐' : '데이터베이스 꺼짐'} · ${closureDeployment ? '사이트 켜짐' : '사이트 꺼짐'}`, settings('privacy')),

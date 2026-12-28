@@ -72,10 +72,9 @@ const commerce: PolicyVersion = {
             ['Microsoft', '확인 중', '이메일 주소와 문의 내용', '이메일로 문의할 때', '문의 답변. 답변을 마친 뒤 3년'],
           ] },
           '이전을 원하지 않으면 로그인과 주문을 하지 않거나 [계정 설정](/account)에서 탈퇴할 수 있습니다. 이 업체들 없이는 사이트를 운영할 수 없어, 이전을 거부하면 회원 서비스와 주문을 이용할 수 없습니다.'] },
-        { id: 'external', title: '글꼴을 제공하는 외부 서버', body: [
-          '글자를 표시하려고 이용자의 브라우저가 글꼴 파일을 외부 서버에서 직접 받습니다. 이때 IP 주소와 브라우저 정보가 해당 서버에 전달됩니다. coconenne은 이 정보를 받거나 보관하지 않습니다.',
-          { list: ['jsDelivr (cdn.jsdelivr.net): 한국어·영어 글꼴', 'Google Fonts (fonts.googleapis.com, fonts.gstatic.com): 일본어 글꼴. 언어 선택 메뉴가 있는 화면에서도 받습니다.'] },
-          '브라우저의 콘텐츠 차단 기능으로 막을 수 있으며, 막으면 기기에 있는 글꼴로 표시됩니다.'] },
+        { id: 'external', title: '다른 회사 서버로 가는 접속', body: [
+          '공개 화면의 글꼴, 사진, 영상은 이 사이트의 주소에서 보냅니다. 화면을 보는 동안 이용자의 브라우저가 글꼴, 광고, 방문 분석을 위해 다른 회사의 서버에 접속하지 않습니다.',
+          '무료 교재를 받으면 파일을 보관하는 Supabase에, 외부 링크를 누르면 그 사이트에 접속합니다. 이때 IP 주소와 브라우저 정보가 그 서버에 전달됩니다.'] },
         { id: 'cookies', title: '쿠키', body: [
           '사이트가 동작하는 데 필요한 쿠키만 씁니다.',
           { label: '쿠키', head: ['쿠키', '용도', '기간'], rows: [
@@ -163,10 +162,9 @@ const commerce: PolicyVersion = {
             ['Microsoft', 'To be confirmed', 'Email address and message', 'When you email us', 'Answering you. 3 years after we’ve answered'],
           ] },
           'If you don’t want these transfers, you can choose not to sign in or order, or close your account in [Account settings](/account). We can’t run the site without these companies, so membership and ordering aren’t available if you refuse.'] },
-        { id: 'external', title: 'Outside servers that provide fonts', body: [
-          'To display text, your browser downloads font files directly from outside servers, which receive your IP address and browser details. We don’t receive or keep that data.',
-          { list: ['jsDelivr (cdn.jsdelivr.net): Korean and English typeface', 'Google Fonts (fonts.googleapis.com, fonts.gstatic.com): Japanese typeface, also loaded on pages with the language menu'] },
-          'You can block these with your browser’s content blocking. The site then uses fonts on your device.'] },
+        { id: 'external', title: 'Connections to other companies’ servers', body: [
+          'The fonts, photos and videos on our public pages are sent from this site’s own address. While you view a page, your browser doesn’t connect to other companies’ servers for fonts, advertising or visitor analytics.',
+          'When you download a free workbook, your browser connects to Supabase, which stores the file. When you follow an outside link, it connects to that site. Those servers then receive your IP address and browser details.'] },
         { id: 'cookies', title: 'Cookies', body: [
           'We use only the cookies the site needs to work.',
           { label: 'Cookies', head: ['Cookie', 'Use', 'Lasts'], rows: [
@@ -226,9 +224,9 @@ const external: PolicyVersion = {
           '구매 버튼은 Gumroad 페이지로 가는 링크입니다. coconenne은 링크에 이용자의 이름이나 이메일 같은 정보를 붙이지 않습니다. 브라우저가 어느 사이트에서 왔는지를 Gumroad에 알려 줄 수는 있습니다.',
           { list: [
             `Gumroad가 직접 처리하는 정보: 결제 수단, 이메일 주소, 접속 정보 등. [Gumroad의 개인정보 처리방침](${gumroadPrivacy})이 적용됩니다.`,
-            'coconenne이 판매자로서 보는 정보: 위 표의 구매자 정보. 카드 번호는 볼 수 없습니다. 문의, 환불, 세무와 거래 기록에만 쓰고 광고 메일을 보내지 않습니다.',
+            'coconenne이 Gumroad의 판매자 화면에서 볼 수 있는 정보: 위 표의 구매자 정보. 카드 번호는 볼 수 없습니다. 문의, 환불, 세무와 거래 기록에만 쓰고 광고 메일을 보내지 않습니다.',
             '이 정보는 Gumroad의 판매자 화면에서 확인하며, 사이트의 데이터베이스로 옮기지 않습니다.'] },
-          'Gumroad에 있는 정보를 보거나 지우고 싶으면 Gumroad에 요청할 수 있습니다. coconenne이 판매자로서 다루는 정보는 아래 문의처로 요청해 주세요.'] },
+          'Gumroad에 있는 정보를 보거나 지우고 싶으면 Gumroad에 요청할 수 있습니다. coconenne이 다루는 구매자 정보는 아래 문의처로 요청해 주세요.'] },
         { id: 'apps', title: '애플리케이션별 방침', body: ['COCONENNE에서 제공하는 각 애플리케이션에는 서비스의 기능 및 개인정보 처리 방식에 따라 별도의 개인정보 처리방침과 고객지원 페이지가 적용될 수 있습니다. 자세한 사항은 각 애플리케이션의 안내 페이지를 확인해 주세요.'] },
         { id: 'operator-sign-in', title: '운영자 로그인', body: [
           '방문자는 로그인하지 않습니다. 사이트의 관리 화면은 운영자만 Google 로그인과 두 단계 인증을 거쳐 이용합니다.',
@@ -251,7 +249,7 @@ const external: PolicyVersion = {
             ['Supabase Pte. Ltd.', '데이터베이스, 파일 저장, 운영자 로그인', '무료 교재를 받을 때의 접속 기록'],
             ['Microsoft', '문의 이메일 수신과 보관', '문의한 분의 이메일 주소와 문의 내용'],
           ] },
-          'Google은 자체 개인정보 처리방침에 따라 로그인을 처리합니다. Gumroad는 결제, 세금, 부정 거래 방지를 자기 책임으로 처리하고, 파일 전달과 구매자 정보 보관은 판매자인 coconenne을 위해 처리합니다.'] },
+          'Google은 자체 개인정보 처리방침에 따라 로그인을 처리합니다. Gumroad는 결제, 세금, 부정 거래 방지를 자기 책임으로 처리하고, 파일 전달과 구매자 정보 보관은 Gumroad의 개인정보 처리방침에 따라 coconenne을 대신해 처리합니다.'] },
         { id: 'overseas', title: '국외 이전', body: [
           '사이트의 데이터베이스와 파일은 Supabase의 서울 리전에 있습니다. 아래 업체는 해외 회사이거나 해외에서 정보를 처리할 수 있습니다. 사이트를 보여 드리고 문의에 답하는 데 필요한 처리위탁과 보관입니다. 개인정보 보호법 제28조의8 제2항이 정한 항목을 아래에 공개합니다.',
           { label: '국외 이전', head: ['받는 자와 연락처', '국가', '항목', '시기와 방법', '목적과 보유 기간'], rows: [
@@ -300,7 +298,7 @@ const external: PolicyVersion = {
           { label: 'Purposes and data', head: ['Who and why', 'Data', 'Type', 'Legal basis'], rows: [
             ['All visitors: providing and protecting the site', 'IP address, browser details, address requested, time of access', 'Created automatically', 'Legitimate interest (safe operation)'],
             ['People who contact us: answering', 'Email address and message', 'Optional', 'Acting on your request'],
-            ['Gumroad customers: support, refunds, checking sales', 'What Gumroad shows us as the seller: email address, name if given, country, postal code (may be estimated from the IP address), referring site, email preference, product, amount, date of purchase', 'Created at the store', 'Performing our contract, legal duty'],
+            ['Gumroad customers: support, refunds, checking sales', 'What Gumroad shows us in its seller pages: email address, name if given, country, postal code (may be estimated from the IP address), referring site, email preference, product, amount, date of purchase', 'Created at the store', 'Performing our contract, legal duty'],
             ['The operator: access to the admin pages', 'The operator’s Google account details, two-step verification registration, log of actions', 'Required', 'Legitimate interest (safe operation)'],
           ] },
           'You can get the free workbooks on this site without signing up or giving an email address. The file comes straight from Supabase, which stores our files, so Supabase has an access log of the download.'] },
@@ -308,9 +306,9 @@ const external: PolicyVersion = {
           'The buy button is a link to a Gumroad page. We don’t add your name, email address or any other details about you to it. Your browser may tell Gumroad which site you came from.',
           { list: [
             `Data Gumroad handles itself: payment method, email address, connection details and so on, under [Gumroad’s privacy policy](${gumroadPrivacy}).`,
-            'Data we see as the seller: the customer details in the table above. We can’t see card numbers. We use this data only for support, refunds, tax and transaction records, and we don’t send marketing email.',
+            'Data we can see in Gumroad’s seller pages: the customer details in the table above. We can’t see card numbers. We use this data only for support, refunds, tax and transaction records, and we don’t send marketing email.',
             'We look at this data in Gumroad’s seller pages. We don’t copy it into the site’s database.'] },
-          'You can ask Gumroad to show you or delete the data it holds. For data we handle as the seller, write to the contact below.'] },
+          'You can ask Gumroad to show you or delete the data it holds. For customer data that we handle, write to the contact below.'] },
         { id: 'apps', title: 'Policies for each app', body: ['Each app from COCONENNE may have its own privacy policy and support page, depending on what it does and how it handles personal data. Please see that app’s page for details.'] },
         { id: 'operator-sign-in', title: 'Operator sign-in', body: [
           'Visitors don’t sign in. Only the operator uses the site’s admin pages, with Google sign-in and two-step verification.',
@@ -333,7 +331,7 @@ const external: PolicyVersion = {
             ['Supabase Pte. Ltd.', 'Database, file storage, operator sign-in', 'Access logs when you download free workbooks'],
             ['Microsoft', 'Receiving and storing support email', 'Your email address and message'],
           ] },
-          'Google handles sign-in under its own privacy policy. Gumroad is responsible in its own right for payment, tax and fraud prevention. It delivers files and keeps customer information on our behalf, because we’re the seller.'] },
+          'Google handles sign-in under its own privacy policy. Gumroad is responsible in its own right for payment, tax and fraud prevention. It delivers files and keeps customer information on our behalf, as its privacy policy describes.'] },
         { id: 'overseas', title: 'Transfers outside Korea', body: [
           'The site’s database and files are in Supabase’s Seoul region. The companies below are based abroad or may process data abroad. We need this processing and storage to show you the site and answer you. The table gives the details listed in Article 28-8(2) of Korea’s Personal Information Protection Act.',
           { label: 'Transfers outside Korea', head: ['Recipient and contact', 'Country', 'Data', 'When and how', 'Purpose and period'], rows: [

@@ -4510,7 +4510,7 @@ test('SELLER-01: Studio 판매자·고객지원 — operator-only editor with pr
     await page.goto('/studio/settings/seller');
     await expect(page.getByRole('navigation', { name: '설정 메뉴' }).getByRole('link', { name: '판매자·고객지원' })).toHaveAttribute('aria-current', 'page');
     await expect(page.locator('[data-missing]')).toContainText('상호, 대표자, 사업자등록번호');
-    await expect(page.getByText('공개', { exact: true })).toHaveCount(17); // every field is marked public
+    await expect(page.getByText('공개', { exact: true })).toHaveCount(20); // every field is marked public
     const scope = page.locator('[data-preview-state]');
     await expect(scope).toHaveAttribute('data-preview-state', 'empty');
     await expect(scope).toContainText('공개된 판매자 정보 없음');

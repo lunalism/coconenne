@@ -6,7 +6,7 @@ import { PolicyScheduleCancel } from '@/components/studio-policy-schedule';
 import { PendingButton } from '@/components/pending-button';
 import { StudioShell } from '@/components/studio-shell';
 import { exactKst } from '@/lib/admin/list';
-import { studioPoliciesPath, studioPolicyPath } from '@/lib/admin/paths';
+import { studioLegalPath, studioPoliciesPath, studioPolicyPath } from '@/lib/admin/paths';
 import { noticeLabel, policyStatus, policyStatusLabel, type PolicyDocument, type PolicyRow } from '@/lib/admin/policies';
 import { requireAdmin } from '@/lib/auth/session';
 import { isUuid } from '@/lib/commerce/labels';
@@ -14,6 +14,7 @@ import { publicSeller } from '@/lib/commerce/seller';
 import { parseContent, policyNames } from '@/lib/policies/content';
 import { policyLanguage } from '@/lib/policies/types';
 import { documentView } from '@/lib/policies/view';
+import { startLegal } from '../../legal/actions';
 import { movePolicy, publishPolicy, savePolicy, startPolicy } from '../actions';
 import s from '@/app/site.module.css';
 
@@ -32,12 +33,12 @@ export default async function StudioPolicy({ params }: { params: Promise<{ id: s
   const seller = settings ? publicSeller((settings as { values?: unknown }).values) : null;
   const live = rows.find((row) => row.slug === doc.slug && row.locale === doc.locale && row.in_force && row.id !== id);
   const before = live ? parseContent(((await supabase.rpc('studio_policy', { p_id: live.id })).data as PolicyDocument | null)?.content) : null;
-  const language = policyLanguage[doc.locale];
+  const language = policyLanguage[doc.locale], legal = doc.slug === 'legal', listPath = legal ? studioLegalPath : studioPoliciesPath;
   const editable = doc.state === 'draft' || doc.state === 'review';
   // An earlier version comes back as the start of a new draft; the published one is never changed.
   const writing = rows.some((row) => row.slug === doc.slug && row.locale === doc.locale && ['draft', 'review', 'scheduled'].includes(row.state) && row.id !== id);
-  return <StudioShell title={`${policyNames[doc.slug]} · ${language}`} path={path} access={access} description={<>{policyStatusLabel[status]}{doc.version ? ` · 버전 ${doc.version}` : ''} · <Link href={studioPoliciesPath}>정책 목록</Link></>}>
-    {editable ? <PolicyEditor key={id} doc={{ ...doc, content }} before={before} seller={seller} listHref={studioPoliciesPath} previewHref={`${path}/preview`} compareHref={`${studioPoliciesPath}/compare/${doc.slug}${doc.locale === 'ja' ? '?with=ja' : ''}`}
+  return <StudioShell title={`${policyNames[doc.slug]} · ${language}`} path={path} access={access} description={<>{policyStatusLabel[status]}{doc.version ? ` · 버전 ${doc.version}` : ''} · <Link href={listPath}>{legal ? '일본 법정표시' : '정책 목록'}</Link></>}>
+    {editable ? <PolicyEditor key={id} doc={{ ...doc, content }} before={before} seller={seller} listHref={listPath} previewHref={`${path}/preview`} compareHref={legal ? null : `${studioPoliciesPath}/compare/${doc.slug}${doc.locale === 'ja' ? '?with=ja' : ''}`}
       sources={rows.filter((row) => row.slug === doc.slug && row.locale === 'ko' && row.version).map((row) => ({ id: row.id, label: `버전 ${row.version} · ${row.effective_on} 시행` }))}
       actions={{ save: savePolicy, move: movePolicy, publish: publishPolicy }} />
       : <div className={s.studioBody} data-policy-readonly={status}>
@@ -46,7 +47,7 @@ export default async function StudioPolicy({ params }: { params: Promise<{ id: s
           <div><dt>개정 종류</dt><dd>{noticeLabel[doc.notice]}</dd></div><div><dt>바뀐 내용</dt><dd>{doc.change_note ?? '—'}</dd></div></dl>
         {status === 'scheduled' ? <PolicyScheduleCancel id={id} revision={doc.revision} cancel={movePolicy} />
           : writing ? <p className={s.meta}>이미 작성 중이거나 예약된 버전이 있습니다. 그 버전을 공개하거나 보관한 뒤 이 글로 다시 시작할 수 있습니다.</p>
-          : <form action={startPolicy}><input type="hidden" name="slug" value={doc.slug} /><input type="hidden" name="locale" value={doc.locale} /><input type="hidden" name="from" value={id} />
+          : <form action={legal ? startLegal : startPolicy}><input type="hidden" name="slug" value={doc.slug} /><input type="hidden" name="locale" value={doc.locale} /><input type="hidden" name="from" value={id} />
             <PendingButton size="sm" variant="default" pendingLabel="만드는 중…">이 글로 새 초안 만들기</PendingButton></form>}
         <div className={s.card}><PolicyArticle slug={doc.slug} locale={doc.locale} seller={seller} view={documentView({ ...doc, content }, status)} /></div></div>}
   </StudioShell>;

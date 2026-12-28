@@ -4,15 +4,15 @@ import { PolicyToc } from '@/components/policy-toc';
 import { type SellerKey, type SellerValues } from '@/lib/commerce/seller';
 import { localePath } from '@/lib/i18n/config';
 import { inline, policySeller, policyTokens, tokenValue, unsettled, type PolicyToken, type TokenContext } from '@/lib/policies/content';
-import type { Block, PolicyLocale, PolicySlug, SellerPart } from '@/lib/policies/types';
+import type { Block, DocumentSlug, PolicyLocale, PolicySlug, SellerPart } from '@/lib/policies/types';
 import { policyUi } from '@/lib/policies/ui';
 import type { PolicyView } from '@/lib/policies/view';
 import p from '@/app/policy.module.css';
 
-type Props = { slug: PolicySlug; locale: PolicyLocale; view: PolicyView; seller: SellerValues | null;
+type Props = { slug: DocumentSlug; locale: PolicyLocale; view: PolicyView; seller: SellerValues | null;
   /** Empty details the owner chose to announce as coming soon. */
   pending?: readonly string[]; others?: readonly { slug: PolicySlug; title: string }[] };
-type Context = TokenContext & { pending: readonly string[] };
+export type Context = TokenContext & { pending: readonly string[] };
 
 /** One policy as visitors read it: summary, contents, numbered clauses with their own addresses, history. Also Studio's preview. */
 export function PolicyArticle({ slug, locale, view, seller: saved, pending = [], others = [] }: Props) {
@@ -57,7 +57,7 @@ export function PolicyArticle({ slug, locale, view, seller: saved, pending = [],
   </article>;
 }
 
-function PolicyBlock({ block, context }: { block: Block; context: Context }) {
+export function PolicyBlock({ block, context }: { block: Block; context: Context }) {
   if (typeof block === 'string') return <p><Text text={block} context={context} /></p>;
   if ('list' in block) return <ul>{block.list.map((line, n) => <li key={n}><Text text={line} context={context} /></li>)}</ul>;
   if ('steps' in block) return <ol>{block.steps.map((line, n) => <li key={n}><Text text={line} context={context} /></li>)}</ol>;

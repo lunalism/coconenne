@@ -64,7 +64,7 @@ test('EXT-WEB-02: a checked link becomes a safe outside button with its price an
   await expect(button).toHaveText('Gumroad에서 구매하기 ↗ (새 탭에서 열림)');
   expect(await button.evaluate((a: HTMLAnchorElement) => [a.href, a.target, a.rel, a.referrerPolicy])).toEqual([`${shopUrl}?variant=Sage`, '_blank', 'noopener noreferrer', 'no-referrer']);
   await expect(page.locator('[data-offer-price]')).toHaveText('$9.90');
-  await expect(page.locator('[data-offer-note]')).toHaveText('결제와 파일 다운로드는 Gumroad에서 진행됩니다.');
+  await expect(page.locator('[data-offer-note]')).toHaveText('coconenne이 만든 디지털 콘텐츠입니다. 구매와 결제, 파일 전달, 결제 관련 환불은 외부 판매 플랫폼인 Gumroad에서 진행됩니다. 구매하기 전에 Gumroad의 판매 조건과 환불 정책을 확인해 주세요.');
   await page.context().route('https://example-shop.gumroad.com/**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: `<p id=ref>${route.request().headers().referer ?? 'none'}</p>` }));
   const [popup] = await Promise.all([page.context().waitForEvent('page'), button.click()]);
   await popup.waitForLoadState();
@@ -73,7 +73,7 @@ test('EXT-WEB-02: a checked link becomes a safe outside button with its price an
   expect(await popup.evaluate(() => window.opener)).toBeNull();
   await page.goto(`${app}/en/products/diary-000001`);
   await expect(page.locator(buy)).toHaveText('Buy on Gumroad ↗ (opens in a new tab)');
-  await expect(page.locator('[data-offer-note]')).toHaveText('Payment and file delivery are handled by Gumroad.');
+  await expect(page.locator('[data-offer-note]')).toHaveText('This digital product is made by coconenne. Gumroad, an outside store, handles the purchase, payment, file delivery and payment refunds. Please check its terms and refund policy before you buy.');
 });
 
 test('EXT-WEB-03: without a usable link there is no button: unchecked, broken, stopped; a product Studio never touched uses the owner’s listing', async ({ page }) => {

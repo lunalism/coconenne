@@ -203,7 +203,7 @@ test('I06: the English and Japanese homepages: own copy, own shelf, no price, no
   await expect(sample).not.toContainText('英語');
 });
 
-test('I07: fonts load from the pinned CDN and Google Fonts only where needed, and the page survives without them', async ({ browser }) => {
+test('I07: fonts come from the site itself, no other host is asked, and the page survives without them', async ({ browser }) => {
   const hosts = async (url: string) => {
     const context = await browser.newContext();
     const page = await context.newPage();
@@ -214,11 +214,12 @@ test('I07: fonts load from the pinned CDN and Google Fonts only where needed, an
     await context.close();
     return [...seen].sort();
   };
-  expect(await hosts(`${korean}/`)).toEqual(['cdn.jsdelivr.net']); // production Korean: no Google request
-  expect(await hosts(`${preview}/en`)).toEqual(['cdn.jsdelivr.net', 'fonts.googleapis.com', 'fonts.gstatic.com']);
-  // CDN unreachable: text falls back to the system stack, layout and content stay usable.
+  expect(await hosts(`${korean}/`)).toEqual([]);
+  expect(await hosts(`${preview}/en`)).toEqual([]);
+  expect(await hosts(`${preview}/ja`)).toEqual([]);
+  // Font files unreachable: text falls back to the system stack, layout and content stay usable.
   const context = await browser.newContext();
-  await context.route(/cdn\.jsdelivr\.net|fonts\.(googleapis|gstatic)\.com/, (route) => route.abort());
+  await context.route(/\/webfonts\//, (route) => route.abort());
   const page = await context.newPage();
   const errors: string[] = [];
   await watchPageErrors(page, errors);

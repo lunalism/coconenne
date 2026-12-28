@@ -242,6 +242,78 @@ test('STUDIO-07 the twelve policies are approved, published in one step for visi
   await visitor.context().close();
 }, { timeout: 120_000 });
 
+test('STUDIO-08 特定商取引法に基づく表記: written, shown, linked, hidden and restored in Studio; the filing state stays with the operator', async () => {
+  const { page } = operator.device, here = '/studio/settings/legal', visitor = await (await browser.newContext({ baseURL: appUrl })).newPage();
+  const seen = async () => { const html = await (await visitor.request.get('/ja/legal')).text(); return /data-japan-legal="([^"]+)"/.exec(html)?.[1]; };
+  const linked = async (path = '/ja/refund') => { await visitor.goto(path); return visitor.locator('[data-legal-link]').count(); };
+  await page.goto(here);
+  await page.locator('[data-legal="hidden"] [data-legal-phone]').waitFor();
+  await page.getByRole('button', { name: '표시 방법 저장' }).click(); // both off: nothing changes and nothing is refused
+  await page.waitForURL(/saved=display/);
+  await page.goto(here);
+  await page.getByLabel(/볼 수 있게 하기/).check();
+  await page.getByLabel(/전화번호 없이|없이 공개하는/).check();
+  await page.getByRole('button', { name: '표시 방법 저장' }).click();
+  await page.getByRole('alert').filter({ hasText: '시행 중인 버전이 없습니다' }).first().waitFor();
+  await page.goto(here);
+  await page.getByRole('button', { name: '준비된 글로 초안 만들기' }).click();
+  await page.waitForURL(/\/settings\/policies\/[0-9a-f-]{36}$/);
+  assert.equal(await page.getByRole('link', { name: '한국어와 비교' }).count(), 0);
+  const draft = page.url();
+  await page.goto(`${draft}/preview`);
+  const preview = await page.locator('[data-japan-legal="draft"]').innerText();
+  assert.match(preview, /Synthetic Person/); assert.match(preview, /help@example\.test/); assert.match(preview, /（準備中）/);
+  assert.doesNotMatch(preview, /販売事業者|販売業者/);
+  const id = draft.split('/').pop(), token = await tokenOf(page.context()), today = (await rows(`select private.seoul_day(now())::text d`))[0].d;
+  const go = async (document, note) => {
+    const [row] = await rows(`select content, revision from private.policy_documents where id = $1`, [document]);
+    assert.ok((await rest(token, 'rpc/studio_policy_save', { p_id: document, p_revision: row.revision, p_content: row.content, p_change_note: note, p_notice: 'none', p_effective_on: today, p_source: null })).status < 300);
+    assert.equal((await rest(token, 'rpc/studio_policy_publish', { p_id: document, p_revision: row.revision + 1, p_publish_at: null, p_confirmed: true })).status, 200);
+  };
+  await go(id, '初版');
+  assert.equal(await seen(), 'draft', 'published, not shown: only this computer’s review copy shows the draft');
+  const show = async (visible, footer) => {
+    await page.goto(here);
+    await page.getByLabel(/볼 수 있게 하기/).setChecked(visible); await page.getByLabel(/하단에 링크/).setChecked(footer); await page.getByLabel(/없이 공개하는/).setChecked(true);
+    await page.getByRole('button', { name: '표시 방법 저장' }).click(); await page.waitForURL(/saved=display/);
+  };
+  await show(true, false);
+  assert.equal(await seen(), 'published'); assert.equal(await linked(), 0);
+  await show(true, true);
+  assert.equal(await linked(), 1); assert.equal(await linked('/refund'), 0, 'Japanese pages only');
+  assert.equal((await visitor.request.get('/legal')).status(), 404); assert.equal((await visitor.request.get('/en/legal')).status(), 404);
+  // A second version, then back to the first: a third version with the first one's words.
+  await page.goto(here);
+  await page.getByRole('button', { name: '새 버전 만들기' }).click();
+  await page.waitForURL(/\/settings\/policies\/[0-9a-f-]{36}$/);
+  const second = page.url().split('/').pop();
+  await rows(`update private.policy_documents set content = jsonb_set(content, '{description}', '"TEST second"') where id = $1`, [second]);
+  await go(second, '第2版');
+  await page.goto(here); // refreshes nothing by itself: the site is told through the display form
+  await show(true, true);
+  assert.match(await (await visitor.request.get('/ja/legal')).text(), /TEST second/);
+  await page.goto(`/studio/settings/policies/${id}`);
+  await page.getByRole('button', { name: /새 (초안|버전)|초안/ }).first().click();
+  await page.waitForURL((url) => /\/settings\/policies\/[0-9a-f-]{36}$/.test(url.pathname) && !url.pathname.endsWith(id));
+  await go(page.url().split('/').pop(), '初版に戻す');
+  await show(true, true);
+  assert.doesNotMatch(await (await visitor.request.get('/ja/legal')).text(), /TEST second/);
+  await show(false, false);
+  assert.equal(await seen(), 'draft'); assert.equal(await linked(), 0);
+  // The filing state.
+  await page.goto('/studio/settings/seller');
+  await page.locator('[data-seller-elsewhere]').getByText('Gumroad').waitFor();
+  await page.locator('[data-filing] select').selectOption('processing');
+  await page.getByRole('button', { name: '상태 저장' }).click();
+  await page.waitForURL(/saved=filing/);
+  assert.equal(await page.locator('[data-filing]').getAttribute('data-filing'), 'processing');
+  for (const path of ['/', '/en', '/ja', '/terms']) assert.doesNotMatch(await (await visitor.request.get(path)).text(), /변경신고|처리 중/, path);
+  await page.goto('/studio/settings/readiness');
+  const reasons = await page.locator('section[aria-label="정책과 법정표시를 공개하지 못하는 이유"]').innerText();
+  assert.match(reasons, /일본 특정상거래법 표시/); assert.match(reasons, /고객지원 전화|전화/);
+  await visitor.context().close();
+}, { timeout: 120_000 });
+
 test('STUDIO-05 what members had is closed for direct calls too, and signing out ends the operator’s access', async () => {
   const { context, page } = operator.device, token = await tokenOf(context);
   await rows(`update private.feature_switches set enabled = false, changed_at = now() where name in ('own_orders', 'new_members')`);

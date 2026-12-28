@@ -1,12 +1,12 @@
 // What Studio checks before the twelve policies are approved, the texts written for the move, and the notices beside the buy button.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { releaseChecks, releaseReady, type Candidate } from '../lib/admin/policy-release.ts';
+import { legalCandidate, releaseChecks, releaseReady, type Candidate } from '../lib/admin/policy-release.ts';
 import { offerCopy } from '../lib/commerce/offers.ts';
 import { businessCheckHref } from '../lib/commerce/seller.ts';
 import { builtInPolicy, policyLocales, policySlugs } from '../lib/policies/index.ts';
 import { policyTexts } from '../lib/policies/content.ts';
-import { japanLegalRows } from '../lib/policies/japan.ts';
+import { japanLegalText } from '../lib/policies/japan.ts';
 import type { PolicyText } from '../lib/policies/types.ts';
 
 const twelve = (): Candidate[] => policySlugs.flatMap((slug) => policyLocales.map((locale) => ({ slug, locale, document: `${slug}-${locale}`, state: 'draft', revision: 2, change_note: 'First', sha256: 'x', content: structuredClone(builtInPolicy(slug, 'external').text[locale]) })));
@@ -50,6 +50,11 @@ test('BUSINESS-CHECK: the commission’s page is linked only for a reported busi
 });
 
 test('JAPAN-LEGAL: every item the review asks for is there, and personal details come only from Studio', () => {
-  assert.deepEqual(japanLegalRows.map(({ label }) => label), ['販売事業者', '運営責任者', '所在地', '電話番号', 'お問い合わせ先', '販売価格', '商品代金以外の必要料金', 'お支払い方法', 'お支払い時期', '商品の引渡し時期', '商品の提供方法', '返品・キャンセル・返金について', '動作環境', 'デジタルコンテンツの利用条件']);
-  assert.doesNotMatch(JSON.stringify(japanLegalRows), /@|\d{2,4}-\d{3,4}-\d{4}/);
+  assert.deepEqual(japanLegalText.clauses.map(({ title }) => title), ['商品の企画・制作、コンテンツ提供者', '販売・決済処理', '運営責任者', '所在地', '電話番号', 'お問い合わせ窓口', '販売価格', '商品代金以外の必要料金', 'お支払い方法', 'お支払い時期', '商品の引渡し時期', '商品の提供方法', '返品・キャンセル・返金について', '動作環境', 'デジタルコンテンツの利用条件']);
+  assert.doesNotMatch(JSON.stringify(japanLegalText), /@|\d{2,4}-\d{3,4}-\d{4}/);
+  assert.doesNotMatch(JSON.stringify(japanLegalText), /販売事業者|販売業者/); // who that is under the law is not settled
+  const { sha256: _, ...open } = { document: 'd', state: 'draft', sha256: 'x', content: japanLegalText };
+  assert.deepEqual(legalCandidate({ open: { ...open, sha256: 'x' } })!.problems, []);
+  assert.equal(legalCandidate({ open: null }), null);
+  assert.match(legalCandidate({ open: { ...open, sha256: 'x', content: { ...japanLegalText, summary: ['[注文](/orders)'] } } })!.problems.join(), /사이트에 없는 주소/);
 });

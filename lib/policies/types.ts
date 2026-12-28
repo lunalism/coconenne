@@ -1,6 +1,8 @@
 // Shapes of the policy pages (terms, privacy, refund, licence). Pure module: relative imports only.
 export const policySlugs = ['terms', 'privacy', 'refund', 'license'] as const;
 export type PolicySlug = (typeof policySlugs)[number];
+/** What Studio keeps versions of: the four policies and 特定商取引法に基づく表記, which exists in Japanese only (migration 30). */
+export type DocumentSlug = PolicySlug | 'legal';
 /** Languages the policies are written in. The Korean text decides; English and Japanese are translations of it. */
 export const policyLocales = ['ko', 'en', 'ja'] as const;
 export const policyLanguage: Record<PolicyLocale, string> = { ko: '한국어', en: '영어', ja: '일본어' };

@@ -1,4 +1,11 @@
 # Handoff
+## 2026-12-28 · Roles, typefaces and the Japanese disclosure (DEC-134 to DEC-137) — not released
+
+Same branch `feature/final-production-readiness`. Not merged, nothing in production changed.
+- **Migration 30** only adds, and extends the seller functions with three Japanese fields and the filing state. Order for production: 18, 22, 16, 19, 20, 21, 23, 24, 25, 26, 27, 28, 29, 30.
+- **Studio:** 설정 → 일본 법정표시 (`/ja/legal`), Japanese seller fields, filing state, reasons why policies cannot be published yet.
+- **Typefaces** are in `public/webfonts/`; add no `preconnect` or stylesheet of another company.
+- **Next:** the owner's legal decisions, then the move with its own approval.
 ## 2026-12-28 · Final preparation for the move (DEC-128 to DEC-131) — not released
 
 Branch `feature/final-production-readiness` = `feature/production-readiness` + migrations 28 and 29 + new policy texts. Not merged, nothing in production changed.

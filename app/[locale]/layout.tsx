@@ -17,7 +17,7 @@ import { trackingConfig } from '@/lib/analytics/server';
 import { MainNav } from '@/components/site-nav-server';
 import { switcherLocales } from '@/lib/i18n/availability';
 import { localePath, localeSettings } from '@/lib/i18n/config';
-import { googleFontsCss, googleFontsFiles, kleeOneStylesheet, pretendardPreload } from '@/lib/i18n/fonts';
+import { kleeOneStylesheet, pretendardPreload } from '@/lib/i18n/fonts';
 import { currentAvailability, currentMessages } from '@/lib/i18n/server';
 import { iconLinks } from '@/lib/brand/icons';
 import { canonicalOrigin } from '@/lib/seo/policy';
@@ -61,14 +61,9 @@ export default async function Layout({ children }: { children: React.ReactNode }
     <head>
       <ColorSchemeScript forceColorScheme="light" />
       {siteEnvironment().host === 'netlify' && <script dangerouslySetInnerHTML={{ __html: headWhitespaceFix }} />}
-      {/* Fonts (lib/i18n/fonts.ts, DEC-083): Pretendard from its pinned CDN, Klee One from Google Fonts. */}
-      <link rel="preconnect" href="https://cdn.jsdelivr.net" crossOrigin="anonymous" />
+      {/* Fonts from this site (lib/i18n/fonts.ts). */}
       <link rel="preload" href={pretendardPreload} as="font" type="font/woff2" crossOrigin="anonymous" />
-      {klee && <>
-        <link rel="preconnect" href={googleFontsCss} />
-        <link rel="preconnect" href={googleFontsFiles} crossOrigin="anonymous" />
-        <link rel="stylesheet" href={klee} />
-      </>}
+      {klee && <link rel="stylesheet" href={klee} />}
     </head>
     <body>
       <MantineProvider theme={theme} forceColorScheme="light">

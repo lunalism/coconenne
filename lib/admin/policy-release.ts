@@ -2,6 +2,7 @@
 // operator. The database checks completeness, unchanged text, unfinished words and business details again and has the last word;
 // links and clause pairs are checked only here. Pure module with relative imports for node --test.
 import type { SellerKey } from '../commerce/seller.ts';
+import type { PolicyRow } from './policies.ts';
 import { compareClauses, contentProblems, inline, parseContent, policyTexts, unsettled } from '../policies/content.ts';
 import { policyLocales, policySlugs, type PolicyLocale, type PolicySlug, type PolicyText } from '../policies/types.ts';
 
@@ -42,5 +43,21 @@ export function releaseChecks(candidates: readonly Candidate[]): ReleaseCheck[] 
     if (locale !== 'ko' && ko) problems.push(...compareClauses(ko, text).filter(({ issue }) => issue).map(({ id }) => `한국어와 조항 구성이 다릅니다: ${id}`));
     return { slug, locale, text, problems: [...new Set(problems)] };
   }));
+}
+/** public.studio_legal(): 特定商取引法に基づく表記 in Studio. */
+export type LegalState = { visible: boolean; footer: boolean; in_force: string | null; missing: { required: SellerKey[]; acceptable: SellerKey[] };
+  open: { document: string; state: string; revision: number; sha256: string; content: unknown } | null; rows: PolicyRow[] };
+/** The Japanese disclosure page as it would be published along with the twelve; null when no draft waits. Links are checked against the site's own pages. */
+export type LegalCandidate = { document: string; sha256: string; text: PolicyText; problems: string[] };
+export function legalCandidate(state: { open: Omit<NonNullable<LegalState['open']>, 'revision'> | null }): LegalCandidate | null {
+  const text = state.open && state.open.state !== 'scheduled' ? parseContent(state.open.content) : null;
+  if (!state.open || !text) return null;
+  const problems = contentProblems(text).map((item) => item.text);
+  for (const line of policyTexts(text)) {
+    if (unsettled.test(line)) problems.push(`확정하지 않은 내용: ${line.slice(0, 60)}`);
+    else if (unfinished.test(line)) problems.push(`임시 문구: ${line.slice(0, 60)}`);
+    for (const part of inline(line)) if (part.type === 'link' && part.href.startsWith('/') && !policySlugs.some((slug) => part.href === `/${slug}`) && !(linkable as readonly string[]).includes(part.href)) problems.push(`사이트에 없는 주소: ${part.href}`);
+  }
+  return { document: state.open.document, sha256: state.open.sha256, text, problems };
 }
 export const releaseReady = (checks: readonly ReleaseCheck[]) => checks.length === policySlugs.length * policyLocales.length && checks.every(({ problems }) => !problems.length);

@@ -16,7 +16,7 @@ export type PolicyActions = {
   move: (id: string, revision: number, to: 'review' | 'draft' | 'archived') => Promise<MoveResult>;
   publish: (id: string, revision: number, at: string | null, confirmed: boolean) => Promise<MoveResult>;
 };
-type Props = { doc: PolicyDocument; listHref: string; previewHref: string; compareHref: string;
+type Props = { doc: PolicyDocument; listHref: string; previewHref: string; /** Null: there is no Korean text to compare with. */ compareHref: string | null;
   /** What applies now, for the list of changes; null for the first version. */
   before: PolicyText | null; seller: SellerValues | null;
   /** Published Korean versions a translation can be checked against, newest first. */
@@ -158,7 +158,7 @@ export function PolicyEditor({ doc, listHref, previewHref, compareHref, before, 
         <Button size="xs" variant="default" disabled={!past.length || locked} onClick={undo}>실행 취소</Button>
         <Button size="xs" variant="default" disabled={!future.length || locked} onClick={redo}>다시 실행</Button>
         <Button size="xs" variant="default" disabled={!dirty || busy || locked || !!problems.length} onClick={() => void save()}>지금 저장</Button>
-        <Button size="xs" component="a" variant="default" href={compareHref}>한국어와 비교</Button>
+        {compareHref && <Button size="xs" component="a" variant="default" href={compareHref}>한국어와 비교</Button>}
         <Button size="xs" disabled={locked || busy || !!problems.length} onClick={() => setPublishing(true)}>공개하기…</Button>
       </div>
     </div>
@@ -222,7 +222,7 @@ export function PolicyEditor({ doc, listHref, previewHref, compareHref, before, 
       <Textarea label="바뀐 내용" description="고객이 변경 이력에서 읽습니다. 300자까지" autosize minRows={2} maxLength={300} value={meta.change_note} disabled={locked} onChange={(event) => setMeta({ change_note: event.currentTarget.value.replace(/\n/g, ' ') })} />
       <Select label="개정 종류" data={Object.entries(noticeLabel).map(([value, label]) => ({ value, label }))} value={meta.notice} disabled={locked} allowDeselect={false} onChange={(value) => value && setMeta({ notice: value as PolicyNotice })} />
       <TextInput type="date" label="시행일" description={`지금 공개하면 ${earliestEffective(meta.notice, !before)}부터 고를 수 있습니다`} value={meta.effective_on} disabled={locked} onChange={(event) => setMeta({ effective_on: event.currentTarget.value })} />
-      {doc.locale !== 'ko' && <Select label="대조한 한국어 버전" description="번역이 이 한국어 버전과 같은 뜻인지 직접 확인한 뒤 고르세요" placeholder="아직 대조하지 않음" clearable data={sources.map(({ id, label }) => ({ value: id, label }))}
+      {doc.locale !== 'ko' && compareHref && <Select label="대조한 한국어 버전" description="번역이 이 한국어 버전과 같은 뜻인지 직접 확인한 뒤 고르세요" placeholder="아직 대조하지 않음" clearable data={sources.map(({ id, label }) => ({ value: id, label }))}
         value={meta.source_id} disabled={locked || !sources.length} onChange={(value) => setMeta({ source_id: value })} />}
       <div className={e.buttons}>
         {state === 'draft' ? <Button size="xs" variant="default" disabled={locked || busy || !!problems.length} onClick={() => void go('review')}>검토 중으로 바꾸기</Button>

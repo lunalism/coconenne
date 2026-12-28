@@ -1,8 +1,8 @@
 /* Typography tokens. Change --font-ui to switch the interim UI typeface (Pretendard) to FUMIUNE.
-   Pretendard comes from app/fonts.css (pinned CDN, DEC-083); 'Pretendard Fallback' is metric-matched Arial. */
+   Pretendard comes from app/fonts.css (from this site, DEC-134); 'Pretendard Fallback' is metric-matched Arial. */
 :root {
   --font-ui: 'Pretendard', 'Pretendard Fallback';
-  /* Japanese storefront typeface (Klee One, Google Fonts; loaded only where lib/i18n/fonts.ts says). */
+  /* Japanese storefront typeface (Klee One, from this site; loaded only where lib/i18n/fonts.ts says). */
   --font-klee: 'Klee One';
   /* Pretendard's subset has no kana or kanji: Japanese falls back here before any Korean system font,
      so kanji never take Korean glyph forms. */

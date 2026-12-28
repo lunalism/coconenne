@@ -7,6 +7,8 @@ import { freeWorkbookPath } from '@/lib/i18n/free-links';
 import { messages } from '@/lib/i18n/messages';
 import { journalVisible } from '@/lib/journal';
 import { policyPath, policySlugs } from '@/lib/policies';
+import { japanLegalTitle } from '@/lib/policies/japan';
+import { legalStatus } from '@/lib/policies/legal-server';
 import { policyLinks } from '@/lib/policies/server';
 import { ContentMark } from '@/components/content-mark';
 import { siteCopy } from '@/lib/content/server';
@@ -19,7 +21,7 @@ export async function SiteFooter({ locale }: { locale: Locale }) {
   const on = switchesFrom();
   const to = (href: string) => localePath(locale, href);
   // A policy is linked once it can be read in this language (lib/policies/server.ts); until then it is named as not ready.
-  const [shown, site] = await Promise.all([policyLinks(locale), siteCopy(locale)]);
+  const [shown, site, legal] = await Promise.all([policyLinks(locale), siteCopy(locale), locale === 'ja' ? legalStatus() : null]);
   const policyLabels = { terms: t.terms, privacy: t.privacy, refund: t.refund, license: t.license };
   return <footer className={s.footer}>
     <div className={s.footerTop}>
@@ -42,6 +44,7 @@ export async function SiteFooter({ locale }: { locale: Locale }) {
       <div><h2>{t.info}</h2><ul>
         {policySlugs.map((slug) => <li key={slug}>{shown[slug] ? <Link href={to(policyPath(slug))}>{policyLabels[slug]}</Link>
           : <>{policyLabels[slug]} <span>({t.pending})</span></>}</li>)}
+        {legal?.footer && <li><Link href={to('/legal')} data-legal-link>{japanLegalTitle}</Link></li>}
         <li><a href={site.contactUrl.startsWith('/') ? to(site.contactUrl) : site.contactUrl || '#seller'}>{t.contact}</a></li>
         {/* The one way in for people who bought here before the site moved to outside sales. */}
         {!on.visitor_login && on.library && on.member_login && <li><Link href={to('/library')} data-earlier-orders>{t.earlier}</Link></li>}

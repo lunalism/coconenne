@@ -267,3 +267,15 @@ The mail-order business report is complete and its number is already saved and p
 
 ## DEC-133 · 2026-12-28 · Implementation; credentials of a one-time production backup
 The token is typed by the owner, lives in one process's memory, expires within an hour and is deleted right after the copy; the tool checks that it no longer works. Database logins travel through a pipe, not an argument, an environment variable or a file. A change to the tool repeats the test with made-up credentials.
+
+## DEC-134 · 2026-12-28 · Implementation; typefaces come from this site
+Pretendard 1.3.9 and Klee One v14 are served from `/webfonts/` with a one-year address. A visitor's browser no longer connects to jsDelivr or Google. The files are the distributors' own, unchanged, with their OFL texts; Pretendard keeps its name because nothing was modified, and Klee One reserves none. This is a precaution, not something a law asked for by name. The folder is not `public/fonts`, which would take over the address of the FUMIUNE page. `scripts/card-template.mjs` still loads a typeface while a developer makes a sharing card; no visitor does.
+
+## DEC-135 · 2026-12-28 · Owner and implementation; who does what is said beside the buy button
+Each buy button names Gumroad, and the text under it says that coconenne makes the product while Gumroad handles the purchase, payment, delivery and payment refunds. The terms call Gumroad the reseller and keep coconenne's responsibility for content, description and licence. No text says that coconenne is not involved or not responsible. No dialog was added.
+
+## DEC-136 · 2026-12-28 · Implementation; the Japanese disclosure is a managed document (migration 30)
+特定商取引法に基づく表記 (`/ja/legal`) is written, previewed, published, scheduled, hidden and restored in Studio like a policy, in Japanese only. It can be published together with the twelve policies. While hidden it is a 404 and the footer has no link. It names the roles (planning and making; selling and payment) and does not call anyone the 販売事業者, which is a legal conclusion nobody has confirmed. It does not use the “supplied on request” shortcut, since there is no phone number to supply.
+
+## DEC-137 · 2026-12-28 · Implementation; the filing state is separate from the public number
+Studio keeps where a change report stands (not filed, received, accepted) for the operator only. Received is not accepted. The public number changes only when the operator edits it; no receipt number is stored.

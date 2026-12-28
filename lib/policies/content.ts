@@ -2,7 +2,7 @@
 // Pure module (relative imports only): shared by the visitor pages, the Studio editor and node --test. The database checks
 // the same rules again (private.policy_content_ok, migration 22) and is the authority.
 import { internationalPhone, mailtoHref, sellerFor, telHref, type SellerKey, type SellerValues } from '../commerce/seller.ts';
-import type { Block, Clause, PolicyLocale, PolicySlug, PolicyText } from './types.ts';
+import type { Block, Clause, DocumentSlug, PolicyLocale, PolicyText } from './types.ts';
 
 /** Marks a fact that is not settled yet. A published version must not contain it. */
 export const unsettled = /확인 중|確認中|to be confirmed/i;
@@ -22,7 +22,7 @@ export const isPolicyToken = (value: string): value is PolicyToken => Object.has
 
 /** Who the seller is: copied into a version when it is published, because changing it needs a new version. */
 export const identityKeys = ['business_name', 'representative', 'business_number', 'address', 'mail_order_number', 'registration_authority',
-  'business_name_en', 'representative_en', 'address_en', 'privacy_officer'] as const satisfies readonly SellerKey[];
+  'business_name_en', 'representative_en', 'address_en', 'privacy_officer', 'business_name_ja', 'representative_ja', 'address_ja'] as const satisfies readonly SellerKey[];
 /** The published identity over today's saved details; contact details are always today's. */
 export function policySeller(saved: SellerValues | null, identity: Partial<Record<SellerKey, string | null>> | null): SellerValues | null {
   if (!saved || !identity) return saved;
@@ -175,4 +175,4 @@ export const blankPolicy = (locale: PolicyLocale, title: string): PolicyText => 
   ? { title, description: '소개를 적어 주세요.', summary: ['핵심 내용을 적어 주세요.'], clauses: [{ id: 'purpose', title: '목적', body: ['내용을 적어 주세요.'] }] }
   : locale === 'ja' ? { title, description: '紹介文を書いてください。', summary: ['要点を書いてください。'], clauses: [{ id: 'purpose', title: '目的', body: ['内容を書いてください。'] }] }
   : { title, description: 'Describe this policy.', summary: ['Add the key point.'], clauses: [{ id: 'purpose', title: 'Purpose', body: ['Write the text here.'] }] };
-export const policyNames: Record<PolicySlug, string> = { terms: '이용약관', privacy: '개인정보 처리방침', refund: '환불 정책', license: '이용 라이선스' };
+export const policyNames: Record<DocumentSlug, string> = { legal: '일본 특정상거래법 표시', terms: '이용약관', privacy: '개인정보 처리방침', refund: '환불 정책', license: '이용 라이선스' };

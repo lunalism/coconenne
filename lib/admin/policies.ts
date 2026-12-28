@@ -1,11 +1,11 @@
 // Studio → 설정 → 정책 및 약관 (migration 22). Pure module with relative imports for node --test.
 import type { SellerKey } from '../commerce/seller.ts';
-import { policyLocales, policySlugs, type PolicyLocale, type PolicySlug, type PolicyText } from '../policies/types.ts';
+import { policyLocales, policySlugs, type DocumentSlug, type PolicyLocale, type PolicySlug, type PolicyText } from '../policies/types.ts';
 
 export type StoredState = 'draft' | 'review' | 'scheduled' | 'published' | 'archived';
 export type PolicyNotice = 'none' | 'advance' | 'reconsent';
 export type PolicyRow = {
-  id: string; slug: PolicySlug; locale: 'ko' | 'en' | 'ja'; version: number | null; state: StoredState; title: string; clauses: number; change_note: string | null; notice: PolicyNotice;
+  id: string; slug: DocumentSlug; locale: 'ko' | 'en' | 'ja'; version: number | null; state: StoredState; title: string; clauses: number; change_note: string | null; notice: PolicyNotice;
   effective_on: string | null; publish_at: string | null; published_at: string | null; based_on: string | null; source_id: string | null; revision: number;
   identity: { seller_revision: number; values: Partial<Record<SellerKey, string | null>> } | null;
   created_at: string; updated_at: string; created_name: string | null; updated_name: string | null; in_force: boolean;

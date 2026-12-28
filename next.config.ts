@@ -28,6 +28,8 @@ const config: NextConfig = {
       { source: '/og/:card*', headers: cache },
       // Portfolio pictures and footage carry a content hash in their names (lib/portfolio/assets.ts): never changed in place.
       { source: '/portfolio/:file*', headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }] },
+      // Fonts live in a folder named after their version (lib/i18n/fonts.ts).
+      { source: '/webfonts/:file*', headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }] },
     ];
   },
   // Storefront locales (i18n Phase 1): proxy.ts rewrites into the app/[locale] tree using the request URL as

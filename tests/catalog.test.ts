@@ -77,8 +77,8 @@ test('Previews: 4–6 free pages and 3–4 pages per issue, each a whole page th
 });
 
 test('Catalog: covers and interior previews are the only product files in public assets', () => {
-  // Besides covers and previews: the brand icon files and the social cards (DEC-087; tests/seo.test.ts checks them).
-  assert.deepEqual(readdirSync(join(root, 'public')).sort(), [...iconPublicPaths.map((path) => path.slice(1)), 'covers', 'og', 'portfolio', 'previews'].sort());
+  // Besides covers and previews: the brand icon files and the social cards (DEC-087; tests/seo.test.ts checks them), and the web fonts (tests/i18n.test.ts).
+  assert.deepEqual(readdirSync(join(root, 'public')).sort(), [...iconPublicPaths.map((path) => path.slice(1)), 'covers', 'og', 'portfolio', 'previews', 'webfonts'].sort());
   const files = readdirSync(join(root, 'public/covers')).sort();
   // Diary covers (DEC-067): page 1 of five local diary files, as images only. Korean Handwriting covers (i18n
   // Phase 1): the owner's v1.0 English-edition cover images, resized; their PDFs are not in the repository.

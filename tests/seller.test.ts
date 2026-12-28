@@ -13,6 +13,7 @@ const SELLER = {
   mail_order_number: '제0000-합성-00001호', registration_authority: '합성구청', support_phone: '02-000-0001',
   support_email: 'help@example.test', support_hours: null, confirmation_timing: null,
   business_name_en: null, representative_en: null, address_en: null, closed_days: null, privacy_officer: null, privacy_email: null, privacy_phone: null,
+  business_name_ja: null, representative_ja: null, address_ja: null,
 };
 
 test('SELLER-UNIT-01: numbers are formatted to the canonical Korean forms; anything else is left for validation to refuse', () => {

@@ -38,8 +38,11 @@ export async function withdrawRelease(form: FormData) {
 export async function publishRelease(form: FormData) {
   const { supabase } = await requireAdmin(here);
   const day = String(form.get('effective_on') ?? '');
-  const { error } = await supabase.rpc('studio_policy_release_publish', { p_release: uuid(form), p_effective_on: /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : null,
-    p_accepted: accepted(form), p_confirmed: form.get('confirmed') === 'on' });
+  const args = { p_release: uuid(form), p_effective_on: /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : null, p_accepted: accepted(form), p_confirmed: form.get('confirmed') === 'on' };
+  // The Japanese disclosure page goes along in the same transaction when the operator ticked it, with exactly the text that was shown.
+  const [document, sha256] = String(form.get('legal') ?? '').split(':');
+  const { error } = document ? await supabase.rpc('studio_policy_release_publish_with_legal', { ...args, p_legal: isUuid(document) ? document : null, p_sha256: sha256 ?? '' })
+    : await supabase.rpc('studio_policy_release_publish', args);
   if (error) redirect(`${here}?error=${errorCode(error)}`);
   refreshPublic('policies');
   redirect(`${here}?saved=published`);

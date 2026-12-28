@@ -12,9 +12,13 @@ export const sellerKeys = [
   'support_phone', 'support_email', 'support_hours', 'confirmation_timing',
   // Migration 18: English names, days off and the privacy contact.
   'business_name_en', 'representative_en', 'address_en', 'closed_days', 'privacy_officer', 'privacy_email', 'privacy_phone',
+  // Migration 30: Japanese spellings.
+  'business_name_ja', 'representative_ja', 'address_ja',
 ] as const;
 /** The fields a database before migration 18 knows. */
 export const firstSellerKeys = sellerKeys.slice(0, 10);
+/** The fields a database before migration 30 knows. */
+export const secondSellerKeys = sellerKeys.slice(0, 17);
 export type SellerKey = (typeof sellerKeys)[number];
 export type SellerValues = Record<SellerKey, string | null>;
 
@@ -43,6 +47,9 @@ export const sellerFields: Record<SellerKey, Field> = {
   business_name_en: { label: '영문 상호 (선택)', publicLabel: 'Business name', max: 100, required: false, hint: '영어 화면에 표시합니다. 적지 않으면 한글 상호가 나옵니다' },
   representative_en: { label: '영문 대표자명 (선택)', publicLabel: 'Representative', max: 60, required: false, hint: '영어 화면에 표시합니다' },
   address_en: { label: '영문 주소 (선택)', publicLabel: 'Address', max: 200, required: false, hint: '영어 화면에 표시합니다' },
+  business_name_ja: { label: '일본어 상호 (선택)', publicLabel: '商号', max: 100, required: false, hint: '일본어 화면에 표시합니다. 적지 않으면 영문 상호가 나옵니다' },
+  representative_ja: { label: '일본어 대표자명 (선택)', publicLabel: '代表者', max: 60, required: false, hint: '일본어 화면에 표시합니다. 적지 않으면 영문 이름이 나옵니다' },
+  address_ja: { label: '일본어 주소 (선택)', publicLabel: '所在地', max: 200, required: false, hint: '일본어 화면에 표시합니다. 적지 않으면 영문 주소가 나옵니다' },
   closed_days: { label: '휴무일 안내 (선택)', publicLabel: '휴무', max: 200, required: false, hint: '적지 않으면 표시하지 않습니다' },
   privacy_officer: { label: '개인정보 보호책임자', publicLabel: '개인정보 보호책임자', max: 60, required: false, hint: '저장하면 개인정보처리방침에 공개됩니다' },
   privacy_email: { label: '개인정보 문의 이메일', publicLabel: '개인정보 문의 이메일', max: 254, required: false, hint: '저장하면 개인정보처리방침에 공개됩니다' },
@@ -109,6 +116,7 @@ export function sellerFieldError(key: SellerKey, value: string | null): string |
   if (key === 'business_number' && !BUSINESS.test(value)) return '숫자 10자리로 입력해 주세요 (예: 000-00-00000).';
   if (phoneKeys.includes(key) && !PHONE.test(value)) return '국내 전화번호 형식으로 입력해 주세요 (예: 02-000-0000, 070-0000-0000, 1500-0000).';
   if (phoneKeys.includes(key) && !validPhone(value)) return '예시 번호는 저장할 수 없습니다. 실제로 받는 번호를 입력해 주세요.';
+  if (key.endsWith('_ja') && /[ㄱ-ㅎㅏ-ㅣ가-힣]/u.test(value)) return '일본어 칸에는 한글을 넣을 수 없습니다.';
   if (key.endsWith('_en') && /[ㄱ-ㅎㅏ-ㅣ가-힣]/u.test(value)) return '영문 칸에는 한글을 넣을 수 없습니다.';
   if (emailKeys.includes(key) && !EMAIL.test(value)) return '이메일 주소 형식이 올바르지 않습니다 (예: help@example.com).';
   if (key === 'mail_order_number' && (!/[0-9]/.test(value) || !MAIL_ORDER.test(value))) return '숫자를 포함해 한글·영문·숫자·하이픈·괄호·마침표로 입력해 주세요.';
@@ -164,11 +172,11 @@ export const telHref = (phone: string | null): string | null => (phone && validP
 /** For readers abroad: 02-000-0003 → +82 2-123-4567. Business numbers (15xx…) have no international form and stay as they are. */
 export const internationalPhone = (phone: string): string => (phone.startsWith('0') ? `+82 ${phone.slice(1)}` : phone);
 
-/** The values a page in one language shows: English and Japanese pages use the English fields that are saved (no Japanese spelling is kept) and international phone numbers. */
+/** The values a page in one language shows: English pages use the English fields that are saved; Japanese pages the Japanese ones, then the English ones. Phone numbers are international. */
 export function sellerFor(locale: string, values: SellerValues): SellerValues {
   if (locale !== 'en' && locale !== 'ja') return values;
-  return { ...values, business_name: values.business_name_en ?? values.business_name, representative: values.representative_en ?? values.representative,
-    address: values.address_en ?? values.address };
+  const own = (key: 'business_name' | 'representative' | 'address') => (locale === 'ja' ? values[`${key}_ja`] : null) ?? values[`${key}_en`] ?? values[key];
+  return { ...values, business_name: own('business_name'), representative: own('representative'), address: own('address') };
 }
 
 /** What still keeps the seller details from being complete. Shown to the operator only. */
@@ -206,3 +214,9 @@ export function businessCheckHref(values: Pick<SellerValues, 'business_number' |
   const digits = (values.business_number ?? '').replace(/-/g, '');
   return values.mail_order_number && /^\d{10}$/.test(digits) ? `https://www.ftc.go.kr/bizCommPop.do?wrkr_no=${digits}` : null;
 }
+
+/** How far a report of changed business details has come. For the operator only (private.seller_filing, migration 30); visitors never see it. */
+export const filingStates = { reported: '신고 완료', preparing: '변경신고 준비', processing: '변경신고 처리 중', accepted: '변경신고 완료', check: '추가 확인 필요' } as const;
+export type FilingState = keyof typeof filingStates;
+export type Filing = { status: FilingState; submitted_on: string | null; updated_at: string };
+export const isFilingState = (value: unknown): value is FilingState => typeof value === 'string' && Object.hasOwn(filingStates, value);
