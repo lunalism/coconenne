@@ -1,7 +1,7 @@
 // Studio → 앱 (migration 35). Pure module with relative imports for node --test.
 import { appKinds, isAppSlug, type AppInfo, type AppKind, type AppText } from '../apps/types.ts';
 import { appLinks, appProblems } from '../apps/content.ts';
-import { compareClauses, policyTexts, unsettled } from '../policies/content.ts';
+import { compareClauses, policyTexts, unsettled, unwritten } from '../policies/content.ts';
 import { policyLocales, type PolicyLocale } from '../policies/types.ts';
 import { policyStatus, type PolicyRow, type PolicyStatus } from './policies.ts';
 
@@ -56,7 +56,7 @@ export const infoChanges = (before: AppInfo | null, after: AppInfo) => (Object.k
 /** What to look at before a text is published: rules, unsettled words, links inside the app's pages, and the build of the translation. */
 export function textProblems(text: AppText, app: string, ko: AppText | null): string[] {
   const own = new RegExp(`^/apps/${app}(/(support|privacy|terms))?(#[a-z0-9-]+)?$`);
-  return [...appProblems(text).map((item) => item.text), ...(policyTexts(text).some((line) => unsettled.test(line)) ? ['‘확인 중’으로 적은 내용이 남아 있습니다.'] : []),
+  return [...appProblems(text).map((item) => item.text), ...(unwritten(text) ? ['빈 글의 안내 문장이 남아 있습니다.'] : []), ...(policyTexts(text).some((line) => unsettled.test(line)) ? ['‘확인 중’으로 적은 내용이 남아 있습니다.'] : []),
     ...appLinks(text).filter((href) => href.startsWith('/apps/') && !own.test(href)).map((href) => `이 앱의 화면이 아닌 주소입니다: ${href}`),
     ...(ko ? compareClauses(ko, text).filter(({ issue }) => issue).map(({ id }) => `한국어와 구성이 다른 조항: ${id}`) : [])];
 }

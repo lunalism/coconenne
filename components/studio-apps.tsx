@@ -66,7 +66,7 @@ export function AppView({ app, base, now, saved, problems, actions }: { app: Stu
         {slot.outdated && <p className={s.meta} data-outdated><b>번역 검토 필요</b> · 한국어 최신 글과 대조해 주세요.</p>}
         {slot.open && (problems[slot.open.id] ?? []).map((line) => <p key={line} className={s.missingValue}>{line}</p>)}
         <div className={e.buttons}>{slot.open ? <ActionLink size="xs" href={`${page}/${slot.open.id}`}>{slot.open.state === 'scheduled' ? '예약 확인' : '이어서 쓰기'}</ActionLink>
-          : start(kind, slot.locale, (slot.waiting ?? slot.live)?.id ?? '', slot.waiting ?? slot.live ? '새 버전 만들기' : '빈 글로 시작')}
+          : start(kind, slot.locale, (slot.waiting ?? slot.live)?.id ?? 'blank', slot.waiting ?? slot.live ? '새 버전 만들기' : '빈 글로 시작')}
           {app.shown && slot.live && <a className={s.meta} href={localePath(slot.locale, appPath(app.slug, kind))} target="_blank" rel="noopener">공개 화면 열기</a>}</div>
         {slot.rows.length > 0 && <details><summary className={s.meta}>버전 {slot.rows.length}개</summary><ul className={s.plainList}>{slot.rows.map((row) => <li key={row.id}><Link href={`${page}/${row.id}`}>{row.version ? `버전 ${row.version}` : `${exactKst(row.created_at)} 작성`}</Link> {pill(row, now)}
           <span className={s.meta}> {[row.effective_on && `${row.effective_on} 시행`, row.change_note, row.updated_name].filter(Boolean).join(' · ')}</span></li>)}</ul></details>}

@@ -69,6 +69,7 @@ const messages: Record<string, string> = {
   CN_POLICY_NOT_FOUND: '정책 문서를 찾을 수 없습니다.',
   CN_POLICY_CONFIRM_REQUIRED: '공개 전 확인 항목을 체크해 주세요. 공개되지 않았습니다.',
   CN_POLICY_TIME_INVALID: '공개 예약 시각은 지금 이후, 1년 이내여야 합니다. 예약되지 않았습니다.',
+  CN_POLICY_UNWRITTEN: '빈 글로 시작한 안내 문장(“내용을 적어 주세요” 등)이 남아 있어 공개할 수 없습니다.',
   CN_POLICY_UNSETTLED: '‘확인 중’ 또는 ‘to be confirmed’로 적은 내용이 남아 있어 공개할 수 없습니다.',
   CN_POLICY_NOTE_REQUIRED: '무엇이 바뀌었는지 ‘바뀐 내용’에 적고 저장해 주세요. 공개되지 않았습니다.',
   CN_POLICY_RELEASE_INCOMPLETE: '정책 4종의 한국어, 영어, 일본어 초안 12개가 모두 있어야 합니다. 아무것도 바뀌지 않았습니다.',

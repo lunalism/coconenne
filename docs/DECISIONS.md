@@ -347,3 +347,6 @@ Hours and days off stay one saved line each (migration 9 and 18). A line may hol
 - Mellow: the owner read App Store Connect. Apple's standard licence applies; the terms page says so without a condition. The separate terms draft stays unpublished.
 - Netlify's log retention is in its Data Processing Agreement (updated 2026-12-04), Exhibit II §5.A(4), which the Self-Serve agreement includes (§6.5): access logs 30 days and archive up to 13 months; security and abuse logs 365 days and archive up to 6 years. Both privacy policies now give all four periods.
 - The production move is approved (P4.10-B): Netlify project `coconenne-net`. `main` still triggers a Vercel production build, so it is not merged before the move is settled.
+
+## DEC-151 · 2026-12-30 · Owner's instruction; nothing unwritten can be published
+A text that still holds a line of the blank page (“내용을 적어 주세요” and its translations) is refused when it is published, alone or together. A start value Studio does not know is refused instead of opening a blank page; the test site had published almost empty Mellow policies that way. Microsoft's row in the privacy policy now says that the storage country is not verified and names the countries its contract allows. The owner confirmed: Apple's standard licence only, no separate Mellow terms.

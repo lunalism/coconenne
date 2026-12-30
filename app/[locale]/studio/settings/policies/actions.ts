@@ -11,7 +11,7 @@ import { isUuid } from '@/lib/commerce/labels';
 import { pendingKeys } from '@/lib/commerce/seller';
 import type { Locale } from '@/lib/i18n/config';
 import { isPolicyLocale, builtInPolicy, policyLocales, policySlugs, type PolicyLocale } from '@/lib/policies';
-import { blankPolicy, contentProblems, parseContent, policyNames } from '@/lib/policies/content';
+import { blankPolicy, contentProblems, parseContent, policyNames, unwritten } from '@/lib/policies/content';
 
 // Every call passes the operator gate here and again in SQL (private.require_admin). Saving answers instead of
 // redirecting, so an ended session never throws away what is being written. Visitors see nothing until a version is published.
@@ -24,6 +24,7 @@ export async function startPolicy(form: FormData) {
   const { supabase } = await requireAdmin(studioPoliciesPath);
   const slug = policySlugs.find((item) => item === form.get('slug')), locale = form.get('locale'), from = form.get('from');
   if (!slug || typeof locale !== 'string' || !isPolicyLocale(locale as Locale)) redirect(`${studioPoliciesPath}?error=CN_POLICY_INVALID`);
+  if (!uuid(from) && from !== 'built-in' && from !== 'blank') redirect(`${studioPoliciesPath}?error=CN_POLICY_INVALID`); // never a blank page by mistake
   const stored = uuid(from), language = locale as PolicyLocale, builtIn = builtInPolicy(slug).text[language];
   const content = stored ? null : from === 'built-in' && builtIn ? builtIn : blankPolicy(language, language === 'ko' ? policyNames[slug] : builtIn?.title ?? builtInPolicy(slug).text.en.title);
   const { data, error } = await supabase.rpc('studio_policy_start', { p_slug: slug, p_locale: locale, p_from: stored, p_content: content });
@@ -75,6 +76,9 @@ export async function publishPolicy(id: string, revision: number, publishAt: str
   const gate = await adminForAction();
   if (!gate.ok) return fail(gate.code);
   if (!isUuid(id) || !Number.isInteger(revision) || (publishAt !== null && Number.isNaN(Date.parse(publishAt)))) return fail('CN_POLICY_INVALID');
+  const read = await gate.supabase.rpc('studio_policy', { p_id: id }), content = parseContent((read.data as { content?: unknown } | null)?.content);
+  if (read.error || !content) return fail(read.error ? errorCode(read.error) : 'CN_POLICY_INVALID');
+  if (unwritten(content)) return fail('CN_POLICY_UNWRITTEN');
   const { data, error } = await gate.supabase.rpc('studio_policy_publish', { p_id: id, p_revision: revision, p_publish_at: publishAt, p_confirmed: confirmed === true });
   if (error) return fail(errorCode(error));
   refreshPublic('policies');

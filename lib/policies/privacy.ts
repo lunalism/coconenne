@@ -256,7 +256,7 @@ const external: PolicyVersion = {
           { label: '국외 이전', head: ['받는 자와 연락처', '국가', '항목', '시기와 방법', '목적과 보유 기간'], rows: [
             [`Netlify, Inc. (privacy@netlify.com, [개인정보 안내](${netlifyPrivacy}))`, '미국', 'IP 주소, 브라우저 정보, 요청한 주소, 접속 시각', '사이트에 접속할 때 네트워크로 전송', '호스팅과 보안. 접속 기록 30일, 별도 보관소 최대 13개월. 보안·오남용 기록 365일, 별도 보관소 최대 6년'],
             ['Supabase Pte. Ltd. (privacy@supabase.com)', '저장: 대한민국. 시스템 기록, 지원과 하위 처리: 싱가포르(계약 회사), 미국 등([하위 처리자 목록](https://supabase.com/legal/subprocessors))', '접속 기록', '무료 교재를 받을 때 네트워크로 전송', '파일 저장과 전송. 위탁 계약이 끝나거나 보유 기간이 지날 때까지'],
-            ['Microsoft', '미국 등 Microsoft가 데이터를 처리하는 국가', '이메일 주소와 문의 내용', '이메일로 문의할 때', '문의 답변. 답변을 마친 뒤 3년'],
+            ['Microsoft', '저장 국가는 확인되지 않음. Microsoft의 [데이터 보호 계약](https://www.microsoft.com/licensing/docs/view/Microsoft-Products-and-Services-Data-Protection-Addendum-DPA)에 따라 미국이나 Microsoft와 하위 처리자가 운영하는 다른 나라에서 저장하거나 처리할 수 있음', '이메일 주소와 문의 내용', '이메일로 문의할 때', '문의 답변. 답변을 마친 뒤 3년'],
           ] },
           '호스팅 업체 없이는 사이트를 보여 드릴 수 없습니다. 이전을 원하지 않으면 사이트 이용을 멈추거나 이메일로 문의하지 않을 수 있습니다.',
           'Gumroad에서 구매하면 이용자가 미국 회사인 Gumroad에 정보를 직접 제공하게 됩니다.'] },
@@ -339,7 +339,7 @@ const external: PolicyVersion = {
           { label: 'Transfers outside Korea', head: ['Recipient and contact', 'Country', 'Data', 'When and how', 'Purpose and period'], rows: [
             [`Netlify, Inc. (privacy@netlify.com, [privacy information](${netlifyPrivacy}))`, 'United States', 'IP address, browser details, address requested, time of access', 'Over the network when you visit the site', 'Hosting and security. Access logs for 30 days, and up to 13 months in archive. Security and abuse logs for 365 days, and up to 6 years in archive'],
             ['Supabase Pte. Ltd. (privacy@supabase.com)', 'Stored in Korea. System logs, support and sub-processing: Singapore (the contracting company), United States and others ([list of sub-processors](https://supabase.com/legal/subprocessors))', 'Access logs', 'Over the network when you download a free workbook', 'File storage and delivery. Until our contract with it or the retention period ends'],
-            ['Microsoft', 'United States and other countries where Microsoft processes data', 'Email address and message', 'When you email us', 'Answering you. 3 years after we’ve answered'],
+            ['Microsoft', 'Storage country not verified. Under Microsoft’s [data protection terms](https://www.microsoft.com/licensing/docs/view/Microsoft-Products-and-Services-Data-Protection-Addendum-DPA), data may be stored and processed in the United States or any other country where Microsoft or its subprocessors operate', 'Email address and message', 'When you email us', 'Answering you. 3 years after we’ve answered'],
           ] },
           'We can’t show you the site without a hosting company. If you don’t want these transfers, you can stop using the site or choose not to email us.',
           'If you buy on Gumroad, you give your data directly to Gumroad, a company in the United States.'] },

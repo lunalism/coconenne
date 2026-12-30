@@ -10,7 +10,7 @@ import { adminForAction, requireAdmin } from '@/lib/auth/session';
 import { refreshPublic } from '@/lib/cache/refresh';
 import { errorCode, errorMessage } from '@/lib/commerce/errors';
 import { isUuid } from '@/lib/commerce/labels';
-import { blankPolicy, parseContent } from '@/lib/policies/content';
+import { blankPolicy, parseContent, unwritten } from '@/lib/policies/content';
 import { policyLocales, type PolicyLocale } from '@/lib/policies/types';
 import { appUi } from '@/lib/apps/ui';
 
@@ -20,6 +20,17 @@ const fail = (code: string) => ({ ok: false as const, code, message: errorMessag
 const uuid = (value: unknown) => (typeof value === 'string' && isUuid(value) ? value : null);
 const day = (value: unknown) => (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value)) ? value : null);
 const list = studioPath('apps');
+
+/** Why one of these texts may not be published yet: it cannot be read, or lines of the blank page are still in it. */
+async function unready(supabase: Awaited<ReturnType<typeof requireAdmin>>['supabase'], ids: string[]): Promise<string | null> {
+  const read = await Promise.all(ids.map((id) => supabase.rpc('studio_app_document', { p_id: id })));
+  for (const { data, error } of read) {
+    const content = parseContent((data as { content?: unknown } | null)?.content);
+    if (error || !content) return error ? errorCode(error) : 'CN_POLICY_INVALID';
+    if (unwritten(content)) return 'CN_POLICY_UNWRITTEN';
+  }
+  return null;
+}
 
 /** A new app, or changed facts. The version and the address for questions change on every document at once. */
 export async function saveApp(slug: string, revision: number, form: FormData) {
@@ -70,6 +81,7 @@ export async function startAppDocument(form: FormData) {
   if (!isAppSlug(app)) redirect(`${list}?error=CN_APP_NOT_FOUND`);
   const page = studioAppPath(app), { supabase } = await requireAdmin(page);
   if (!isAppKind(kind) || !(policyLocales as readonly unknown[]).includes(locale)) redirect(`${page}?error=CN_POLICY_INVALID`);
+  if (!from && form.get('from') !== 'blank') redirect(`${page}?error=CN_POLICY_INVALID`); // never a blank page by mistake
   const language = locale as PolicyLocale;
   const { data, error } = await supabase.rpc('studio_app_document_start', { p_app: app, p_kind: kind, p_locale: language, p_from: from, p_content: from ? null : blankPolicy(language, appUi[language].kinds[kind]) });
   if (error || typeof data !== 'string') redirect(`${page}?error=${errorCode(error)}`);
@@ -102,6 +114,8 @@ export async function publishAppDocument(id: string, revision: number, publishAt
   const gate = await adminForAction();
   if (!gate.ok) return fail(gate.code);
   if (!isUuid(id) || !Number.isInteger(revision) || (publishAt !== null && Number.isNaN(Date.parse(publishAt)))) return fail('CN_POLICY_INVALID');
+  const stop = await unready(gate.supabase, [id]);
+  if (stop) return fail(stop);
   const { data, error } = await gate.supabase.rpc('studio_app_document_publish', { p_id: id, p_revision: revision, p_publish_at: publishAt, p_confirmed: confirmed === true });
   if (error) return fail(errorCode(error));
   refreshPublic('apps');
@@ -114,6 +128,8 @@ export async function publishTogether(app: string, form: FormData) {
   const page = studioAppPath(app), { supabase } = await requireAdmin(page), kinds = form.getAll('kind').filter(isAppKind);
   const documents = kinds.flatMap((kind) => form.getAll(`text-${kind}`).map(String).map((value) => { const [document, sha256] = value.split(':'); return { document, sha256 }; })).filter((item) => isUuid(item.document) && /^[0-9a-f]{64}$/.test(item.sha256));
   if (!documents.length || documents.length !== kinds.length * 3) redirect(`${page}?error=CN_APP_SET_INCOMPLETE`);
+  const stop = await unready(supabase, documents.map((item) => item.document));
+  if (stop) redirect(`${page}?error=${stop}`);
   const { error } = await supabase.rpc('studio_app_publish_together', { p_app: app, p_documents: documents, p_effective_on: day(form.get('effective_on')), p_publish_at: null, p_confirmed: form.get('confirmed') === 'on' });
   if (error) redirect(`${page}?error=${errorCode(error)}`);
   refreshPublic('apps');

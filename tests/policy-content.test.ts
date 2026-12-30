@@ -87,3 +87,16 @@ test('Studio policies: statuses, dates in Seoul, and a translation behind its Ko
   assert.equal(slots('k1').length, 12);
   assert.deepEqual([slots('k1')[1].outdated, slots(null)[1].outdated, slots('k1')[2].status, slots('k1')[2].locale], [false, true, 'missing', 'ja']);
 });
+
+test('a page nobody has written cannot count as written, in any language; every text of this site does', async () => {
+  const { blankPolicy, unwritten } = await import('../lib/policies/content.ts'), { builtInPolicy } = await import('../lib/policies/index.ts'), { builtInApps } = await import('../lib/apps/index.ts'), { japanLegalText } = await import('../lib/policies/japan.ts');
+  for (const locale of ['ko', 'en', 'ja'] as const) {
+    const blank = blankPolicy(locale, 'x');
+    assert.equal(unwritten(blank), true);
+    assert.equal(unwritten({ ...blank, description: 'written', summary: ['written'] }), true, 'one leftover line is enough');
+    assert.equal(unwritten({ ...blank, description: 'written', summary: ['written'], clauses: [{ id: 'purpose', title: 'x', body: ['written'] }] }), false);
+    for (const slug of ['terms', 'privacy', 'refund', 'license'] as const) assert.equal(unwritten(builtInPolicy(slug, 'external').text[locale]!), false);
+    for (const kind of ['support', 'privacy', 'terms'] as const) assert.equal(unwritten(builtInApps.mellow.documents[kind][locale]), false);
+  }
+  assert.equal(unwritten(japanLegalText), false);
+});

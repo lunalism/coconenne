@@ -3,7 +3,7 @@
 // links and clause pairs are checked only here. Pure module with relative imports for node --test.
 import type { SellerKey } from '../commerce/seller.ts';
 import type { PolicyRow } from './policies.ts';
-import { compareClauses, contentProblems, inline, parseContent, policyTexts, unsettled } from '../policies/content.ts';
+import { compareClauses, contentProblems, inline, parseContent, policyTexts, unsettled, unwritten } from '../policies/content.ts';
 import { policyLocales, policySlugs, type PolicyLocale, type PolicySlug, type PolicyText } from '../policies/types.ts';
 
 export type Candidate = { slug: PolicySlug; locale: PolicyLocale; document: string | null; state: string | null; revision: number | null; /** Never published in this language yet. */ first?: boolean; change_note: string | null; sha256: string | null; content: unknown };
@@ -25,6 +25,7 @@ export function releaseChecks(candidates: readonly Candidate[]): ReleaseCheck[] 
     if (entry.row.state === 'scheduled') problems.push('따로 공개가 예약되어 있습니다. 예약을 취소해 주세요.');
     if (!entry.row.change_note && !entry.row.first) problems.push('‘바뀐 내용’이 비어 있습니다.');
     problems.push(...contentProblems(text).map((item) => item.text));
+    if (unwritten(text)) problems.push('빈 글의 안내 문장이 남아 있습니다.');
     const lines = policyTexts(text);
     for (const line of lines) {
       if (unsettled.test(line)) problems.push(`확정하지 않은 내용: ${line.slice(0, 60)}`);
@@ -53,6 +54,7 @@ export function legalCandidate(state: { open: Omit<NonNullable<LegalState['open'
   const text = state.open && state.open.state !== 'scheduled' ? parseContent(state.open.content) : null;
   if (!state.open || !text) return null;
   const problems = contentProblems(text).map((item) => item.text);
+  if (unwritten(text)) problems.push('빈 글의 안내 문장이 남아 있습니다.');
   for (const line of policyTexts(text)) {
     if (unsettled.test(line)) problems.push(`확정하지 않은 내용: ${line.slice(0, 60)}`);
     else if (unfinished.test(line)) problems.push(`임시 문구: ${line.slice(0, 60)}`);
