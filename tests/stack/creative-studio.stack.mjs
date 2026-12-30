@@ -396,7 +396,7 @@ test('STUDIO-12 the telephone assistant reads prices, sale states and the polici
   const { page, context } = operator.device, token = await tokenOf(context);
   await page.goto('/studio/settings/assistant');
   await page.waitForLoadState('networkidle');
-  await page.locator('[data-mcp-key-form] input').fill('통합 시험'); await page.locator('[data-mcp-key-form] button').click(); await page.locator('[data-mcp-new-key]').waitFor();
+  await page.locator('[data-mcp-key-form] input').fill('통합 시험'); await page.locator('[data-mcp-key-form] select').selectOption('90'); await page.locator('[data-mcp-key-form] button').click(); await page.locator('[data-mcp-new-key]').waitFor();
   await page.getByRole('button', { name: '보기', exact: true }).click(); const key = (await page.locator('[data-mcp-key]').innerText()).trim();
   await page.reload(); await page.waitForLoadState('networkidle');
   for (const toggle of await page.locator('[data-mcp-form] [role=switch]').all()) await toggle.click();

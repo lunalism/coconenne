@@ -1,4 +1,11 @@
 # Handoff
+## 2026-12-30 · Lookup-only test host and keys with a last day (DEC-145) — not released
+
+Same branch `feature/coco-studio-mcp-integration`. Not merged, nothing in production or at the telephone service changed.
+- **Migration 34** adds a last day to lookup keys. It goes with 33 or not at all. Order for production: 18, 22, 16, 19, 20, 21, 23 to 32 (sixteen), then optionally 33 and 34.
+- **`services/coco-lookup/`:** the same lookup as one Netlify edge function on its own project, test database only. It refuses the real database. Build with `bundle.mjs`, deploy the folder it writes; a draft costs no credits, `--prod` costs 15.
+- **Do not send bursts to a Netlify host:** 280 requests in two seconds got this network refused by all of the project's test addresses for a while.
+- **Next:** the owner approves connecting the assistant to the test address, then real calls.
 ## 2026-12-30 · Lookups for the telephone assistant (DEC-143, DEC-144) — not released
 
 Branch `feature/coco-studio-mcp-integration` = `feature/final-production-readiness` + a read-only MCP server + migration 33. Not merged, nothing in production or at the telephone service changed.

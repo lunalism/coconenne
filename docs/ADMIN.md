@@ -1,6 +1,6 @@
 # Operator workspace
 
-> AI 상담원이 통화 중에 조회하는 정보와 연결 키: 설정 → AI 고객상담 ([MCP.md](MCP.md)). AI 상담 전화번호와 안내 문구: 설정 → 판매자·고객지원.
+> AI 상담원이 통화 중에 조회하는 정보와 연결 키: 설정 → AI 고객상담 ([MCP.md](MCP.md)). 새 키에는 쓸 수 있는 기간을 고르며, 만료되거나 폐기한 키는 바로 거절됩니다. AI 상담 전화번호와 안내 문구: 설정 → 판매자·고객지원.
 **Session 18 (local, uncommitted; DEC-047):** `/studio` is an operational dashboard. Sidebar (요약 · 주문·입금 · 상품 · 다운로드 · 감사 기록 · 설정); a disclosure menu on narrow screens. Every page except settings has 7-day/30-day/custom Seoul date ranges; orders and downloads also filter by product, orders by status. Numbers come from `public.studio_metrics` (migration 5, definitions in ANALYTICS “Studio metrics v1”), lists from row-level-secured queries with exact totals (showing the latest 100–200 rows). Empty data shows empty states; a failed aggregate shows an error panel with its code while order handling keeps working. Not yet: members, refund settlement, notifications, exports, visit analytics.
 
 **Local review without a grant:** with `COCONENNE_DEMO=1` on a loopback host, `/demo/studio/populated`, `/demo/studio/empty` and `/demo/studio/error` show every Studio screen with synthetic fixtures (buttons disabled). It is absent everywhere else and never reads the database.
