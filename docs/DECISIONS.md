@@ -339,3 +339,11 @@ No separate terms of Mellow ever existed. The page links Apple's standard agreem
 
 ## DEC-148 · 2026-12-30 · Owner's correction; the free conjugation table has 40 pages
 One cover and 39 numbered pages. The site and its product information now say so. The PDF and its “n / 39” footers are right and unchanged.
+
+## DEC-149 · 2026-12-30 · Implementation; support hours in three languages without a new column
+Hours and days off stay one saved line each (migration 9 and 18). A line may hold the three languages as “한국어 | English | 日本語”; Studio shows one input per language and readers see only their own. A missing language falls back (Japanese → English → Korean). The approved list of 17 database changes stays as it is. The two fields hold 200 characters for all languages together.
+
+## DEC-150 · 2026-12-30 · Owner's decision and source check; statements that are now certain
+- Mellow: the owner read App Store Connect. Apple's standard licence applies; the terms page says so without a condition. The separate terms draft stays unpublished.
+- Netlify's log retention is in its Data Processing Agreement (updated 2026-12-04), Exhibit II §5.A(4), which the Self-Serve agreement includes (§6.5): access logs 30 days and archive up to 13 months; security and abuse logs 365 days and archive up to 6 years. Both privacy policies now give all four periods.
+- The production move is approved (P4.10-B): Netlify project `coconenne-net`. `main` still triggers a Vercel production build, so it is not merged before the move is settled.

@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { PolicyToc } from '@/components/policy-toc';
-import { type SellerKey, type SellerValues } from '@/lib/commerce/seller';
+import { sellerFor, type SellerKey, type SellerValues } from '@/lib/commerce/seller';
 import { localePath } from '@/lib/i18n/config';
 import { inline, policySeller, policyTokens, tokenValue, unsettled, type PolicyToken, type TokenContext } from '@/lib/policies/content';
 import type { Block, DocumentSlug, PolicyLocale, PolicySlug, SellerPart } from '@/lib/policies/types';
@@ -100,9 +100,10 @@ function Seller({ part, context }: { part: SellerPart; context: Context }) {
   const { locale, seller, pending } = context, ui = policyUi[locale];
   const rows = seller ? parties[part].filter((key) => seller[key] || pending.includes(key)) : [];
   if (!seller || !rows.length) return <p className={p.missing} data-policy-seller="missing">{part === 'identity' ? ui.noIdentity : part === 'contact' ? ui.noContact : ui.noPrivacy}</p>;
+  const shown = sellerFor(locale, seller);
   return <dl className={p.seller} data-policy-seller={part}>{rows.map((key) => {
-    const korean = locale !== 'ko' && /[가-힣]/.test(seller[key] ?? '') && !(seller as Record<string, string | null>)[`${key}_en`];
+    const korean = locale !== 'ko' && /[가-힣]/.test(shown[key] ?? '');
     return <div key={key}><dt>{ui.seller[key]}</dt><dd lang={korean ? 'ko' : undefined}>{tokenOf[key] ? <Token token={tokenOf[key]} context={context} />
-      : seller[key] ?? <span className={p.missing} data-pending={key}>{ui.pending}</span>}</dd></div>;
+      : shown[key] ?? <span className={p.missing} data-pending={key}>{ui.pending}</span>}</dd></div>;
   })}</dl>;
 }

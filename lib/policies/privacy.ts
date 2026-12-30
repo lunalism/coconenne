@@ -234,7 +234,7 @@ const external: PolicyVersion = {
         keepClause(ko, 'retention', { body: [
           '목적을 이루면 지체 없이 지웁니다. 법령이 보관하도록 정한 기록은 그 기간 동안 보관합니다.',
           { label: '보유 기간', head: ['정보', '기간', '근거'], rows: [
-            ['호스팅·데이터베이스 업체의 접속 기록', 'Netlify: 접속 기록 30일, 별도 보관소 최대 13개월(보안 기록은 더 길 수 있음). Supabase: 이용 기록 1일, 시스템 기록 최대 365일', '안전한 운영'],
+            ['호스팅·데이터베이스 업체의 접속 기록', 'Netlify: 접속 기록 30일, 별도 보관소 최대 13개월. 보안·오남용 기록 365일, 별도 보관소 최대 6년. Supabase: 이용 기록 1일, 시스템 기록 최대 365일', '안전한 운영'],
             ['문의 이메일', '답변을 마친 뒤 3년', '문의와 분쟁 처리'],
             ['대표전화 통화 기록(전화번호, 통화 시각)', '전화 서비스를 제공하는 통신사가 법령과 자체 방침에 따라 정한 기간', '통신사의 법령상 의무'],
             ['Gumroad 판매 내역 가운데 coconenne이 따로 보관하는 거래 기록', '5년', '전자상거래법 시행령 제6조, 세법'],
@@ -254,7 +254,7 @@ const external: PolicyVersion = {
         { id: 'overseas', title: '국외 이전', body: [
           '사이트의 데이터베이스와 파일은 Supabase의 서울 리전에 있습니다. 아래 업체는 해외 회사이거나 해외에서 정보를 처리할 수 있습니다. 사이트를 보여 드리고 문의에 답하는 데 필요한 처리위탁과 보관입니다. 개인정보 보호법 제28조의8 제2항이 정한 항목을 아래에 공개합니다.',
           { label: '국외 이전', head: ['받는 자와 연락처', '국가', '항목', '시기와 방법', '목적과 보유 기간'], rows: [
-            [`Netlify, Inc. (privacy@netlify.com, [개인정보 안내](${netlifyPrivacy}))`, '미국', 'IP 주소, 브라우저 정보, 요청한 주소, 접속 시각', '사이트에 접속할 때 네트워크로 전송', '호스팅과 보안. 접속 기록 30일, 별도 보관소 최대 13개월(보안 기록은 더 길 수 있음)'],
+            [`Netlify, Inc. (privacy@netlify.com, [개인정보 안내](${netlifyPrivacy}))`, '미국', 'IP 주소, 브라우저 정보, 요청한 주소, 접속 시각', '사이트에 접속할 때 네트워크로 전송', '호스팅과 보안. 접속 기록 30일, 별도 보관소 최대 13개월. 보안·오남용 기록 365일, 별도 보관소 최대 6년'],
             ['Supabase Pte. Ltd. (privacy@supabase.com)', '저장: 대한민국. 시스템 기록, 지원과 하위 처리: 싱가포르(계약 회사), 미국 등([하위 처리자 목록](https://supabase.com/legal/subprocessors))', '접속 기록', '무료 교재를 받을 때 네트워크로 전송', '파일 저장과 전송. 위탁 계약이 끝나거나 보유 기간이 지날 때까지'],
             ['Microsoft', '미국 등 Microsoft가 데이터를 처리하는 국가', '이메일 주소와 문의 내용', '이메일로 문의할 때', '문의 답변. 답변을 마친 뒤 3년'],
           ] },
@@ -317,7 +317,7 @@ const external: PolicyVersion = {
         keepClause(en, 'retention', { body: [
           'We delete data without delay once its purpose is met. Records the law tells us to keep are kept for the set period.',
           { label: 'Retention periods', head: ['Data', 'Period', 'Basis'], rows: [
-            ['Access logs at our hosting and database providers', 'Netlify: access logs for 30 days, then up to 13 months in archive (security logs may be kept longer). Supabase: usage logs for 1 day, system logs for up to 365 days', 'Safe operation'],
+            ['Access logs at our hosting and database providers', 'Netlify: access logs for 30 days, and up to 13 months in archive. Security and abuse logs for 365 days, and up to 6 years in archive. Supabase: usage logs for 1 day, system logs for up to 365 days', 'Safe operation'],
             ['Support emails', '3 years after we’ve answered', 'Handling questions and disputes'],
             ['Records of calls to the general inquiries number (phone number, time of the call)', 'The period our telephone company sets under the law and its own policy', 'The telephone company’s legal duty'],
             ['Transaction records of Gumroad sales that we keep ourselves', '5 years', 'Article 6, Enforcement Decree of Korea’s E-Commerce Act; tax law'],
@@ -337,7 +337,7 @@ const external: PolicyVersion = {
         { id: 'overseas', title: 'Transfers outside Korea', body: [
           'The site’s database and files are in Supabase’s Seoul region. The companies below are based abroad or may process data abroad. We need this processing and storage to show you the site and answer you. The table gives the details listed in Article 28-8(2) of Korea’s Personal Information Protection Act.',
           { label: 'Transfers outside Korea', head: ['Recipient and contact', 'Country', 'Data', 'When and how', 'Purpose and period'], rows: [
-            [`Netlify, Inc. (privacy@netlify.com, [privacy information](${netlifyPrivacy}))`, 'United States', 'IP address, browser details, address requested, time of access', 'Over the network when you visit the site', 'Hosting and security. Access logs for 30 days, then up to 13 months in archive (security logs may be kept longer)'],
+            [`Netlify, Inc. (privacy@netlify.com, [privacy information](${netlifyPrivacy}))`, 'United States', 'IP address, browser details, address requested, time of access', 'Over the network when you visit the site', 'Hosting and security. Access logs for 30 days, and up to 13 months in archive. Security and abuse logs for 365 days, and up to 6 years in archive'],
             ['Supabase Pte. Ltd. (privacy@supabase.com)', 'Stored in Korea. System logs, support and sub-processing: Singapore (the contracting company), United States and others ([list of sub-processors](https://supabase.com/legal/subprocessors))', 'Access logs', 'Over the network when you download a free workbook', 'File storage and delivery. Until our contract with it or the retention period ends'],
             ['Microsoft', 'United States and other countries where Microsoft processes data', 'Email address and message', 'When you email us', 'Answering you. 3 years after we’ve answered'],
           ] },

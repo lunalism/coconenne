@@ -77,7 +77,8 @@ export function SellerFooterLines({ values: saved, pending = [], locale = 'ko', 
  * operator's payment-confirmation note when one is saved. Returns null when no contact is set, so the
  * caller can fall back to its existing wording.
  */
-export function SupportContact({ values, confirmation = false, title = '문의' }: { values: SellerValues; confirmation?: boolean; title?: string }) {
+export function SupportContact({ values: saved, confirmation = false, title = '문의' }: { values: SellerValues; confirmation?: boolean; title?: string }) {
+  const values = sellerFor('ko', saved);
   const rows = (['support_email', 'support_phone', 'support_hours', 'closed_days'] as const).filter((key) => values[key]);
   const timing = confirmation && values.confirmation_timing;
   if (rows.length === 0 && !timing) return null;

@@ -13,7 +13,7 @@ export const japanLegalText: PolicyText = {
     { id: 'store', title: '販売・決済処理', body: ['Gumroad, Inc.（アメリカ）', '購入手続き、お支払いの処理、ファイルのお渡し、決済に関する返金を行います。Gumroadは利用規約で、自社を再販売者および決済上の販売者（merchant of record）と定めています。'] },
     { id: 'representative', title: '運営責任者', body: ['{{business.representative}}'] },
     { id: 'address', title: '所在地', body: ['{{business.address}}'] },
-    { id: 'phone', title: '電話番号', body: ['{{support.phone}}', '韓国国内の番号です。つながらない場合や、韓国以外からのお問い合わせは、下記のメールをご利用ください。'] },
+    { id: 'phone', title: '電話番号', body: ['{{support.phone}}', '受付時間：{{support.hours}}', '韓国国内の番号です。つながらない場合や、韓国以外からのお問い合わせは、下記のメールをご利用ください。'] },
     { id: 'contact', title: 'お問い合わせ窓口', body: ['{{support.email}}'] },
     { id: 'price', title: '販売価格', body: ['各商品ページに表示した価格です。為替レートや割引により変わることがあります。最終的な金額は、Gumroadの決済画面に表示されます。'] },
     { id: 'extra-costs', title: '商品代金以外の必要料金', body: ['お住まいの地域の税金が加わることがあり、その金額はGumroadの決済画面に表示されます。', 'インターネットの通信料と、印刷する場合の費用はお客様のご負担となります。送料はかかりません。'] },

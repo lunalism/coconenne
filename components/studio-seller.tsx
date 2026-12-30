@@ -7,7 +7,7 @@ import { SellerDetails, SellerFooterLines, SupportContact } from '@/components/s
 import { exactKst } from '@/lib/admin/list';
 import { errorMessage } from '@/lib/commerce/errors';
 import {
-  changedSeller, hasAnySeller, missingSeller, parseSeller, pendingKeys, pendingLabel, sellerFieldError, sellerFields, sellerKeys,
+  changedSeller, hasAnySeller, isLanguageKey, joinLanguages, missingSeller, parseSeller, pendingKeys, pendingLabel, sellerFieldError, sellerFields, sellerKeys,
   type SellerHistoryRow, type SellerKey, type SellerSaveState, type SellerValues,
 } from '@/lib/commerce/seller';
 import s from '@/app/site.module.css';
@@ -18,6 +18,8 @@ export type SellerSettingsResult = { ok: true; values: SellerValues; revision: n
 type SaveAction = (state: SellerSaveState, form: FormData) => Promise<SellerSaveState>;
 
 const asDraft = (values: SellerValues) => Object.fromEntries(sellerKeys.map((key) => [key, values[key] ?? ''])) as Record<SellerKey, string>;
+// The texts per language as typed (a space at the end stays while typing); saving trims.
+const typedParts = (value: string) => { const parts = value.split('|'); return parts.length === 3 ? parts.map((part, n) => part.slice(n ? 1 : 0, n < 2 ? -1 : undefined)) : [value, '', '']; };
 const names = (keys: readonly SellerKey[]) => keys.map((key) => sellerFields[key].label.replace(' (선택)', '')).join(', ');
 
 // Width per field: names and the address full width, numbers short, the rest in between.
@@ -118,7 +120,15 @@ export function SellerSettingsView({ result, action, pending: announced, savePen
         {groups.map((group) => <fieldset key={group.title} className={s.sellerGroup} disabled={disabled}>
           <legend className={s.sectionTitle}>{group.title}</legend>
           <div className={s.sellerGrid}>
-            {group.keys.map((key) => <TextInput key={key} className={size[key]} name={key} value={draft[key]}
+            {group.keys.map((key) => isLanguageKey(key) ? <div key={key} className={`${size[key]} ${s.sellerGrid}`} role="group" aria-label={sellerFields[key].label} data-languages={key}>
+              <input type="hidden" name={key} value={draft[key]} />
+              {(['한국어', '영어', '일본어'] as const).map((name, n) => <TextInput key={name} className={s.sellerFull} value={typedParts(draft[key])[n]} lang={['ko', 'en', 'ja'][n]}
+                label={<>{sellerFields[key].label.replace(' (선택)', '')} · {name} <span className={s.publicTag}>공개</span></>}
+                description={n === 0 ? `${sellerFields[key].hint}. 세 언어를 합쳐 ${sellerFields[key].max}자까지` : n === 1 ? '비우면 영어 화면에 한국어가 나옵니다' : '비우면 일본어 화면에 영어가 나옵니다'}
+                error={n === 0 ? fieldError(key) : undefined} autoComplete="off" spellCheck={false}
+                onChange={(event) => { const value = event.currentTarget.value; setReviewing(false); setDraft((current) => { const parts = typedParts(current[key]); parts[n] = value; return { ...current, [key]: joinLanguages(parts) }; }); }}
+                onBlur={() => setTouched((current) => ({ ...current, [key]: true }))} />)}
+            </div> : <TextInput key={key} className={size[key]} name={key} value={draft[key]}
               label={<>{sellerFields[key].label} <span className={s.publicTag}>공개</span></>}
               description={sellerFields[key].example ? `${sellerFields[key].hint} · 예 ${sellerFields[key].example}` : sellerFields[key].hint}
               error={fieldError(key)} maxLength={sellerFields[key].max + 20} autoComplete="off" spellCheck={false}

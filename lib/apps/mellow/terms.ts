@@ -7,12 +7,12 @@ export const mellowTerms: Record<PolicyLocale, AppText> = {
     title: '이용약관',
     description: 'iPhone 앱 Mellow를 쓸 때 어떤 사용권 계약이 적용되는지, 그리고 영상과 음악에 대해 알아 둘 점을 안내합니다.',
     summary: [
-      'App Store의 Mellow 페이지에 별도의 사용권 계약이 표시되어 있지 않으면 Apple의 표준 사용권 계약이 적용됩니다.',
+      'Mellow에는 Apple의 표준 사용권 계약이 적용됩니다.',
       'Mellow는 무료이며 계정이 필요하지 않습니다.',
       '만든 영상은 iPhone에 있고, 개발자에게 전송되지 않습니다.'],
     clauses: [
       { id: 'agreement', title: '적용되는 사용권 계약', body: [
-        'App Store에서 내려받은 앱에는 개발자가 별도의 사용권 계약을 제공하지 않는 한 Apple의 표준 최종 사용자 사용권 계약(EULA)이 적용됩니다. App Store의 Mellow 페이지에 별도의 계약이 표시되어 있지 않으면 Mellow에도 이 계약이 적용됩니다.',
+        'Mellow에는 Apple의 표준 최종 사용자 사용권 계약(EULA)이 적용됩니다. 개발자가 따로 만든 사용권 계약은 없습니다.',
         '[Apple 표준 사용권 계약 (영어)](https://www.apple.com/legal/internet-services/itunes/dev/stdeula/)',
         '이 페이지는 안내이며, 위 계약을 대신하거나 바꾸지 않습니다.'] },
       { id: 'app', title: '앱 이용', body: [
@@ -33,12 +33,12 @@ export const mellowTerms: Record<PolicyLocale, AppText> = {
     title: 'Terms of Use',
     description: 'Which license agreement applies when you use the iPhone app Mellow, and what to know about your videos and the included music.',
     summary: [
-      'If the App Store page for Mellow shows no separate license agreement, Apple’s standard agreement applies.',
+      'Apple’s standard license agreement applies to Mellow.',
       'Mellow is free and needs no account.',
       'The videos you make stay on your iPhone and are not sent to the developer.'],
     clauses: [
       { id: 'agreement', title: 'The license agreement that applies', body: [
-        'Apps downloaded from the App Store are covered by Apple’s Standard End User License Agreement (EULA) unless the developer provides a separate one. If the App Store page for Mellow shows no separate agreement, Apple’s standard agreement also applies to Mellow.',
+        'Mellow is licensed to you under Apple’s Standard End User License Agreement (EULA). The developer has no separate license agreement for it.',
         '[Apple’s Standard EULA](https://www.apple.com/legal/internet-services/itunes/dev/stdeula/)',
         'This page is for information. It does not replace or change that agreement.'] },
       { id: 'app', title: 'Using the app', body: [
@@ -59,12 +59,12 @@ export const mellowTerms: Record<PolicyLocale, AppText> = {
     title: '利用規約',
     description: 'iPhone アプリ Mellow の利用に適用される使用許諾契約と、動画や収録 BGM について知っておいていただきたいことをご案内します。',
     summary: [
-      'App Store の Mellow のページに個別の使用許諾契約が表示されていない場合は、Apple の標準の契約が適用されます。',
+      'Mellow には、Apple の標準の使用許諾契約が適用されます。',
       'Mellow は無料で、アカウントは必要ありません。',
       '作成した動画は iPhone の中にあり、開発者に送信されることはありません。'],
     clauses: [
       { id: 'agreement', title: '適用される使用許諾契約', body: [
-        'App Store からダウンロードしたアプリには、開発者が個別の契約を提供していない限り、Apple の標準の使用許諾契約（EULA）が適用されます。App Store の Mellow のページに個別の契約が表示されていない場合は、Mellow にもこの契約が適用されます。',
+        'Mellow には、Apple の標準の使用許諾契約（EULA）が適用されます。開発者が個別に定めた使用許諾契約はありません。',
         '[Apple の標準使用許諾契約（英語）](https://www.apple.com/legal/internet-services/itunes/dev/stdeula/)',
         'このページはご案内であり、上記の契約に代わるものでも、内容を変更するものでもありません。'] },
       { id: 'app', title: 'アプリの利用', body: [

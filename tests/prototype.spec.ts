@@ -4490,7 +4490,7 @@ test('SELLER-01: Studio 판매자·고객지원 — operator-only editor with pr
   const labels: Record<string, string> = {
     business_name: '상호', representative: '대표자', business_number: '사업자등록번호', mail_order_number: '통신판매업 신고번호',
     registration_authority: '신고 기관', address: '사업장 주소', support_phone: '고객 문의 전화', support_email: '고객 문의 이메일',
-    support_hours: '문의 응대 시간 (선택)', confirmation_timing: '입금 확인 시점 안내 (선택)',
+    support_hours: '문의 응대 시간 · 한국어', confirmation_timing: '입금 확인 시점 안내 (선택)',
   };
   const publicFooter = async () => (await (await request.get(`${app}/books`)).text());
   await control({ provider: 'google', resetMfa: true, grant: null, withOrder: false, consent: true, products: [], rpc: [], shop: 'reset' });
@@ -4504,7 +4504,8 @@ test('SELLER-01: Studio 판매자·고객지원 — operator-only editor with pr
     expect([out.status(), out.headers().location]).toEqual([307, '/login?next=%2Fstudio%2Fsettings%2Fseller']);
 
     const { context, page } = await operatorPage(browser, app, '/studio/settings/seller');
-    const field = (key: string) => page.locator(`main form [name="${key}"]`); // “상호” is also part of “영문 상호”
+    // “상호” is also part of “영문 상호”. Hours have one input per language and one hidden line that is saved (DEC-149).
+    const field = (key: string) => key === 'support_hours' ? page.getByRole('textbox', { name: '문의 응대 시간 · 한국어' }) : page.locator(`main form [name="${key}"]`);
     const saveSeller = async () => {
       await page.getByRole('button', { name: '변경 내용 확인' }).click();
       await expect(page.getByRole('heading', { name: '저장하기 전에 확인해 주세요' })).toBeFocused();
@@ -4513,7 +4514,7 @@ test('SELLER-01: Studio 판매자·고객지원 — operator-only editor with pr
     await page.goto('/studio/settings/seller');
     await expect(page.getByRole('navigation', { name: '설정 메뉴' }).getByRole('link', { name: '판매자·고객지원' })).toHaveAttribute('aria-current', 'page');
     await expect(page.locator('[data-missing]')).toContainText('상호, 대표자, 사업자등록번호');
-    await expect(page.getByText('공개', { exact: true })).toHaveCount(20); // every field is marked public
+    await expect(page.getByText('공개', { exact: true })).toHaveCount(24); // every field is marked public
     const scope = page.locator('[data-preview-state]');
     await expect(scope).toHaveAttribute('data-preview-state', 'empty');
     await expect(scope).toContainText('공개된 판매자 정보 없음');
@@ -4630,6 +4631,20 @@ test('SELLER-01: Studio 판매자·고객지원 — operator-only editor with pr
     await expect(page.locator('main').getByRole('alert')).toContainText('아무것도 저장되지 않았습니다');
     expect((await mockState()).shop.seller.values.support_hours).toBe('합성 응대 시간 문구');
     await control({ shop: { sellerFail: null } });
+    // One text per language in the same saved line; the footer shows only the reader's own.
+    await field('support_hours').fill('평일 합성');
+    await page.getByRole('textbox', { name: '문의 응대 시간 · 영어' }).fill('Synthetic weekdays');
+    await page.getByRole('textbox', { name: '문의 응대 시간 · 일본어' }).fill('合成の平日');
+    await saveSeller();
+    await expect(page.getByRole('status').filter({ hasText: '바뀐 항목: 문의 응대 시간' })).toBeVisible();
+    expect((await mockState()).shop.seller.values.support_hours).toBe('평일 합성 | Synthetic weekdays | 合成の平日');
+    const korean = await publicFooter();
+    expect(korean).toContain('문의 시간 평일 합성');
+    expect(korean).not.toContain('Synthetic weekdays');
+    await expect(page.getByRole('textbox', { name: '문의 응대 시간 · 영어' })).toHaveValue('Synthetic weekdays');
+    await page.getByRole('textbox', { name: '문의 응대 시간 · 영어' }).fill('');
+    await page.getByRole('textbox', { name: '문의 응대 시간 · 일본어' }).fill('');
+    await field('support_hours').fill('');
     // Clearing an optional field leaves it unset (not shown anywhere).
     await saveSeller();
     await expect(page.getByRole('status').filter({ hasText: '바뀐 항목: 문의 응대 시간' })).toBeVisible();

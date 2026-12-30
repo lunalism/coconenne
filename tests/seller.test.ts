@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   changedSeller, emptySeller, formatBusinessNumber, formatPhone, hasAnySeller, mailtoHref, missingSeller, normalizeSellerField,
-  firstSellerKeys, internationalPhone, parseSeller, publicSeller, sellerFor, sellerHistory, sellerFieldError, sellerFormInput, sellerKeys, telHref,
+  firstSellerKeys, internationalPhone, joinLanguages, languageParts, parseSeller, publicSeller, sellerFor, sellerHistory, sellerFieldError, sellerFormInput, sellerKeys, telHref,
 } from '../lib/commerce/seller.ts';
 import { safeStudioPath, settingsNavFor, studioSellerPath } from '../lib/admin/paths.ts';
 
@@ -107,4 +107,21 @@ test('SELLER-UNIT-06: English pages use saved English values and international n
   assert.deepEqual(['02-000-0001', '031-000-0001', '1500-0001', '070-0000-0001'].map(internationalPhone), ['+82 2-000-0001', '+82 31-000-0001', '1500-0001', '070-0000-0001']);
   assert.deepEqual(sellerHistory([{ revision: 2, saved_at: 'x', changed: ['address', 'other'], before: {}, after: {} }]), [{ revision: 2, saved_at: 'x', changed: ['address'], before: {}, after: {} }]);
   assert.deepEqual(sellerHistory(null), []);
+});
+
+test('support hours and days off hold a text per language in the one saved line (DEC-149)', () => {
+  const line = joinLanguages(['평일 10:00~17:00', 'Mon–Fri, 10 AM–5 PM KST', '平日10:00〜17:00']);
+  assert.equal(line, '평일 10:00~17:00 | Mon–Fri, 10 AM–5 PM KST | 平日10:00〜17:00');
+  assert.deepEqual(languageParts(line), ['평일 10:00~17:00', 'Mon–Fri, 10 AM–5 PM KST', '平日10:00〜17:00']);
+  const parsed = parseSeller({ support_hours: line, closed_days: '토·일요일' });
+  assert.equal(parsed.ok, true);
+  assert.deepEqual(['ko', 'en', 'ja'].map((locale) => sellerFor(locale, parsed.values).support_hours), languageParts(line));
+  assert.deepEqual(['ko', 'en', 'ja'].map((locale) => sellerFor(locale, parsed.values).closed_days), ['토·일요일', '토·일요일', '토·일요일'], 'one text alone is everybody’s');
+  // A missing language falls back; the separator never reaches a reader.
+  const some = { ...parsed.values, support_hours: normalizeSellerField('support_hours', joinLanguages(['평일', 'Weekdays', ''])) };
+  assert.deepEqual(['ko', 'en', 'ja'].map((locale) => sellerFor(locale, some).support_hours), ['평일', 'Weekdays', 'Weekdays']);
+  assert.equal(joinLanguages(['평일', '', '']), '평일');
+  assert.equal(joinLanguages(['a|b', 'c', 'd']).split('|').length, 3, 'a typed separator cannot shift the languages');
+  assert.match(sellerFieldError('support_hours', '평일 | 평일 | 平日') ?? '', /한글/);
+  assert.equal(sellerFor('en', emptySeller()).support_hours, null);
 });

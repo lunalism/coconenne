@@ -73,6 +73,25 @@ const validPhone = (value: string) => PHONE.test(value) && !EXAMPLE_PHONE.test(v
 const EMAIL = /^[A-Za-z0-9._%+-]{1,64}@([A-Za-z0-9-]{1,63}\.)+[A-Za-z]{2,63}$/;
 const MAIL_ORDER = /^[0-9A-Za-z가-힣() .-]+$/u;
 
+/** Hours and days off are one saved line each. It can hold a text per language as “한국어 | English | 日本語” (DEC-149): no new column. */
+export const languageKeys = ['support_hours', 'closed_days'] as const satisfies readonly SellerKey[];
+export type LanguageKey = (typeof languageKeys)[number];
+export const isLanguageKey = (key: SellerKey): key is LanguageKey => (languageKeys as readonly SellerKey[]).includes(key);
+/** The three texts of such a line; one text alone is the Korean one. */
+export function languageParts(value: string | null): [ko: string, en: string, ja: string] {
+  const parts = (value ?? '').split('|').map((part) => part.trim());
+  return parts.length === 3 ? [parts[0], parts[1], parts[2]] : [(value ?? '').trim(), '', ''];
+}
+export function joinLanguages(parts: readonly string[]): string {
+  const [ko, en, ja] = [0, 1, 2].map((n) => (parts[n] ?? '').replaceAll('|', ' '));
+  return en.trim() || ja.trim() ? `${ko} | ${en} | ${ja}` : ko;
+}
+/** What readers of one language see. A missing text falls back: Japanese to English, English to Korean. */
+const languageText = (locale: string, value: string | null): string | null => {
+  const [ko, en, ja] = languageParts(value);
+  return (locale === 'ja' ? ja || en || ko : locale === 'en' ? en || ko : ko || en || ja) || null;
+};
+
 const chars = (value: string) => [...value].length;
 /** Trim and collapse every whitespace run (including line breaks) to one space. Empty → null. */
 export const cleanSellerText = (value: unknown): string | null => {
@@ -119,6 +138,7 @@ export function sellerFieldError(key: SellerKey, value: string | null): string |
   if (phoneKeys.includes(key) && !PHONE.test(value)) return '국내 전화번호 형식으로 입력해 주세요 (예: 02-000-0000, 070-0000-0000, 1500-0000).';
   if (phoneKeys.includes(key) && MOBILE.test(value) && !EXAMPLE_PHONE.test(value)) return '휴대전화 번호는 공개할 수 없습니다. 사업용 번호를 입력해 주세요.';
   if (phoneKeys.includes(key) && !validPhone(value)) return '예시 번호는 저장할 수 없습니다. 실제로 받는 번호를 입력해 주세요.';
+  if (isLanguageKey(key) && languageParts(value).slice(1).some((part) => /[ㄱ-ㅎㅏ-ㅣ가-힣]/u.test(part))) return '영어와 일본어 칸에는 한글을 넣을 수 없습니다.';
   if (key.endsWith('_ja') && /[ㄱ-ㅎㅏ-ㅣ가-힣]/u.test(value)) return '일본어 칸에는 한글을 넣을 수 없습니다.';
   if (key.endsWith('_en') && /[ㄱ-ㅎㅏ-ㅣ가-힣]/u.test(value)) return '영문 칸에는 한글을 넣을 수 없습니다.';
   if (emailKeys.includes(key) && !EMAIL.test(value)) return '이메일 주소 형식이 올바르지 않습니다 (예: help@example.com).';
@@ -180,9 +200,10 @@ export const internationalPhone = (phone: string): string => (/^0(?!50|70)/.test
 
 /** The values a page in one language shows: English pages use the English fields that are saved; Japanese pages the Japanese ones, then the English ones. Phone numbers are international. */
 export function sellerFor(locale: string, values: SellerValues): SellerValues {
-  if (locale !== 'en' && locale !== 'ja') return values;
+  const times = { support_hours: languageText(locale, values.support_hours), closed_days: languageText(locale, values.closed_days) };
+  if (locale !== 'en' && locale !== 'ja') return { ...values, ...times };
   const own = (key: 'business_name' | 'representative' | 'address') => (locale === 'ja' ? values[`${key}_ja`] : null) ?? values[`${key}_en`] ?? values[key];
-  return { ...values, business_name: own('business_name'), representative: own('representative'), address: own('address') };
+  return { ...values, ...times, business_name: own('business_name'), representative: own('representative'), address: own('address') };
 }
 
 /** What still keeps the seller details from being complete. Shown to the operator only. */

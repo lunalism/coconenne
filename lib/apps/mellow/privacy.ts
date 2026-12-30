@@ -187,7 +187,7 @@ export const mellowPrivacy: Record<PolicyLocale, AppText> = {
       { id: 'sent', title: 'iPhone 밖으로 전송되는 정보', body: [
         'Mellow에는 네트워크 기능이 없으며 개발자나 제3자에게 정보를 보내지 않습니다. 앱 안의 지원 및 문의, 개인정보처리방침 링크는 웹페이지를 브라우저로 엽니다. Mellow 1.0의 링크는 GitHub Pages에 있는 기존 안내를 엽니다.'] },
       { id: 'website', title: '이 웹사이트', body: [
-        '이 페이지는 coconenne.net에 있으며 Netlify, Inc.(미국)가 호스팅합니다. 방문하면 IP 주소, 브라우저 정보, 요청한 주소와 접속 시각이 Netlify의 서버로 전송됩니다. Netlify는 접속 기록을 30일, 별도 보관소에 최대 13개월 보관하며 보안 기록은 더 오래 보관할 수 있습니다. 자세한 내용은 [Netlify 개인정보 안내](https://www.netlify.com/privacy/)에 나와 있습니다.',
+        '이 페이지는 coconenne.net에 있으며 Netlify, Inc.(미국)가 호스팅합니다. 방문하면 IP 주소, 브라우저 정보, 요청한 주소와 접속 시각이 Netlify의 서버로 전송됩니다. Netlify는 접속 기록을 30일, 별도 보관소에 최대 13개월 보관하고, 보안·오남용 기록을 365일, 별도 보관소에 최대 6년 보관합니다. 자세한 내용은 [Netlify 개인정보 안내](https://www.netlify.com/privacy/)에 나와 있습니다.',
         '이 웹사이트에는 분석, 광고, 추적 기능이 없고 다른 사이트의 리소스를 불러오지 않습니다. 언어를 직접 고르면 그 선택을 기억하는 쿠키(cn_locale)가 1년 동안 저장되고, 이 웹사이트를 열 때 함께 전송됩니다. 예약된 글이 공개될 때 화면을 한 번만 새로 고치기 위한 표시가 브라우저 탭에 남을 수 있으며, 탭을 닫으면 지워집니다.',
         'Mellow 1.0 앱의 링크가 여는 기존 안내 페이지(lunalism.github.io/Mellow)는 GitHub Pages에서 호스팅됩니다. 그 페이지를 방문하면 GitHub가 보안을 위해 방문자의 IP 주소를 기록하고 보관하며, 자세한 내용은 [GitHub 개인정보처리방침(GitHub Privacy Statement)](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement)에 나와 있습니다. 그 페이지에서 고른 언어는 브라우저가 기기에 기억하며(로컬 저장소), 개발자에게 보내지 않습니다.',
         'coconenne.net의 상품, 무료 교재와 문의에 관한 개인정보는 [coconenne 개인정보 처리방침](/privacy)에서 따로 설명합니다.'] },
@@ -240,7 +240,7 @@ export const mellowPrivacy: Record<PolicyLocale, AppText> = {
       { id: 'sent', title: 'Information sent off your iPhone', body: [
         'Mellow has no networking features and does not transmit information to the developer or to third parties. The Support and Privacy Policy links in the app open web pages in your browser. In Mellow 1.0, those links open the earlier pages on GitHub Pages.'] },
       { id: 'website', title: 'This website', body: [
-        'This page is on coconenne.net, which is hosted by Netlify, Inc. (United States). When you visit it, your IP address, browser details, the address requested and the time of access are sent to Netlify’s servers. Netlify keeps access logs for 30 days and then in an archive for up to 13 months; it may keep security logs longer. See Netlify’s [privacy information](https://www.netlify.com/privacy/).',
+        'This page is on coconenne.net, which is hosted by Netlify, Inc. (United States). When you visit it, your IP address, browser details, the address requested and the time of access are sent to Netlify’s servers. Netlify keeps access logs for 30 days and in an archive for up to 13 months, and security and abuse logs for 365 days and in an archive for up to 6 years. See Netlify’s [privacy information](https://www.netlify.com/privacy/).',
         'The website has no analytics, advertising or tracking and loads nothing from other sites. When you choose a language, a cookie (cn_locale) remembers your choice for one year and is sent to this website when you open it. The browser tab may also hold a marker that lets the page refresh just once when a scheduled text is published; it is removed when you close the tab.',
         'The earlier pages that the links in Mellow 1.0 open (lunalism.github.io/Mellow) are hosted on GitHub Pages. When you visit them, GitHub logs and stores your IP address for security purposes, as described in the [GitHub Privacy Statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement). If you choose a language there, your browser remembers it on your device (local storage); it is not sent to us.',
         'Personal data relating to the products, free workbooks and enquiries on coconenne.net is described separately in the [coconenne privacy policy](/privacy).'] },
@@ -293,7 +293,7 @@ export const mellowPrivacy: Record<PolicyLocale, AppText> = {
       { id: 'sent', title: 'iPhone の外に送信される情報', body: [
         'Mellow には通信機能がなく、開発者や第三者に情報を送信しません。アプリ内のサポートとプライバシーポリシーのリンクは、ウェブページをブラウザで開きます。Mellow 1.0 のリンクは、GitHub Pages にある従来のページを開きます。'] },
       { id: 'website', title: 'このウェブサイト', body: [
-        'このページは coconenne.net にあり、Netlify, Inc.（アメリカ）がホスティングしています。閲覧すると、IP アドレス、ブラウザの情報、アクセスしたページの URL、アクセス日時が Netlify のサーバーに送信されます。Netlify はアクセス記録を 30 日間、別の保管先で最長 13 か月保管し、セキュリティ記録はさらに長く保管する場合があります。詳しくは [Netlify のプライバシーの案内](https://www.netlify.com/privacy/)をご覧ください。',
+        'このページは coconenne.net にあり、Netlify, Inc.（アメリカ）がホスティングしています。閲覧すると、IP アドレス、ブラウザの情報、アクセスしたページの URL、アクセス日時が Netlify のサーバーに送信されます。Netlify はアクセス記録を 30 日間、別の保管先で最長 13 か月保管し、セキュリティ・不正利用の記録を 365 日間、別の保管先で最長 6 年保管します。詳しくは [Netlify のプライバシーの案内](https://www.netlify.com/privacy/)をご覧ください。',
         'このウェブサイトには分析・広告・トラッキングの機能がなく、ほかのサイトから何も読み込みません。言語を選ぶと、その選択を記憶する Cookie（cn_locale）が 1 年間保存され、このウェブサイトを開くときに送信されます。予約した文章が公開されるときに画面を一度だけ更新するための目印が、ブラウザのタブに残ることがあります。タブを閉じると消えます。',
         'Mellow 1.0 のリンクが開く従来のページ（lunalism.github.io/Mellow）は GitHub Pages でホストされています。閲覧すると、GitHub がセキュリティのために閲覧者の IP アドレスを記録・保存します。詳しくは [GitHub プライバシーステートメント（GitHub Privacy Statement）](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement)をご覧ください。そのページで選んだ言語は、ブラウザがお使いの端末に記憶します（ローカルストレージ）。開発者に送信されることはありません。',
         'coconenne.net の商品、無料の教材、お問い合わせに関する個人情報については、[coconenne のプライバシーポリシー](/privacy)で別に説明しています。'] },
