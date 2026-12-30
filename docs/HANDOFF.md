@@ -1,4 +1,13 @@
 # Handoff
+## 2026-12-31 · The move is done: coconenne.net is served by Netlify (P4.10-B)
+
+The owner confirmed the sign-in, MFA, an iPhone and general use. Everything marked “not released” below, up to and including DEC-151, is live, except migrations 33 and 34 and the telephone assistant.
+- **Live code:** `a014184` (built under the local number `e9d8785`: same files, another author address) on `feature/mellow-support-policy-integration`, published by hand with the Netlify CLI. Netlify is not connected to Git.
+- **`main` is behind on purpose.** A push to `main` still starts a Vercel production build, and the old deployment there is the way back. Turn that off first, then merge.
+- **Same database as the old site.** The seventeen migrations are applied; never run them again.
+- **Free plan:** 300 credits a month, 15 for each production deploy. At zero every site of the team stops. Run regressions locally.
+- **Studio dashboard, “판매 링크 0 / 55”:** counts links saved for single products only. All 55 sell through the product-page listings. Reword it with the next deploy; do not save 55 links to change the number.
+- **Search indexing is still off.** Before it is turned on: the 36 monthly workbooks on sale are left out of search by the present rules, and the 55 diary pages differ by colour only.
 ## 2026-12-30 · Support, privacy and terms pages of apps (DEC-146 to DEC-148) — not released
 
 Branch `feature/mellow-support-policy-integration` = `feature/coco-studio-mcp-integration` + migration 35. Not merged, nothing in production changed. The Mellow repository and its GitHub Pages were only read.
