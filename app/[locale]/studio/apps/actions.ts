@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import { infoFrom, storeDifferences, type StudioApp } from '@/lib/admin/apps';
 import { studioAppPath, studioPath } from '@/lib/admin/paths';
 import type { MoveResult, PolicyMeta, SaveResult } from '@/lib/admin/policies';
-import { appKinds, builtInApp, isAppKind, isAppSlug } from '@/lib/apps';
+import { appKinds, builtInApp, isAppKind, isAppSlug, type AppKind } from '@/lib/apps';
 import { appProblems } from '@/lib/apps/content';
 import { adminForAction, requireAdmin } from '@/lib/auth/session';
 import { refreshPublic } from '@/lib/cache/refresh';
@@ -43,22 +43,23 @@ export async function importApp(slug: string) {
   const now = (data as StudioApp[]).find((app) => app.slug === slug);
   if (!now) { const { error: failed } = await supabase.rpc('studio_app_save', { p_slug: slug, p_revision: 0, p_info: own.info }); if (failed) stop(failed); }
   const rows = (now?.documents ?? []).filter((row) => row.state !== 'archived');
-  for (const kind of appKinds) {
-    let korean: string | null = rows.find((row) => row.kind === kind && row.locale === 'ko' && !row.origin_url)?.id ?? null;
-    for (const locale of policyLocales) {
-      const mine = rows.filter((row) => row.kind === kind && row.locale === locale), origin = own.origins[kind];
-      if (origin && !mine.some((row) => row.version)) {
-        const { error: failed } = await supabase.rpc('studio_app_document_origin', { p_app: slug, p_kind: kind, p_locale: locale, p_content: origin.text[locale], p_effective_on: origin.effective, p_origin_url: origin.url, p_change_note: origin.change[locale] });
-        if (failed) stop(failed);
-      }
-      if (mine.some((row) => !row.origin_url)) continue;
-      const { data: id, error: failed } = await supabase.rpc('studio_app_document_start', { p_app: slug, p_kind: kind, p_locale: locale, p_from: null, p_content: own.documents[kind][locale] });
-      if (failed) stop(failed);
-      if (locale === 'ko') korean = String(id);
-      const { error: unsaved } = await supabase.rpc('studio_app_document_save', { p_id: id, p_revision: 1, p_content: own.documents[kind][locale], p_change_note: own.notes[kind][locale], p_notice: 'none', p_effective_on: null, p_source: locale === 'ko' ? null : korean });
-      if (unsaved) stop(unsaved);
+  // Side by side where nothing waits for the other: only a translation needs the id of its Korean text.
+  const bring = async (kind: AppKind, locale: PolicyLocale, korean: string | null) => {
+    const mine = rows.filter((row) => row.kind === kind && row.locale === locale), origin = own.origins[kind], there = mine.find((row) => !row.origin_url);
+    if (origin && !mine.some((row) => row.version)) {
+      const { error: failed } = await supabase.rpc('studio_app_document_origin', { p_app: slug, p_kind: kind, p_locale: locale, p_content: origin.text[locale], p_effective_on: origin.effective, p_origin_url: origin.url, p_change_note: origin.change[locale] });
+      if (failed) throw failed;
     }
-  }
+    if (there) return there.id;
+    const { data: id, error: failed } = await supabase.rpc('studio_app_document_start', { p_app: slug, p_kind: kind, p_locale: locale, p_from: null, p_content: own.documents[kind][locale] });
+    if (failed) throw failed;
+    const { error: unsaved } = await supabase.rpc('studio_app_document_save', { p_id: id, p_revision: 1, p_content: own.documents[kind][locale], p_change_note: own.notes[kind][locale], p_notice: 'none', p_effective_on: null, p_source: korean });
+    if (unsaved) throw unsaved;
+    return String(id);
+  };
+  const done = await Promise.allSettled(appKinds.map(async (kind) => { const korean = await bring(kind, 'ko', null); await Promise.all(policyLocales.filter((locale) => locale !== 'ko').map((locale) => bring(kind, locale, korean))); }));
+  const failed = done.find((result) => result.status === 'rejected');
+  if (failed) stop(failed.reason);
   refreshPublic('apps');
   redirect(`${studioAppPath(slug)}?saved=imported`);
 }
