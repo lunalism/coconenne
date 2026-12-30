@@ -1078,10 +1078,11 @@ Invented phone numbers and a throwaway key only. Production and the telephone se
 
 ## 2026-12-30 Support, privacy and terms pages of apps (DEC-146 to DEC-148)
 Local runs: Node 26.15, PostgreSQL 17, Playwright's Chromium and WebKit, synthetic data. “Real host” is the private Netlify draft with the Supabase test project; production was not touched.
-- Typecheck and build pass. Unit and database tests 550/550. PostgreSQL with simultaneous requests 53/53. Real GoTrue and PostgREST: the new file 5/5 and the creative studio 12/12; the two files of the preserved own shop were not run again. Every Chromium test passes, 2 skipped (they need the owner's files). WebKit: the new pages, portfolio, search data, policies and Japanese.
+- Typecheck and build pass. Unit and database tests 550/550. PostgreSQL with simultaneous requests 53/53. Real GoTrue and PostgREST: 47/47 in four files, 5 of them new. Every Chromium test passes, 2 skipped (they need the owner's files). WebKit: the new pages, portfolio, search data, policies and Japanese.
 - **Same words:** the support page and version 1 of the privacy policy have the text of the published GitHub Pages in all three languages (APP-01 compares digests). The new privacy version differs in the clauses `sent` and `website` only.
 - **Nine widths, light and dark, both engines:** nothing wider than the screen or cut off; text contrast at least 4.5, large text 3.
 - **Real host:** twelve pages, twelve policies, no sign-in or library link at three widths in three languages, nothing loaded from another site. A changed version number was on the pages 7 to 12 s after saving and was put back. Unpublished texts are a 404 and in no page source.
+- **Found on the test site, fixed:** its terms and refund policy were an earlier text since the restore exercise of 2026-12-28; voluntary payments for free products were missing. The newest texts are published there again, and all twelve now equal `lib/policies` word for word. Production has none of them yet.
 - **Design:** 99 captures against the build before: 81 identical to the pixel. The other 18 are the product page (three link names; one capture also differs along the edge of a picture) and the free-workbook page (the sentence with 40 pages).
 - **Move:** the updated order of 17 plus 2 optional files was rehearsed on a throwaway database, 25/25.
 - Not checked: a physical iPhone, a native reader, a lawyer, the licence setting in App Store Connect.
