@@ -64,6 +64,7 @@ On `feature/paddle-policy-cms-integration`; nothing released. Each release needs
 |---|---|---|
 | CMS-01 | Built and tested locally | Owner reviews the eight texts; apply 18 and 22; import, publish |
 | SELLER-02 | Built and tested locally | Owner enters the business phone number and contact address |
+| MCP-01 | Built, checked on the private test deploy; not connected to the telephone service (DEC-143, DEC-144) | Owner approves a test address; connection test; real calls name the right prices |
 | PAY-01 | Built; tested with a stand-in provider | Owner adds sandbox keys and a separate test database; run the official sandbox checks in PAYMENTS |
 | CLOSE-01 | Built; tested with the real Auth server; switched off | Owner decides on sign-in log rows (DEC-108); check the hosted project |
 | PAY-EN | Not started | English checkout, after the separate English commerce work is merged |
