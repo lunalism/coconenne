@@ -6,11 +6,11 @@ import { exactKst, shortKst } from '@/lib/admin/list';
 import { listingIds } from '@/lib/commerce/listings';
 import { moneyText } from '@/lib/commerce/offers';
 import type { Catalogue, CheckRow } from '@/lib/mcp/products';
-import { mcpChanges, mcpCheckState, mcpOff, mcpRefusals, mcpSettingsFrom, mcpToolNames, mcpUsage, type McpData } from '@/lib/mcp/studio';
+import { mcpChanges, mcpCheckState, mcpKeyState, mcpOff, mcpRefusals, mcpSettingsFrom, mcpToolNames, mcpUsage, type McpData } from '@/lib/mcp/studio';
 import { toolNames } from '@/lib/mcp/tools';
 import s from '@/app/site.module.css';
 
-export type McpActions = { save: (revision: number, previous: OfferSaveState, form: FormData) => Promise<OfferSaveState>; restore: (id: number, revision: number, form: FormData) => Promise<void>; addKey: (hash: string, label: string) => Promise<{ ok: true } | { ok: false; message: string }>;
+export type McpActions = { save: (revision: number, previous: OfferSaveState, form: FormData) => Promise<OfferSaveState>; restore: (id: number, revision: number, form: FormData) => Promise<void>; addKey: (hash: string, label: string, days: number | null) => Promise<{ ok: true } | { ok: false; message: string }>;
   revoke: (id: number, form: FormData) => Promise<void>; check: (form: FormData) => Promise<void> };
 export type McpPreview = { asked: Record<string, string>; answer: string | null };
 type Props = { data: McpData | null; catalogue: Catalogue | null; address: string; place: string; saved?: string; preview: McpPreview; actions?: McpActions };
@@ -22,7 +22,7 @@ const Rows = ({ rows }: { rows: CheckRow[] }) => <ul className={s.plainList}>{ro
 
 /** Studio → 설정 → AI 고객상담 (migration 33). Null data: the database has no place for it yet. */
 export function McpView({ data, catalogue, address, place, saved, preview, actions }: Props) {
-  const newest = data?.settings[0], now = newest ? mcpSettingsFrom(newest.data) : mcpOff, can = data ? actions : undefined, keys = data?.keys ?? [], active = keys.filter((key) => !key.revoked_at), usage = mcpUsage(data?.days ?? []);
+  const newest = data?.settings[0], now = newest ? mcpSettingsFrom(newest.data) : mcpOff, can = data ? actions : undefined, keys = data?.keys ?? [], today = new Date(), active = keys.filter((key) => mcpKeyState(key, today) === 'active'), ending = active.filter((key) => key.expires_at && new Date(key.expires_at).getTime() - today.getTime() < 7 * 86_400_000), usage = mcpUsage(data?.days ?? []);
   const last = active.map((key) => key.last_used_at).filter((at) => at !== null).sort().at(-1) ?? null, versions = catalogue?.versions ?? [], paid = versions.filter((item) => item.kind !== 'free'), free = versions.filter((item) => item.kind === 'free');
   const priceOf = (row: CheckRow) => { const found = versions.find((item) => item.productId === row.listing && item.option === row.option); return found ? found.price?.minor ?? null : undefined; };
   const check = mcpCheckState(data?.check ?? null, priceOf), selling = paid.filter((item) => item.sale === 'on_sale').length;
@@ -34,7 +34,7 @@ export function McpView({ data, catalogue, address, place, saved, preview, actio
       <dl className={s.detailList}>
         <div><dt>조회 기능</dt><dd><span className={s.pill} data-tone={now?.enabled ? 'ok' : 'muted'}>{!now ? '설정을 읽을 수 없어 막음' : now.enabled ? '켜짐' : '꺼짐'}</span> · 읽기 전용</dd></div>
         <div><dt>이 화면의 환경</dt><dd>{place}</dd></div>
-        <div><dt>연결 키</dt><dd>{active.length ? `${active.length}개 사용 중` : '없음 (아직 연결할 수 없습니다)'}</dd></div>
+        <div><dt>연결 키</dt><dd>{active.length ? `${active.length}개 사용 중` : '없음 (지금은 연결할 수 없습니다)'}{ending.map((key) => <span key={key.id} data-mcp-key-ending><br /><strong>{key.label}</strong> 키가 <When at={key.expires_at!} />에 만료됩니다. 계속 쓰려면 그 전에 새 키로 바꿔 주세요.</span>)}</dd></div>
         <div><dt>마지막 조회</dt><dd>{last ? <When at={last} /> : '기록 없음'}</dd></div>
         <div><dt>조회할 수 있는 상품</dt><dd>{catalogue ? `상품 페이지 ${new Set(versions.map((item) => item.productId)).size}개, 유료 옵션 ${paid.length}개 (판매 중 ${selling}개), 무료 ${free.length}개` : '상품 정보를 읽지 못했습니다'}</dd></div>
         <div><dt>시행 중인 정책</dt><dd>{data ? `${data.policies.filter((row) => row.in_force && row.slug !== 'legal').length}/12종${data.policies.some((row) => row.in_force && row.slug === 'legal') ? ' + 일본 법정표시' : ''}` : '확인 못 함'}</dd></div>
@@ -53,7 +53,7 @@ export function McpView({ data, catalogue, address, place, saved, preview, actio
     <section className={s.studioSection} aria-labelledby="mcp-keys"><h2 id="mcp-keys" className={s.sectionTitle}>연결 키</h2>
       <p className={s.meta}>한국AI통신이 이 서버에 접속할 때 쓰는 전용 키입니다. 관리자 계정이나 데이터베이스 키와는 관계가 없고, 이 조회 말고는 아무것도 열지 못합니다. 이 사이트에는 키를 확인하는 값만 저장됩니다.</p>
       <McpKeyForm add={can?.addKey} full={active.length >= 2} />
-      {keys.length > 0 && <ul className={s.plainList}>{keys.map((key) => <li key={key.id} data-mcp-key-row={key.revoked_at ? 'revoked' : 'active'}><strong>{key.label}</strong> · 만든 때 <When at={key.at} /> · {key.revoked_at ? <>폐기 <When at={key.revoked_at} /></> : key.last_used_at ? <>마지막 사용 <When at={key.last_used_at} /></> : '아직 쓰지 않음'}
+      {keys.length > 0 && <ul className={s.plainList}>{keys.map((key) => <li key={key.id} data-mcp-key-row={mcpKeyState(key, today)}><strong>{key.label}</strong> · 만든 때 <When at={key.at} /> · {key.revoked_at ? <>폐기 <When at={key.revoked_at} /></> : key.last_used_at ? <>마지막 사용 <When at={key.last_used_at} /></> : '아직 쓰지 않음'}{!key.revoked_at && <> · {mcpKeyState(key, today) === 'expired' ? <strong>만료됨 <When at={key.expires_at!} /></strong> : key.expires_at ? <>만료 <When at={key.expires_at} /></> : '만료 없음'}</>}
         {!key.revoked_at && <form action={can?.revoke.bind(null, key.id)} className={s.inline}><label><input type="checkbox" name="confirmed" required disabled={!can} /> 이 키를 바로 못 쓰게 합니다</label><PendingButton size="xs" variant="default" disabled={!can}>폐기</PendingButton></form>}</li>)}</ul>}
       <details className={s.notice} data-mcp-connect><summary>한국AI통신 콘솔에 넣을 값</summary><dl className={s.detailList}>
         <div><dt>주소</dt><dd><code style={{ overflowWrap: 'anywhere' }}>{address}</code> <CopyButton value={address} label="주소" /></dd></div><div><dt>연결 방식</dt><dd>streamable_http</dd></div><div><dt>인증</dt><dd>bearer, 위에서 만든 키</dd></div>

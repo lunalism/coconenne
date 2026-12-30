@@ -56,6 +56,19 @@ test('MCP-DB-03: keys: only a hash is kept, two at most, and a stopped key is re
   assert.ok(!everything.includes(testKey)); assert.ok(!JSON.stringify(await f.one(boss, `select public.studio_mcp()`)).includes(hash(testKey)), 'Studio does not show the hash either');
 });
 
+test('MCP-DB-07: a key with a last day: works until then, is refused after it like any wrong key, and makes room for the next one', async () => {
+  const { f, boss } = await ready(), open = opened(f), dated = `select public.studio_mcp_key_add($1, $2, $3)`, state = async (key: string) => (await open(hash(key), 'get_product_price', null, null)).state;
+  const id = await f.one<number>(boss, dated, [hash(key2), '14일', 14]);
+  assert.equal(await state(key2), 'ok');
+  const row = (await f.one<{ keys: { id: number; expires_at: string | null }[] }>(boss, `select public.studio_mcp()`)).keys; assert.equal(Math.round((new Date(row.find((key) => key.id === id)!.expires_at!).getTime() - Date.now()) / 86_400_000), 14); assert.equal(row.find((key) => key.id !== id)!.expires_at, null);
+  await fails(f.one(boss, dated, [hash('third'), 'x', null]), 'CN_MCP_KEYS');
+  await f.db.query(`update private.mcp_keys set created_at = now() - interval '15 days', expires_at = now() - interval '1 second' where id = $1`, [id]);
+  assert.deepEqual(await open(hash(key2), 'get_product_price', null, null), await open(hash('never made'), 'get_product_price', null, null)); assert.equal((await open(hash(key2), 'connect', null, null)).state, 'denied');
+  assert.equal(await state(testKey), 'ok', 'the other key goes on');
+  await f.one(boss, dated, [hash('third'), '다음 키', 30]); assert.equal(await state('third'), 'ok');
+  for (const days of [0, -1, 401]) await fails(f.one(boss, dated, [hash('x'), 'x', days]), 'CN_MCP_INVALID');
+});
+
 test('MCP-DB-04: counts only the tool and the day; 120 a minute; refusals do not pile up', async () => {
   const { f } = await ready(), open = opened(f);
   const states: string[] = []; for (let n = 0; n < 125; n += 1) states.push((await open(hash(testKey), 'connect', null, null)).state);

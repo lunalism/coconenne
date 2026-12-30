@@ -47,14 +47,14 @@ test('MCP-WEB-01: the operator switches it on, makes a key that is shown once, a
   await expect(page.getByText('아직 비교하지 않았습니다')).toBeVisible(); await expect(page.getByText('기록 없음')).toBeVisible();
 
   const keys = page.locator('[data-mcp-key-form]');
-  await expect(async () => { await keys.getByLabel('키 이름').fill('시험 연결'); await keys.getByRole('button', { name: '새 연결 키 만들기' }).click(); await expect(page.locator('[data-mcp-new-key]')).toBeVisible({ timeout: 3000 }); }).toPass({ timeout: 15_000 });
+  await expect(async () => { await keys.getByLabel('키 이름').fill('시험 연결'); await keys.getByLabel('쓸 수 있는 기간').selectOption('14'); await keys.getByRole('button', { name: '새 연결 키 만들기' }).click(); await expect(page.locator('[data-mcp-new-key]')).toBeVisible({ timeout: 3000 }); }).toPass({ timeout: 15_000 });
   await expect(page.locator('[data-mcp-key]')).toHaveText('•'.repeat(24));
   await page.getByRole('button', { name: '보기', exact: true }).click();
   const key = (await page.locator('[data-mcp-key]').innerText()).trim(); expect(key).toMatch(/^coco_[A-Za-z0-9_-]{43}$/);
   expect(sent.some((body) => body.includes(key)), 'the key never leaves the browser').toBe(false);
   expect(JSON.stringify(await state())).not.toContain(key);
   await page.getByRole('button', { name: '옮겨 적었습니다. 닫기' }).click(); await page.reload();
-  expect(await page.content()).not.toContain(key); await expect(page.locator('[data-mcp-key-row=active]')).toHaveCount(1);
+  expect(await page.content()).not.toContain(key); await expect(page.locator('[data-mcp-key-row=active]')).toHaveCount(1); await expect(page.locator('[data-mcp-key-row=active]')).toContainText('만료');
 
   const { client, ask } = await caller(key);
   expect((await client.listTools()).tools).toHaveLength(7);

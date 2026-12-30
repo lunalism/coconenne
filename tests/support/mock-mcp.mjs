@@ -4,6 +4,7 @@ const needs = { get_product_price: 'prices', get_sale_status: 'sale', get_purcha
 export const freshMcp = () => ({ settings: [], keys: [], days: [], refusals: [], policies: [], check: null, down: false });
 const read = async (origin, name) => (await fetch(`${origin}/rest/v1/rpc/${name}`, { headers: { apikey: 'x' } })).json();
 
+const works = (row) => !row.revoked_at && !(row.expires_at && new Date(row.expires_at) <= new Date());
 async function answer(mcp, origin, tool, flags) {
   if (!flags.enabled || !flags[needs[tool] ?? 'products']) return { state: 'off' };
   const base = { state: 'ok', flags, at: new Date().toISOString(), languages: (await read(origin, 'storefront_locale_publication')).filter?.((row) => row.published).map((row) => row.locale) ?? [] };
@@ -15,7 +16,7 @@ async function answer(mcp, origin, tool, flags) {
 export async function handleMcpPublic({ mcp, origin, body, send, response }) {
   const { p_key, p_tool } = JSON.parse(body);
   if (mcp.down) return send(response, 503, { message: 'TEST ONLY outage' });
-  const key = mcp.keys.find((row) => row.hash === p_key && !row.revoked_at);
+  const key = mcp.keys.find((row) => row.hash === p_key && works(row));
   if (!key) { mcp.refusals = [{ kind: 'denied', n: 1, last_at: new Date().toISOString() }]; return send(response, 200, { state: 'denied' }); }
   key.last_used_at = new Date().toISOString();
   const day = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10), row = mcp.days.find((item) => item.tool === p_tool);
@@ -34,8 +35,8 @@ export async function handleMcpStudio({ mcp, origin, name, body, operator, send,
     mcp.settings = [{ id: (old?.id ?? 0) + 1, data, note: a.p_note, restored_from: a.p_restore, at }, ...mcp.settings]; audit('mcp_settings_saved', {}); return send(response, 200, mcp.settings[0].id);
   }
   if (name === 'studio_mcp_key_add') {
-    if (mcp.keys.filter((row) => !row.revoked_at).length >= 2) return no('CN_MCP_KEYS');
-    mcp.keys = [{ id: mcp.keys.length + 1, hash: a.p_hash, label: a.p_label, at, last_used_at: null, revoked_at: null }, ...mcp.keys]; audit('mcp_key_added', {}); return send(response, 200, mcp.keys[0].id);
+    if (mcp.keys.filter(works).length >= 2) return no('CN_MCP_KEYS');
+    mcp.keys = [{ id: mcp.keys.length + 1, hash: a.p_hash, label: a.p_label, at, last_used_at: null, revoked_at: null, expires_at: a.p_days ? new Date(Date.now() + a.p_days * 86_400_000).toISOString() : null }, ...mcp.keys]; audit('mcp_key_added', {}); return send(response, 200, mcp.keys[0].id);
   }
   if (name === 'studio_mcp_key_revoke') { const key = mcp.keys.find((row) => row.id === a.p_id); if (key) key.revoked_at ??= at; audit('mcp_key_revoked', {}); return send(response, 200, null); }
   if (name === 'studio_mcp_check_save') { mcp.check = { at, rows: a.p_rows }; audit('mcp_prices_checked', {}); return send(response, 200, 1); }

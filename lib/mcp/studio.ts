@@ -12,10 +12,13 @@ export const mcpOff: McpSettings = { enabled: false, products: false, prices: fa
 export const mcpSettingsFrom = (data: unknown): McpSettings | null => data && typeof data === 'object' && mcpFlags.every((flag) => typeof (data as McpSettings)[flag] === 'boolean') ? Object.fromEntries(mcpFlags.map((flag) => [flag, (data as McpSettings)[flag]])) as McpSettings : null;
 export const mcpChanges = (before: McpSettings, after: McpSettings) => mcpFlags.filter((flag) => before[flag] !== after[flag]).map((flag) => `${mcpFlagLabels[flag].name}: ${after[flag] ? '켜기' : '끄기'}`);
 
-export type McpData = { settings: { id: number; data: unknown; note: string | null; restored_from: number | null; at: string }[]; keys: { id: number; label: string; at: string; last_used_at: string | null; revoked_at: string | null }[];
+export type McpData = { settings: { id: number; data: unknown; note: string | null; restored_from: number | null; at: string }[]; keys: { id: number; label: string; at: string; last_used_at: string | null; revoked_at: string | null; expires_at?: string | null }[];
   days: { day: string; tool: string; n: number }[]; refusals: { kind: string; n: number; last_at: string }[]; policies: { slug: string; locale: string; version: number; in_force: boolean }[]; check: { at: string; rows: CheckRow[] } | null };
 export const mcpRefusals: Record<string, string> = { denied: '맞지 않는 키', limited: '1분 조회 한도 초과', off: '꺼진 항목을 물음', unknown: '알 수 없는 요청' };
 export const mcpToolNames: Record<string, string> = { connect: '연결 확인', search_products: '상품 찾기', get_product_details: '상품 정보', get_product_price: '가격', get_sale_status: '판매 상태', get_purchase_info: '구매 안내', get_policy: '정책', get_support_info: '고객지원' };
+/** How long a new key may work. The operator chooses each time: a real connection that ends unnoticed is as bad as a test key that never ends. */
+export const mcpKeyDays: readonly { days: number | null; name: string }[] = [{ days: 14, name: '14일 (시험용)' }, { days: 30, name: '30일' }, { days: 90, name: '90일' }, { days: 365, name: '1년' }, { days: null, name: '만료 없음' }];
+export const mcpKeyState = (key: McpData['keys'][number], now: Date) => key.revoked_at ? 'revoked' as const : key.expires_at && new Date(key.expires_at) <= now ? 'expired' as const : 'active' as const;
 export function mcpUsage(days: McpData['days']) {
   const sum = (rows: McpData['days']) => rows.reduce((total, row) => total + row.n, 0), lookups = days.filter((row) => row.tool !== 'connect');
   return { requests: sum(days), lookups: sum(lookups), byTool: Object.entries(Object.groupBy(days, (row) => row.tool)).map(([tool, rows]) => ({ tool, n: sum(rows!) })).sort((a, b) => b.n - a.n) };

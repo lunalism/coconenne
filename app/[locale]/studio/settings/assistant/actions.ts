@@ -6,7 +6,7 @@ import { listingViews, storePrices, type ListingRow, type StorePrice } from '@/l
 import { studioAssistantPath } from '@/lib/admin/paths';
 import { adminForAction, requireAdmin } from '@/lib/auth/session';
 import { errorCode, errorMessage } from '@/lib/commerce/errors';
-import { mcpFlags } from '@/lib/mcp/studio';
+import { mcpFlags, mcpKeyDays } from '@/lib/mcp/studio';
 
 // The assistant's lookups (migration 33). requireAdmin() here and private.require_admin() in SQL both decide. No visitor page changes.
 const invalid = (message: string): OfferSaveState => ({ status: 'invalid', errors: { form: message } });
@@ -24,11 +24,11 @@ export async function restoreMcp(id: number, revision: number, form: FormData) {
   back(error, 'settings');
 }
 /** Only the hash arrives here: the key is made in the operator's browser and shown there once. */
-export async function addMcpKey(hash: string, label: string): Promise<{ ok: true } | { ok: false; message: string }> {
+export async function addMcpKey(hash: string, label: string, days: number | null): Promise<{ ok: true } | { ok: false; message: string }> {
   const admin = await adminForAction();
   if (!admin.ok) return { ok: false, message: '다시 로그인한 뒤 해 주세요. 키는 등록되지 않았습니다.' };
-  if (typeof hash !== 'string' || !/^[0-9a-f]{64}$/.test(hash) || typeof label !== 'string' || !label.trim()) return { ok: false, message: errorMessage('CN_MCP_INVALID')! };
-  const { error } = await admin.supabase.rpc('studio_mcp_key_add', { p_hash: hash, p_label: label.trim() });
+  if (typeof hash !== 'string' || !/^[0-9a-f]{64}$/.test(hash) || typeof label !== 'string' || !label.trim() || !mcpKeyDays.some((item) => item.days === days)) return { ok: false, message: errorMessage('CN_MCP_INVALID')! };
+  const { error } = await admin.supabase.rpc('studio_mcp_key_add', { p_hash: hash, p_label: label.trim(), p_days: days });
   return error ? { ok: false, message: errorMessage(errorCode(error))! } : { ok: true };
 }
 export async function revokeMcpKey(id: number, form: FormData) {

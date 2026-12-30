@@ -3,6 +3,7 @@
 //
 // Never read, kept or printed: the key itself (only its SHA-256 leaves this file), the caller's number and the other X-KAT-* headers
 // the calling service adds, and what was asked. There is no logging here on purpose.
+import { Buffer } from 'node:buffer';
 import { createHash } from 'node:crypto';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';

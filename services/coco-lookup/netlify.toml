@@ -1,0 +1,14 @@
+# The lookups alone, on a Netlify project of their own (docs/MCP.md, DEC-145). Not the website: no page, no Studio, no sign-in, no file.
+# No secret and no address of a database belongs here.
+[build]
+  command = "true"
+  publish = "public"
+  edge_functions = "netlify/edge-functions"
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "no-referrer"
+    Content-Security-Policy = "default-src 'none'"
