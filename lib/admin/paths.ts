@@ -10,6 +10,7 @@ export const studioSections = [
   { key: '', name: '요약' },
   { key: 'home', name: '홈페이지' },
   { key: 'projects', name: '프로젝트' },
+  { key: 'apps', name: '앱' },
   { key: 'orders', name: '주문·입금' },
   { key: 'payments', name: '결제' },
   { key: 'refunds', name: '환불' },
@@ -29,6 +30,8 @@ export const studioPath = (section: StudioSection = '') => (section ? `${studioB
 /** Texts managed in Studio (lib/content). A project key is its address; a product text is named by kind and key. */
 const contentKey = /^[a-z0-9][a-z0-9_-]{0,79}$/;
 export const studioProjectPath = (key: string) => `${studioPath('projects')}/${key}`;
+/** One app, and one version of one of its documents (Studio → 앱). */
+export const studioAppPath = (app: string, document?: string) => `${studioPath('apps')}/${app}${document ? `/${document}` : ''}`;
 export const studioTextPath = (kind: 'series' | 'edition' | 'colour' | 'product', key: string) => `${studioPath('texts')}/${kind}/${key}`;
 export const studioPreviewPath = `${studioBase}/preview`;
 
@@ -80,7 +83,7 @@ const unusedSections: Record<SalesMode, readonly string[]> = { commerce: ['links
 /** Sections about orders made on this site. With outside sales they form their own group, shown while such orders exist. */
 const earlierSections: readonly string[] = ['orders', 'refunds', 'downloads'];
 /** Texts and pictures of the site; the local review copy (/demo/studio) has none. */
-const contentSections: readonly string[] = ['home', 'projects', 'texts', 'media'];
+const contentSections: readonly string[] = ['home', 'projects', 'apps', 'texts', 'media'];
 /** Settings that only orders made on this site need. */
 const shopSettings: readonly string[] = ['payment-accounts', 'payments', 'notices', 'holidays', 'privacy'];
 /** Studio pages of the preserved own shop: 404 while the switch shop_studio is off (requireAdmin, after it knows the operator). */
@@ -116,6 +119,7 @@ export function safeStudioPath(value: unknown): string {
   if (/^\/studio\/settings\/policies\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value)) return value;
   const text = /^\/studio\/(?:projects|texts\/(?:series|edition|colour|product))\/([^/]+)$/.exec(value);
   if (text && contentKey.test(text[1])) return value;
+  if (/^\/studio\/apps\/[a-z][a-z0-9-]{0,39}(?:\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})?$/.test(value)) return value;
   if (value === studioPreviewPath) return value;
   if (value === `${studioPath('products')}/new` || value === `${studioPath('products')}/bulk` || value === `${studioPath('products')}/series`) return value;
   // One product's edit route (a slug, never one of the fixed pages above), so a reload or a new login reopens its drawer.

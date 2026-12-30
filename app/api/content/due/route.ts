@@ -17,6 +17,6 @@ export async function POST() {
   if (!last) return answer(false);
   let first = false;
   await unstable_cache(async () => { first = true; return true; }, ['due', last])();
-  if (first) for (const tag of [tags.schedule, tags.policies, ...contentKinds.map(contentTag)]) revalidateTag(tag, { expire: 0 });
+  if (first) for (const tag of [tags.schedule, tags.policies, tags.apps, ...contentKinds.map(contentTag)]) revalidateTag(tag, { expire: 0 });
   return answer(true);
 }

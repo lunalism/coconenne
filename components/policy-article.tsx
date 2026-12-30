@@ -27,7 +27,7 @@ export function PolicyArticle({ slug, locale, view, seller: saved, pending = [],
     {view.upcoming && <p className={p.draft} role="note">{ui.upcoming(ui.date(view.upcoming.effective))} <Link href={localePath(locale, `${path}?version=${view.upcoming.version}`)}>{ui.upcomingLink}</Link></p>}
     <header className={p.head}>
       <h1>{text.title}</h1>
-      <p><Text text={text.description} context={context} /></p>
+      <p><MarkedText text={text.description} context={context} /></p>
       <dl className={p.dates}>
         <div><dt>{ui.effective}</dt><dd>{view.effective ? <time dateTime={view.effective}>{effective}</time> : ui.noDate}</dd></div>
         <div><dt>{ui.modified}</dt><dd><time dateTime={view.modified}>{ui.date(view.modified)}</time></dd></div>
@@ -35,7 +35,7 @@ export function PolicyArticle({ slug, locale, view, seller: saved, pending = [],
     </header>
     <section className={p.summary} aria-labelledby="policy-summary">
       <h2 id="policy-summary">{ui.summary}</h2>
-      <ul>{text.summary.map((line, n) => <li key={n}><Text text={line} context={context} /></li>)}</ul>
+      <ul>{text.summary.map((line, n) => <li key={n}><MarkedText text={line} context={context} /></li>)}</ul>
     </section>
     <div className={p.columns}>
       <PolicyToc items={items} label={ui.contents} />
@@ -58,23 +58,23 @@ export function PolicyArticle({ slug, locale, view, seller: saved, pending = [],
 }
 
 export function PolicyBlock({ block, context }: { block: Block; context: Context }) {
-  if (typeof block === 'string') return <p><Text text={block} context={context} /></p>;
-  if ('list' in block) return <ul>{block.list.map((line, n) => <li key={n}><Text text={line} context={context} /></li>)}</ul>;
-  if ('steps' in block) return <ol>{block.steps.map((line, n) => <li key={n}><Text text={line} context={context} /></li>)}</ol>;
+  if (typeof block === 'string') return <p><MarkedText text={block} context={context} /></p>;
+  if ('list' in block) return <ul>{block.list.map((line, n) => <li key={n}><MarkedText text={line} context={context} /></li>)}</ul>;
+  if ('steps' in block) return <ol>{block.steps.map((line, n) => <li key={n}><MarkedText text={line} context={context} /></li>)}</ol>;
   if ('heading' in block) return <h3 className={p.sub}>{block.heading}</h3>;
-  if ('note' in block) return <p className={p.info} role="note"><Text text={block.note} context={context} /></p>;
+  if ('note' in block) return <p className={p.info} role="note"><MarkedText text={block.note} context={context} /></p>;
   if ('seller' in block) return <Seller part={block.seller} context={context} />;
   // On phones each row becomes a small card; data-label carries the column name (app/policy.module.css).
   return <div className={p.tableWrap}><table className={p.table} role="table" aria-label={block.label}>
     <thead role="rowgroup"><tr role="row">{block.head.map((cell, n) => <th key={n} scope="col" role="columnheader">{cell}</th>)}</tr></thead>
     <tbody role="rowgroup">{block.rows.map((row, r) => <tr key={r} role="row">{row.map((cell, c) => c === 0
-      ? <th key={c} scope="row" role="rowheader"><Text text={cell} context={context} /></th>
-      : <td key={c} role="cell" data-label={block.head[c]}><Text text={cell} context={context} /></td>)}</tr>)}</tbody>
+      ? <th key={c} scope="row" role="rowheader"><MarkedText text={cell} context={context} /></th>
+      : <td key={c} role="cell" data-label={block.head[c]}><MarkedText text={cell} context={context} /></td>)}</tr>)}</tbody>
   </table></div>;
 }
 
-/** Marked-up text. Site paths get the page's language; a fact still to be settled is marked. Always React text, never HTML. */
-function Text({ text, context }: { text: string; context: Context }) {
+/** Marked-up text, for the documents of apps too (components/app-document.tsx). Site paths get the page's language; a fact still to be settled is marked. Always React text, never HTML. */
+export function MarkedText({ text, context }: { text: string; context: Context }) {
   const out: ReactNode[] = inline(text).map((part, n) => part.type === 'text' ? part.text : part.type === 'bold' ? <strong key={n}>{part.text}</strong>
     : part.type === 'token' ? <Token key={n} token={part.token} context={context} />
     : part.href.startsWith('/') ? <Link key={n} href={localePath(context.locale, part.href)}>{part.text}</Link>

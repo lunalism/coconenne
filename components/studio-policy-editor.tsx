@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent }
 import { addDays, earliestEffective, koreaInstant, noticeDays, noticeLabel, seoulToday, type MoveResult, type PolicyDocument, type PolicyMeta, type PolicyNotice, type SaveResult } from '@/lib/admin/policies';
 import { exactKst } from '@/lib/admin/list';
 import type { SellerValues } from '@/lib/commerce/seller';
+import { appProblems, appTokens } from '@/lib/apps/content';
 import { blockKind, blockKinds, contentChanges, contentProblems, freeClauseId, policyTexts, policyTokens, unsettled, type BlockKind, type PolicyToken } from '@/lib/policies/content';
 import type { Block, Clause, PolicyText, SellerPart } from '@/lib/policies/types';
 import s from '@/app/site.module.css';
@@ -16,7 +17,8 @@ export type PolicyActions = {
   move: (id: string, revision: number, to: 'review' | 'draft' | 'archived') => Promise<MoveResult>;
   publish: (id: string, revision: number, at: string | null, confirmed: boolean) => Promise<MoveResult>;
 };
-type Props = { doc: PolicyDocument; listHref: string; previewHref: string; /** Null: there is no Korean text to compare with. */ compareHref: string | null;
+type Props = { doc: Pick<PolicyDocument, 'id' | 'locale' | 'content' | 'change_note' | 'notice' | 'effective_on' | 'source_id' | 'revision' | 'updated_at' | 'state'>;
+  /** A document of an app: its own inserts, and no seller details. */ app?: boolean; listHref: string; previewHref: string; /** Null: there is no Korean text to compare with. */ compareHref: string | null;
   /** What applies now, for the list of changes; null for the first version. */
   before: PolicyText | null; seller: SellerValues | null;
   /** Published Korean versions a translation can be checked against, newest first. */
@@ -31,7 +33,7 @@ const swap = <T,>(list: readonly T[], at: number, value: T) => list.map((item, n
 const without = <T,>(list: readonly T[], at: number) => list.filter((_, n) => n !== at);
 
 /** Writing one version. Saves by itself; customers see nothing of it until 공개. */
-export function PolicyEditor({ doc, listHref, previewHref, compareHref, before, seller, sources, actions }: Props) {
+export function PolicyEditor({ doc, listHref, previewHref, compareHref, before, seller, sources, actions, app = false }: Props) {
   const router = useRouter();
   const [draft, setDraft] = useState<Draft>({ content: doc.content, meta: { change_note: doc.change_note ?? '', notice: doc.notice, effective_on: doc.effective_on ?? '', source_id: doc.source_id } });
   const [revision, setRevision] = useState(doc.revision);
@@ -60,7 +62,7 @@ export function PolicyEditor({ doc, listHref, previewHref, compareHref, before, 
 
   const key = JSON.stringify(draft);
   const dirty = key !== saved;
-  const problems = useMemo(() => contentProblems(draft.content), [draft.content]);
+  const problems = useMemo(() => (app ? appProblems : contentProblems)(draft.content), [app, draft.content]);
   const { content, meta } = draft;
   const index = Math.min(chosen, content.clauses.length - 1);
   const clause = content.clauses[index];
@@ -192,9 +194,9 @@ export function PolicyEditor({ doc, listHref, previewHref, compareHref, before, 
             onChange={(event) => editClause({ id: event.currentTarget.value }, 'id')} />
           <div className={e.toolbar} role="toolbar" aria-label="글 꾸미기">
             <Button size="compact-sm" variant="default" disabled={locked} onMouseDown={(event) => event.preventDefault()} onClick={() => insert('**', '**', '굵은 글씨')}>굵게</Button>
-            <Button size="compact-sm" variant="default" disabled={locked} onMouseDown={(event) => event.preventDefault()} onClick={() => insert('[', '](/refund)', '링크 이름')}>링크</Button>
+            <Button size="compact-sm" variant="default" disabled={locked} onMouseDown={(event) => event.preventDefault()} onClick={() => insert('[', app ? '](/apps)' : '](/refund)', '링크 이름')}>링크</Button>
             <label className={e.insert}><span>정보 삽입</span><select disabled={locked} value="" onChange={(event) => insert(`{{${event.currentTarget.value}}}`)}>
-              <option value="">고르기</option>{(Object.keys(policyTokens) as PolicyToken[]).map((token) => <option key={token} value={token}>{policyTokens[token].label}</option>)}</select></label>
+              <option value="">고르기</option>{Object.entries(app ? appTokens : policyTokens).map(([token, { label }]) => <option key={token} value={token}>{label}</option>)}</select></label>
           </div>
           {clause.body.map((block, at) => <div key={at} className={e.block} data-block={blockKind(block)}>
             <div className={e.row}><span className={s.meta}>{blockKinds[blockKind(block)]}</span><div className={e.buttons}>
@@ -205,7 +207,7 @@ export function PolicyEditor({ doc, listHref, previewHref, compareHref, before, 
               split={(lines) => editClause({ body: [...clause.body.slice(0, at), ...lines, ...clause.body.slice(at + 1)] }, `split${at}`)} />
           </div>)}
           <Problems list={mine} />
-          <div className={e.buttons} role="group" aria-label="내용 추가">{(Object.keys(blockKinds) as BlockKind[]).map((kind) =>
+          <div className={e.buttons} role="group" aria-label="내용 추가">{(Object.keys(blockKinds) as BlockKind[]).filter((kind) => !app || kind !== 'seller').map((kind) =>
             <Button key={kind} size="compact-sm" variant="default" disabled={locked} onClick={() => addBlock(kind)}>+ {blockKinds[kind]}</Button>)}</div>
         </section>}
       </div>
@@ -280,7 +282,7 @@ function Publish({ draft, before, seller, english, busy, close, submit }: { draf
   const at = when === 'later' ? koreaInstant(time) : null;
   const earliest = earliestEffective(meta.notice, !before, at ? new Date(at) : new Date());
   const open = policyTexts(content).filter((text) => unsettled.test(text)).length;
-  const used = new Set(policyTexts(content).flatMap((text) => [...text.matchAll(/\{\{([a-z_.]+)\}\}/g)].map(([, token]) => token as PolicyToken)));
+  const used = new Set(policyTexts(content).flatMap((text) => [...text.matchAll(/\{\{([a-z_.]+)\}\}/g)].map(([, token]) => token as PolicyToken).filter((token) => Object.hasOwn(policyTokens, token))));
   const empty = seller ? [...used].filter((token) => { const { key } = policyTokens[token]; return key && !seller[key]; }) : [];
   const changes = before && contentChanges(before, content);
   const blockers = [meta.change_note.trim() ? null : '‘바뀐 내용’을 적어 주세요.', !meta.effective_on ? '시행일을 골라 주세요.' : meta.effective_on < earliest ? `시행일은 ${earliest} 이후여야 합니다${before && noticeDays[meta.notice] ? ` (${noticeDays[meta.notice]}일 전에 알려야 하는 개정)` : ''}.` : null,

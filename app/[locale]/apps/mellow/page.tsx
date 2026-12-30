@@ -6,12 +6,15 @@ import { FilmPlayer } from '@/components/portfolio/mellow/film-player';
 import { Reel } from '@/components/portfolio/mellow/reel';
 import { Phrases } from '@/components/portfolio/phrases';
 import { StoreBadge } from '@/components/portfolio/store-badge';
+import { policyUi } from '@/lib/policies/ui';
 import { localePath } from '@/lib/i18n/config';
 import { currentLocale } from '@/lib/i18n/server';
 import { appScreens, files, footage, pictures } from '@/lib/portfolio/assets';
 import { portfolio } from '@/lib/portfolio/copy';
 import { completedFilm } from '@/lib/portfolio/film';
-import { mellow, mellowLinks } from '@/lib/portfolio/mellow-copy';
+import { appKinds, appPath, builtInApps } from '@/lib/apps';
+import { appDocuments, appInfo } from '@/lib/apps/server';
+import { mellow, mellowEarlier } from '@/lib/portfolio/mellow-copy';
 import { entityId, faqPage, mellowApp, person, webPage } from '@/lib/seo/jsonld';
 import { pageMetadata } from '@/lib/seo/metadata';
 import { StructuredData } from '@/lib/seo/structured-data';
@@ -32,12 +35,16 @@ const photos = ['kamakura', 'tokyo', 'kasukabe'] as const;
 /** Mellow, Chris's iPhone app: what it is, a try in the browser, the story, the facts (DEC-090). */
 export default async function MellowPage() {
   const locale = await currentLocale(), m = mellow[locale], t = portfolio[locale], [title, description] = m.meta;
+  const [documents, info] = await Promise.all([appDocuments('mellow', locale), appInfo('mellow')]);
+  // The row that names the version follows Studio → 앱; everything else on this page is written for it.
+  const release = info && info.released_on ? { version: info.version, day: policyUi[locale].date(info.released_on) } : null;
+  const fact = (value: string) => (release && value.startsWith(`${builtInApps.mellow.info.version}${locale === 'ja' ? '（' : ' ('}`) ? locale === 'ja' ? `${release.version}（${release.day}）` : `${release.version} (${release.day})` : value);
   const { store } = t.hero, app = appScreens(locale), film = completedFilm;
   // The save step has no screen of its own: it is the app's final review screen.
   const screens = m.lab.alts.map((alt, i) => ({ picture: app[Math.min(i, app.length - 1)], alt }));
   return <div className={s.root} data-portfolio>
     <StructuredData page={{ kind: 'mellow' }} nodes={({ canonical, language }) => [
-      webPage({ canonical, name: title, description, language, mainEntity: entityId('/apps/mellow', 'app') }), mellowApp({ screens: app }), person(),
+      webPage({ canonical, name: title, description, language, mainEntity: entityId('/apps/mellow', 'app') }), mellowApp({ screens: app, version: info?.version }), person(),
       faqPage(canonical, language, m.faq.items.map(([q, a]) => ({ q, a }))),
     ]} />
     <section className={s.mHero}>
@@ -63,8 +70,9 @@ export default async function MellowPage() {
     </div></section>
     <section className={`${s.wrap} ${s.section} ${s.mInfo}`} aria-labelledby="info"><h2 id="info">{m.info.title}</h2>
       <div className={s.infoGroups}>{m.info.groups.map(([heading, rows], i) => <div key={heading}><h3>{heading}</h3>
-        <dl>{rows.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>
-        {i === m.info.groups.length - 1 && <p className={s.row}>{[mellowLinks.support + locale, mellowLinks.privacy + locale, mellowLinks.repository].map((href, n) => <a key={href} className={s.link} href={href} target="_blank" rel="noopener">{m.info.links[n]}</a>)}</p>}
+        <dl>{rows.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{fact(value)}</dd></div>)}</dl>
+        {i === m.info.groups.length - 1 && <p className={s.row}>{appKinds.map((kind, n) => documents.has(kind) ? <Link key={kind} className={s.link} href={localePath(locale, appPath('mellow', kind))}>{m.info.links[n]}</Link>
+          : kind !== 'terms' && <a key={kind} className={s.link} href={mellowEarlier[kind] + locale} target="_blank" rel="noopener">{m.info.links[n]}</a>)}</p>}
       </div>)}</div>
     </section>
     <section className={`${s.wrap} ${s.section} ${s.faq} ${s.mFaq}`} aria-labelledby="faq"><h2 id="faq">{m.faq.title}</h2>

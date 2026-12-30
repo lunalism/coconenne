@@ -148,7 +148,7 @@ test('POLICY-DB-07: what is shown as coming soon is a choice, and an empty field
   await s.db.close();
 });
 
-test('POLICY-DB-08: the policies can go live first: 18 and 22, then 16, 19–21 and 23–34, give the same database as the file order', async () => {
+test('POLICY-DB-08: the policies can go live first: 18 and 22, then 16, 19–21 and 23–35, give the same database as the file order', async () => {
   const shape = async (order: number[]) => {
     const db = new PGlite();
     await db.exec(stub);
@@ -161,7 +161,7 @@ test('POLICY-DB-08: the policies can go live first: 18 and 22, then 16, 19–21 
     await db.close();
     return rows;
   };
-  assert.equal(migrationFiles.length, 34);
+  assert.equal(migrationFiles.length, 35);
   const to = (n: number) => Array.from({ length: n }, (_, i) => i + 1);
-  assert.deepEqual(await shape([...to(15), 17, 18, 22, 16, 19, 20, 21, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34]), await shape(to(34)));
+  assert.deepEqual(await shape([...to(15), 17, 18, 22, 16, 19, 20, 21, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35]), await shape(to(35)));
 });

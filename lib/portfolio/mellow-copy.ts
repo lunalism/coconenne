@@ -7,7 +7,8 @@ export const captionColors = [
   '#ff9fbd', '#b2f3cf',
   '#90d8ff', '#d3b7ff'
 ] as const;
-export const mellowLinks = { support: 'https://lunalism.github.io/Mellow/support/?lang=', privacy: 'https://lunalism.github.io/Mellow/privacy/?lang=', repository: 'https://github.com/lunalism/Mellow' };
+/** The earlier support and privacy pages, which Mellow 1.0 itself opens. Linked only while the pages on this site are not published. */
+export const mellowEarlier = { support: 'https://lunalism.github.io/Mellow/support/?lang=', privacy: 'https://lunalism.github.io/Mellow/privacy/?lang=' };
 
 export const mellow = {
   ko: {
@@ -129,7 +130,7 @@ export const mellow = {
         [ '저장', [ [ '크기', '세로 1080×1920' ], [ '프레임', '30fps' ], [ '형식', 'MP4, 사진 앱에 저장하거나 공유' ], [ '프로젝트', '가장 최근 1개 보관' ] ] ],
         [ '개인정보와 지원', [ [ '계정과 광고', '없음' ], [ '사용 분석', '없음' ], [ '영상', '앱이 서버로 보내지 않음' ] ] ]
       ],
-      links: [ '지원', '개인정보 처리방침', 'GitHub' ]
+      links: [ '지원 및 문의', '개인정보처리방침', '이용약관' ]
     },
     faq: {
       title: '자주 묻는 질문',
@@ -297,7 +298,7 @@ export const mellow = {
         [ 'Export', [ [ 'Size', 'Vertical 1080 × 1920' ], [ 'Frame rate', '30 fps' ], [ 'Format', 'MP4, saved to Photos or shared' ], [ 'Projects', 'Keeps the most recent one' ] ] ],
         [ 'Privacy and support', [ [ 'Account and ads', 'None' ], [ 'Analytics', 'None' ], [ 'Your videos', 'The app does not send them to a server' ] ] ]
       ],
-      links: [ 'Support', 'Privacy policy', 'GitHub' ]
+      links: [ 'Support', 'Privacy Policy', 'Terms of Use' ]
     },
     faq: {
       title: 'Questions',
@@ -423,7 +424,7 @@ export const mellow = {
         [ '保存', [ [ 'サイズ', '縦向き1080×1920' ], [ 'フレーム', '30fps' ], [ '形式', 'MP4、写真アプリに保存または共有' ], [ 'プロジェクト', '最新の1つを保存' ] ] ],
         [ 'プライバシーとサポート', [ [ 'アカウントと広告', 'なし' ], [ '利用状況の分析', 'なし' ], [ '動画', 'アプリがサーバーに送ることはありません' ] ] ]
       ],
-      links: [ 'サポート', 'プライバシーポリシー', 'GitHub' ]
+      links: [ 'サポート', 'プライバシーポリシー', '利用規約' ]
     },
     faq: {
       title: 'よくある質問',

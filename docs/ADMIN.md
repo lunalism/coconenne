@@ -65,6 +65,14 @@ Notifications: queued, attempted, provider_accepted, delivered (only with trustw
 - **Going back:** 이 공개본으로 되돌리기 publishes the earlier words as a new version. Nothing published is deleted or changed.
 - **Afterwards:** open the twelve addresses without signing in. The database and the stored pages are two different things; both have to be right.
 
+## Apps (DEC-146, migration 35; not applied in production)
+Studio → 앱. Signing in with Google and the second factor are checked on every page, action and database function.
+1. **Bring in or add.** “Mellow 초안 가져오기” makes nine drafts and records the earlier privacy policy. “새 앱 추가” starts a hidden app without any code.
+2. **Facts.** Name, version, minimum system, email, store link. They change all nine pages at once, and the version line of Mellow's product page. “App Store 정보와 대조” compares them with Apple's public record and changes nothing.
+3. **Write, compare, publish.** Each text has drafts, a preview, a comparison with the Korean text, a planned time, and earlier versions that can be used again. “세 언어 함께 공개” publishes one, two or three documents in all languages, or nothing.
+4. **Show.** Possible only while all nine are in force. Do not hide an app whose store page or released version links here.
+A published version is never edited or deleted; write a new one.
+
 ## A spare authenticator (DEC-128, migration 28; not applied in production)
 - **Route:** Studio → 설정 → 보안 → 예비 인증 앱 추가. Needs a fresh six-digit code from the authenticator in use. Then this one session may enrol one more for ten minutes.
 - **Limits:** two authenticators at most, one open window at a time, not together with a replacement. The first authenticator is never touched. Cancelling, or the ten minutes passing, leaves everything as it was.

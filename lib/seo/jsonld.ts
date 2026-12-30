@@ -155,12 +155,12 @@ export function person(): Node {
  * Mellow on the App Store. Only facts the page states; no rating or review. `screens`: the app screens shown on the page
  * (Mellow page only, where the price is stated too); elsewhere the node just names the app.
  */
-export function mellowApp({ screens }: { screens?: readonly Picture[] } = {}): Node {
+export function mellowApp({ screens, version = '1.0' }: { screens?: readonly Picture[]; version?: string } = {}): Node {
   return {
     '@type': 'MobileApplication', '@id': entityId('/apps/mellow', 'app'), name: 'Mellow', alternateName: 'Mellow: Everyday Vlog', url: absoluteUrl('/apps/mellow'),
     operatingSystem: 'iOS 18.0 or later', applicationCategory: 'MultimediaApplication', creator: ref(ids.chris), publisher: ref(ids.organization),
     ...(screens ? {
-      softwareVersion: '1.0', availableOnDevice: 'iPhone', inLanguage: ['ko', 'en', 'ja'], installUrl: 'https://apps.apple.com/app/id6851109478',
+      softwareVersion: version, availableOnDevice: 'iPhone', inLanguage: ['ko', 'en', 'ja'], installUrl: 'https://apps.apple.com/app/id6851109478',
       image: absoluteUrl(largest(pictures['mellow-icon'])), screenshot: screens.map((screen) => absoluteUrl(largest(screen))), offers: { '@type': 'Offer', price: 0, priceCurrency: 'USD' },
     } : {}),
   };

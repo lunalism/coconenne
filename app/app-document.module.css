@@ -1,0 +1,36 @@
+/* Support, privacy and terms pages of an app (components/app-document.tsx). Layout from policy.module.css; the colours follow the
+   visitor's system, on these pages only: the tokens of base.css are redefined while such a page is open. */
+.page { padding-top: 40px; }
+.head h1 { font-size: clamp(1.8rem, 4.4vw, 2.5rem); overflow-wrap: break-word; }
+.head .app { display: flex; align-items: center; gap: 12px; margin: 0 0 18px; color: var(--color-text); font-weight: var(--weight-strong); font-size: 1.05rem; }
+.app img { border-radius: 11px; display: block; }
+.app a { display: inline-flex; align-items: center; min-height: 44px; text-decoration: none; }
+.app a:hover { text-decoration: underline; }
+.page .notice { padding: 20px 24px; border: 1px solid var(--app-notice-line, #dcbf72); background: var(--app-notice, #fbf3dd); }
+.notice h2 { line-height: 1.5; }
+.faq { border-top: 1px solid var(--color-border); }
+.faq details { border-bottom: 1px solid var(--color-border); }
+.page .faq > * + * { margin-top: 0; }
+.faq summary { padding-block: 14px; cursor: pointer; font-weight: var(--weight-medium); }
+.faq details > div { padding-bottom: 16px; }
+.faq details > div > * + * { margin-top: 10px; }
+/* A title of two lines keeps its number beside the first one. */
+.page ol li > a { display: block; }
+.others a { display: inline-flex; align-items: center; min-height: 44px; }
+@media (max-width: 999px) { .page { padding-top: 24px; } }
+@media (max-width: 650px) { .page .notice { padding: 16px 18px; } }
+@media print { .faq details:not([open]) > div { display: block; } }
+
+@media screen and (prefers-color-scheme: dark) {
+  :global(:root):has(.page) {
+    --color-page: #171916; --color-text: #e8e9e1; --color-muted: #b1b6a7; --color-border: #3a3f35; --color-ink: #e8e9e1;
+    --color-surface: #21241f; --color-surface-hover: #2c3029; --color-accent: #a9d096; --color-focus: #a9d096;
+    --app-notice: #2f2915; --app-notice-line: #7d6930;
+    color-scheme: dark;
+  }
+  /* Header and footer have a few colours of their own (app/site.module.css). */
+  :global(:root):has(.page) :global(:is(header, footer)) a[hreflang]:not([aria-current]) { color: #b1b6a7; }
+  :global(:root):has(.page) :global(a[href="#main"]) { color: #171916; }
+  :global(:root):has(.page) :global(:is(a, button, summary)):focus-visible { outline-color: var(--color-focus); }
+  :global(:root):has(.page) ::selection { background: #3d5233; color: #f3f4ee; }
+}

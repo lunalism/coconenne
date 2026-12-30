@@ -13,6 +13,7 @@ const changed = {
   /** A product row: title, price, cover, publication. The sitemap lists published products. */
   products: [tags.catalog],
   policies: [tags.policies, tags.schedule],
+  apps: [tags.apps, tags.schedule],
   seller: [tags.seller],
   hosting: [tags.hosting, tags.offers],
   languages: [tags.languages],

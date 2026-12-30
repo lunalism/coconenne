@@ -75,7 +75,7 @@ export const catalogKo = {
   free: {
     tableTitle: '함께 보면 좋은 무료 자료',
     tableName: '일본어 활용표 1탄',
-    tableText: '동사 35개와 형용사 30개의 활용을 39쪽 PDF로 정리한 무료 자료입니다. 설명은 한국어입니다. Gumroad 상품 페이지에서 받습니다.',
+    tableText: '동사 35개와 형용사 30개의 활용을 40쪽 PDF(표지 1쪽 + 본문 39쪽)로 정리한 무료 자료입니다. 설명은 한국어입니다. Gumroad 상품 페이지에서 받습니다.',
     tableButton: 'Gumroad에서 무료로 받기',
     eyebrow: '무료 워크북',
     ready: '로그인 없이 무료로 받을 수 있습니다.',

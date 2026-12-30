@@ -21,7 +21,7 @@ export const noticeDays: Record<PolicyNotice, number> = { none: 0, advance: 7, r
 /** Today in Seoul (YYYY-MM-DD). */
 export const seoulToday = (now = new Date()) => new Date(now.getTime() + 9 * 3600_000).toISOString().slice(0, 10);
 export const addDays = (day: string, days: number) => new Date(Date.parse(`${day}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
-export function policyStatus(row: PolicyRow, now = new Date()): PolicyStatus {
+export function policyStatus(row: Pick<PolicyRow, 'state' | 'publish_at' | 'in_force' | 'effective_on'>, now = new Date()): PolicyStatus {
   if (row.state === 'draft' || row.state === 'review' || row.state === 'archived') return row.state;
   if (row.state === 'scheduled' && row.publish_at && Date.parse(row.publish_at) > now.getTime()) return 'scheduled';
   return row.in_force ? 'live' : row.effective_on && row.effective_on > seoulToday(now) ? 'waiting' : 'earlier';

@@ -324,3 +324,18 @@ The telephone service cannot pass the sign-in of the private test site, whose pr
 - **At the edge, not in a function.** The telephone service attaches the caller's number to every request. A serverless function on this plan runs in the United States; an edge function answers near the caller (Singapore in our measurements) and nothing is sent on. It was also about twice as fast, at no cost. This does not solve the question of the number: the host still receives it, and its contract says that request headers may be in its logs. Publishing the assistant's number stays on hold until that is settled.
 - **Keys can end.** The operator chooses how long a new key works. An expired key is refused like an unknown one. Existing keys are unchanged. Production needs migration 34 only together with 33.
 - **Not decided here:** connecting the real assistant, and where the lookups run in production.
+
+## DEC-146 · 2026-12-30 · Owner request (P4.10-A.6) and implementation; apps have their own documents on this site (migration 35)
+Each app can have a support page, a privacy policy and terms at `/apps/<app>/<document>`, in Korean, English and Japanese. Mellow is the only one.
+- **Apart from the site's policies**, in the database, in Studio and in the text: other tables, other inserts (`{{app.version}}` and the like), no seller details, not part of the joint release of the twelve.
+- **All or nothing.** An app can be shown only while all nine texts are in force, so a store link never leads to a missing language. Hiding it closes all nine.
+- **Facts are not text.** Version, minimum system, address for questions and store link are filled in when the page is read, so changing them needs no new version of a legal text.
+- **Earlier texts keep their day.** Mellow's privacy policy has applied since 2026-12-24 at its GitHub Pages address. It is stored word for word as version 1 with that day and address, and is never presented as having applied here. The version for this site starts on its own day.
+- **Light and dark** follow the visitor's system on these pages only. No theme, header or footer of any other page changed.
+- **Not built:** pages of other apps, and an editor for product pages.
+
+## DEC-147 · 2026-12-30 · Implementation; Mellow's terms page explains which licence applies and adds none
+No separate terms of Mellow ever existed. The page links Apple's standard agreement and says that it applies unless the App Store page shows another one, because only the owner can see that setting. Proposed separate terms are a review draft for the owner; they are outside this public repository.
+
+## DEC-148 · 2026-12-30 · Owner's correction; the free conjugation table has 40 pages
+One cover and 39 numbered pages. The site and its product information now say so. The PDF and its “n / 39” footers are right and unchanged.

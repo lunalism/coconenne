@@ -71,7 +71,7 @@ export const catalogJa = {
   free: {
     tableTitle: 'あわせて使いたい無料資料',
     tableName: '日本語活用表 Vol.1',
-    tableText: '動詞35語と形容詞30語の活用を39ページにまとめた、韓国語話者向けの無料PDFです。解説は韓国語です。Gumroadの商品ページから受け取れます。',
+    tableText: '動詞35語と形容詞30語の活用をまとめた、韓国語話者向けの無料PDFです。全40ページのPDF（表紙1ページ＋本文39ページ）で、解説は韓国語です。Gumroadの商品ページから受け取れます。',
     tableButton: 'Gumroadで無料ダウンロード',
     eyebrow: '無料の練習帳',
     ready: 'ログインなしで、無料でダウンロードできます。',

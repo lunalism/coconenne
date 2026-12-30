@@ -5,6 +5,8 @@ export const tags = {
   /** Addresses, prices and state on outside platforms (public.external_sale). */
   offers: 'offers',
   policies: 'policies',
+  /** Facts and documents of the apps (public.app_page, app_index). */
+  apps: 'apps',
   seller: 'seller',
   hosting: 'hosting',
   languages: 'storefront-locales',

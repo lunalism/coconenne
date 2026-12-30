@@ -50,7 +50,7 @@ function VersionLine({ row, base, now }: { row: PolicyRow; base: string; now: Da
 
 const issues: Record<Exclude<ClausePair['issue'], null>, string> = { missing_other: '번역에 없음', missing_ko: '한국어에 없음', shape: '문단·목록·표 구성이 다름', order: '순서가 다름' };
 /** Korean and one translation beside each other. It finds missing and differently built clauses; the meaning is for a person to check. */
-export function PolicyCompare({ slug, ko, other, locale, base }: { slug: PolicySlug; locale: 'en' | 'ja'; ko: { text: PolicyText; label: string } | null; other: { text: PolicyText; label: string } | null; base: string }) {
+export function PolicyCompare({ slug, ko, other, locale, base, back = { href: `${base}/settings/policies`, label: '정책 목록으로' } }: { slug: string; back?: { href: string; label: string }; locale: 'en' | 'ja'; ko: { text: PolicyText; label: string } | null; other: { text: PolicyText; label: string } | null; base: string }) {
   if (!ko || !other) return <div className={s.studioBody}><p className={s.note}>{ko ? policyLanguage[locale] : '한국어'} 문서가 아직 없어 비교할 수 없습니다.</p></div>;
   const pairs = compareClauses(ko.text, other.text), found = pairs.filter(({ issue }) => issue);
   const side = (clause: Clause | null) => (clause ? <div><h3>{clause.title}</h3>{clause.body.map((block, n) => { const lines = blockTexts(block); return lines.length > 1 ? <ul key={n}>{lines.map((line, i) => <li key={i}>{line}</li>)}</ul> : <p key={n}>{lines[0] ?? '(사업자 정보)'}</p>; })}</div> : <div><p className={s.missingValue}>없음</p></div>);
@@ -60,7 +60,7 @@ export function PolicyCompare({ slug, ko, other, locale, base }: { slug: PolicyS
     {pairs.map(({ id, ko: left, other: right, issue }) => <section key={id} className={s.card} data-pair={id} data-issue={issue ?? undefined}>
       {issue && <p><span className={s.pill} data-tone="warn">{issues[issue]}</span></p>}
       <div className={e.pair}>{side(left)}<div lang={locale} style={{ display: 'contents' }}>{side(right)}</div></div></section>)}
-    <p><Link href={`${base}/settings/policies`}>정책 목록으로</Link></p>
+    <p><Link href={back.href}>{back.label}</Link></p>
   </div>;
 }
 

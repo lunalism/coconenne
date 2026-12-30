@@ -71,7 +71,7 @@ export const catalogEn = {
   free: {
     tableTitle: 'Another free resource',
     tableName: 'Japanese conjugation tables, vol. 1',
-    tableText: 'A free 39-page PDF with the conjugations of 35 verbs and 30 adjectives. It is explained in Korean. You get it from its page on Gumroad.',
+    tableText: 'A free 40-page PDF (1 cover page + 39 content pages) with the conjugations of 35 verbs and 30 adjectives. It is explained in Korean. You get it from its page on Gumroad.',
     tableButton: 'Get it free on Gumroad',
     eyebrow: 'Free workbook',
     ready: 'Free to download, no sign-in needed.',

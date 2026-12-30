@@ -1,4 +1,13 @@
 # Handoff
+## 2026-12-30 · Support, privacy and terms pages of apps (DEC-146 to DEC-148) — not released
+
+Branch `feature/mellow-support-policy-integration` = `feature/coco-studio-mcp-integration` + migration 35. Not merged, nothing in production changed. The Mellow repository and its GitHub Pages were only read.
+- **Pages:** `/apps/mellow/{support,privacy,terms}` in three languages. Nothing of an app is public before its nine texts are in force and it is shown in Studio; until then the product page keeps its earlier links.
+- **Migration 35** adds its own tables and functions and redefines `content_schedule`. It needs 22 and 24, not 33 or 34. Order for production: 18, 22, 16, 19, 20, 21, 23 to 32, then 35 (seventeen); 33 and 34 only with the telephone assistant.
+- **Studio → 앱:** facts, nine documents, publishing three languages together, history. See ADMIN.
+- **At the move:** “Mellow 초안 가져오기”, read, publish together, show. Do this only when coconenne.net is served by the new host: the privacy text names it.
+- **Telephone assistant:** on hold by the owner's decision; no key, no connection, no published number.
+- **Next:** the owner's reading of the changed privacy clauses and of the licence shown in App Store Connect.
 ## 2026-12-30 · Lookup-only test host and keys with a last day (DEC-145) — not released
 
 Same branch `feature/coco-studio-mcp-integration`. Not merged, nothing in production or at the telephone service changed.

@@ -467,7 +467,7 @@ createServer(async (request, response) => {
   if (path === '/rest/v1/rpc/mcp_open') return state.shop.mcp ? handleMcpPublic({ mcp: state.shop.mcp, origin: url.origin, body, send, response }) : send(response, 404, { code: 'PGRST202', message: 'Could not find the function (TEST ONLY)' });
   if (state.sales && handleSalesPublic({ sales: state.sales, shop: state.shop, path, send, response })) return;
   if (/^\/rest\/v1\/rpc\/(content_public|content_schedule|media_public|media_object|external_sale|external_listings|sale_controls|site_public)$/.test(path)) return send(response, 404, { code: 'PGRST202', message: 'Could not find the function (TEST ONLY)' });
-  if (/^\/rest\/v1\/rpc\/(policy_page|policy_index|legal_status|card_option)$/.test(path)) return send(response, 404, { code: 'PGRST202', message: 'Could not find the function (TEST ONLY)' });
+  if (/^\/rest\/v1\/rpc\/(policy_page|policy_index|legal_status|card_option|app_page|app_index)$/.test(path)) return send(response, 404, { code: 'PGRST202', message: 'Could not find the function (TEST ONLY)' });
 
   // Storefront language publication for everyone (public.storefront_locale_publication(); PostgREST answers GET for a
   // stable function). The storefront calls it with the publishable key only.

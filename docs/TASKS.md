@@ -1,4 +1,13 @@
 # Work queue
+## 2026-12-30 · App pages (DEC-146 to DEC-148)
+
+| ID | State | Next |
+|---|---|---|
+| APP-01 | Built; private test deploy | Owner reads the changed privacy clauses and the terms page |
+| APP-02 | Apple licence setting unknown | Owner looks in App Store Connect |
+| APP-03 | Migration 35 on the test database only | Production with the others, after a backup and approval |
+| APP-04 | Released Mellow 1.0 opens the GitHub Pages addresses | Keep them; change links with a later app version |
+
 ## 2026-12-28 · Ready for the move (DEC-125 to DEC-127)
 
 | ID | State | Next |

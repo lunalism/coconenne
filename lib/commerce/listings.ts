@@ -46,7 +46,7 @@ export const builtInListings = {
   'korean-free-en': record('free', 'en', 'korean-handwriting-free-en', 'Beautiful Korean Handwriting (free)'),
   'korean-handwriting-ja': record('workbook', 'ja', 'korean-handwriting-365-ja', '365日、韓国語の手書き練習（PDF）', { priceMinor: null, options: workbookOptions((n) => `${n}月号`, '1〜6月号（6冊）', '全12冊（1〜12月号）') }),
   'korean-free-ja': record('free', 'ja', 'korean-handwriting-free-ja', 'ハングル美文字練習帳 はじめての30日間 — 無料ワークブック（83ページ・PDF）'),
-  'conjugation-ko': record('free', 'ko', 'japanese-conjugation-table-vol1', '일본어 활용표 1탄 | 동사 35개·형용사 30개 (39쪽 PDF)'),
+  'conjugation-ko': record('free', 'ko', 'japanese-conjugation-table-vol1', '일본어 활용표 1탄 | 동사 35개·형용사 30개 (40쪽 PDF)'),
 } as const;
 export type ListingId = keyof typeof builtInListings;
 export const listingIds = Object.keys(builtInListings) as ListingId[];

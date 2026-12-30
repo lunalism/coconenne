@@ -52,6 +52,8 @@ export type SeoPage =
   | { kind: 'project'; slug: string; locales: readonly Locale[] }
   /** Terms, privacy, refund policy and licence: the same text in Korean and English. */
   | { kind: 'policy'; slug: 'terms' | 'privacy' | 'refund' | 'license' }
+  /** Support page, privacy policy or terms of an app (Studio → 앱), in the languages they are published in. */
+  | { kind: 'app-document'; app: string; document: 'support' | 'privacy' | 'terms'; locales: readonly Locale[] }
   | { kind: 'login' };
 
 /**
@@ -81,6 +83,7 @@ export function pagePath(page: SeoPage): string {
     case 'about': return '/about';
     case 'project': return `/projects/${page.slug}`;
     case 'policy': return `/${page.slug}`;
+    case 'app-document': return `/apps/${page.app}/${page.document}`;
     case 'login': return '/login';
   }
 }
@@ -105,6 +108,8 @@ export function registry(page: SeoPage): { audience: Record<Locale, Audience>; g
     case 'project': return { audience: only(page.locales), group: `project:${page.slug}` };
     // Reference pages, not landing pages: readable by crawlers, left out of search and the sitemap.
     case 'policy': return { audience: all('secondary'), group: null };
+    // The App Store links to these, and the same text exists in each language.
+    case 'app-document': return { audience: only(page.locales), group: `app:${page.app}:${page.document}` };
     case 'login': return { audience: all('secondary'), group: null };
   }
 }
@@ -159,7 +164,7 @@ export const robotsContent = ({ index, follow }: SeoDecision['robots']) => `${in
 export type CatalogEntry = { slug: string; category: string | null };
 
 /** Every page family that may ever be primary somewhere, for one language's sitemap. */
-export function candidatePages(catalog: readonly CatalogEntry[], options: { issueSlugs: readonly string[]; koreanFreePublic: boolean; projects?: readonly { slug: string; locales: readonly Locale[] }[]; hidden?: ReadonlySet<string> }): SeoPage[] {
+export function candidatePages(catalog: readonly CatalogEntry[], options: { issueSlugs: readonly string[]; koreanFreePublic: boolean; projects?: readonly { slug: string; locales: readonly Locale[] }[]; apps?: readonly { app: string; document: 'support' | 'privacy' | 'terms'; locales: readonly Locale[] }[]; hidden?: ReadonlySet<string> }): SeoPage[] {
   catalog = catalog.filter((row) => !options.hidden?.has(row.slug));
   const published = new Set(catalog.map((row) => row.slug));
   const issueSet = new Set(options.issueSlugs);
@@ -167,6 +172,7 @@ export function candidatePages(catalog: readonly CatalogEntry[], options: { issu
     { kind: 'home' }, { kind: 'mellow' }, { kind: 'projects' }, { kind: 'about' }, { kind: 'books' }, { kind: 'free' }, { kind: 'korean-free', downloadPublic: options.koreanFreePublic }, { kind: 'korean-ja-free' },
     { kind: 'diaries' }, { kind: 'fumiune' },
     ...(options.projects ?? []).map((project): SeoPage => ({ kind: 'project', ...project })),
+    ...(options.apps ?? []).map((entry): SeoPage => ({ kind: 'app-document', ...entry })),
     ...options.issueSlugs.map((slug): SeoPage => ({ kind: 'bimoji-issue', slug, published: published.has(slug) })),
     ...catalog.filter((row) => !issueSet.has(row.slug) && !row.slug.startsWith('korean-handwriting-'))
       .map((row): SeoPage => ({ kind: 'product', slug: row.slug, shared: row.category === 'diary' })),
