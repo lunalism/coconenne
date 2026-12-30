@@ -1054,3 +1054,13 @@ Local runs with synthetic numbers; “real host” is the private Netlify test d
 - **Real host:** main number on six pages 4.6 s after saving, assistant 1.2 s after switching on, gone when off. 240 addresses, every buy button leads to the store. Twelve policies and the Japanese disclosure published together.
 - **24-hour cache watch: not complete.** The observer ended after the 6-hour look (all stored). The 12 and 24 hour looks were not made. One later look after 42 hours, on pages nobody had opened: 12 of 12 answered from the store in about 0.4 s and were renewed behind the visit.
 - **Not verified:** dialling on a telephone, calls from abroad.
+
+## 2026-12-30 Lookups for the telephone assistant (DEC-143, DEC-144)
+Synthetic data locally; “test site” is the private Netlify deploy with the Supabase test project. Production and the telephone service were not touched. **No real call used the lookups.**
+- Typecheck and build pass. Unit and database tests pass, with 70 new ones (fifty of them are the caller questions of `tests/support/mcp-scenarios.ts`: lookup answers, not speech). PostgreSQL with simultaneous requests 7 + 5 + 41, real GoTrue and PostgREST 12 + 12 (150 requests at once: at most 120 accepted, every accepted one counted). Every Chromium and WebKit test passes.
+- **Clients:** the official SDK client and MCP Inspector 2.21 connect, list and call.
+- **Design:** 99 screens (11 pages, 3 languages, 3 widths) compared with the version before the contact work, with a mock database. 96 identical; the other three were a turning loading ring and a shadow that differed only in that run (six repeats of the page: identical).
+- **Test site:** 64 versions and 6 free files answered with the price the site and the store show, 70 of 70. Median 580 ms, 95 % within 668 ms, slowest 1255 ms, seen from Korea including the site's sign-in step. **The 500 ms aim was missed**: the functions run in the US, the database in Seoul.
+- **Changes in Studio:** price, pause of one language and of all, resume: the answer had changed by the time Studio said it was saved (3.8 to 5.3 s after the press, including the look at the store page). Values were put back.
+- **Policies:** the twelve in force and the Japanese disclosure with version and date. Drafts did not appear.
+- **Keys:** a second key worked beside the first; the revoked one was refused at the next request.

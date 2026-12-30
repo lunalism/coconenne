@@ -1,4 +1,11 @@
 # Handoff
+## 2026-12-30 · Lookups for the telephone assistant (DEC-143, DEC-144) — not released
+
+Branch `feature/coco-studio-mcp-integration` = `feature/final-production-readiness` + a read-only MCP server + migration 33. Not merged, nothing in production or at the telephone service changed.
+- **Migration 33** only adds. Order for production: 18, 22, 16, 19, 20, 21, 23 to 33 (seventeen), or without it the sixteen of DEC-142: the site works either way.
+- **Studio → 설정 → AI 고객상담:** switches, keys, price comparison with the store, preview of an answer. See docs/MCP.md.
+- **Not connected yet:** the telephone service cannot reach the private test site. No real call has used it.
+- **Next:** the owner's choice of a test address, then the connection and real calls, each with its own approval.
 ## 2026-12-30 · Main number and telephone assistant (DEC-142) — not released
 
 Same branch `feature/final-production-readiness`. Not merged, nothing in production changed.

@@ -305,3 +305,15 @@ The owner has a business number (forwarding, reception confirmed, publication al
 - The privacy text for the move covers calls to the main number. The clause for the assistant is a separate draft (`lib/policies/ai-calls.ts`) with items marked as to be confirmed, which cannot be published. **The assistant stays off in production until that clause is settled and a real call was checked.**
 - Whether the main number may be used for the mail-order report is a different question from publishing it, and is open.
 - Numbers are never in this repository: they are typed in Studio.
+
+## DEC-143 · 2026-12-30 · Implementation of an owner request; the telephone assistant looks up public details through a read-only server (migration 33)
+On a call the assistant named a wrong price although its instructions had the right one. It can now ask this site during the call: seven tools at `/api/mcp/coco` (docs/MCP.md).
+- **One source.** Prices and sale states come from the records Studio keeps, through the function the pages use (`lib/commerce/outside.ts`, taken out of `sale.ts` without changing it). There is no second price list and no stored copy, so a change counts from the next question.
+- **Nothing is guessed.** No price, a price that differs from the store at the last comparison, or a database out of reach: the answer says so and carries no figure. A paused product comes without an address. The store’s own state is reported as not known here.
+- **Off by default**, with one switch for all and five for the kinds of information. The stricter setting wins. The visitor site does not depend on any of it, and it does not publish the assistant’s number.
+- **No personal data.** Neither the question, the answer nor the caller’s number that the telephone service attaches is read, kept or logged. Only the tool and the day are counted.
+- This lowers the risk of a wrong price; it does not remove it. The voice model decides whether to ask and what it then says, so real calls have to be heard.
+
+## DEC-144 · 2026-12-30 · Implementation; the assistant has its own key, made in the operator’s browser
+The key opens the lookups and nothing else. The browser makes it, Studio receives only its SHA-256, and it is shown once. Two can work at once, so the key can be changed without a gap. Test and production have separate databases and therefore separate keys. No Supabase key and no sign-in of the operator is given to the telephone service.
+- **Open, owner’s approval needed:** the private test site is behind the hosting team’s sign-in, so the telephone service cannot reach it. Its protection stays on. The first real connection needs either an approved separate test address or the released site.

@@ -19,6 +19,7 @@ export const aiCalls: Record<PolicyLocale, Clause> = {
       ['AI 학습에 쓰는지', '확인 중'],
     ] },
     'AI 상담원은 주문 조회, 결제, 환불, 본인 확인을 하지 않습니다. 이름, 주소, 카드 번호 같은 개인정보와 결제정보는 말씀하지 마세요.',
+    'AI 상담원은 정확한 안내를 위해 통화 중에 상품, 가격, 정책처럼 이 사이트에 공개된 정보를 조회합니다. 이때 찾는 상품을 가리키는 말만 사이트로 보내도록 되어 있습니다. 전화 서비스가 조회 요청에 전화번호를 함께 붙여 보내더라도 이 사이트는 전화번호와 통화 내용을 읽거나 저장하지 않습니다.',
     '녹음을 듣거나 지우고 싶으면 전화한 번호와 시각을 적어 아래 문의처의 이메일로 요청해 주세요.'] },
   en: { id: aiCallsId, title: 'Calls to the AI assistant', body: [
     'When you call the AI assistant’s number, an AI answers, not a person, and the call is recorded. You’re told this again when the call starts. If you don’t want to be recorded, please hang up and email us. We’ll help you in the same way.',
@@ -32,6 +33,7 @@ export const aiCalls: Record<PolicyLocale, Clause> = {
       ['Use for AI training', 'To be confirmed'],
     ] },
     'The assistant doesn’t look up orders, take payments, give refunds or check who you are. Please don’t share personal or payment details, such as your name, address or card number.',
+    'To answer correctly, the assistant looks up information that is public on this site during the call, such as products, prices and policies. It is set up to send only the words that name the product. The phone service may attach your phone number to that request; this site doesn’t read or keep the number or anything said in the call.',
     'To hear or delete a recording, email the contact below with the number you called from and the time of the call.'] },
   ja: { id: aiCallsId, title: 'AI電話サポート', body: [
     'AI電話サポートの番号に電話すると、人ではなくAIが応答し、通話は録音されます。このことは、通話の始めにもう一度お知らせします。録音を希望されない場合は、電話を切ってメールでお問い合わせください。メールでも同じようにご対応します。',
@@ -45,6 +47,7 @@ export const aiCalls: Record<PolicyLocale, Clause> = {
       ['AIの学習への利用', '確認中'],
     ] },
     'AIは、ご注文の照会、お支払い、返金、ご本人の確認を行いません。お名前、ご住所、カード番号などの個人情報やお支払い情報は話さないでください。',
+    'AIは、正しくご案内するために、商品、価格、ポリシーなど、このサイトで公開している情報を通話中に照会します。その際は、商品を示す言葉だけをサイトに送るように設定しています。電話サービスが照会に電話番号を付けて送る場合がありますが、このサイトは電話番号や通話の内容を読み取ったり保存したりしません。',
     '録音の確認や削除を希望される場合は、電話をかけた番号と日時を書いて、下記の窓口にメールでご連絡ください。'] },
 };
 

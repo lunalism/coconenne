@@ -14,8 +14,8 @@ export function McpSettingsForm({ now, action }: { now: McpSettings; action?: (p
   const [next, setNext] = useState(now), changes = mcpChanges(now, next);
   return <form action={submit} className={s.listingForm} data-mcp-form>
     {state.status === 'invalid' && <p role="alert">{state.errors.form}</p>}
-    {mcpFlags.map((flag) => <label key={flag} className={flag === 'enabled' ? undefined : s.inline}><span><input type="checkbox" role="switch" name={flag} checked={next[flag]} disabled={!action} onChange={(event) => { const on = event.currentTarget.checked; setNext((old) => ({ ...old, [flag]: on })); }} /> <strong>{mcpFlagLabels[flag].name}</strong>{' '}
-      <span className={s.pill} data-tone={next[flag] && (flag === 'enabled' || next.enabled) ? 'ok' : 'muted'}>{!next[flag] ? '꺼짐' : flag !== 'enabled' && !next.enabled ? '전체가 꺼져 있어 멈춤' : '켜짐'}</span></span><br /><span className={s.meta}>{mcpFlagLabels[flag].about}</span></label>)}
+    {mcpFlags.map((flag) => <label key={flag} style={{ display: 'grid', gap: 2 }}><span><input type="checkbox" role="switch" name={flag} checked={next[flag]} disabled={!action} onChange={(event) => { const on = event.currentTarget.checked; setNext((old) => ({ ...old, [flag]: on })); }} /> <strong>{mcpFlagLabels[flag].name}</strong>{' '}
+      <span className={s.pill} data-tone={next[flag] && (flag === 'enabled' || next.enabled) ? 'ok' : 'muted'}>{!next[flag] ? '꺼짐' : flag !== 'enabled' && !next.enabled ? '전체가 꺼져 있어 멈춤' : '켜짐'}</span></span><span className={s.meta} style={{ margin: 0 }}>{mcpFlagLabels[flag].about}</span></label>)}
     {changes.length > 0 && <div className={s.note} style={{ display: 'grid', gap: 12, justifyItems: 'start' }} data-mcp-changes><p style={{ margin: 0 }}><strong>저장하면 바뀌는 것</strong></p><ul style={{ margin: 0 }}>{changes.map((change) => <li key={change}>{change}</li>)}</ul>
       <label>메모 (선택) <input className={s.input} name="note" maxLength={200} autoComplete="off" /></label>
       <label><input type="checkbox" name="confirmed" required /> 바뀔 내용을 확인했습니다</label><PendingButton disabled={!action}>조회 설정 저장</PendingButton></div>}
