@@ -1064,3 +1064,14 @@ Synthetic data locally; “test site” is the private Netlify deploy with the S
 - **Changes in Studio:** price, pause of one language and of all, resume: the answer had changed by the time Studio said it was saved (3.8 to 5.3 s after the press, including the look at the store page). Values were put back.
 - **Policies:** the twelve in force and the Japanese disclosure with version and date. Drafts did not appear.
 - **Keys:** a second key worked beside the first; the revoked one was refused at the next request.
+
+## 2026-12-30 Lookup-only test host and keys with a last day (DEC-145)
+Invented phone numbers and a throwaway key only. Production and the telephone service were not touched. **No real call, and the assistant is not connected.**
+- Typecheck and build pass. Unit and database 534/534. PostgreSQL files 7 + 5 + 41. Real GoTrue and PostgREST: STUDIO-12 first failed because its key form had no period chosen; corrected, 12/12. Chromium: every test passes, 2 skipped; the last part was stopped when its WebKit scroll tests hung, and all of its remaining tests passed when run apart. WebKit: the lookup and outside-sales files.
+- **Host, same file as draft and as published:** no key, wrong, revoked and expired key 401 with the same answer; 25 other addresses closed; six other methods 405; browser request 403; too large 413. SDK client and Inspector 2.21.0 connect.
+- **Prices:** 64 versions and 6 free files in three languages, 210 answers, equal to the store's public pages. On the published address: median 261 ms, 95 % within 467 ms, slowest 1566 ms, seen from Korea (580 ms before).
+- **Studio:** price, pause of one language, whole switch and price switch, each followed by the next answer (2.3 to 6.9 s after the press). Values were put back. Twelve policies and the Japanese disclosure in force; the three drafts stayed out.
+- **Limit:** 280 requests in 2 s: 75 answered with 401, then 403 from the host itself, then no connection from this network to any test address of the project from about 16:32 to 16:42. The configured 429 was therefore not seen.
+- **Caller's number:** not in answers, response headers or the logs the plan shows. The host's own access logs cannot be seen, so this is not proof that it is not kept.
+- **Design and speed:** 99 screens, 96 identical; the other three are the turning ring and shadow known from before. Five pages, seven visits each: same bytes, load time within 3 ms.
+- **Move rehearsal:** 25 of 25 with migrations 33 and 34 as the optional pair.
