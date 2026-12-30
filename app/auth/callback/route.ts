@@ -6,7 +6,7 @@ import { servedLocalesNow } from '@/lib/i18n/publication';
 import { nextCookie, safeNextPath } from '@/lib/auth/policy';
 import { finishClosure } from '@/lib/account/closure-server';
 import { signInHome, signInOpen, studioNext } from '@/lib/auth/admission';
-import { admitted } from '@/lib/auth/admission-server';
+import { admitted, refusalNote } from '@/lib/auth/admission-server';
 import { switchesFrom } from '@/lib/site/switches';
 import { verifiedViewer } from '@/lib/auth/session';
 import { ownQuery } from '@/lib/site/environment';
@@ -34,7 +34,10 @@ export async function GET(request: NextRequest) {
   const login = (query: string) => localePath(localeOfPath(next), `/login?${query}`);
   const code = params.get('code');
   // Supabase Auth itself refuses new accounts when sign-ups are off there, or through the hook of migration 24.
-  if (/signup_disabled|CN_MEMBERS_CLOSED/.test(`${params.get('error_code')} ${params.get('error_description')}`)) return seeOther(login(`error=members_closed${studioNext(on, next)}`));
+  if (/signup_disabled|CN_MEMBERS_CLOSED/.test(`${params.get('error_code')} ${params.get('error_description')}`)) {
+    refusalNote('auth', 'signup_disabled');
+    return seeOther(login(`error=members_closed${studioNext(on, next)}`));
+  }
   if (!code || params.has('error')) return seeOther(login(`error=oauth&next=${encodeURIComponent(next)}`));
   const { error } = await supabase.auth.exchangeCodeForSession(code);
   if (error) return seeOther(login(`error=exchange&next=${encodeURIComponent(next)}`));
@@ -51,9 +54,11 @@ export async function GET(request: NextRequest) {
     await supabase.auth.signOut({ scope: 'local' });
     return seeOther(`/account/closed?state=${done ? 'again' : 'pending'}`);
   }
-  if (!(await admitted(supabase))) {
+  const refused = await admitted(supabase);
+  if (refused) {
+    if (refused !== 'check_failed') refusalNote('admission', refused);
     await supabase.auth.signOut({ scope: 'local' });
-    return seeOther(login(`error=members_closed&next=${encodeURIComponent(next)}`));
+    return seeOther(login(`error=${refused}&next=${encodeURIComponent(next)}`));
   }
   return seeOther(ownQuery(next));
 }

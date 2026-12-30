@@ -30,6 +30,8 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
     google_only: t.login.googleOnly,
     signout_incomplete: t.login.signoutIncomplete,
     members_closed: t.login.membersClosed, // replaced below for the operator's sign-in
+    no_access: t.login.studio.noAccess,
+    check_failed: t.login.checkFailed,
     switched_off: t.login.switchedOff,
   };
   const query = await searchParams;

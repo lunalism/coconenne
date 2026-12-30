@@ -118,12 +118,24 @@ test('EXT-WEB-05: own orders and card payments are closed on the server too; the
 
 test('EXT-WEB-06: an account that is no operator is turned away and signed out, also at an address of members; nothing stays in the browser', async ({ browser }) => {
   const { context, page } = await signIn(browser, '/studio');
-  await expect(page).toHaveURL(/\/login\?error=members_closed/);
-  await expect(page.getByRole('alert').filter({ hasText: '운영자로 등록된 Google 계정이 아니어서' })).toBeVisible();
+  await expect(page).toHaveURL(/\/login\?error=no_access&next=%2Fstudio/);
+  await expect(page.getByRole('alert').filter({ hasText: '이 Google 계정에는 운영자 권한이 없어' })).toBeVisible();
   expect((await context.cookies()).filter((cookie) => cookie.name.startsWith('sb-') && cookie.value)).toEqual([]);
   await page.goto('/studio');
   await expect(page).toHaveURL(/\/login\?next=%2Fstudio/);
   await context.close();
+});
+
+test('EXT-WEB-06b: when the operator check itself fails nobody is let in, and the page does not blame the account', async ({ browser }) => {
+  await control({ accessError: true });
+  try {
+    const { context, page } = await signIn(browser, '/studio');
+    await expect(page).toHaveURL(/\/login\?error=check_failed&next=%2Fstudio/);
+    await expect(page.getByRole('alert').filter({ hasText: '계정을 확인하지 못해 로그인하지 않았습니다' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Google로 계속하기' })).toBeVisible();
+    expect((await context.cookies()).filter((cookie) => cookie.name.startsWith('sb-') && cookie.value)).toEqual([]);
+    await context.close();
+  } finally { await control({ accessError: false }); }
 });
 
 test('EXT-WEB-07: switched back on, an earlier buyer has the library, the order, the refund request and account closure', async ({ browser }) => {

@@ -47,7 +47,7 @@ after(async () => { await browser?.close(); await stack?.stop(); if (stack) cons
 test('STUDIO-01 while Auth still accepts sign-ups, an unknown account is turned away and signed out, but Auth has kept a record of it', async () => {
   operator = person(1);
   const { context, page } = await signIn(operator);
-  assert.match(page.url(), /error=members_closed/);
+  assert.match(page.url(), /error=no_access/);
   assert.equal(await tokenOf(context), '');
   assert.equal(await count('auth.users'), 1);
   await context.close();
