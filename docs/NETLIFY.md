@@ -51,6 +51,7 @@ netlify deploy --context branch-deploy --alias staging
 ## Making it the real site (not done; needs the owner's approval)
 - Production context only: `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `COCONENNE_SITE_URL`, `COCONENNE_SERVICE=production`, `COCONENNE_FREE_WORKBOOK_URL`, `COCONENNE_KOREAN_FREE_URL`, `COCONENNE_KOREAN_FREE_PAGES_URL`, `COCONENNE_PUBLIC_LOCALES`. Enter values in Netlify's own screen.
 - A deploy preview that receives the real database's address refuses it (`lib/site/database-guard.ts`) and runs without a database.
+- When the site is built on a computer and uploaded with the CLI, run it with `NETLIFY=true` in the environment. Netlify's own builders set it; the CLI does not. Without it the build carries no mark of its host, and the deploy counts as a preview: every save and sign-in answers 403. Check `COCONENNE_BUILD_HOST=netlify` and `COCONENNE_BUILD_CONTEXT=production` in `.next/required-server-files.json` before a production deploy (found on 2026-12-30).
 - The domain stays the same, so the redirect addresses in Supabase and Google do not change.
 - Pages are made by a function in Ohio while the database is in Seoul. Stored pages (DEC-117) hide that from most visitors: set `COCONENNE_PAGE_CACHE=on` in the production context too.
 
