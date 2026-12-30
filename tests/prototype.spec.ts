@@ -4648,6 +4648,7 @@ test('SELLER-01: Studio 판매자·고객지원 — operator-only editor with pr
     // Clearing an optional field leaves it unset (not shown anywhere).
     await saveSeller();
     await expect(page.getByRole('status').filter({ hasText: '바뀐 항목: 문의 응대 시간' })).toBeVisible();
+    await expect.poll(async () => (await mockState()).shop.seller.values.support_hours ?? null).toBeNull(); // the line above may still be the earlier save's
     expect(await publicFooter()).not.toContain('문의 시간');
     // The order still has its payment snapshot and consent version; only the current contact changed.
     expect((await mockState()).shop.shopOrders[0]).toEqual(orderBefore);
