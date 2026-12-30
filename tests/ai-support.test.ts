@@ -5,6 +5,9 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { aiChanges, aiContact, aiMissing, aiStart, aiSupportFrom, aiTexts, parseAiSupport, publicAiSupport, type AiSupport } from '../lib/commerce/ai-support.ts';
 import { internationalPhone, sellerFieldError, telHref } from '../lib/commerce/seller.ts';
+import { aiCallsId, withAiCalls } from '../lib/policies/ai-calls.ts';
+import { compareClauses, contentProblems, parseContent, policyTexts } from '../lib/policies/content.ts';
+import { builtInPolicy, policyLocales, unsettled } from '../lib/policies/index.ts';
 import { admin, fails, fixture, google, reader } from './support/database.ts';
 
 const phone = '070-0000-0002', on: AiSupport = { ...aiStart, visible: true, phone };
@@ -96,4 +99,16 @@ test('AI-DB-03: wrong details, a mobile number and the main number are refused; 
   const shown = JSON.stringify(await f.one(null, `select public.seller_public()`));
   assert.ok(shown.includes(seller.support_phone) && !shown.includes(phone));
   await f.db.close();
+});
+
+test('AI-05: the privacy clause fits every language, says what is not settled, and so cannot be published yet', () => {
+  for (const locale of policyLocales) {
+    const base = builtInPolicy('privacy', 'external').text[locale]!, text = withAiCalls(base, locale);
+    assert.deepEqual(contentProblems(text), []); assert.deepEqual(parseContent(JSON.parse(JSON.stringify(text))), text);
+    assert.equal(text.clauses.length, base.clauses.length + 1); assert.equal(withAiCalls(text, locale), text);
+    assert.ok(policyTexts(text).some((line) => unsettled.test(line))); assert.ok(!policyTexts(base).some((line) => unsettled.test(line)), 'the text for the move stays publishable');
+    assert.ok(!base.clauses.some(({ id }) => id === aiCallsId));
+  }
+  const ko = withAiCalls(builtInPolicy('privacy', 'external').text.ko, 'ko');
+  for (const locale of ['en', 'ja'] as const) assert.deepEqual(compareClauses(ko, withAiCalls(builtInPolicy('privacy', 'external').text[locale]!, locale)).filter(({ issue }) => issue), []);
 });

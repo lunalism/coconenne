@@ -107,7 +107,7 @@ test('policies: a review deployment shows the drafts written for the way product
   const preview = { VERCEL_ENV: 'preview' };
   for (const slug of policySlugs) {
     assert.deepEqual(policies[slug].map(({ mode }) => mode), ['external', 'commerce']);
-    assert.equal(currentPolicy(slug, preview)?.version, `${slug}-2026-12-${slug === 'privacy' || slug === 'refund' ? 28 : 27}-external`);
+    assert.equal(currentPolicy(slug, preview)?.version, `${slug}-2026-12-${{ privacy: 30, refund: 28, terms: 27, license: 27 }[slug]}-external`);
     assert.equal(currentPolicy(slug, preview, policies[slug], 'commerce')?.version, `${slug}-2026-12-27`);
     for (const mode of ['external', 'commerce'] as const) assert.equal(currentPolicy(slug, { VERCEL_ENV: 'production' }, policies[slug], mode), null);
     const live: PolicyVersion = { ...inMode(slug, 'commerce'), status: 'published', effective: '2027-01-10' };

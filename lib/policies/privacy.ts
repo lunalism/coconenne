@@ -197,7 +197,7 @@ const commerce: PolicyVersion = {
 const { ko, en } = commerce.text;
 const gumroadPrivacy = 'https://gumroad.com/privacy', netlifyPrivacy = 'https://www.netlify.com/privacy/';
 const external: PolicyVersion = {
-  version: 'privacy-2026-12-28-external', mode: 'external', status: 'draft', effective: null, modified: '2026-12-28',
+  version: 'privacy-2026-12-30-external', mode: 'external', status: 'draft', effective: null, modified: '2026-12-30',
   change: { ko: '회원가입 없는 방문, 외부 판매처, 호스팅 업체 변경 가능성을 반영한 검토용 초안', en: 'Draft for review: visits without an account, outside stores and a possible change of hosting company', ja: jaChange },
   text: {
     ja: japanese.privacy,
@@ -215,7 +215,7 @@ const external: PolicyVersion = {
           '코코넨네(coconenne)는 아래 목적에 필요한 정보만 처리합니다.',
           { label: '처리 목적과 항목', head: ['대상과 목적', '항목', '구분', '법적 근거'], rows: [
             ['모든 방문자: 사이트 제공과 보안', 'IP 주소, 브라우저 정보, 요청한 주소, 접속 시각', '자동 생성', '정당한 이익(안전한 운영)'],
-            ['문의한 분: 답변', '이메일 주소와 문의 내용', '선택', '이용자의 요청에 따른 조치'],
+            ['문의한 분: 답변', '이메일 주소와 문의 내용. 대표전화로 문의하면 전화번호, 통화 시각, 말씀하신 내용', '선택', '이용자의 요청에 따른 조치'],
             ['Gumroad 구매자: 문의, 환불, 판매 확인', 'Gumroad가 판매자에게 보여 주는 이메일 주소, 이름(적은 경우), 국가, 우편번호(IP 주소로 추정한 값일 수 있음), 유입 사이트, 이메일 수신 여부, 상품, 금액, 구매한 날', '판매처에서 생성', '계약의 이행, 법령상 의무'],
             ['운영자: 관리 화면 접근', '운영자의 Google 계정 정보, 두 단계 인증 등록 정보, 작업 기록', '필수', '정당한 이익(안전한 운영)'],
           ] },
@@ -236,6 +236,7 @@ const external: PolicyVersion = {
           { label: '보유 기간', head: ['정보', '기간', '근거'], rows: [
             ['호스팅·데이터베이스 업체의 접속 기록', 'Netlify: 접속 기록 30일, 별도 보관소 최대 13개월(보안 기록은 더 길 수 있음). Supabase: 이용 기록 1일, 시스템 기록 최대 365일', '안전한 운영'],
             ['문의 이메일', '답변을 마친 뒤 3년', '문의와 분쟁 처리'],
+            ['대표전화 통화 기록(전화번호, 통화 시각)', '전화 서비스를 제공하는 통신사가 법령과 자체 방침에 따라 정한 기간', '통신사의 법령상 의무'],
             ['Gumroad 판매 내역 가운데 coconenne이 따로 보관하는 거래 기록', '5년', '전자상거래법 시행령 제6조, 세법'],
             ['소비자 불만과 분쟁 처리 기록', '3년', '전자상거래법 시행령 제6조'],
           ] },
@@ -297,7 +298,7 @@ const external: PolicyVersion = {
           '코코넨네 (coconenne) processes only what these purposes need.',
           { label: 'Purposes and data', head: ['Who and why', 'Data', 'Type', 'Legal basis'], rows: [
             ['All visitors: providing and protecting the site', 'IP address, browser details, address requested, time of access', 'Created automatically', 'Legitimate interest (safe operation)'],
-            ['People who contact us: answering', 'Email address and message', 'Optional', 'Acting on your request'],
+            ['People who contact us: answering', 'Email address and message. If you call the general inquiries number: your phone number, the time of the call and what you tell us', 'Optional', 'Acting on your request'],
             ['Gumroad customers: support, refunds, checking sales', 'What Gumroad shows us in its seller pages: email address, name if given, country, postal code (may be estimated from the IP address), referring site, email preference, product, amount, date of purchase', 'Created at the store', 'Performing our contract, legal duty'],
             ['The operator: access to the admin pages', 'The operator’s Google account details, two-step verification registration, log of actions', 'Required', 'Legitimate interest (safe operation)'],
           ] },
@@ -318,6 +319,7 @@ const external: PolicyVersion = {
           { label: 'Retention periods', head: ['Data', 'Period', 'Basis'], rows: [
             ['Access logs at our hosting and database providers', 'Netlify: access logs for 30 days, then up to 13 months in archive (security logs may be kept longer). Supabase: usage logs for 1 day, system logs for up to 365 days', 'Safe operation'],
             ['Support emails', '3 years after we’ve answered', 'Handling questions and disputes'],
+            ['Records of calls to the general inquiries number (phone number, time of the call)', 'The period our telephone company sets under the law and its own policy', 'The telephone company’s legal duty'],
             ['Transaction records of Gumroad sales that we keep ourselves', '5 years', 'Article 6, Enforcement Decree of Korea’s E-Commerce Act; tax law'],
             ['Records of complaints and disputes', '3 years', 'Same as above'],
           ] },

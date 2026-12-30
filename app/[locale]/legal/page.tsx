@@ -21,5 +21,5 @@ export default async function JapanLegal() {
   if (!published && !(draftsShown() || await operatorPreview())) notFound();
   const info = await sellerInfo();
   return <JapanLegalArticle draft={!published} seller={info.known ? info.values : null} pending={info.known ? info.pending : []}
-    view={published ?? { source: 'built-in', version: '–', status: 'draft', effective: null, modified: '2026-12-28', content: japanLegalText, identity: null, history: [], upcoming: null }} />;
+    view={published ?? { source: 'built-in', version: '–', status: 'draft', effective: null, modified: '2026-12-30', content: japanLegalText, identity: null, history: [], upcoming: null }} />;
 }
