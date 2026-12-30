@@ -342,6 +342,24 @@ test('STUDIO-08 特定商取引法に基づく表記: written, shown, linked, hi
   await visitor.context().close();
 }, { timeout: 120_000 });
 
+test('STUDIO-11 the telephone assistant is kept apart from the main number, shown and hidden at once, and put back', async () => {
+  const { page } = operator.device, visitor = await (await browser.newContext({ baseURL: appUrl })).newPage(), number = '070-0000-0002';
+  const seen = async (path = '/') => (await (await visitor.request.get(path)).text()).replace(/\D/g, '').includes(number.replace(/\D/g, ''));
+  const save = async (visible) => {
+    await page.goto('/studio/settings/seller'); const form = page.locator('[data-ai-form]');
+    await form.locator('[name=phone]').fill(number); await form.locator('[name=visible]').setChecked(visible);
+    if (visible) await form.locator('[name=ready]').check();
+    await form.locator('[name=confirmed]').check(); await form.getByRole('button', { name: 'AI 상담 저장' }).click();
+    await page.waitForURL(/saved=ai/); // the action has finished: stored pages are out of date from here on
+  };
+  await save(false); assert.equal(await seen(), false, 'a hidden number is on no page');
+  await save(true); for (const path of ['/', '/en', '/ja', '/about']) assert.equal(await seen(path), true, path);
+  await page.goto('/studio/settings/seller'); await page.locator('[data-ai-history] summary').click();
+  await page.locator('[data-ai-row="1"] [name=confirmed]').check(); await page.locator('[data-ai-row="1"]').getByRole('button').click();
+  await page.locator('[data-ai-support=off]').waitFor(); assert.equal(await seen(), false, 'put back: hidden again');
+  assert.equal(await count('private.ai_support'), 3, 'every change is kept'); await visitor.context().close();
+});
+
 test('STUDIO-10 as on the day of the move: twelve policies, the Japanese disclosure and every buy button open together; members, orders and Studio stay shut', async () => {
   const { page } = operator.device, visitor = await (await browser.newContext({ baseURL: appUrl })).newPage(), html = async (path) => (await visitor.request.get(path)).text();
   await page.goto('/studio/settings/legal');

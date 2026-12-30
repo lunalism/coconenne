@@ -68,9 +68,14 @@ test('JA-WEB-03: the Japanese-explained workbooks open at their own month, with 
   await expect(page.locator('main a[href$=".pdf"]')).toHaveCount(0);
 });
 
-test('JA-WEB-04: closing Japanese closes its pages and the edition that only exists there', async ({ page }) => {
+test('JA-WEB-04: closing Japanese closes its pages and the edition that only exists there', async ({ browser, page }) => {
+  test.setTimeout(90_000);
   await control({ locales: { en: true, ja: false } });
-  for (const path of ['/ja', '/ja/books', '/ja/books/korean-handwriting-ja-01', '/books/korean-handwriting-ja-01', '/ja/terms']) await expect.poll(async () => (await page.request.get(`${app}${path}`)).status(), { message: path, timeout: 70_000 }).toBe(404);
+  // The mock changes the switch behind the site's back; in Studio the change itself expires the stored answer. The button does the same here.
+  const { context, page: studio } = await operator(browser);
+  await studio.goto('/studio/settings/site'); await studio.locator('[data-refresh-site]').getByRole('button').click();
+  for (const path of ['/ja', '/ja/books', '/ja/books/korean-handwriting-ja-01', '/books/korean-handwriting-ja-01', '/ja/terms']) await expect.poll(async () => (await page.request.get(`${app}${path}`)).status(), { message: path, timeout: 10_000 }).toBe(404);
+  await context.close();
 });
 
 test('JA-WEB-05: no sideways scrolling in Japanese at thirteen widths', async ({ page }) => {

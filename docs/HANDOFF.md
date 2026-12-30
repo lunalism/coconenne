@@ -1,4 +1,10 @@
 # Handoff
+## 2026-12-30 · Main number and telephone assistant (DEC-142) — not released
+
+Same branch `feature/final-production-readiness`. Not merged, nothing in production changed.
+- **Migration 32** adds `private.ai_support` and refuses mobile numbers as public phones. Order for production: 18, 22, 16, 19, 20, 21, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32 (sixteen).
+- **Studio → 판매자·고객지원:** main number and email as before; “AI 상담” below them with its own switch.
+- **At the move:** enter the main number and email, keep the assistant switched off.
 ## 2026-12-28 · Everything opens at the move; sale controls (DEC-139 to DEC-141) — not released
 
 Same branch `feature/final-production-readiness`. Not merged, nothing in production changed.

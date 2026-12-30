@@ -1046,3 +1046,11 @@ Synthetic data on one computer unless stated otherwise; production was only open
 - **Buy buttons:** 237 product pages, 876 links, no error.
 - **Gumroad, read as a visitor:** 11 products public. Names, prices and versions unchanged. The fine print of the paid Bimoji workbook now names faulty files and statutory rights.
 - **Not checked:** 24 hours of storage (running), migration 31 on the test database, Studio's new controls with a real Google account, an iPhone.
+
+## 2026-12-30 Main number and telephone assistant (DEC-142)
+Local runs with synthetic numbers; “real host” is the private Netlify test deploy with the Supabase test project. Production was not touched.
+- Typecheck and build pass. Unit and database 459/459. PostgreSQL files 53 checks. Real GoTrue and PostgREST: 18 + 11 + 12, all passed. Chromium and WebKit: every test passes, 2 skipped in each (they need the owner's files).
+- Three tests were corrected, the site was not: JA-WEB-04 changed the mock database without going through Studio, so a stored page stayed; AI-WEB-01 typed before the form was ready in WebKit under load; STUDIO-11 looked for the assistant where no seller details existed yet.
+- **Real host:** main number on six pages 4.6 s after saving, assistant 1.2 s after switching on, gone when off. 240 addresses, every buy button leads to the store. Twelve policies and the Japanese disclosure published together.
+- **24-hour cache watch: not complete.** The observer ended after the 6-hour look (all stored). The 12 and 24 hour looks were not made. One later look after 42 hours, on pages nobody had opened: 12 of 12 answered from the store in about 0.4 s and were renewed behind the visit.
+- **Not verified:** dialling on a telephone, calls from abroad.

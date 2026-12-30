@@ -297,3 +297,11 @@ Studio → 판매 링크 → 전체 판매 설정 switches outside selling off a
 ## DEC-141 · 2026-12-28 · Implementation; a page left open, and why it does not use `router.refresh()`
 A page with buy buttons looks at its current version when the visitor comes back to the tab after five minutes or with the back button, and reloads only if the sale changed.
 Found while tracing the CHECKOUT-01 failure in WebKit: if the visitor leaves by a full navigation while a `router.refresh()` is under way, WebKit cancels that request before the page unloads, and Next.js answers a failed request by opening the old address. The visitor is taken back (8 of 8 in WebKit, 0 of 8 in Chromium with a slowed answer). The new feature therefore asks with its own request. The preserved shop's download still refreshes this way; its test now waits for the refresh. Fix it there before the shop is ever reopened.
+
+## DEC-142 · 2026-12-30 · Owner decision and implementation; the main number and the telephone assistant are separate (migration 32)
+The owner has a business number (forwarding, reception confirmed, publication allowed by the provider) and an AI assistant on a second number. `support_phone` holds the main number only. The assistant has its own append-only settings: number, names, hours, notices in three languages, one public switch, history and restore. While the switch is off, `public.ai_support()` answers null, so the number is in no page, link or structured data.
+- The notice beside the number says, before the call, that an AI answers, that calls are recorded and that email is an alternative. No opening hours are assumed.
+- Mobile numbers (`01…`) are refused in every public phone field, in the site and in the database. 050x and 070 are dialled as in Korea; no page promises that they can be reached from abroad.
+- The privacy text for the move covers calls to the main number. The clause for the assistant is a separate draft (`lib/policies/ai-calls.ts`) with items marked as to be confirmed, which cannot be published. **The assistant stays off in production until that clause is settled and a real call was checked.**
+- Whether the main number may be used for the mail-order report is a different question from publishing it, and is open.
+- Numbers are never in this repository: they are typed in Studio.

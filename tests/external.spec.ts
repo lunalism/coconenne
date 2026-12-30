@@ -419,9 +419,11 @@ test('AI-WEB-01: the assistant is saved apart from the main number, shown in thr
   await control({ locales: { en: true, ja: true }, shop: { ai: [], sellerPending: ['support_phone', 'support_email'], seller: { business_name: '합성상점 코코', support_email: 'help@example.test' } } });
   const { context, page } = await operator(browser);
   await page.goto('/studio/settings/seller');
-  await page.getByRole('textbox', { name: '고객 문의 전화' }).fill('01000000001');
-  await page.getByRole('textbox', { name: '고객 문의 전화' }).blur();
-  await expect(page.getByText('휴대전화 번호는 공개할 수 없습니다').first()).toBeVisible();
+  // Typed again until the form answers: under load the first keys can come before the page is ready for them.
+  await expect(async () => {
+    const box = page.getByRole('textbox', { name: '고객 문의 전화' }); await box.fill(''); await box.fill('01000000001'); await box.blur();
+    await expect(page.getByText('휴대전화 번호는 공개할 수 없습니다').first()).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 15_000 });
   await page.getByRole('textbox', { name: '고객 문의 전화' }).fill(main);
   await page.getByRole('button', { name: '변경 내용 확인' }).click();
   await page.getByRole('button', { name: '공개 정보 저장' }).click();
