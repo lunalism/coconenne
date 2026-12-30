@@ -4,12 +4,11 @@ import { beforeMigration, publicRead } from '@/lib/cache/read';
 import { tags } from '@/lib/cache/tags';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { freeWorkbookUrlFrom } from '@/lib/delivery/free-workbook';
-import { cardOffer, offersFor, offerView, publicOffers, type Offer, type OfferView } from '@/lib/commerce/offers';
-import { listedOffers, publicListings, type Held, type Listings } from '@/lib/commerce/listings';
-import { controlledListings, controlledView } from '@/lib/commerce/controls';
+import { cardOffer, publicOffers, type Offer, type OfferView } from '@/lib/commerce/offers';
+import { outsideViews } from '@/lib/commerce/outside';
+import { publicListings, type Held, type Listings } from '@/lib/commerce/listings';
+import { controlledListings } from '@/lib/commerce/controls';
 import { saleControls } from '@/lib/commerce/controls-server';
-import { issues } from '@/lib/catalog';
-import { koreanJaEntries, koreanSeriesEntries } from '@/lib/i18n/catalog/korean-series';
 import { saleItems, type SaleItem, type SaleRow } from '@/lib/commerce/readiness';
 import { staticCatalogue } from '@/lib/commerce/static-catalogue';
 import { mark, str } from '@/lib/content/content';
@@ -88,22 +87,9 @@ export const checkoutAccounts = cache(async (): Promise<CheckoutAccount[] | null
 /** The free workbook of this site, unless the deployment or the operator (migration 31) switched it off. */
 export const freeWorkbookUrl = async () => (switchedOn('free_downloads') && (await saleControls()).free ? freeWorkbookUrlFrom(process.env) : null);
 
-const workbooks = [...issues.map((issue) => issue.slug), ...[...koreanSeriesEntries, ...koreanJaEntries].map((entry) => entry.slug!)];
-/**
- * An offer Studio saved for one product comes first. A product whose own offer is held back (hidden, not on sale or not
- * checked) stays without one. Everything else is sold as its product page record says; `pages` is null when nothing may be.
- */
 async function external(items: Map<string, SaleItem>, stored: ReadonlyMap<string, Offer[]>, pages: { listings: Listings; held: Held } | null): Promise<SaleState> {
   const locale = await currentLocale(), hidden = await hiddenProducts(), controls = await saleControls();
-  const offersOf = (slug: string) => {
-    const own = offersFor(stored.get(slug), locale);
-    if (own.length) return own;
-    return !pages || pages.held.has(`${slug}|${locale}`) || pages.held.has(`${slug}|all`) ? [] : listedOffers(pages.listings, slug, locale, items.get(slug));
-  };
-  const outside = new Map([...new Set([...items.keys(), ...workbooks])].filter((slug) => !hidden.has(slug)).map((slug) => {
-    const view = controlledView(offerView(offersOf(slug)), controls, locale);
-    return [slug, { view, text: cardOffer([view], locale) }] as const;
-  }));
+  const outside = new Map([...outsideViews({ items, stored, pages, hidden, controls, locale })].map(([slug, view]) => [slug, { view, text: cardOffer([view], locale) }] as const));
   return { known: true, prices: new Map(), outside, listings: pages ? controlledListings(pages.listings, controls, locale) : new Map(), items: new Map([...items].map(([slug, item]) => {
     const own = outside.get(slug)!;
     return [slug, { ...item, price: null, orderable: own.view.state === 'on_sale', outside: own }];

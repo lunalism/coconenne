@@ -1,0 +1,25 @@
+# AI 상담 정보 조회 (MCP)
+
+전화 AI 상담원이 통화 중에 공개된 상품·가격·판매 상태·구매 주소·정책·연락처를 물어보는 읽기 전용 서버. 결정: DEC-143, DEC-144.
+
+## 구성
+- 주소: `POST /api/mcp/coco` (Streamable HTTP, 세션 없음, JSON 응답). 코드: `app/api/mcp/coco/route.ts` → `lib/mcp/server.ts`.
+- 도구 7개: `lib/mcp/tools.ts`. 상품 계산: `lib/mcp/products.ts`가 홈페이지와 같은 함수 `lib/commerce/outside.ts`를 쓴다. 따로 적어 둔 가격표는 없다.
+- 말에서 상품 조건 읽기: `lib/mcp/query.ts` (모르는 말은 추측하지 않는다).
+- DB: 마이그레이션 33 `public.mcp_open()` 한 번으로 키 확인, 횟수 세기, 공개 정보 읽기를 함께 한다. 저장해 두는 사본이 없다.
+- Studio: 설정 → AI 고객상담 (`/studio/settings/assistant`).
+
+## 지키는 것
+- 가격이 없거나 판매처 비교에서 다르면 `price_unconfirmed`. 0이나 이전 가격으로 답하지 않는다.
+- 사이트에서 판매를 멈춘 상품은 주소를 주지 않는다. 판매처가 멈췄다고도 말하지 않는다 (`storeState: not_known_here`).
+- DB를 읽지 못하면 `temporarily_unavailable`과 안내 문장만 준다. 도구 목록은 그대로 나온다.
+- 정책은 지금 시행 중인 판만. 초안, 예약, 미래 시행일은 나오지 않는다.
+- 키는 SHA-256만 저장한다. 키 원문은 운영자 브라우저에서 만들어 한 번만 보인다. 기록하지 않는 것: 키, 발신 번호를 포함한 `X-KAT-*` 헤더, 질문, 답.
+- 1분 120번, 요청 16KB, 답 24KB, DB 대기 2.5초.
+- 켜고 끄기: 전체와 5개 항목. 저장한 것이 없으면 모두 꺼짐이고, 더 엄격한 설정이 이긴다.
+
+## 답의 상태
+`ok`, `needs_clarification`, `not_found`, `unavailable`, `price_unconfirmed`, `temporarily_unavailable`. 사본을 두지 않아 `stale`은 쓰지 않는다. HTTP: 401 키 없음·틀림, 403 브라우저 요청, 405 POST가 아님, 413 너무 큼, 429 한도 초과.
+
+## 시험
+`tests/mcp.test.ts`, `tests/mcp-scenarios.test.ts` (상담 상황 50개, 음성 시험이 아님), `tests/mcp-db.test.ts`, `tests/mcp.spec.ts`, 통합 시험 STUDIO-12.

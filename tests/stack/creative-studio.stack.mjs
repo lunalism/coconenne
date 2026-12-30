@@ -3,7 +3,11 @@
 // local stand-in and all data is synthetic. See README.md.
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
+import { createHash } from 'node:crypto';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { chromium } from '@playwright/test';
+import { builtInListing, storedShape } from '../../lib/commerce/listings.ts';
 import { totp } from '../support/totp.mjs';
 import { appUrl, gatewayUrl, startStack } from './stack.mjs';
 
@@ -387,6 +391,39 @@ test('STUDIO-10 as on the day of the move: twelve policies, the Japanese disclos
   }
   await visitor.context().close();
 }, { timeout: 120_000 });
+
+test('STUDIO-12 the telephone assistant reads prices, sale states and the policies in force through its own key; many calls at once stay counted and limited', async () => {
+  const { page, context } = operator.device, token = await tokenOf(context);
+  await page.goto('/studio/settings/assistant');
+  await page.waitForLoadState('networkidle');
+  await page.locator('[data-mcp-key-form] input').fill('통합 시험'); await page.locator('[data-mcp-key-form] button').click(); await page.locator('[data-mcp-new-key]').waitFor();
+  await page.getByRole('button', { name: '보기', exact: true }).click(); const key = (await page.locator('[data-mcp-key]').innerText()).trim();
+  await page.reload(); await page.waitForLoadState('networkidle');
+  for (const toggle of await page.locator('[data-mcp-form] [role=switch]').all()) await toggle.click();
+  await page.locator('[data-mcp-form] [name=confirmed]').check(); await page.locator('[data-mcp-form]').getByRole('button', { name: '조회 설정 저장' }).click(); await page.waitForURL(/saved=settings/);
+
+  const client = new Client({ name: 'stack', version: '1' }); await client.connect(new StreamableHTTPClientTransport(new URL(`${appUrl}/api/mcp/coco`), { requestInit: { headers: { Authorization: `Bearer ${key}` } } }));
+  const ask = async (name, args) => (await client.callTool({ name, arguments: args })).structuredContent, march = { siteLanguage: 'ko', productId: 'bimoji-ko', option: '03' };
+  assert.equal((await ask('get_product_price', march)).priceMinor, 399);
+  const values = builtInListing('bimoji-ko'), data = storedShape({ ...values, options: values.options.map((item) => item.key === '03' ? { ...item, priceMinor: 449 } : item) });
+  const revision = (await rows(`select revision from private.external_listings where id = 'bimoji-ko'`))[0]?.revision ?? 0;
+  assert.equal((await rest(token, 'rpc/studio_external_listing_save', { p_id: 'bimoji-ko', p_revision: revision, p_data: data })).status, 200);
+  await rows(`update private.external_listings set link_state = 'ok' where id = 'bimoji-ko'`);
+  assert.equal((await ask('get_product_price', march)).displayPrice, '$4.49');
+  for (const [language, list] of [['ko', ['terms', 'privacy', 'refund', 'license']], ['en', ['terms', 'privacy', 'refund', 'license']], ['ja', ['terms', 'privacy', 'refund', 'license', 'japan_disclosure']]]) for (const policy of list) {
+    const out = await ask('get_policy', { policy, language }); assert.equal(out.status, 'ok', `${language} ${policy}`); assert.equal(out.inForce, true); assert.ok(out.clauses.length > 3);
+  }
+  // Two keys at most, also when three are added in the same moment.
+  const added = await Promise.all(['a', 'b', 'c'].map((name) => rest(token, 'rpc/studio_mcp_key_add', { p_hash: name.repeat(64), p_label: name })));
+  assert.equal(added.filter(({ status }) => status === 200).length, 1); assert.equal(await count(`private.mcp_keys where revoked_at is null`), 2);
+  // 150 at the same moment: never more than 120 a minute, and every accepted one is counted.
+  const before = (await rows(`select coalesce(sum(n), 0)::int as n from private.mcp_days`))[0].n, hash = createHash('sha256').update(key).digest('hex');
+  const states = (await Promise.all(Array.from({ length: 150 }, () => fetch(`${gatewayUrl}/rest/v1/rpc/mcp_open`, { method: 'POST', headers: { apikey: stack.keys.anon, authorization: `Bearer ${stack.keys.anon}`, 'content-type': 'application/json' }, body: JSON.stringify({ p_key: hash, p_tool: 'connect' }) }).then((response) => response.json())))).map(({ state }) => state);
+  const accepted = states.filter((state) => state === 'ok').length; assert.ok(accepted <= 120 && states.every((state) => ['ok', 'limited'].includes(state)), JSON.stringify(states.slice(0, 5)));
+  assert.equal((await rows(`select sum(n)::int as n from private.mcp_days`))[0].n - before, accepted); assert.equal(await count('private.mcp_minutes') <= 60, true);
+  for (const body of [{ p_key: 'x', p_tool: 'connect' }, { p_key: 'f'.repeat(64), p_tool: 'connect' }]) assert.deepEqual(await (await fetch(`${gatewayUrl}/rest/v1/rpc/mcp_open`, { method: 'POST', headers: { apikey: stack.keys.anon, authorization: `Bearer ${stack.keys.anon}`, 'content-type': 'application/json' }, body: JSON.stringify(body) })).json(), { state: 'denied' });
+  await client.close();
+}, { timeout: 90_000 });
 
 test('STUDIO-05 what members had is closed for direct calls too, and signing out ends the operator’s access', async () => {
   const { context, page } = operator.device, token = await tokenOf(context);

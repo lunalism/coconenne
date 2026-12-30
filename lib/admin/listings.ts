@@ -65,6 +65,22 @@ export function pageVersions(html: string): { currency: string; base: number; ve
     return { currency: String(product.currency_code).toUpperCase(), base: product.price_cents, versions: new Map((product.options ?? []).map((option: { name: string; price_difference_cents: number | null }) => [option.name, product.price_cents + (option.price_difference_cents ?? 0)])) };
   } catch { return null; }
 }
+export type StorePrice = { listing: ListingId; option: string | null; site: number | null; store: number | null; result: 'same' | 'different' | 'missing' | 'unknown' };
+/** The price of every version here and on the store's public page, side by side. Opens the page once; nothing is changed or ordered. */
+export async function storePrices(listing: Listing, fetcher: typeof fetch = fetch): Promise<StorePrice[]> {
+  const own = listing.options.length ? listing.options.map((option) => ({ key: option.key as string | null, name: option.name, price: option.priceMinor })) : [{ key: null, name: '', price: listing.priceMinor }];
+  const all = (result: 'missing' | 'unknown'): StorePrice[] => own.map(({ key, price }) => ({ listing: listing.id, option: key, site: price, store: null, result }));
+  if (!checkOfferUrl('gumroad', listing.url).ok) return all('unknown');
+  let response: Response;
+  try { response = await fetcher(listing.url, { redirect: 'manual', signal: AbortSignal.timeout(8000), headers: { Accept: 'text/html' }, cache: 'no-store' }); } catch { return all('unknown'); }
+  if (response.status === 404 || response.status === 410) return all('missing');
+  const page = response.status === 200 ? pageVersions(await response.text().catch(() => '')) : null;
+  if (!page) return all('unknown');
+  return own.map(({ key, name, price }): StorePrice => {
+    const store = key === null ? page.base : page.versions.get(name) ?? null;
+    return { listing: listing.id, option: key, site: price, store, result: store === null ? 'missing' : price === null ? 'unknown' : store === price && page.currency === listing.currency ? 'same' : 'different' };
+  });
+}
 /** Opens the page once and compares every version's name and price with the record. Nothing is ordered. `unknown` decides nothing. */
 export async function inspectListing(values: ListingValues, fetcher: typeof fetch = fetch): Promise<Seen> {
   if (!checkOfferUrl('gumroad', values.url).ok) return { result: 'problem', note: 'moved' };

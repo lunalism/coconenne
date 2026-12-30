@@ -5,6 +5,7 @@
 // signed with a throwaway key served from a JWKS endpoint, so the app's real
 // signature verification path (getClaims) runs.
 import { freshContent, handleContentPublic, handleContentStorage, handleContentStudio } from './mock-content.mjs';
+import { handleMcpPublic, handleMcpStudio } from './mock-mcp.mjs';
 import { freshSales, handleSalesPublic, handleSalesSession } from './mock-sales.mjs';
 import { closureOf, freshCompliance, handleClosureService, handleCompliance } from './mock-compliance.mjs';
 import { seedRefundOrders } from './mock-refunds.mjs';
@@ -236,7 +237,7 @@ createServer(async (request, response) => {
     if (shop === 'reset') { state.shop = freshShop(); if (!compliance) state.compliance = freshCompliance(); }
     else if (shop && typeof shop === 'object') {
       if (shop.seed) seedShop(state.shop, { pdfSha, pdfBytes: pdf.length, accounts: shop.seed, product: shop.product !== false });
-      for (const key of ['sellerPending', 'ai', 'purchaseConsent', 'failCreate', 'loseCreate', 'loseSeries', 'loseStatus', 'sellerFail', 'noticeFail', 'faults', 'putDelayMs', 'losePut', 'losePutUnanswered', 'failPut', 'failVerify', 'refundMetricsPatch']) if (key in shop) state.shop[key] = shop[key];
+      for (const key of ['sellerPending', 'ai', 'mcp', 'purchaseConsent', 'failCreate', 'loseCreate', 'loseSeries', 'loseStatus', 'sellerFail', 'noticeFail', 'faults', 'putDelayMs', 'losePut', 'losePutUnanswered', 'failPut', 'failVerify', 'refundMetricsPatch']) if (key in shop) state.shop[key] = shop[key];
       // TEST ONLY: preset seller values (synthetic), as if saved in Studio.
       // TEST ONLY: simulate a draft changed elsewhere (its hash no longer matches what the page loaded).
       if (shop.noticeStale) { const d = state.shop.notices.find((x) => x.id === shop.noticeStale); if (d) d.body_sha256 = 'f'.repeat(64); }
@@ -463,6 +464,7 @@ createServer(async (request, response) => {
   // TEST ONLY: this mock is a database before migrations 22 and 23. The site must then use the texts in the code and offer
   // no card payment. Policies and payments with the real functions are in tests/stack/payments-policies.stack.mjs.
   if (state.content && handleContentPublic({ content: state.content, path, query: url.searchParams, body, send, response })) return;
+  if (path === '/rest/v1/rpc/mcp_open') return state.shop.mcp ? handleMcpPublic({ mcp: state.shop.mcp, origin: url.origin, body, send, response }) : send(response, 404, { code: 'PGRST202', message: 'Could not find the function (TEST ONLY)' });
   if (state.sales && handleSalesPublic({ sales: state.sales, shop: state.shop, path, send, response })) return;
   if (/^\/rest\/v1\/rpc\/(content_public|content_schedule|media_public|media_object|external_sale|external_listings|sale_controls|site_public)$/.test(path)) return send(response, 404, { code: 'PGRST202', message: 'Could not find the function (TEST ONLY)' });
   if (/^\/rest\/v1\/rpc\/(policy_page|policy_index|legal_status|card_option)$/.test(path)) return send(response, 404, { code: 'PGRST202', message: 'Could not find the function (TEST ONLY)' });
@@ -588,6 +590,8 @@ createServer(async (request, response) => {
     }
     if (state.content && handleContentStudio({ content: state.content, session, operator, path, body, send, response, audit })) return;
     if (state.sales && handleSalesSession({ sales: state.sales, shop: state.shop, session, operator, path, body, send, response, audit })) return;
+    const mcpName = /^\/rest\/v1\/rpc\/(studio_mcp\w*)$/.exec(path)?.[1];
+    if (mcpName) return state.shop.mcp ? handleMcpStudio({ mcp: state.shop.mcp, origin: url.origin, name: mcpName, body, operator, send, response, audit: (kind, detail) => audit(session.user.id, kind, detail) }) : send(response, 404, { code: 'PGRST202', message: 'Could not find the function (TEST ONLY)' });
     if (path === '/rest/v1/rpc/is_admin') return send(response, 200, operator);
     if (handleSession({ shop: state.shop, path, request, url, body, send, response, session, operator, downloadConsent: state.consent,
       legacyProducts: state.products, holidays: state.compliance.holidays, audit, record: (name, args) => state.rpc.push({ name, args }) })) return;

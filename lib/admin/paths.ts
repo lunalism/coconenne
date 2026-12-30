@@ -46,6 +46,7 @@ export const studioSecurityPath = `${studioSettingsPath}/security`;
 export const studioPaymentAccountsPath = `${studioSettingsPath}/payment-accounts`;
 export const studioCategoriesPath = `${studioSettingsPath}/categories`;
 export const studioSellerPath = `${studioSettingsPath}/seller`;
+export const studioAssistantPath = `${studioSettingsPath}/assistant`;
 export const studioNoticesPath = `${studioSettingsPath}/notices`;
 export const studioPoliciesPath = `${studioSettingsPath}/policies`;
 export const studioPolicyReleasePath = `${studioPoliciesPath}/release`;
@@ -64,6 +65,7 @@ export const studioSettingsPages = [
   { key: 'payments', name: '카드·간편결제' },
   { key: 'categories', name: '상품 분류' },
   { key: 'seller', name: '판매자·고객지원' },
+  { key: 'assistant', name: 'AI 고객상담' },
   { key: 'policies', name: '정책 및 약관' },
   { key: 'legal', name: '일본 법정표시' },
   { key: 'notices', name: '구매·다운로드 안내' },
