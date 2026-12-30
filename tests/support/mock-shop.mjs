@@ -4,6 +4,7 @@
 // the authority for the SQL itself. Every account, product and person here is synthetic.
 import { handleRefunds, requestRefund } from './mock-refunds.mjs';
 import { createHash, randomUUID } from 'node:crypto';
+import { aiSupportFrom } from '../../lib/commerce/ai-support.ts';
 import { cleanSellerText, sellerFieldError, sellerKeys } from '../../lib/commerce/seller.ts';
 import { cleanNoticeBody, cleanNoticeTitle, noticeDraftErrors } from '../../lib/commerce/notices.ts';
 
@@ -221,6 +222,12 @@ export function handlePublic(ctx) {
   // After migration 22 the same values come with the empty ones to announce. Only for a test that asks for it; otherwise this is a database before it.
   if (path === '/rest/v1/rpc/seller_public' && shop.sellerPending && !shop.sellerFail) { send(response, 200, { values: shop.seller.values, pending: shop.sellerPending }); return true; }
   if (path === '/rest/v1/rpc/seller_public') { send(response, 404, { code: 'PGRST202', message: 'Could not find the function (TEST ONLY)' }); return true; }
+  // The telephone assistant (migration 32), only for a test that asks for it: [] or rows, newest first.
+  if (path === '/rest/v1/rpc/ai_support') {
+    if (!shop.ai) { send(response, 404, { code: 'PGRST202', message: 'Could not find the function (TEST ONLY)' }); return true; }
+    const { visible, ...rest } = shop.ai[0]?.data ?? {};
+    send(response, 200, visible ? rest : null); return true;
+  }
   if (path === '/rest/v1/rpc/seller_info') {
     if (shop.sellerFail === 'public') { send(response, 404, { code: 'PGRST202', message: 'Could not find the function public.seller_info' }); return true; }
     send(response, 200, [{ ...shop.seller.values }]);
@@ -466,12 +473,23 @@ function route(ctx) {
     'studio_categories', 'studio_category_save', 'studio_category_set_status', 'studio_category_delete', 'studio_seller_settings', 'studio_seller_settings_save',
     'studio_consent_documents', 'studio_consent_draft_save', 'studio_consent_draft_delete', 'studio_consent_activate', 'studio_set_series', 'studio_series_prices',
     'studio_import_open', 'studio_import_note', 'studio_import_close', 'studio_import_state', 'studio_publish_products', 'studio_set_products_status',
-    'studio_set_product_language'];
+    'studio_set_product_language', ...(shop.ai ? ['studio_ai_support', 'studio_ai_support_save'] : [])];
   if (!studio.includes(name)) return false;
   if (!operator) return err(send, response, 'CN_ADMIN_REQUIRED'), true;
   const productBySlug = shop.shopProducts.find((p) => p.slug === a.p_slug);
   const account = shop.accounts.find((x) => x.id === a.p_id);
   switch (name) {
+    case 'studio_ai_support': return send(response, 200, shop.ai), true;
+    case 'studio_ai_support_save': {
+      const last = shop.ai[0], data = a.p_restore === null ? a.p_data : shop.ai.find((row) => row.id === a.p_restore)?.data;
+      if ((last?.id ?? 0) !== a.p_revision) return err(send, response, 'CN_AI_STALE'), true;
+      if (!aiSupportFrom(data)) return err(send, response, 'CN_AI_INVALID'), true;
+      if (data.phone && data.phone === shop.seller.values.support_phone) return err(send, response, 'CN_AI_SAME'), true;
+      if (data.visible && a.p_confirmed !== true) return err(send, response, 'CN_AI_CONFIRM'), true;
+      shop.ai = [{ id: (last?.id ?? 0) + 1, data, note: a.p_note, restored_from: a.p_restore, at: now() }, ...shop.ai];
+      audit('ai_support_saved', { id: shop.ai[0].id });
+      return send(response, 200, shop.ai[0].id), true;
+    }
     // Seller details: mirrors public.studio_seller_settings / _save (canonical values only, stale revision refused,
     // audit with field names only). The PGlite tests own the SQL.
     case 'studio_seller_settings':

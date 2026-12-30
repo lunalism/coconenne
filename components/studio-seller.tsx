@@ -168,7 +168,9 @@ export function SellerSettingsView({ result, action, pending: announced, savePen
       <PendingButton size="sm" variant="default" disabled={!savePending} pendingLabel="저장 중…">표시 방법 저장</PendingButton></form>}
     {result.history && result.history.length > 0 && <details data-seller-history><summary>변경 이력 {result.history.length}건</summary>
       <div className={s.diffList}>{result.history.map((row) => <section key={row.revision} className={s.card}><h3>{exactKst(row.saved_at)}</h3>
-        <SellerDiff changed={row.changed} before={row.before} after={row.after} /></section>)}</div></details>}
+        <SellerDiff changed={row.changed} before={row.before} after={row.after} />
+        <Button type="button" size="compact-sm" variant="default" disabled={disabled} onClick={() => { setReviewing(false); setDraft((current) => ({ ...current, ...Object.fromEntries(row.changed.map((key) => [key, row.before[key] ?? ''])) })); }}>바꾸기 전 값을 입력칸에 넣기</Button></section>)}
+      <p className={s.meta}>넣은 값은 위 입력칸에만 들어갑니다. ‘변경 내용 확인’을 거쳐 저장해야 공개됩니다.</p></div></details>}
     <p className={s.footnote}>
         {revision === 0 ? '아직 저장한 적이 없습니다 · ' : savedAt ? `마지막 저장 ${exactKst(savedAt)} · ` : '저장됨 (시각은 새로 고침하면 표시됩니다) · '}
       저장 기록은 감사 기록에 남지만, 감사 기록에는 바뀐 항목 이름만 저장하고 입력한 값은 저장하지 않습니다.

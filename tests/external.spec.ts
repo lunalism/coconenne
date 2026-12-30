@@ -413,3 +413,56 @@ test('EXT-WEB-EDITIONS: the inside pages follow the chosen edition in every lang
   for (const width of widths) { await page.setViewportSize({ width, height: 900 }); expect(await overflow(page), `${width}`).toBeLessThanOrEqual(0); }
   await control({ locales: 'reset' }); await control({ locales: { en: true } });
 });
+
+test('AI-WEB-01: the assistant is saved apart from the main number, shown in three languages with its notices, and leaves no trace when switched off', async ({ browser, page: visitor, request }) => {
+  const main = '0508-0000-0001', ai = '070-0000-0002', read = async (path: string) => (await request.get(app + path)).text();
+  await control({ locales: { en: true, ja: true }, shop: { ai: [], sellerPending: ['support_phone', 'support_email'], seller: { business_name: '합성상점 코코', support_email: 'help@example.test' } } });
+  const { context, page } = await operator(browser);
+  await page.goto('/studio/settings/seller');
+  await page.getByRole('textbox', { name: '고객 문의 전화' }).fill('01000000001');
+  await page.getByRole('textbox', { name: '고객 문의 전화' }).blur();
+  await expect(page.getByText('휴대전화 번호는 공개할 수 없습니다').first()).toBeVisible();
+  await page.getByRole('textbox', { name: '고객 문의 전화' }).fill(main);
+  await page.getByRole('button', { name: '변경 내용 확인' }).click();
+  await page.getByRole('button', { name: '공개 정보 저장' }).click();
+  await expect(page.getByRole('status').filter({ hasText: '공개 정보를 저장했습니다' })).toBeVisible();
+  const form = page.locator('[data-ai-form]'), box = page.locator('[data-ai-support]');
+  const save = async (on: boolean) => { if (on) await form.getByLabel(/직접 전화해/).check(); await form.getByLabel('바뀔 내용을 확인했습니다').check(); await form.getByRole('button', { name: 'AI 상담 저장' }).click(); await expect(box.getByRole('status').filter({ hasText: '저장했습니다' })).toBeVisible(); };
+  await form.getByLabel('AI 상담 전화번호').fill(main);
+  await form.getByLabel('바뀔 내용을 확인했습니다').check();
+  await form.getByRole('button', { name: 'AI 상담 저장' }).click();
+  await expect(form.getByRole('alert')).toContainText('대표전화와 같습니다');
+  await page.reload();
+  await form.getByLabel('AI 상담 전화번호').fill(ai);
+  await save(false);
+  await expect(box).toHaveAttribute('data-ai-support', 'off');
+  for (const path of ['/', '/en', '/ja', '/about', '/en/about', '/ja/about']) {
+    const html = await read(path);
+    expect(html, path).toContain('href="tel:050800000001"'); expect(html, path).not.toMatch(/대표전화 \(준비중|General inquiries \(Coming|代表電話 （準備中|070-?0000|data-ai-/);
+  }
+  await page.reload();
+  await form.getByRole('switch').click();
+  await save(true);
+  await page.reload();
+  await expect(form.getByLabel('AI 상담 전화번호')).toHaveValue(ai);
+  for (const [path, label, words] of [['/', 'AI 상담 코코', /통화 내용은 녹음됩니다/], ['/en', 'AI Assistant · COCO', /Calls are recorded/], ['/ja', 'AI電話サポート・ココ', /通話は録音されます/]] as const) {
+    await visitor.goto(app + path);
+    const contact = visitor.locator('footer [data-ai-contact]');
+    await expect(contact, path).toContainText(`${label} ${ai}`); await expect(contact.locator('[data-ai-notice]')).toHaveText(words);
+    await expect(contact.locator('a')).toHaveAttribute('href', 'tel:07000000002');
+    await expect(visitor.locator('footer a[href="tel:050800000001"]')).toHaveText(main);
+    await expect(visitor.locator('footer a[href="mailto:help@example.test"]')).toBeVisible();
+    expect((await visitor.locator('script[type="application/ld+json"]').allTextContents()).join(), path).not.toMatch(/0000000|070-|0508/);
+    await visitor.goto(`${app}${path === '/' ? '' : path}/about`);
+    await expect(visitor.locator('main [data-ai-contact]')).toContainText(ai); await expect(visitor.locator('main [data-ai-notice]')).toHaveText(words);
+    for (const width of widths) { await visitor.setViewportSize({ width, height: 900 }); expect(await overflow(visitor), `${path} ${width}`).toBe(0);
+      expect(await visitor.locator('a[href^="tel:"]').evaluateAll((links) => links.every((link) => link.getClientRects().length === 1)), `${path} ${width}: a number stays on one line`).toBe(true); }
+  }
+  for (const width of widths) { await page.setViewportSize({ width, height: 900 }); expect(await overflow(page), `studio ${width}`).toBe(0); }
+  await box.locator('[data-ai-history] summary').click();
+  await box.locator('[data-ai-row="1"]').getByRole('checkbox').check();
+  await box.locator('[data-ai-row="1"]').getByRole('button', { name: '되돌리기' }).click();
+  await expect(box).toHaveAttribute('data-ai-support', 'off');
+  for (const path of ['/', '/en', '/ja', '/about', '/terms', '/en/privacy']) expect(await read(path), path).not.toMatch(/070-?0000|data-ai-contact/);
+  await context.close();
+});

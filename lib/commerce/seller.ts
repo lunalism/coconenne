@@ -40,7 +40,7 @@ export const sellerFields: Record<SellerKey, Field> = {
   address: { label: '사업장 주소', publicLabel: '주소', max: 200, required: true, hint: '사업자등록증의 사업장 소재지' },
   mail_order_number: { label: '통신판매업 신고번호', publicLabel: '통신판매업 신고번호', max: 60, required: true, hint: '신고증에 적힌 그대로' },
   registration_authority: { label: '신고 기관', publicLabel: '신고 기관', max: 60, required: true, hint: '통신판매업 신고를 받은 기관' },
-  support_phone: { label: '고객 문의 전화', publicLabel: '전화', max: 14, required: true, hint: '국내 번호', example: '02-000-0000' },
+  support_phone: { label: '고객 문의 전화', publicLabel: '대표전화', max: 14, required: true, hint: '대표전화로 공개합니다. AI 상담 번호는 아래에서 따로 관리합니다', example: '02-000-0000' },
   support_email: { label: '고객 문의 이메일', publicLabel: '이메일', max: 254, required: true, hint: '고객이 문의할 주소' },
   support_hours: { label: '문의 응대 시간 (선택)', publicLabel: '문의 시간', max: 200, required: false, hint: '적지 않으면 표시하지 않습니다' },
   confirmation_timing: { label: '입금 확인 시점 안내 (선택)', publicLabel: '입금 확인', max: 200, required: false, hint: '보장 시간이 아니라 안내 문구. 적지 않으면 표시하지 않습니다' },
@@ -67,7 +67,9 @@ const BUSINESS = /^[0-9]{3}-[0-9]{2}-[0-9]{5}$/;
 const PHONE = /^(0[0-9]{1,3}-[0-9]{3,4}-[0-9]{4}|1[0-9]{3}-[0-9]{4})$/;
 /** An example number (every digit after the first group is 0) is never a real contact: refused here and in SQL. */
 const EXAMPLE_PHONE = /^[01][0-9]*(-0+)+$/;
-const validPhone = (value: string) => PHONE.test(value) && !EXAMPLE_PHONE.test(value);
+/** A mobile number is somebody's own: never public here (also refused in SQL, migration 32). */
+const MOBILE = /^01/;
+const validPhone = (value: string) => PHONE.test(value) && !EXAMPLE_PHONE.test(value) && !MOBILE.test(value);
 const EMAIL = /^[A-Za-z0-9._%+-]{1,64}@([A-Za-z0-9-]{1,63}\.)+[A-Za-z]{2,63}$/;
 const MAIL_ORDER = /^[0-9A-Za-z가-힣() .-]+$/u;
 
@@ -115,6 +117,7 @@ export function sellerFieldError(key: SellerKey, value: string | null): string |
   if (chars(value) > field.max) return `${field.max}자 이내로 입력해 주세요.`;
   if (key === 'business_number' && !BUSINESS.test(value)) return '숫자 10자리로 입력해 주세요 (예: 000-00-00000).';
   if (phoneKeys.includes(key) && !PHONE.test(value)) return '국내 전화번호 형식으로 입력해 주세요 (예: 02-000-0000, 070-0000-0000, 1500-0000).';
+  if (phoneKeys.includes(key) && MOBILE.test(value) && !EXAMPLE_PHONE.test(value)) return '휴대전화 번호는 공개할 수 없습니다. 사업용 번호를 입력해 주세요.';
   if (phoneKeys.includes(key) && !validPhone(value)) return '예시 번호는 저장할 수 없습니다. 실제로 받는 번호를 입력해 주세요.';
   if (key.endsWith('_ja') && /[ㄱ-ㅎㅏ-ㅣ가-힣]/u.test(value)) return '일본어 칸에는 한글을 넣을 수 없습니다.';
   if (key.endsWith('_en') && /[ㄱ-ㅎㅏ-ㅣ가-힣]/u.test(value)) return '영문 칸에는 한글을 넣을 수 없습니다.';
@@ -169,8 +172,11 @@ export const mailtoHref = (email: string | null): string | null => (email && EMA
 /** tel: digits only, for a valid Korean number. */
 export const telHref = (phone: string | null): string | null => (phone && validPhone(phone) ? `tel:${phone.replace(/-/g, '')}` : null);
 
-/** For readers abroad: 02-000-0003 → +82 2-123-4567. Business numbers (15xx…) have no international form and stay as they are. */
-export const internationalPhone = (phone: string): string => (phone.startsWith('0') ? `+82 ${phone.slice(1)}` : phone);
+/**
+ * For readers abroad: 02-000-0003 → +82 2-123-4567. Business numbers (15xx…) have no international form. 050x and 070 stay as they are
+ * dialled in Korea: whether they can be reached from abroad is not confirmed, and +82 would say that they can.
+ */
+export const internationalPhone = (phone: string): string => (/^0(?!50|70)/.test(phone) ? `+82 ${phone.slice(1)}` : phone);
 
 /** The values a page in one language shows: English pages use the English fields that are saved; Japanese pages the Japanese ones, then the English ones. Phone numbers are international. */
 export function sellerFor(locale: string, values: SellerValues): SellerValues {

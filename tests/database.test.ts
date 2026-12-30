@@ -1579,7 +1579,7 @@ test('SELLER-01: seller details are private settings; the public read has displa
     ['business_number', '0000000001'], ['business_number', '000-00-0000'], ['business_number', '000-00-0000a'],
     ['support_phone', '0200000000'], ['support_phone', '02-000-000'], ['support_phone', '+82-2-000-0001'], ['support_phone', 'tel:02-000-0001'],
     // A number made only of zeros is the form's example, never a real number.
-    ['support_phone', '02-000-0000'], ['support_phone', '010-0000-0000'], ['privacy_phone', '1500-0000'], ['business_name_en', '한글 상호'], ['privacy_email', 'help@'],
+    ['support_phone', '02-000-0000'], ['support_phone', '010-0000-0000'], ['support_phone', '010-0000-0001'], ['privacy_phone', '1500-0000'], ['business_name_en', '한글 상호'], ['privacy_email', 'help@'],
     ['support_email', 'help@'], ['support_email', 'a b@example.test'], ['support_email', 'help@example.test?cc=x@example.test'],
     ['support_email', 'javascript:alert(1)'], ['support_email', `${'a'.repeat(65)}@example.test`],
     ['business_name', ' 앞 공백'], ['business_name', '두  칸'], ['business_name', '줄\n바꿈'], ['business_name', 'a‮b'], ['business_name', 'a​b'],
@@ -1601,7 +1601,7 @@ test('SELLER-01: seller details are private settings; the public read has displa
 
   // Korean formats accepted: 02 / mobile / area / 15xx numbers, mail-order numbers with Hangul, longer domains.
   let revision = 4;
-  for (const [key, value] of [['support_phone', '010-0000-0001'], ['support_phone', '031-000-0001'], ['support_phone', '1500-0001'], ['support_phone', '070-0000-0001'], ['support_phone', '0505-000-0001'],
+  for (const [key, value] of [['support_phone', '0508-0000-0001'], ['support_phone', '031-000-0001'], ['support_phone', '1500-0001'], ['support_phone', '070-0000-0001'], ['support_phone', '0505-000-0001'],
     ['mail_order_number', '2026-합성테스트-0001'], ['support_email', 'help+orders@mail.example.co.kr']] as const) {
     const result = await save(staff, { ...current, [key]: value }, revision);
     revision = result.revision;

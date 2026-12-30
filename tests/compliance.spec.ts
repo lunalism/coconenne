@@ -172,7 +172,7 @@ test('CLOSE-WEB-04: off by default; refused by the server on a deployment withou
   await studio.context.close();
 });
 
-test('SELLER-WEB-01: the phone number is missing until it is saved, then appears everywhere; English shows the international form', async ({ browser, request }) => {
+test('SELLER-WEB-01: the phone number is missing until it is saved, then appears everywhere; in every language as it is dialled in Korea', async ({ browser, request }) => {
   await control({ shop: { seed: 'two', seller: { business_name: '합성상점 코코', support_email: 'help@example.test', privacy_officer: '합성 담당자' } } });
   const { context, page } = await operator(browser);
   const footer = async (path: string) => (await request.get(path)).text();
@@ -185,7 +185,7 @@ test('SELLER-WEB-01: the phone number is missing until it is saved, then appears
   await page.getByLabel('고객 문의 전화').fill('07000000001');
   await page.getByLabel('영문 상호 (선택)').fill('Synthetic Shop');
   await page.getByRole('button', { name: '영어 화면' }).click();
-  await expect(page.locator('[data-footer-preview="en"]')).toContainText('+82 70-0000-0001');
+  await expect(page.locator('[data-footer-preview="en"]')).toContainText('070-0000-0001');
   await page.getByRole('button', { name: '변경 내용 확인' }).click();
   await expect(page.locator('[data-seller-review]')).toContainText('비어 있음');
   await expect(page.locator('[data-seller-review]')).toContainText('070-0000-0001');
@@ -204,7 +204,7 @@ test('SELLER-WEB-01: the phone number is missing until it is saved, then appears
   for (const path of ['/', '/terms', '/privacy', '/refund', '/books']) expect(await footer(en + path), path).toContain('070-0000-0001');
   for (const path of ['/en', '/en/terms', '/en/refund']) {
     const html = await footer(en + path);
-    expect(html, path).toContain('+82 70-0000-0001');
+    expect(html, path).toContain('070-0000-0001');
     expect(html, path).toContain('Synthetic Shop');
     expect(html, path).toContain('href="tel:07000000001"');
   }
@@ -236,7 +236,7 @@ test('SELLER-WEB-02: the operator is told that the mail-order number is missing;
   await expect(page.getByRole('status').filter({ hasText: '공개 정보를 저장했습니다' })).toBeVisible();
   await page.reload();
   await expect(page.locator('[data-mail-order-missing]')).toHaveCount(0);
-  for (const [path, phone] of [['/', '전화 (준비중)'], ['/en', 'Phone (Coming soon)'], ['/ja', '電話 （準備中）']]) {
+  for (const [path, phone] of [['/', '대표전화 (준비중)'], ['/en', 'General inquiries (Coming soon)'], ['/ja', '代表電話 （準備中）']]) {
     const html = await read(path);
     expect(html, path).toContain('2000-합성구-0001');
     expect(html, path).toContain('https://www.ftc.go.kr/bizCommPop.do?wrkr_no=0000000000');

@@ -633,3 +633,5 @@
 .projectFacts dt { font-size: 14px; color: var(--muted); }
 .projectFacts dd { margin: 4px 0 0; overflow-wrap: break-word; }
 .projectLinks { display: flex; flex-wrap: wrap; gap: 10px 28px; margin: 0; padding: 0; list-style: none; }
+.reach p { margin: 6px 0 0; max-width: 40em; color: var(--muted); font-size: 0.875rem; }
+.reach a[href^="tel:"] { white-space: nowrap; }

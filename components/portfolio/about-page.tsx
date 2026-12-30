@@ -2,6 +2,8 @@ import Link from 'next/link';
 import { Img } from '@/components/portfolio/img';
 import { ProcessGallery } from './process-gallery';
 import { Phrases } from '@/components/portfolio/phrases';
+import { aiSupport } from '@/lib/commerce/ai-support-server';
+import { telHref } from '@/lib/commerce/seller';
 import { sellerInfo } from '@/lib/commerce/seller-server';
 import { localePath, type Locale } from '@/lib/i18n/config';
 import { about } from '@/lib/portfolio/about-copy';
@@ -14,7 +16,8 @@ import s from '@/app/portfolio.module.css';
  * scripts. Inquiries use the public support address saved in Studio; without it only the public profiles are offered.
  */
 export async function AboutPage({ locale }: { locale: Locale }) {
-  const t = about[locale], { places, photoAlt } = portfolio[locale], seller = await sellerInfo();
+  const t = about[locale], { places, photoAlt } = portfolio[locale], [seller, ai] = await Promise.all([sellerInfo(), aiSupport(locale)]);
+  const phone = seller.known ? seller.values.support_phone : null;
   const email = seller.known ? seller.values.support_email : null;
   const to = (href: string) => localePath(locale, href);
   const more = { ko: '보러 가기', en: 'Take a look', ja: '見に行く' }[locale];
@@ -59,6 +62,8 @@ export async function AboutPage({ locale }: { locale: Locale }) {
       <div className={s.meHead}><h2 id="contact">{t.contact.title}</h2><p>{t.contact.text}</p></div>
       <ul className={s.reach}>
         {email && t.contact.mail.map(([name, subject]) => <li key={name}><span>{name}</span><a className={s.link} href={`mailto:${email}?subject=${encodeURIComponent(subject)}`}>{email}</a></li>)}
+        {phone && <li data-main-phone><span>{{ ko: '대표전화', en: 'General inquiries', ja: '代表電話' }[locale]}</span><a className={s.link} href={telHref(phone)!}>{phone}</a></li>}
+        {ai && <li data-ai-contact><span>{ai.label}</span><div><a className={s.link} href={telHref(ai.phone)!}>{ai.phone}</a><p data-ai-notice>{ai.hours && <>{ai.hours}<br /></>}{ai.notice}</p></div></li>}
         <li><span>{t.contact.elsewhere}</span><a className={s.link} href={github} target="_blank" rel="noopener">GitHub</a></li>
       </ul>
     </section>

@@ -192,6 +192,7 @@ body:has([data-portfolio]) .footer { margin-top: 0; }
 .footer .sellerFooter p, .footer p.sellerFooter { font-size: 0.78rem; }
 .sellerFooter p { display: flex; flex-wrap: wrap; gap: 0 14px; }
 .sellerFooter a { color: inherit; }
+.sellerFooter a[href^="tel:"] { white-space: nowrap; }
 .missingValue { color: #8f2a1b; font-size: 0.8125rem; }
 @media (max-width: 780px) {
   .hero { grid-template-columns: 1fr; }

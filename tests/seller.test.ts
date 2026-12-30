@@ -46,7 +46,7 @@ test('SELLER-UNIT-02: validation matches the SQL rules (lengths, Korean formats,
   // Lengths count characters, not UTF-16 units or bytes.
   assert.equal(sellerFieldError('business_name', '가'.repeat(100)), null);
   assert.equal(sellerFieldError('business_name', '𠀀'.repeat(100)), null);
-  for (const value of ['010-0000-0001', '031-000-0001', '1500-0001', '02-0000-0001', '070-0000-0001', '0505-000-0001']) assert.equal(sellerFieldError('support_phone', value), null, value);
+  for (const value of ['0508-0000-0001', '031-000-0001', '1500-0001', '02-0000-0001', '070-0000-0001', '0505-000-0001']) assert.equal(sellerFieldError('support_phone', value), null, value);
   assert.equal(sellerFieldError('support_email', 'help+orders@mail.example.co.kr'), null);
   assert.equal(sellerFieldError('mail_order_number', '2026-합성테스트-0001'), null);
 });
@@ -104,7 +104,7 @@ test('SELLER-UNIT-05: the settings page is in the settings menu and survives the
 test('SELLER-UNIT-06: English pages use saved English values and international numbers; the history keeps known fields only', () => {
   const both = { ...SELLER, business_name_en: 'Synthetic Shop' };
   assert.deepEqual([sellerFor('en', both).business_name, sellerFor('en', both).representative, sellerFor('ko', both).business_name], ['Synthetic Shop', '합성 대표자', '합성상점 코코']);
-  assert.deepEqual(['02-000-0001', '010-0000-0001', '1500-0001'].map(internationalPhone), ['+82 2-000-0001', '+82 10-0000-0001', '1500-0001']);
+  assert.deepEqual(['02-000-0001', '031-000-0001', '1500-0001', '070-0000-0001'].map(internationalPhone), ['+82 2-000-0001', '+82 31-000-0001', '1500-0001', '070-0000-0001']);
   assert.deepEqual(sellerHistory([{ revision: 2, saved_at: 'x', changed: ['address', 'other'], before: {}, after: {} }]), [{ revision: 2, saved_at: 'x', changed: ['address'], before: {}, after: {} }]);
   assert.deepEqual(sellerHistory(null), []);
 });
