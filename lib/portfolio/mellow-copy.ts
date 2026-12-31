@@ -12,7 +12,7 @@ export const mellowEarlier = { support: 'https://lunalism.github.io/Mellow/suppo
 
 export const mellow = {
   ko: {
-    meta: [ 'Mellow — 몇 초씩 담아 만드는 iPhone 브이로그 앱', '1초에서 5초짜리 장면을 이어 붙이고 자막과 음악을 더해 세로 브이로그를 만드는 무료 iPhone 앱입니다. 계정과 광고가 없고, 앱이 영상을 서버로 보내지 않습니다.' ],
+    meta: [ 'Mellow — 1초 영상을 이어 만드는 iPhone 브이로그 앱', '1초에서 5초짜리 짧은 영상을 이어 붙이고 자막과 음악을 더해 세로 브이로그를 만드는 무료 iPhone 어플입니다. 계정과 광고가 없고, 앱이 영상을 서버로 보내지 않습니다.' ],
     label: 'iPhone 앱 · 무료',
     line: '짧은 순간, 오래 남는 추억.',
     text: '몇 초씩 담은 일상의 장면을 이어 나만의 작은 브이로그를 만들어 보세요.',
@@ -318,7 +318,7 @@ export const mellow = {
     credit: 'Apple, the Apple logo and iPhone are trademarks of Apple Inc., registered in the U.S. and other countries and regions. App Store is a service mark of Apple Inc.'
   },
   ja: {
-    meta: [ 'Mellow — 数秒ずつ撮ってつくるiPhoneのVlogアプリ', '1秒から5秒の場面をつなぎ、字幕と音楽を添えて縦型Vlogをつくる無料のiPhoneアプリです。アカウントも広告もなく、アプリが動画をサーバーに送ることもありません。' ],
+    meta: [ 'Mellow — 数秒ずつ撮ってつくるiPhoneのVlogアプリ', '1秒から5秒の短い動画をつなぎ、字幕と音楽を添えて縦型Vlogをつくる無料のiPhoneアプリです。アカウントも広告もなく、アプリが動画をサーバーに送ることもありません。' ],
     label: 'iPhoneアプリ · 無料',
     line: '小さな瞬間を、\u200bずっと残る思い出に。',
     text: '数秒ずつ撮った日々の場面をつなげて、自分だけの短いVlogをつくれます。',

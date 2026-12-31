@@ -16,6 +16,7 @@ export const studioSections = [
   { key: 'refunds', name: '환불' },
   { key: 'sales', name: '매출' },
   { key: 'products', name: '상품' },
+  { key: 'goods', name: '상품 등록' },
   { key: 'texts', name: '상품 문구' },
   { key: 'media', name: '미디어' },
   { key: 'links', name: '판매 링크' },
@@ -33,6 +34,9 @@ export const studioProjectPath = (key: string) => `${studioPath('projects')}/${k
 /** One app, and one version of one of its documents (Studio → 앱). */
 export const studioAppPath = (app: string, document?: string) => `${studioPath('apps')}/${app}${document ? `/${document}` : ''}`;
 export const studioTextPath = (kind: 'series' | 'edition' | 'colour' | 'product', key: string) => `${studioPath('texts')}/${kind}/${key}`;
+/** Goods registered in Studio alone (migration 37). */
+export const studioGoodsPath = (kind: 'category' | 'collection' | 'item' | 'pdf', key: string) => `${studioPath('goods')}/${kind}/${key}`;
+export const studioImportPath = `${studioPath('goods')}/import`;
 export const studioPreviewPath = `${studioBase}/preview`;
 
 /** One order in Studio (Telegram notification button, order list links). The id must be a UUID. */
@@ -57,6 +61,7 @@ export const studioLegalPath = `${studioSettingsPath}/legal`;
 export const studioPolicyPath = (id: string) => `${studioPoliciesPath}/${id}`;
 export const studioPaymentsSettingsPath = `${studioSettingsPath}/payments`;
 export const studioLanguagesPath = `${studioSettingsPath}/languages`;
+export const studioSearchPath = `${studioSettingsPath}/search`;
 export const studioHolidaysPath = `${studioSettingsPath}/holidays`;
 export const studioPrivacyPath = `${studioSettingsPath}/privacy`;
 export const studioSitePath = `${studioSettingsPath}/site`;
@@ -73,17 +78,18 @@ export const studioSettingsPages = [
   { key: 'legal', name: '일본 법정표시' },
   { key: 'notices', name: '구매·다운로드 안내' },
   { key: 'languages', name: '언어 관리' },
+  { key: 'search', name: '검색·AI 노출' },
   { key: 'holidays', name: '영업일' },
   { key: 'privacy', name: '개인정보·탈퇴' },
   { key: 'readiness', name: '판매 준비' },
 ] as const;
 /** What each way of selling has no use for in the menu. */
 const unusedSettings: Record<SalesMode, readonly string[]> = { commerce: [], external: ['payment-accounts', 'payments', 'notices'] };
-const unusedSections: Record<SalesMode, readonly string[]> = { commerce: ['links'], external: ['payments', 'sales'] };
+const unusedSections: Record<SalesMode, readonly string[]> = { commerce: ['links', 'goods'], external: ['payments', 'sales'] };
 /** Sections about orders made on this site. With outside sales they form their own group, shown while such orders exist. */
 const earlierSections: readonly string[] = ['orders', 'refunds', 'downloads'];
 /** Texts and pictures of the site; the local review copy (/demo/studio) has none. */
-const contentSections: readonly string[] = ['home', 'projects', 'apps', 'texts', 'media'];
+const contentSections: readonly string[] = ['home', 'projects', 'apps', 'goods', 'texts', 'media'];
 /** Settings that only orders made on this site need. */
 const shopSettings: readonly string[] = ['payment-accounts', 'payments', 'notices', 'holidays', 'privacy'];
 /** Studio pages of the preserved own shop: 404 while the switch shop_studio is off (requireAdmin, after it knows the operator). */
@@ -120,7 +126,7 @@ export function safeStudioPath(value: unknown): string {
   const text = /^\/studio\/(?:projects|texts\/(?:series|edition|colour|product))\/([^/]+)$/.exec(value);
   if (text && contentKey.test(text[1])) return value;
   if (/^\/studio\/apps\/[a-z][a-z0-9-]{0,39}(?:\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})?$/.test(value)) return value;
-  if (value === studioPreviewPath) return value;
+  if (value === studioPreviewPath || value === studioImportPath || /^\/studio\/goods\/(?:category|collection|item|pdf)\/[a-z0-9][a-z0-9-]{0,79}$/.test(value)) return value;
   if (value === `${studioPath('products')}/new` || value === `${studioPath('products')}/bulk` || value === `${studioPath('products')}/series`) return value;
   // One product's edit route (a slug, never one of the fixed pages above), so a reload or a new login reopens its drawer.
   if (/^\/studio\/products\/[a-z0-9-]{1,63}$/.test(value) && !['new', 'bulk', 'series'].includes(value.slice('/studio/products/'.length))) return value;

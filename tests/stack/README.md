@@ -27,6 +27,12 @@ Takes about 30 seconds after the build. Use a clean checkout: the scripts refuse
 Every run makes a new data directory (`cn-stack-…`) and a socket folder (`/tmp/cnstk-…`), stops its own processes at the
 end and deletes nothing. The path is printed; remove it by hand when the logs are no longer needed.
 
+## Goods registered in Studio
+
+- `goods.stack.mjs`: scenarios A–H with synthetic PDFs. `COCONENNE_SHOTS=<folder>` also takes the pictures of the owner's manual.
+- `originals.stack.mjs`: the same with real PDFs, read only. Skipped unless `COCONENNE_ORIGINALS` (folder) and `COCONENNE_ORIGINALS_LIST` (JSON) are set; `COCONENNE_ORIGINALS_ONLY=ko|en|ja` picks one series.
+- Give every run its own copy of the build: pages stored by one run would be seen by the next.
+
 ## What is real and what is not
 
 - **Real:** Auth with its own 78 migrations, its Google provider, users, identities, sessions, refresh tokens, TOTP and
@@ -55,3 +61,5 @@ accepts nothing but `http://127.0.0.1`.
 
 The site as it runs by default (`COCONENNE_SALES_MODE=external`): only the operator signs in, Auth is restarted with
 sign-ups off (`GOTRUE_DISABLE_SIGNUP`, the dashboard's "Allow new users to sign up"), and a refused account leaves no row.
+
+`STACK_APP_ENV` (JSON) adds the marks of a host to the app, so that a suite runs as on Vercel or Netlify; see docs/HOSTING.md.

@@ -1,3 +1,5 @@
+import { workbookSlugs } from '@/lib/commerce/outside';
+import { saleState } from '@/lib/commerce/sale';
 import { notFound, redirect } from 'next/navigation';
 import { confirmPayment, setProductPrice, setProductStatus, verifyAsset } from '@/app/[locale]/studio/actions';
 import { updateProduct } from '@/app/[locale]/studio/products/actions';
@@ -142,9 +144,10 @@ export default async function Studio({ params, searchParams }: { params: Promise
 }
 
 async function ExternalHome({ supabase }: { supabase: Awaited<ReturnType<typeof requireAdmin>>['supabase'] }) {
-  const [offers, site, seller, stored] = await Promise.all([supabase.rpc('studio_external_offers'), siteFacts(), sellerInfo(), supabase.rpc('studio_policies')]);
+  const [offers, site, seller, stored, sale] = await Promise.all([supabase.rpc('studio_external_offers'), siteFacts(), sellerInfo(), supabase.rpc('studio_policies'), saleState()]);
+  const open = [...sale.outside].filter(([, { view }]) => view.state === 'on_sale').map(([slug]) => slug), books = open.filter((slug) => workbookSlugs.includes(slug)).length;
   const policies = stored.error ? policyFacts() : storedPolicyFacts(stored.data as PolicyRow[], studioBase);
-  return <StudioHome shop={switchedOn('shop_studio')} base={studioBase} site={site} offers={offers.error ? { ok: false, code: offers.error.code ?? 'unknown' } : { ok: true, data: offers.data as OffersData }}
+  return <StudioHome selling={sale.known ? { now: open.length, all: sale.outside.size, workbooks: books, diaries: open.length - books } : null} shop={switchedOn('shop_studio')} base={studioBase} site={site} offers={offers.error ? { ok: false, code: offers.error.code ?? 'unknown' } : { ok: true, data: offers.data as OffersData }}
     seller={seller.known ? missingSeller(seller.values).map((key) => sellerFields[key].label) : null} policies={policies.map(({ title, published }) => ({ title, published }))} />;
 }
 

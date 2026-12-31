@@ -36,6 +36,10 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   if (video) headers.set('Accept-Ranges', 'bytes');
   headers.set('Cache-Control', file.public ? 'public, max-age=300' : 'private, no-store');
   // Pieces of a video are not kept: the host would have to tell one range from another.
-  if (file.public && !video) { headers.set('Netlify-CDN-Cache-Control', 'public, s-maxage=2592000, durable'); headers.set('Netlify-Cache-Tag', mediaTag); }
+  // Each host reads its own two headers and drops them; updateTag (lib/cache/refresh.ts) expires what carries the tag on both.
+  if (file.public && !video) {
+    headers.set('Netlify-CDN-Cache-Control', 'public, s-maxage=2592000, durable'); headers.set('Netlify-Cache-Tag', mediaTag);
+    headers.set('Vercel-CDN-Cache-Control', 'public, s-maxage=2592000'); headers.set('Vercel-Cache-Tag', mediaTag);
+  }
   return new Response(source.body, { status: source.status === 206 ? 206 : 200, headers });
 }

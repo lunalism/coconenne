@@ -1,5 +1,50 @@
 # Documentation validation
 2026-12-06. Initial package only.
+## 2026-12-31 · Migrations 36 to 38 in production (P4.13)
+
+Run by the owner with a one-project token; 18:38 KST. Before: nothing differed from backup `20261231-165324`, no temporary login. Applied in one transaction, exit 0. After, over a new connection: 64 tables and 401 rights and RLS entries unchanged; 8 of 8 state checks true (search shut, no new product, empty picture store, RLS on). Temporary login removed, token refused afterwards. The live product page checked answered 200. The tool's rehearsal: 31 of 31.
+
+## 2026-12-31 · Migrations 36 to 38 on a restored copy of production (P4.13)
+Network shut off; counts and yes/no only were kept.
+| Check | Result |
+|---|---|
+| Restore of the backup made after the move | 20/20; 64 tables, 830 rows, 290 files identical; 22 policies word for word |
+| 36, 37, 38 one by one under the live code, 33 pages | same status and text after each |
+| Every table that existed | same content after the three; after taking them back only 3 audit rows were added |
+| Back (38, 37, 36) and forward again | live pages, new pages and policies the same as before |
+| New code as Vercel and as Netlify production | 33 pages the same but for the host's name; search shut |
+| Four deployments that are not the real site | 0 requests to the database |
+| Studio on that copy: series, 10-volume imports, sets, a Japanese diary PDF, take back, earlier version, pictures and their failure (GOODS-A to J) | 10/10 |
+| Ten forms of a price saved and read again (4.80, 10.00, 100 …) | all kept |
+| Operator sign-in with a new authenticator, 12 Studio pages; visitor access to tables and functions | passed; nothing open beyond published products, languages, categories and consent texts |
+| Rollback with new products inside | 63 texts, 67 versions, 121 pictures kept, hidden |
+
+Not covered: the real Vercel deployment, real phones, the owner's own authenticator (never in a backup).
+
+## 2026-12-31 · P4.13 two hosts (local)
+- **Unit and database** 583/583. **Whole browser run on the final build:** Chromium 191 passed, 2 skipped; WebKit 191 passed, 2 skipped, no failure (EXT-WEB-22 included). The two skipped need the owner's review files of the Korean free workbook.
+- **Real Auth, PostgREST and PostgreSQL, as on each host:** products, creative Studio and app documents pass as on a computer, on Vercel and on Netlify production; products and creative Studio on a Vercel preview with its own database. Account closure 18/18 and payments 12/12 on a computer.
+- **Found and fixed:** a price that ends in a zero after the point (4.80, 10.00) was saved as empty in the Studio editor of products and sets. Not in the live version, which has no such field. The products suite now types and pastes one. After the fix: unit, the products suite on a computer and as on Vercel, creative Studio, app documents and the owner's real PDFs (3/3); the whole browser run was before it, and only `components/studio-content-editor.tsx` differs.
+- **`vercel build` (CLI 69.11.1, Node 26.15) in a fresh clone:** done, 4,337 pictures fetched from a stand-in bucket. That build beside the owner's: 474 addresses, 37 differ, all of them by the pages that wait for the owner.
+- **Live code on migrations 36 to 38, made-up data:** 33 addresses, same status and words after each and after taking all back; rows equal, three audit lines more.
+- **Deployments that are not the real site:** four kinds, no request to the database, writes 403.
+- **Unchanged pages** 84/84 pixel-identical. **Crawl** 291 routes, 330 diary combinations, 270 widths, 0 problems. **Korean workbook page, mobile, nine runs:** median 2.41 s, one 4.38. **Diary colours:** new 196 and 163 ms, back 29 and 28 ms.
+- **Not run:** a real deployment on Vercel, a copy of the production database, real phones, native readers.
+## 2026-12-31 · P4.12 closing (local)
+- **Unit and database** 581/581, with migrations 36 to 38 taken back in reverse and applied again. **Real Auth, PostgREST and PostgreSQL** 57/57, and the owner's real PDFs 3/3.
+- **Whole browser run:** Chromium 190 passed, 2 skipped. WebKit 190 passed, 2 skipped, 1 failed: EXT-WEB-22, a real defect. Safari answered an address that had failed from memory, so a picture could stay away after the line was back (4 of 5 runs). Asked for under a new address: 8 of 8. After that change only `components/picture-guard.tsx` differs; `external` and `scroll` were run whole again: 45/45 in each engine. The other specs were not repeated.
+- **Unchanged pages:** 84/84 pixel-identical, 27 of them the home page.
+- **Diary colours,** 10 Mbps and 60 ms, median of five: new 196 ms (phone) and 163 ms (desktop); back to the one just left 22 and 25 ms, no request.
+- **Largest picture of the Korean workbook page:** Lighthouse mobile, nine runs, median 2.42 s; seven of nine 2.41 to 2.44, two 4.37. Its calculation counts the fonts when the picture is drawn a moment after the text; the build before the redesign splits in the same way. On a line that is really slowed (1.6 Mbps, 150 ms), five runs: 5.82 s before the redesign, 5.02 s now.
+- **Not run:** real phones, native readers, Netlify, the real storage, a copy of the production database.
+## 2026-12-31 · P4.12 product pages and Studio registration (local)
+- **Unit and database:** 574/574. **Chromium:** 185 of 188, 2 skipped by design; CLOSE-WEB-02 timed out while six suites ran together and passed 5/5 alone. **WebKit:** 185 of 188, 2 skipped; STUDIO-UI timed out likewise and passed 3/3 alone.
+- **Real Auth, PostgREST and PostgreSQL:** account closure 18/18, app documents 5/5, policies and payments 12/12, creative studio 12/12, goods 8/8 (synthetic), originals 3/3 (the owner's real PDFs; nothing but pictures left the browser). STUDIO-12 needed a fix in the test: macOS queues 128 connections, the test opened 150.
+- **Local crawl:** 291 routes, 330 diary combinations (55 × 2 PDF languages × 3 site languages), 270 width checks in two browsers. **Unchanged pages:** 84 of 84 pixel-identical, 27 of them the home page.
+- **Gumroad, public pages read once:** 70 of 70 names and prices equal.
+- **Lighthouse, same conditions before and after, median of three:** all at least 95; LCP of the Korean workbook page 2.8 s. The 87 of P4.11 was measured with the real catalogue and was not reproduced.
+- **Not run:** real phones, screen readers used by a person, native readers, Netlify, a purchase.
+
 ## Actual checks
 - 22 nonempty Markdown files.
 - Relative Markdown links resolved against complete package: PASS, no missing target.
@@ -1086,3 +1131,14 @@ Local runs: Node 26.15, PostgreSQL 17, Playwright's Chromium and WebKit, synthet
 - **Design:** 99 captures against the build before: 81 identical to the pixel. The other 18 are the product page (three link names; one capture also differs along the edge of a picture) and the free-workbook page (the sentence with 40 pages).
 - **Move:** the updated order of 17 plus 2 optional files was rehearsed on a throwaway database, 25/25.
 - Not checked: a physical iPhone, a native reader, a lawyer, the licence setting in App Store Connect.
+
+## 2026-12-31 Before the move to production (P4.12-FINAL, DEC-161 to DEC-165)
+Everything on this Mac with synthetic sales data; networks are simulated. Production was not changed.
+- Typecheck and build pass. Unit and database 580/580. Real GoTrue and PostgREST 57/57 in five files; The owner's real PDFs in three series with three sets each.
+- Chromium 189 pass, 2 skipped; WebKit 189 pass, 2 skipped, three parts at a time, no time-out. In Chromium's first run EXT-WEB-EDITIONS failed: it read the folder from the picture's address. It now looks the content name up; its whole part (71 tests) was run again, the other two were not.
+- **CLOSE-WEB-02** was a real defect: CLOSE-WEB-06 fails on the build before the fix in both engines and passes after it. **STUDIO-UI** is long: limit 90 s, no defect found.
+- 84 pages that must not change are identical to the pixel (home: 3 languages, 9 widths). 291 addresses, 330 diary combinations, 270 width checks: 0 problems.
+- **Speed**, 10 Mbps and 60 ms, before (P4.11) and now: slowest change +36 ms. Lighthouse mobile 97 to 100, LCP at most 2.49 s, CLS 0. Workbook list 1.21 to 1.82 s because its largest element is now a cover.
+- **Upload tool** against an invented storage: stopped at 300 files, went on, read 4,076 back, noticed a changed file, sent nothing that waits for the owner.
+- **Free sample candidates:** 70 of 70 pages drawn identically to the originals; no link to a missing page.
+- Not checked: Netlify and Supabase themselves, caches at their edges, Japan and the United States, real phones, native readers, a real Japanese diary.

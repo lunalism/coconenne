@@ -2,6 +2,7 @@
 // robots meta, Open Graph, 404s, protected routes, and Studio language publication changing what search engines are
 // told, without a redeploy. 3277: production-like, indexing off (as production today). 3281: the same with the local
 // indexing simulation. Pure policy: tests/seo.test.ts.
+import { readdirSync } from 'node:fs';
 import { expect, test, type APIRequestContext, type Browser, type Page } from '@playwright/test';
 
 const off = 'http://127.0.0.1:3277';
@@ -57,6 +58,10 @@ test('SEO-B1: icons are real image files, linked once each, cacheable; /favicon.
   const page = await head(request, `${off}/`);
   expect(page.icons).toEqual(['/favicon.ico', '/icon.svg', '/icon-96.png', '/icon-192.png', '/apple-touch-icon.png']);
   expect(page.html).not.toContain('rel="manifest"');
+  // The IndexNow key file is the key itself; another name of the same shape is no file.
+  const key = readdirSync('public').find((name) => /^[0-9a-f]{32}\.txt$/.test(name))!;
+  expect(await (await request.get(`${off}/${key}`)).text()).toBe(key.slice(0, 32));
+  expect((await request.get(`${off}/${'0'.repeat(32)}.txt`)).status()).toBe(404);
   // Look-alike paths are not files and still go through the proxy (a 404 page in the site's layout).
   for (const path of ['/icon-x', '/favicon.ico.html', '/og/none.jpg']) expect((await request.get(`${off}${path}`)).status(), path).toBe(404);
 });
@@ -67,7 +72,9 @@ test('SEO-B2: indexing off (production today): noindex everywhere, robots.txt re
   const text = await robots.text();
   expect(text).toContain('User-Agent: *\nAllow: /\nDisallow: /api/\nDisallow: /auth/\nDisallow: /studio');
   expect(text).not.toContain('Sitemap:');
-  expect(text).not.toMatch(/Disallow: \/\n/);
+  // Training crawlers are refused, search crawlers are not named (lib/seo/robots.ts).
+  expect(text).toMatch(/User-Agent: GPTBot\n[\s\S]*User-Agent: Google-Extended\nDisallow: \/\n/);
+  expect(text).not.toMatch(/OAI-SearchBot|Googlebot|Bingbot|Yeti/);
   for (const path of ['/sitemap.xml', '/sitemap/ko.xml', '/sitemap/en.xml', '/sitemap/ja.xml']) expect((await request.get(`${off}${path}`)).status(), path).toBe(404);
   for (const path of ['/', '/books', '/books/bimoji-monthly-01', '/free-workbook', '/diaries', '/diaries?duration=12', '/products/diary-000003', '/fonts/fumiune', '/login']) {
     const page = await head(request, `${off}${path}`);
@@ -84,9 +91,9 @@ test('SEO-B3: canonical, Open Graph and X cards in raw HTML: absolute production
     ['/projects', 'https://coconenne.net/projects', '프로젝트 · coconenne', '/og/home-ko.jpg'],
     ['/about', 'https://coconenne.net/about', 'Chris 소개 · coconenne', '/og/home-ko.jpg'],
     ['/books', 'https://coconenne.net/books', '365일 일본어 바른 글씨 습관 · 월간 교재 · coconenne', '/og/bimoji-series.jpg'],
-    ['/books/bimoji-monthly-01', 'https://coconenne.net/books/bimoji-monthly-01', '365일 일본어 바른 글씨 습관 — 1월호 · coconenne', '/og/bimoji-monthly-01.jpg'],
+    ['/books/bimoji-monthly-01', 'https://coconenne.net/books/bimoji-monthly-01', '일본어 글씨 교정 교재 PDF 1월호 | 365일 일본어 바른 글씨 습관', '/og/bimoji-monthly-01.jpg'],
     ['/free-workbook', 'https://coconenne.net/free-workbook', '일본어 손글씨 교정 무료 PDF | 83쪽·30일 연습장 · coconenne', '/og/bimoji-free.jpg'],
-    ['/diaries?duration=12&colour=sage', 'https://coconenne.net/diaries', '디지털 다이어리 · coconenne', '/og/diaries-ko.jpg'],
+    ['/diaries?duration=12&colour=sage', 'https://coconenne.net/diaries', '디지털 다이어리 PDF · coconenne', '/og/diaries-ko.jpg'],
     ['/products/diary-000003', 'https://coconenne.net/products/diary-000003', '', '/og/diaries-ko.jpg'],
     ['/fonts/fumiune', 'https://coconenne.net/fonts/fumiune', 'FUMIUNE · 서체 개발 · coconenne', '/og/fumiune-ko.jpg'],
   ];

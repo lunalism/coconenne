@@ -3,6 +3,9 @@ import { availabilityLine } from '@/lib/commerce/readiness';
 import { freeWorkbookUrl, saleState } from '@/lib/commerce/sale';
 import { findKoreanIssue } from '@/lib/i18n/catalog/korean-series';
 import { editionServed } from '@/lib/i18n/editions';
+import { goodsNow } from '@/lib/goods/server';
+import { itemView, standsIn } from '@/lib/goods/goods';
+import { defaultLocale } from '@/lib/i18n/config';
 import { currentAvailability } from '@/lib/i18n/server';
 import { salesMode } from '@/lib/site/switches';
 
@@ -23,6 +26,8 @@ export async function availabilityText() {
     return true;
   });
   const others = new Set(counted.map(([slug]) => slug)), items = [...sale.items].filter(([slug]) => !sale.outside.has(slug) || others.has(slug));
+  // Products registered in Studio alone, wherever their language is open; an added PDF language is no further product.
+  if (salesMode() === 'external') for (const item of (await goodsNow(defaultLocale)).items) if (!item.free && served.some((code) => standsIn(item, code)) && itemView(item).state === 'on_sale') counted.push([item.key, { view: itemView(item) } as (typeof counted)[number][1]]);
   return availabilityLine(issues.map((issue) => issue.slug), new Map([...items, ...counted.map(([slug, { view }]) => [slug, { ...sale.items.get(slug), slug, orderable: view.state === 'on_sale' }] as const)]), sale.known, !!(await freeWorkbookUrl()), salesMode() === 'external' ? '' : undefined);
 }
 

@@ -27,7 +27,7 @@ import { englishEditionTitle, englishPreviewSrc, forEnglishEdition } from '@/lib
 import { FreeFirst, KoreanOrder, koreanOrderFallback, LanguageFacts, MarkKorean, Prose } from '@/components/catalog-bits';
 import { diaryCopy } from '@/lib/i18n/catalog/diary-copy';
 import { diaryFactsIn } from '@/lib/i18n/catalog/diary-words';
-import { isDefaultLocale, localePath, type OtherLocale } from '@/lib/i18n/config';
+import { isDefaultLocale, localePath, type Locale, type OtherLocale } from '@/lib/i18n/config';
 import { priceIn } from '@/lib/i18n/format';
 import { fill } from '@/lib/i18n/messages';
 import { catalogMessages } from '@/lib/i18n/messages/catalog';
@@ -37,6 +37,17 @@ import s from '@/app/site.module.css';
 
 type Params = { params: Promise<{ slug: string }> };
 
+const goodsSeo = async (item: GoodsItem) => ({ kind: 'goods' as const, slug: item.key, locales: goodsLocales(item, await itemTexts(item.key)) });
+/** A product of Studio's own: a book when it teaches a language, otherwise a product. Its Offers are its buttons. */
+async function goodsData(item: GoodsItem, locale: Locale, name: string, description: string) {
+  const path = `/products/${item.key}`, seo = await goodsSeo(item), url = absoluteUrl(localePath(seo.locales[0] ?? locale, path)), offers = viewOffers(await goodsView(item, locale), locale), cover = pictureOf((await filesOf([item.cover])).get(item.cover))?.src ?? null, [pdf] = item.pdfs;
+  return <StructuredData page={seo} nodes={({ canonical, language }) => {
+    const node = item.learning && pdf ? workbook({ path, name, alternateName: item.coverTitle || undefined, description, url, cover, teachesLanguage: item.learning, pdfLanguages: [...new Set([item.learning, ...(item.explanation ? [item.explanation] : []), ...item.pdfs.map((entry) => entry.language)])], pages: pdf.pages, topics: item.contents.map((entry) => entry.title), free: item.free, offers })
+      : productNode({ path, name, description, url, image: cover, sku: item.key, offers });
+    return [webPage({ type: 'ItemPage', canonical, name, description, language, mainEntity: node['@id'] as string }), node, ...(item.faq.length ? [faqPage(canonical, language, item.faq.map((entry) => ({ q: entry.title, a: entry.text })))] : [])];
+  }} />;
+}
+
 // Database products (DEC-053): /products/<slug>. Everything on the page comes from the product's row
 // (public.catalog_sale), so a product registered in Studio needs no code change. Drafts and archived
 // products are not in catalog_sale and give 404. The 12 monthly issues have built-in pages under /books.
@@ -45,20 +56,28 @@ import { ExternalPurchase } from '@/components/external-purchase';
 import { DiarySample } from '@/components/outside-free';
 import { salesMode } from '@/lib/site/switches';
 import { pageMetadata } from '@/lib/seo/metadata';
-import { product as productNode, webPage } from '@/lib/seo/jsonld';
+import { faqPage, product as productNode, webPage, workbook } from '@/lib/seo/jsonld';
+import { ShopBook } from '@/components/shop-book';
+import { ShopDiary, shopDiary } from '@/components/shop-diaries';
+import { goodsPage } from '@/lib/shop/pages';
+import { filesOf, goodsNow, goodsView, itemTexts, pictureOf } from '@/lib/goods/server';
+import { goodsLocales, type GoodsItem } from '@/lib/goods/goods';
+import { representatives } from '@/lib/seo/listed';
+import { viewOffers } from '@/lib/seo/offers';
+import { diarySearch } from '@/lib/seo/search-copy';
 import { absoluteUrl } from '@/lib/seo/policy';
 import { StructuredData } from '@/lib/seo/structured-data';
 
 /**
- * A published product (SEO Phase 3, DEC-088): its own SKU, cover and colour; never merged with its colour or edition
- * siblings (each colour keeps its own canonical page until the owner decides otherwise). An Offer only on the Korean
- * page, where it is ordered, while orderable at its shown KRW price.
+ * A published product (SEO Phase 3, DEC-088). On the outside stores one purchase of a diary brings every colour, so all its
+ * colours are one product here, named by the page that stands for them (lib/seo/listed.ts), without a colour of its own. Its
+ * Offers are the page's own buttons; while the site sells by itself, each SKU stays its own product at its KRW price.
  */
-function productData(item: SaleItem, { locale, name, description, pageDescription = description, colour, cover }: { locale: string; name: string; description: string; pageDescription?: string; colour: string | null; cover: string | null }) {
-  const path = productPath(item.slug);
-  const offer = locale === 'ko' && item.orderable && item.price ? { price: item.price, url: absoluteUrl(path) } : null;
-  return <StructuredData page={{ kind: 'product', slug: item.slug, shared: item.category === 'diary' }} nodes={({ canonical, language }) => {
-    const node = productNode({ path, name, description, url: canonical, image: cover, sku: item.slug, category: locale === 'ko' ? item.categoryName : undefined, color: colour, offer });
+function productData(item: SaleItem, stands: string | undefined, { locale, name, description, pageDescription = description, colour, cover }: { locale: Locale; name: string; description: string; pageDescription?: string; colour: string | null; cover: string | null }) {
+  const together = salesMode() === 'external' && stands !== undefined, path = productPath(together ? stands : item.slug);
+  const offers = salesMode() === 'external' ? viewOffers(item.outside?.view, locale) : locale === 'ko' && item.orderable && item.price ? [{ priceMinor: item.price, currency: 'KRW' as const, url: absoluteUrl(path), store: null }] : [];
+  return <StructuredData page={{ kind: 'product', slug: item.slug, shared: item.category === 'diary', representative: stands }} nodes={({ canonical, language }) => {
+    const node = productNode({ path, name, description, url: together ? absoluteUrl(localePath(locale, path)) : canonical, image: cover, sku: together ? stands : item.slug, category: locale === 'ko' ? item.categoryName : undefined, color: together ? null : colour, offers });
     return [webPage({ type: 'ItemPage', canonical, name, description: pageDescription, language, mainEntity: node['@id'] as string }), node];
   }} />;
 }
@@ -69,20 +88,26 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const sale = await saleState();
   const product = sale.items.get(slug);
   const locale = await currentLocale();
-  if (!product) return {};
+  if (!product) {
+    const item = (await goodsNow(locale)).items.find((entry) => entry.key === slug);
+    if (!item) return {};
+    const cover = pictureOf((await filesOf([item.cover])).get(item.cover));
+    return pageMetadata({ page: await goodsSeo(item), title: item.metaTitle || (item.series && item.volume ? `${item.title} — ${item.series.title}`.slice(0, 120) : item.title), description: item.metaDescription || item.summary || item.subtitle || item.title, card: `home-${locale}`,
+      picture: cover ? { url: absoluteUrl(cover.src), width: cover.width, height: cover.height, alt: item.title } : undefined });
+  }
   // Diaries are the same files in every storefront language (hreflang among published languages); other products
   // are Korean-storefront pages (lib/seo/policy.ts).
   const diary = product.category === 'diary';
-  const page = { kind: 'product' as const, slug, shared: diary };
+  const stands = representatives(sale.items.values()).get(slug), page = { kind: 'product' as const, slug, shared: diary, representative: stands };
   const card = diary ? `diaries-${locale}` : `home-${locale}`;
   const fallback = catalogMessages[locale].diaries.metaDescription, words = await diaryWordsNow(locale), own = await ownText('product', slug, locale);
-  if (!isDefaultLocale(locale)) {
-    const view = product.series ? diaryOptions(seriesMembers(sale.items.values(), product.series), product, String, words) : null;
-    return pageMetadata({ page, title: str(own.meta_title) || str(own.title) || (view ? `${view.name}${words.separator}${view.colour}` : product.title), description: str(own.meta_description) || str(own.summary) || fallback, card });
-  }
-  // A grouped diary (DEC-073) is titled by its shared product name and selected colour; others by their own title.
+  // A grouped diary (DEC-073) is shared under its product name and the colour shown; in search it is described by what it is.
   const view = product.series ? diaryOptions(seriesMembers(sale.items.values(), product.series), product, String, words) : null;
-  return pageMetadata({ page, title: str(own.meta_title) || str(own.title) || (view ? `${view.name} · ${view.colour}` : product.title), description: str(own.meta_description) || product.description || fallback, card });
+  const name = str(own.title) || (view ? `${view.name}${words.separator}${view.colour}` : product.title);
+  const group = diary && product.series === DIARY_SERIES ? diaryPreviewGroup(product.diary) : null;
+  const found = group && view ? diarySearch(locale, group, { colour: !stands || stands === slug ? null : view.colour, everyColour: salesMode() === 'external', japanese: !!(await goodsNow(locale)).diaries.get(group.key)?.some((pdf) => pdf.language === 'ja') }) : null;
+  const written = str(own.meta_title) || str(own.title), description = str(own.meta_description) || str(own.summary) || found?.description || (isDefaultLocale(locale) && product.description) || fallback;
+  return pageMetadata({ page, title: written || found?.title || name, absoluteTitle: !written && !!found, description, card, ...(found ? { social: { title: `${name} · coconenne`, description } } : {}) });
 }
 
 export default async function ProductPage({ params, searchParams }: Params & { searchParams: Promise<{ error?: string }> }) {
@@ -91,7 +116,14 @@ export default async function ProductPage({ params, searchParams }: Params & { s
   if (isIssueSlug(slug)) permanentRedirect(localePath(locale, productPath(slug))); // one canonical URL per product
   const sale = await saleState();
   const product = sale.items.get(slug);
-  if (!product) notFound();
+  if (!product) {
+    // Registered in Studio alone (migration 37): everything on the page comes from there.
+    const item = (await goodsNow(locale)).items.find((entry) => entry.key === slug);
+    if (!item) notFound();
+    return <ShopBook page={await goodsPage(locale, item, (name, description) => goodsData(item, locale, name, description))} />;
+  }
+  const shopGroup = salesMode() === 'external' ? shopDiary(product) : null;
+  if (shopGroup) return <ShopDiary locale={locale} product={product} group={shopGroup} data={(name, description) => productData(product, representatives(sale.items.values()).get(product.slug), { locale, name, cover: coverUrl(product.coverPath, supabaseConfig()?.url), description, pageDescription: catalogMessages[locale].diaries.metaDescription, colour: null })} />;
   // i18n Phase 2: the same product (same SKU, cover, price, previews) described in English or Japanese.
   if (!isDefaultLocale(locale)) return <LocalizedProduct locale={locale} product={product} items={sale.items} />;
   const { error } = await searchParams, outside = salesMode() === 'external';
@@ -147,7 +179,7 @@ export default async function ProductPage({ params, searchParams }: Params & { s
           {purchase}
         </div>
       </div>;
-  const data = productData(product, { locale, name: view ? `${view.name} · ${view.colour}` : product.title, cover,
+  const data = productData(product, representatives(sale.items.values()).get(product.slug), { locale, name: view ? (outside ? view.name : `${view.name} · ${view.colour}`) : product.title, cover,
     // The product as the page shows it: the reviewed introduction where there is one, otherwise the stored description.
     description: editorial && !str(own.summary) ? editorial.body.join(' ') : product.description || product.title,
     pageDescription: product.description || (diary ? catalogMessages.ko.diaries.metaDescription : product.title), colour: view ? view.colour : null });
@@ -275,7 +307,7 @@ async function LocalizedProduct({ locale, product, items }: { locale: OtherLocal
         <div className={s.stack}>{about}{diary && languages}{order}</div>
       </div>;
   return <Prose locale={locale}>
-    {productData(product, { locale, name: view ? `${view.name}${words.separator}${view.colour}` : product.title, cover,
+    {productData(product, representatives(items.values()).get(product.slug), { locale, name: view ? (salesMode() === 'external' ? view.name : `${view.name}${words.separator}${view.colour}`) : product.title, cover,
       // The product as this page describes it (its visible introduction); the page itself by its meta description.
       description: intro ? intro.body.join(' ') : product.description || product.title,
       pageDescription: diary ? catalogMessages[locale].diaries.metaDescription : undefined, colour: view ? view.colour : null })}

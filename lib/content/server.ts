@@ -37,6 +37,8 @@ const rowsOf = cache(async (kind: ContentKind): Promise<PublicRow[]> => {
   }
   return Array.isArray(answer?.data) ? answer.data as PublicRow[] : [];
 });
+/** The rows of one kind, for lib/goods/server.ts. */
+export const contentRows = (kind: ContentKind) => rowsOf(kind);
 const rowOf = async (kind: ContentKind, key: string) => (await rowsOf(kind)).find((row) => row.key === key);
 
 /** Which published state a page was made from. Studio compares it after a change (lib/content/verify.ts); it says nothing else. */

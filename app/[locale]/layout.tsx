@@ -74,7 +74,7 @@ export default async function Layout({ children }: { children: React.ReactNode }
         <a className={s.skip} href="#main">{t.shell.skip}</a>
         <header className={s.header}>
           <div className={s.headerInner}>
-            <Link className={s.brand} href={home}>coconenne<span className={s.brandDot}>.</span></Link>
+            <Link className={s.brand} href={home} prefetch={false}>coconenne<span className={s.brandDot}>.</span></Link>
             <MainNav locale={locale}>{switcher && <LanguageSwitcher current={locale} enabled={enabled} label={t.shell.languages} />}</MainNav>
             <HeaderAuth locale={locale} />
           </div>

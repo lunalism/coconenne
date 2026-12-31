@@ -1,9 +1,11 @@
 // Address of a picture or video managed in Studio (app/api/media/[id]/[size]). Pure module. A new file has a new id, so no copy
 // kept by a browser or by the host can stand in for it.
-export type Media = { id: string; kind: 'image' | 'video'; mime: string; bytes: number; width: number; height: number; alt: Partial<Record<'ko' | 'en' | 'ja', string>>; sizes: number[] };
+export type Media = { id: string; kind: 'image' | 'video'; mime: string; bytes: number; width: number; height: number; alt: Partial<Record<'ko' | 'en' | 'ja', string>>; sizes: number[]; /** Also in the public bucket of product pictures (migration 38). */ shared?: boolean };
 export const mediaPath = (id: string, size: number | 'original' = 'original') => `/api/media/${id}/${size}`;
 
 export const imageWidths = [480, 960, 1600] as const;
+/** Covers and pages of a PDF are shown as small as a stamp as well. */
+export const goodsWidths = [160, 320, 640, 960, 1600] as const;
 export const maxImageBytes = 4 * 1024 * 1024;
 export const maxVideoBytes = 20 * 1024 * 1024;
 /** What a file really is, from its first bytes; its name and the browser's word do not count. */

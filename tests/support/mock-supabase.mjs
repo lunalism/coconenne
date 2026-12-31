@@ -216,7 +216,7 @@ createServer(async (request, response) => {
     if (content === 'reset') state.content = null; else if (content === 'empty') state.content = freshContent();
     else if (content?.dueIn) for (const row of state.content.versions) if (row.state === 'scheduled') row.publish_at = new Date(Date.now() + content.dueIn).toISOString();
     // TEST ONLY: outside offers and closed orders/members (migration 24); 'reset' is a database without it.
-    if (sales === 'reset') state.sales = null; else if (sales) state.sales = { ...freshSales(), ...sales };
+    if (sales === 'reset') state.sales = null; else if (sales) state.sales = { ...('searchFail' in sales && state.sales || freshSales()), ...sales };
     if (publicObjects === 'reset') { state.publicObjects = new Map(); state.publicReads = []; }
     // TEST ONLY: 'reset' (Korean only), or { en: true, ja: false } set directly (no operator, no audit: a fixture).
     if (locales === 'reset') state.locales = freshLocales();
@@ -466,7 +466,7 @@ createServer(async (request, response) => {
   if (state.content && handleContentPublic({ content: state.content, path, query: url.searchParams, body, send, response })) return;
   if (path === '/rest/v1/rpc/mcp_open') return state.shop.mcp ? handleMcpPublic({ mcp: state.shop.mcp, origin: url.origin, body, send, response }) : send(response, 404, { code: 'PGRST202', message: 'Could not find the function (TEST ONLY)' });
   if (state.sales && handleSalesPublic({ sales: state.sales, shop: state.shop, path, send, response })) return;
-  if (/^\/rest\/v1\/rpc\/(content_public|content_schedule|media_public|media_object|external_sale|external_listings|sale_controls|site_public)$/.test(path)) return send(response, 404, { code: 'PGRST202', message: 'Could not find the function (TEST ONLY)' });
+  if (/^\/rest\/v1\/rpc\/(content_public|content_schedule|media_public|media_object|external_sale|external_listings|sale_controls|search_settings|site_public)$/.test(path)) return send(response, 404, { code: 'PGRST202', message: 'Could not find the function (TEST ONLY)' });
   if (/^\/rest\/v1\/rpc\/(policy_page|policy_index|legal_status|card_option|app_page|app_index)$/.test(path)) return send(response, 404, { code: 'PGRST202', message: 'Could not find the function (TEST ONLY)' });
 
   // Storefront language publication for everyone (public.storefront_locale_publication(); PostgREST answers GET for a

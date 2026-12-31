@@ -5,12 +5,13 @@
 // Rules (docs/SEO.md “Structured data”):
 // - Describe only what the page visibly says, from verified data (catalog, owner files, published catalog_sale rows).
 // - Never invent: no author, ISBN, rating, review, award, date, social profile, price or availability. An Offer exists
-//   only for a published product that can be ordered now at a visible KRW price. Free workbooks say
+//   only for a product that can be bought now, at the price, in the currency and at the seller the page shows. Free workbooks say
 //   isAccessibleForFree instead of a zero-price Offer.
 // - Stable absolute @id values: one Organization and one WebSite for every language; one entity per product or
 //   workbook (its identity, not the storefront language), one WebPage per canonical URL.
 // - Serialized with every “<”, “>”, “&” and line separator escaped, so text from the database can never end the
 //   script element (serializeJsonLd).
+import { currencies, type Currency } from '../commerce/offers.ts';
 import { pictures, type Picture } from '../portfolio/assets.ts';
 import { absoluteUrl, canonicalOrigin } from './policy.ts';
 
@@ -39,9 +40,9 @@ export const listId = (canonical: string) => `${canonical}#items`;
 const ref = (id: string) => ({ '@id': id });
 
 /** BCP 47 language tags and their English names, for `about` (the language a workbook teaches). */
-const languageNames = { ko: 'Korean', en: 'English', ja: 'Japanese' } as const;
-export type LanguageCode = keyof typeof languageNames;
-const language = (code: LanguageCode) => ({ '@type': 'Language', name: languageNames[code], alternateName: code });
+const languageNames = new Intl.DisplayNames(['en'], { type: 'language' });
+export type LanguageCode = string;
+const language = (code: LanguageCode) => ({ '@type': 'Language', name: languageNames.of(code) ?? code, alternateName: code });
 
 /** The brand. `legalName` only when the seller details saved in Studio (shown in the footer) provide it. */
 export function organization({ legalName }: { legalName: string | null }): Node {
@@ -77,7 +78,7 @@ export type WorkbookFacts = {
   description: string;
   /** Landing page of the workbook (absolute). */
   url: string;
-  cover: string;
+  cover: string | null;
   /** Language the workbook teaches. */
   teachesLanguage: LanguageCode;
   /** Every language printed in the PDF (learning and explanation languages). */
@@ -89,10 +90,11 @@ export type WorkbookFacts = {
   /** A public, approved download (never a signed or private URL). */
   download?: { url: string; size: string; name: string } | null;
   copyrightNotice?: string;
-  offer?: OfferFacts | null;
+  offers?: readonly OfferFacts[];
 };
 
-export type OfferFacts = { price: number; url: string };
+/** What the page's button says: an exact price in minor units (cents, or won), its currency, where it leads and who sells there. */
+export type OfferFacts = { priceMinor: number; currency: Currency; url: string; /** Outside store; null when this site sells it itself. */ store: { name: string; url: string } | null; /** Which edition it buys, when the page offers more than one. */ name?: string };
 
 /**
  * A workbook: schema.org Book (a printed-page PDF with a page count) and LearningResource (what it teaches).
@@ -102,11 +104,11 @@ export type OfferFacts = { price: number; url: string };
  * the visible text and in `description` (DEC-088, session 60).
  */
 export function workbook(facts: WorkbookFacts): Node {
-  const types = facts.offer ? ['Book', 'LearningResource', 'Product'] : ['Book', 'LearningResource'];
+  const types = facts.offers?.length ? ['Book', 'LearningResource', 'Product'] : ['Book', 'LearningResource'];
   return {
     '@type': types, '@id': entityId(facts.path, 'workbook'), name: facts.name,
     ...(facts.alternateName ? { alternateName: facts.alternateName } : {}),
-    description: oneLine(facts.description), url: facts.url, image: absoluteUrl(facts.cover),
+    description: oneLine(facts.description), url: facts.url, ...(facts.cover ? { image: absoluteUrl(facts.cover) } : {}),
     inLanguage: [...facts.pdfLanguages], about: language(facts.teachesLanguage),
     learningResourceType: 'Workbook', teaches: [...facts.topics],
     ...(facts.educationalLevel ? { educationalLevel: facts.educationalLevel } : {}),
@@ -115,19 +117,21 @@ export function workbook(facts: WorkbookFacts): Node {
     publisher: ref(ids.organization),
     ...(facts.copyrightNotice ? { copyrightHolder: ref(ids.organization), copyrightNotice: facts.copyrightNotice } : {}),
     ...(facts.download ? { encoding: { '@type': 'MediaObject', name: facts.download.name, contentUrl: facts.download.url, encodingFormat: 'application/pdf', contentSize: facts.download.size } } : {}),
-    ...(facts.offer ? { offers: offer(facts.offer) } : {}),
+    ...offersOf(facts.offers),
   };
 }
 
-/** An offer that exists now: a published, orderable product at its visible KRW price. Digital: no shipping. */
-export function offer({ price, url }: OfferFacts): Node {
-  if (!Number.isInteger(price) || price <= 0) throw new Error('jsonld: an Offer needs a positive whole-won price');
-  return { '@type': 'Offer', price, priceCurrency: 'KRW', availability: 'https://schema.org/InStock', url, seller: ref(ids.organization) };
+/** An offer that exists now, exactly as the page's button shows it. Digital: no shipping. No sale price, stock count or end date is known, so none is said. */
+export function offer({ priceMinor, currency, url, store, name }: OfferFacts): Node {
+  if (!Number.isInteger(priceMinor) || priceMinor <= 0) throw new Error('jsonld: an Offer needs a positive price');
+  return { '@type': 'Offer', ...(name ? { name } : {}), price: priceMinor / 10 ** currencies[currency], priceCurrency: currency, availability: 'https://schema.org/InStock', url,
+    seller: store ? { '@type': 'Organization', name: store.name, url: store.url } : ref(ids.organization) };
 }
+const offersOf = (offers: readonly OfferFacts[] | undefined) => (offers?.length ? { offers: offers.length === 1 ? offer(offers[0]) : offers.map(offer) } : {});
 
 export type ProductFacts = {
   path: string; name: string; description: string; url: string; image: string | null; sku: string;
-  category?: string; color?: string | null; offer?: OfferFacts | null;
+  category?: string; color?: string | null; offers?: readonly OfferFacts[];
 };
 
 /** A product registered in Studio (a published catalog_sale row): diaries and other digital goods. */
@@ -137,7 +141,7 @@ export function product(facts: ProductFacts): Node {
     url: facts.url, sku: facts.sku, category: facts.category, brand: { '@type': 'Brand', name: 'coconenne' },
     ...(facts.image ? { image: facts.image.startsWith('/') ? absoluteUrl(facts.image) : facts.image } : {}),
     ...(facts.color ? { color: facts.color } : {}),
-    ...(facts.offer ? { offers: offer(facts.offer) } : {}),
+    ...offersOf(facts.offers),
   };
 }
 

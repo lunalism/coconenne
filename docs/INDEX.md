@@ -14,6 +14,9 @@ Updated 2026-12-11, Asia/Seoul. The repository contains the storefront, the Supa
 | [SEO](SEO.md) | Search indexing switch, robots.txt, sitemaps, canonical/hreflang policy, sharing metadata, domains |
 | [BRAND_ICONS](BRAND_ICONS.md) | Official “c.” icon files and social cards, and how to regenerate them |
 | [SUPABASE_SETUP](SUPABASE_SETUP.md) | External Supabase, Google OAuth and Vercel setup steps |
+| [HOSTING](HOSTING.md) | One code on Vercel and Netlify: which deployment is the real site, settings, moving |
+| [IMAGES](IMAGES.md) | Product pictures: sizes, direct storage delivery, upload tool, way back |
+| [RELEASE_36_38](RELEASE_36_38.md) | Migrations 36 to 38: purpose, order, effect, way back |
 | [DATA_MODEL](DATA_MODEL.md) | Entities and constraints |
 | [SECURITY_PRIVACY](SECURITY_PRIVACY.md) | Identity, privacy and asset protection; personal data inventory |
 | [PRIVACY_POLICY_DRAFT](PRIVACY_POLICY_DRAFT.md) | Earlier Korean privacy-policy draft, replaced by `lib/policies/privacy.ts` (DEC-100) |

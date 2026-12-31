@@ -46,10 +46,13 @@ test('JA-WEB-01: three languages in the approved order, and a switch keeps the s
 
 test('JA-WEB-02: a diary offers both editions, each named, and never a Japanese one', async ({ page }) => {
   await page.goto(`${app}/ja/products/diary-000001`);
-  expect(await hrefs(page)).toEqual([`${store}/bxgvye?variant=1년 날짜형 2027 (5가지 색상)`, expect.stringContaining(`${store}/juwpdo?variant=1 Year`)]);
-  await expect(page.locator(buy).nth(0)).toContainText('韓国語版');
-  await expect(page.locator(buy).nth(1)).toContainText('英語版');
-  await expect(page.locator('[data-offer-colours]')).toHaveText('ご購入いただくと、全5色のPDFをダウンロードできます。');
+  // One button for the edition whose pages are shown, the Korean one first as before the redesign.
+  expect(await hrefs(page)).toEqual([`${store}/bxgvye?variant=1년 날짜형 2027 (5가지 색상)`]);
+  await expect(page.locator(buy)).toContainText('韓国語版');
+  await page.locator('[data-edition-option=en]').click();
+  await expect(page.locator(buy)).toContainText('英語版');
+  expect(await hrefs(page)).toEqual([expect.stringContaining(`${store}/juwpdo?variant=1 Year`)]);
+  await expect(page.locator('[data-offer-colours]')).toHaveText('ご購入いただくと、全5色のPDFを受け取れます。');
   await expect(page.locator('main')).not.toContainText('日本語版の');
   await page.goto(`${app}/ja/diaries`);
   await expect(page.locator('[data-diary-sample] [data-offer]')).toHaveCount(2);
@@ -61,11 +64,16 @@ test('JA-WEB-03: the Japanese-explained workbooks open at their own month, with 
     expect((await page.goto(`${app}/ja/books/korean-handwriting-ja-${String(month).padStart(2, '0')}`))!.status()).toBe(200);
     const [href] = await hrefs(page);
     expect(href).toContain(`${store}/korean-handwriting-365-ja?variant=${month}月号`);
-    await expect(page.locator('[data-offer-sets] a')).toHaveCount(2);
+    // The two sets are chosen beside the single volume and bought with the same button.
+    const seen = new Set([href]);
+    for (const way of await page.locator('[data-buy-options] input').all()) { await way.check(); seen.add((await hrefs(page))[0]); }
+    expect(seen.size).toBe(3);
   }
   await page.goto(`${app}/ja/free-workbook/korean-handwriting-ja`);
   await expect(page.locator('[data-outside-free="korean-free-ja"] [data-offer]')).toHaveAttribute('href', `${store}/korean-handwriting-free-ja`);
   await expect(page.locator('main a[href$=".pdf"]')).toHaveCount(0);
+  await expect(page.locator('main')).toContainText('解説は日本語です');
+  await expect(page.locator('main')).not.toContainText('解説は英語です');
 });
 
 test('JA-WEB-04: closing Japanese closes its pages and the edition that only exists there', async ({ browser, page }) => {
@@ -99,7 +107,7 @@ test('JA-WEB-06: one address changed in Studio moves every colour in every langu
   await page.getByLabel('모든 옵션 이름까지 봤습니다').check();
   await page.getByRole('button', { name: '직접 확인했습니다' }).click();
   await expect(page.locator('[data-listing-saved="listing_ok"]')).toBeVisible();
-  for (const path of ['/products/diary-000001', '/products/diary-000005', '/ja/products/diary-000055']) await expect.poll(async () => { await visitor.goto(`${app}${path}`); return (await hrefs(visitor))[0]; }, { message: path, timeout: 15_000 }).toContain('example-shop.gumroad.com/l/moved?variant=');
+  for (const path of ['/products/diary-000001', '/products/diary-000005', '/ja/products/diary-000055']) await expect.poll(async () => { await visitor.goto(`${app}${path}`); await visitor.locator('[data-edition-option=ko]').click(); return (await hrefs(visitor))[0]; }, { message: path, timeout: 15_000 }).toContain('example-shop.gumroad.com/l/moved?variant=');
   await page.getByLabel('저장한 내용을 버립니다').check();
   await page.getByRole('button', { name: '처음 값으로 되돌리기' }).click();
   await expect(page.locator('[data-listing-saved="listing_reset"]')).toBeVisible();

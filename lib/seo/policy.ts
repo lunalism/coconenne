@@ -2,7 +2,7 @@
 //
 // Four separate questions, answered in separate places:
 //   1. Is the language public?          lib/i18n/availability.ts (Studio, migration 17); previews are never public.
-//   2. Is the product published?        catalog_sale (Supabase); the caller passes `published`.
+//   2. Is the product offered?         lib/seo/listed.ts for the workbooks, catalog_sale for the rest; the caller passes it.
 //   3. Is the page meant for searchers of that storefront language?   `audience` below (the equivalence registry).
 //   4. Is indexing on at all?           lib/seo/indexing.ts (fail-closed; off in production today).
 // A page may be indexed only when all four say yes. Pages that never call this module keep the layout's
@@ -31,19 +31,27 @@ export type Audience = 'primary' | 'secondary' | 'private';
 export type SeoPage =
   | { kind: 'home' }
   | { kind: 'books' }
-  /** 365일 일본어 바른 글씨 습관 issue (sale edition): primary only while its catalog_sale row is published. */
-  | { kind: 'bimoji-issue'; slug: string; published: boolean }
-  /** 365 Days of Beautiful Korean Handwriting issue (preview edition: no price, no file). */
-  | { kind: 'korean-issue'; slug: string }
+  /** 365일 일본어 바른 글씨 습관 issue, explained in Korean. `listed`: sold now or only paused (lib/seo/listed.ts). */
+  | { kind: 'bimoji-issue'; slug: string; listed: boolean }
+  /** A Korean handwriting issue, for readers of the language that explains it. */
+  | { kind: 'korean-issue'; slug: string; explained: Locale; listed: boolean }
   | { kind: 'free' }
   /** Beautiful Korean Handwriting free workbook: primary in English only while its download is public. */
   | { kind: 'korean-free'; downloadPublic: boolean }
   /** ハングル美文字練習帳 はじめての30日間: written for Japanese readers. */
   | { kind: 'korean-ja-free' }
   | { kind: 'diaries' }
-  /** Product page (/products/<slug>): a published catalog_sale row. Diaries are shared across languages. */
-  | { kind: 'product'; slug: string; shared: boolean }
+  /**
+   * Product page (/products/<slug>): a published catalog_sale row. Diaries are shared across languages. Every colour of one
+   * diary has a page and an address of its own, but one purchase brings all of them: `representative` is the colour whose
+   * page stands for the diary in search (lib/seo/listed.ts). Omitted: the page stands for itself.
+   */
+  | { kind: 'product'; slug: string; shared: boolean; representative?: string }
+  /** A product registered in Studio alone, in the languages whose shelf it stands on and that have a text for it (lib/goods). */
+  | { kind: 'goods'; slug: string; locales: readonly Locale[] }
   | { kind: 'fumiune' }
+  /** Questions and answers: the same subject in every language. Exists only while Studio has it switched on. */
+  | { kind: 'faq' }
   /** Creator portfolio (DEC-090): the Mellow app, all projects, About Chris. */
   | { kind: 'mellow' }
   | { kind: 'projects' }
@@ -55,12 +63,6 @@ export type SeoPage =
   /** Support page, privacy policy or terms of an app (Studio → 앱), in the languages they are published in. */
   | { kind: 'app-document'; app: string; document: 'support' | 'privacy' | 'terms'; locales: readonly Locale[] }
   | { kind: 'login' };
-
-/**
- * Preview editions (English-explained Korean Handwriting issues: covers and facts only, not for sale) stay out of
- * search until the owner decides otherwise (owner decision S-07). Flip to true to make them primary in English.
- */
-export const previewEditionsIndexable = false;
 
 const all = (audience: Audience): Record<Locale, Audience> => Object.fromEntries(locales.map((code) => [code, audience])) as Record<Locale, Audience>;
 const only = (primary: readonly Locale[], other: Audience = 'secondary'): Record<Locale, Audience> =>
@@ -76,8 +78,9 @@ export function pagePath(page: SeoPage): string {
     case 'korean-free': return '/free-workbook/korean-handwriting';
     case 'korean-ja-free': return '/free-workbook/korean-handwriting-ja';
     case 'diaries': return '/diaries';
-    case 'product': return `/products/${page.slug}`;
+    case 'product': case 'goods': return `/products/${page.slug}`;
     case 'fumiune': return '/fonts/fumiune';
+    case 'faq': return '/faq';
     case 'mellow': return '/apps/mellow';
     case 'projects': return '/projects';
     case 'about': return '/about';
@@ -95,14 +98,15 @@ export function registry(page: SeoPage): { audience: Record<Locale, Audience>; g
     // Separate subjects per language: Japanese handwriting explained in Korean, Korean handwriting explained in English
     // or in Japanese. Each is a landing page of its own; none translates another.
     case 'books': return { audience: all('primary'), group: null };
-    case 'bimoji-issue': return { audience: page.published ? only(['ko']) : all('secondary'), group: null };
-    case 'korean-issue': return { audience: previewEditionsIndexable ? only(['en']) : all('secondary'), group: null };
+    case 'bimoji-issue': return { audience: page.listed ? only(['ko']) : all('secondary'), group: null };
+    case 'korean-issue': return { audience: page.listed ? only([page.explained]) : all('secondary'), group: null };
     case 'free': return { audience: only(['ko']), group: null };
     case 'korean-free': return { audience: page.downloadPublic ? only(['en']) : all('secondary'), group: null };
     case 'korean-ja-free': return { audience: only(['ja']), group: null };
     case 'diaries': return { audience: all('primary'), group: 'diaries' };
     case 'product': return page.shared ? { audience: all('primary'), group: `product:${page.slug}` } : { audience: only(['ko']), group: null };
-    case 'fumiune': return { audience: all('primary'), group: 'fumiune' };
+    case 'goods': return { audience: only(page.locales), group: `goods:${page.slug}` };
+    case 'fumiune': case 'faq': return { audience: all('primary'), group: page.kind };
     // Creator portfolio (DEC-090): the same page in every language.
     case 'mellow': case 'projects': case 'about': return { audience: all('primary'), group: page.kind };
     case 'project': return { audience: only(page.locales), group: `project:${page.slug}` };
@@ -121,8 +125,10 @@ export type SeoContext = {
 };
 
 export type SeoDecision = {
-  /** Absolute self-canonical URL (no query, no fragment). */
+  /** The absolute URL that stands for this page in search (no query, no fragment): its own, or the diary's representative colour. */
   canonical: string;
+  /** This page's own absolute URL: what a shared link and the page's own description name. */
+  self: string;
   robots: { index: boolean; follow: boolean };
   /** hreflang → absolute URL, including this page and x-default; null when the page has no published equivalents. */
   languages: Record<string, string> | null;
@@ -135,7 +141,8 @@ const urlOf = (page: SeoPage, locale: Locale) => absoluteUrl(localePath(locale, 
 
 /** Everything search engines are told about one page in one storefront language. */
 export function decide(page: SeoPage, locale: Locale, context: SeoContext): SeoDecision {
-  const canonical = urlOf(page, locale);
+  const self = urlOf(page, locale), stands = page.kind !== 'product' || !page.representative || page.representative === page.slug;
+  const canonical = stands ? self : urlOf({ ...page, slug: page.representative! }, locale);
   const isPublic = context.publicLocales.includes(locale);
   const { audience: byLocale, group } = registry(page);
   // An operator preview of an unpublished language is never indexable and never linked as an alternate.
@@ -146,7 +153,8 @@ export function decide(page: SeoPage, locale: Locale, context: SeoContext): SeoD
     : audience === 'secondary' ? { index: false, follow: true }
     : { index: false, follow: false };
   let languages: Record<string, string> | null = null;
-  if (audience === 'primary' && group) {
+  // A page that names another as its canonical says no more: no hreflang, no sitemap entry, and no noindex, which would contradict it.
+  if (audience === 'primary' && group && stands) {
     const members = locales.filter((code) => context.publicLocales.includes(code) && byLocale[code] === 'primary');
     if (members.length >= 2) {
       languages = Object.fromEntries(members.map((code) => [localeSettings[code].htmlLang, urlOf(page, code)]));
@@ -154,28 +162,29 @@ export function decide(page: SeoPage, locale: Locale, context: SeoContext): SeoD
       if (members.includes(defaultLocale)) languages['x-default'] = urlOf(page, defaultLocale);
     }
   }
-  return { canonical, robots, languages, sitemap: on && audience === 'primary', audience };
+  return { canonical, self, robots, languages, sitemap: on && audience === 'primary' && stands, audience };
 }
 
 /** robots meta content string (for tests and the raw-HTML checks). */
 export const robotsContent = ({ index, follow }: SeoDecision['robots']) => `${index ? 'index' : 'noindex'}, ${follow ? 'follow' : 'nofollow'}`;
 
 /** Published catalog rows the sitemap needs (from catalog_sale). */
-export type CatalogEntry = { slug: string; category: string | null };
+export type CatalogEntry = { slug: string; category: string | null; representative?: string };
+export type WorkbookEntry = { slug: string; explained: Locale; listed: boolean };
 
 /** Every page family that may ever be primary somewhere, for one language's sitemap. */
-export function candidatePages(catalog: readonly CatalogEntry[], options: { issueSlugs: readonly string[]; koreanFreePublic: boolean; projects?: readonly { slug: string; locales: readonly Locale[] }[]; apps?: readonly { app: string; document: 'support' | 'privacy' | 'terms'; locales: readonly Locale[] }[]; hidden?: ReadonlySet<string> }): SeoPage[] {
+export function candidatePages(catalog: readonly CatalogEntry[], options: { workbooks: readonly WorkbookEntry[]; koreanFreePublic: boolean; faq?: boolean; projects?: readonly { slug: string; locales: readonly Locale[] }[]; goods?: readonly { slug: string; locales: readonly Locale[] }[]; apps?: readonly { app: string; document: 'support' | 'privacy' | 'terms'; locales: readonly Locale[] }[]; hidden?: ReadonlySet<string> }): SeoPage[] {
   catalog = catalog.filter((row) => !options.hidden?.has(row.slug));
-  const published = new Set(catalog.map((row) => row.slug));
-  const issueSet = new Set(options.issueSlugs);
+  const issueSet = new Set(options.workbooks.map((entry) => entry.slug));
   return [
     { kind: 'home' }, { kind: 'mellow' }, { kind: 'projects' }, { kind: 'about' }, { kind: 'books' }, { kind: 'free' }, { kind: 'korean-free', downloadPublic: options.koreanFreePublic }, { kind: 'korean-ja-free' },
-    { kind: 'diaries' }, { kind: 'fumiune' },
+    { kind: 'diaries' }, { kind: 'fumiune' }, ...(options.faq ? [{ kind: 'faq' } as const] : []),
     ...(options.projects ?? []).map((project): SeoPage => ({ kind: 'project', ...project })),
     ...(options.apps ?? []).map((entry): SeoPage => ({ kind: 'app-document', ...entry })),
-    ...options.issueSlugs.map((slug): SeoPage => ({ kind: 'bimoji-issue', slug, published: published.has(slug) })),
-    ...catalog.filter((row) => !issueSet.has(row.slug) && !row.slug.startsWith('korean-handwriting-'))
-      .map((row): SeoPage => ({ kind: 'product', slug: row.slug, shared: row.category === 'diary' })),
+    ...(options.goods ?? []).map((entry): SeoPage => ({ kind: 'goods', ...entry })),
+    ...options.workbooks.filter((entry) => !options.hidden?.has(entry.slug)).map(({ slug, explained, listed }): SeoPage => (explained === 'ko' ? { kind: 'bimoji-issue', slug, listed } : { kind: 'korean-issue', slug, explained, listed })),
+    ...catalog.filter((row) => !issueSet.has(row.slug))
+      .map((row): SeoPage => ({ kind: 'product', slug: row.slug, shared: row.category === 'diary', representative: row.representative })),
   ];
 }
 

@@ -67,14 +67,15 @@ function RowActions({ row, actions }: { row: OfferRow; actions?: OfferActions })
   </div>;
 }
 
+export type Selling = { now: number; all: number; diaries: number; workbooks: number };
 export type SiteResult = { ok: true; data: SiteFacts } | { ok: false; code: string };
 
 /** Studio → 대시보드 while products are sold elsewhere. */
-export function StudioHome({ base, offers, site, seller, policies, shop = true }: { shop?: boolean; base: string; offers: OffersResult; site: SiteResult; seller: readonly string[] | null; policies: { title: string; published: boolean }[] | null }) {
+export function StudioHome({ base, offers, site, seller, policies, selling = null, shop = true }: { /** What the Korean pages offer right now, by the same rule as their buttons; null when it could not be read. */ selling?: Selling | null; shop?: boolean; base: string; offers: OffersResult; site: SiteResult; seller: readonly string[] | null; policies: { title: string; published: boolean }[] | null }) {
   const sum = offers.ok ? offerSummary(offers.data) : null, open = policies?.filter((policy) => !policy.published) ?? [];
   const cards: { title: string; value: ReactNode; detail: ReactNode; href: string; tone: string }[] = [
-    { title: '공개 상품', value: site.ok ? `${site.data.products.published}개` : '확인 안 됨', detail: site.ok ? `작성 중 ${site.data.products.draft}개` : missing(site.code), href: `${base}/products`, tone: 'muted' },
-    { title: '판매 링크', value: sum ? `${sum.selling} / ${sum.published}` : '확인 안 됨', detail: sum ? `상품 페이지 연결 사용 ${sum.without}개 · 확인 전 ${sum.unchecked}개 · 확인 필요 ${sum.problem}개` : missing(offers.ok ? '' : offers.code), href: `${base}/links`, tone: sum?.problem ? 'danger' : sum && sum.selling === sum.published ? 'ok' : 'warn' },
+    { title: '공개 상품', value: site.ok ? `${site.data.products.published}개` : '확인 안 됨', detail: site.ok ? site.data.products.draft ? `작성 중 ${site.data.products.draft}개는 예전 자체 판매용 상품 등록이며 Gumroad 판매와 관계없습니다` : '작성 중인 상품 없음' : missing(site.code), href: `${base}/products`, tone: 'muted' },
+    { title: '판매 중인 상품', value: selling ? `${selling.now} / ${selling.all}` : '확인 안 됨', detail: selling ? `한국어 화면에서 구매 버튼이 열린 상품입니다. 다이어리 ${selling.diaries}개, 월간 교재 ${selling.workbooks}개${sum && sum.unchecked + sum.problem ? ` · 따로 저장한 링크 중 확인 전 ${sum.unchecked}개, 확인 필요 ${sum.problem}개` : ''}` : missing(offers.ok ? '' : offers.code), href: `${base}/links`, tone: sum?.problem ? 'danger' : selling && selling.now === selling.all ? 'ok' : 'warn' },
     { title: '사업자 정보', value: seller === null ? '확인 안 됨' : seller.length ? `${seller.length}개 비어 있음` : '모두 입력함', detail: seller?.join(', ') || '필수 공개 항목', href: `${base}/settings/seller`, tone: seller?.length ? 'warn' : 'ok' },
     { title: '정책', value: policies === null ? '확인 안 됨' : `${policies.length - open.length} / ${policies.length} 공개`, detail: open.length ? `공개 전: ${open.map((policy) => policy.title).join(', ')}` : '모든 정책이 공개되어 있습니다', href: `${base}/settings/policies`, tone: open.length ? 'warn' : 'ok' },
   ];

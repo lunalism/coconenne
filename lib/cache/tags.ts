@@ -10,6 +10,8 @@ export const tags = {
   seller: 'seller',
   hosting: 'hosting',
   languages: 'storefront-locales',
+  /** Search and AI crawler settings (public.search_settings). Every page says whether it may be listed. */
+  search: 'search-settings',
   /** When the next planned publication is due. */
   schedule: 'schedule',
   /** Every stored page, for “refresh everything” in Studio. */

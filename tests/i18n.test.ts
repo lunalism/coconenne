@@ -28,7 +28,7 @@ test('i18n config: served locales are Korean plus opted-in previews, never previ
   assert.deepEqual(servedLocalesSync({}), ['ko']);
   assert.deepEqual(servedLocalesSync({ COCONENNE_PREVIEW_LOCALES: 'ja, en' }), ['ko', 'en', 'ja']);
   assert.deepEqual(servedLocalesSync({ COCONENNE_PREVIEW_LOCALES: 'en,fr,ko' }), ['ko', 'en']);
-  assert.deepEqual(servedLocalesSync({ COCONENNE_PREVIEW_LOCALES: 'en,ja', VERCEL_ENV: 'production' }), ['ko']);
+  assert.deepEqual(servedLocalesSync({ COCONENNE_PREVIEW_LOCALES: 'en,ja', VERCEL_ENV: 'production', COCONENNE_SERVICE: 'production' }), ['ko']);
   assert.deepEqual(servedLocalesSync({ COCONENNE_PREVIEW_LOCALES: 'en,ja', VERCEL_ENV: 'preview' }), ['ko', 'en', 'ja']);
   assert.deepEqual(deploymentPreviewLocales({ COCONENNE_PREVIEW_LOCALES: 'ko' }), []);
   assert.deepEqual(switcherLocales({ served: ['ko'] }), []);

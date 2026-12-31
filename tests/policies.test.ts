@@ -55,7 +55,7 @@ test('policies: every link leads to a page or clause that exists', () => {
 });
 
 test('policies: drafts never reach production; a published version needs an effective date and settled facts', () => {
-  const production = { VERCEL_ENV: 'production' };
+  const production = { VERCEL_ENV: 'production', COCONENNE_SERVICE: 'production' };
   const draft = policies.refund[0];
   const make = (over: Partial<PolicyVersion>) => ({ ...draft, ...over });
   assert.equal(currentPolicy('refund', production, [make({ status: 'draft' })]), null);
@@ -109,9 +109,9 @@ test('policies: a review deployment shows the drafts written for the way product
     assert.deepEqual(policies[slug].map(({ mode }) => mode), ['external', 'commerce']);
     assert.equal(currentPolicy(slug, preview)?.version, `${slug}-2026-12-${{ privacy: 30, refund: 28, terms: 27, license: 27 }[slug]}-external`);
     assert.equal(currentPolicy(slug, preview, policies[slug], 'commerce')?.version, `${slug}-2026-12-27`);
-    for (const mode of ['external', 'commerce'] as const) assert.equal(currentPolicy(slug, { VERCEL_ENV: 'production' }, policies[slug], mode), null);
+    for (const mode of ['external', 'commerce'] as const) assert.equal(currentPolicy(slug, { VERCEL_ENV: 'production', COCONENNE_SERVICE: 'production' }, policies[slug], mode), null);
     const live: PolicyVersion = { ...inMode(slug, 'commerce'), status: 'published', effective: '2027-01-10' };
-    assert.equal(currentPolicy(slug, { VERCEL_ENV: 'production' }, [inMode(slug, 'external'), live])?.version, live.version);
+    assert.equal(currentPolicy(slug, { VERCEL_ENV: 'production', COCONENNE_SERVICE: 'production' }, [inMode(slug, 'external'), live])?.version, live.version);
   }
 });
 

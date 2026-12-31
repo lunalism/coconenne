@@ -16,6 +16,8 @@ export const repo = process.env.STACK_REPO ?? join(here, '..', '..');
 const port = (name, fallback) => Number(process.env[name] ?? fallback);
 export const ports = { pg: port('STACK_PG_PORT', 5611), auth: port('STACK_AUTH_PORT', 9611), rest: port('STACK_REST_PORT', 3611),
   gateway: port('STACK_GATEWAY_PORT', 9612), google: port('STACK_GOOGLE_PORT', 9613), app: port('STACK_APP_PORT', 3612) };
+/** The marks of a host (STACK_APP_ENV, JSON): the same suite as if the app ran on Vercel or Netlify. `real`: as the real site; `review`: drafts are shown (a computer, a Vercel preview). */
+export const marks = JSON.parse(process.env.STACK_APP_ENV ?? '{}'), real = marks.COCONENNE_SERVICE === 'production', test = Object.keys(marks).length > 0 && !real, review = !real;
 export const jwtMode = process.env.STACK_JWT ?? 'es256';
 export const gatewayUrl = `http://127.0.0.1:${ports.gateway}`, appUrl = `http://127.0.0.1:${ports.app}`;
 
@@ -43,8 +45,8 @@ function patchedAuth(source, target) {
   if (process.platform === 'darwin') execFileSync('codesign', ['--force', '--sign', '-', target], { stdio: 'ignore' });
 }
 
-/** `appEnv`: extra settings for the app, e.g. a stand-in payment provider. */
-export async function startStack({ appEnv = {} } = {}) {
+/** `appEnv`: extra settings for the app, e.g. a stand-in payment provider. `seed`: SQL run before the app starts, so nothing it keeps is older. */
+export async function startStack({ appEnv = {}, seed = '' } = {}) {
   const bin = { pg: need('STACK_PG_BIN'), auth: need('STACK_AUTH_BIN'), migrations: need('STACK_AUTH_MIGRATIONS'), rest: need('STACK_POSTGREST_BIN') };
   if (!existsSync(join(repo, '.next', 'BUILD_ID'))) throw new Error('Run "pnpm build" first.');
   // next start would load these files, and with them real keys. Use a clean checkout.
@@ -121,6 +123,8 @@ export async function startStack({ appEnv = {} } = {}) {
       catch (error) { throw new Error(`Migration ${file}: ${error.message}`); }
     }
 
+    if (seed) await pool.query(seed);
+
     const authUp = () => fetch(`http://127.0.0.1:${ports.auth}/health`).then((r) => r.ok);
     const startAuth = async () => { run('auth', authBin, ['serve'], authEnv); await until('Auth', authUp); };
     const accounts = new Map();
@@ -140,7 +144,7 @@ export async function startStack({ appEnv = {} } = {}) {
     // 5. The built app, as in production, with account closure enabled.
     run('app', process.execPath, [join(repo, 'node_modules', 'next', 'dist', 'bin', 'next'), 'start', '--hostname', '127.0.0.1', '--port', String(ports.app)], {
       NODE_ENV: 'production', NEXT_TELEMETRY_DISABLED: '1', SUPABASE_URL: gatewayUrl, SUPABASE_PUBLISHABLE_KEY: keys.anon, SUPABASE_SECRET_KEY: keys.service,
-      COCONENNE_SITE_URL: appUrl, COCONENNE_ACCOUNT_CLOSURE: 'enabled', COCONENNE_DEMO: '0', COCONENNE_SALES_MODE: 'commerce', ...appEnv }, repo);
+      COCONENNE_SITE_URL: appUrl, COCONENNE_ACCOUNT_CLOSURE: 'enabled', COCONENNE_DEMO: '0', COCONENNE_SALES_MODE: 'commerce', ...appEnv, ...marks }, repo);
     await until('App', () => fetch(`${appUrl}/login?next=%2Fstudio`).then((r) => r.ok));
     return { work, db: pool, asPostgres: db, keys, accounts, authEnv, google: fake, gateway, migrations, stop,
       stopAuth: () => end('auth'), startAuth, authRunning: () => authUp().catch(() => false) };

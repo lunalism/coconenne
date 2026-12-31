@@ -4,8 +4,12 @@
 // a page still has its approved texts when the database is silent, and “기본값으로” in Studio is simply leaving a field out.
 import type { Locale } from '../i18n/config.ts';
 
-export const contentKinds = ['home', 'site', 'project', 'product', 'series', 'edition', 'colour'] as const;
+export const contentKinds = ['home', 'site', 'project', 'product', 'series', 'edition', 'colour', 'category', 'collection', 'item', 'pdf'] as const;
 export type ContentKind = (typeof contentKinds)[number];
+/** Goods registered in Studio alone (migration 37, lib/goods). */
+export const goodsKinds = ['category', 'collection', 'item', 'pdf'] as const satisfies readonly ContentKind[];
+export type GoodsKind = (typeof goodsKinds)[number];
+export const isGoodsKind = (value: unknown): value is GoodsKind => goodsKinds.includes(value as GoodsKind);
 export const isContentKind = (value: unknown): value is ContentKind => contentKinds.includes(value as ContentKind);
 
 export type Value = string | readonly string[] | number | boolean | null;
@@ -17,7 +21,9 @@ export const blankContent: Content = { shared: {}, ko: {}, en: {}, ja: {}, check
 /** One entry of public.content_public. `shown` false: a part of the site that is hidden now; nothing else is known of it. */
 export type PublicRow = { key: string; shown: boolean; version?: number | null; content?: Content | null; sort?: number | null; on_home?: boolean; on_list?: boolean };
 
-export type FieldKind = 'text' | 'long' | 'lines' | 'pairs' | 'url' | 'urls' | 'image' | 'images' | 'video' | 'select' | 'switch' | 'date' | 'number' | 'order';
+export type FieldKind = 'text' | 'long' | 'lines' | 'pairs' | 'url' | 'urls' | 'image' | 'images' | 'video' | 'select' | 'switch' | 'date' | 'number' /** Cents; written in dollars. */ | 'money' | 'order'
+  /** One of the entries the Studio page offers (a series, a category): the key is stored. */ | 'choice'
+  /** The pictures of an edition's inside pages; its page numbers and captions (`aside`) are written beside them (components/studio-pages.tsx). */ | 'pages' | 'aside';
 export type Field = { key: string; label: string; kind: FieldKind; group: string; shared?: boolean; max?: number; hint?: string; required?: boolean;
   options?: readonly { value: string; label: string }[] };
 
@@ -79,10 +85,11 @@ export function problem(field: Field, value: Value | undefined): string | null {
   switch (field.kind) {
     case 'text': return text(value) ?? (String(value).includes('\n') ? '줄을 바꾸지 않고 한 줄로 써 주세요.' : null);
     case 'long': return text(value);
-    case 'lines': case 'pairs': case 'order': case 'urls': case 'images':
+    case 'choice': return typeof value === 'string' && /^[a-z0-9][a-z0-9_-]{0,79}$/.test(value) ? null : '목록에서 골라 주세요.';
+    case 'lines': case 'pairs': case 'order': case 'urls': case 'images': case 'pages': case 'aside':
       if (!list || list.length > 60) return '항목은 60개까지입니다.';
       for (const item of list) {
-        const wrong = text(item) ?? (field.kind === 'images' && !uuid.test(item) ? '없는 파일입니다.' : field.kind === 'urls' && !urlOk.test(item) ? 'https:// 로 시작하는 주소를 써 주세요.'
+        const wrong = text(item) ?? ((field.kind === 'images' || field.kind === 'pages') && !uuid.test(item) ? '없는 파일입니다.' : field.kind === 'urls' && !urlOk.test(item) ? 'https:// 로 시작하는 주소를 써 주세요.'
           : field.kind === 'pairs' && !/^[^|]+\|[^|]+$/.test(item) ? '제목과 설명을 모두 써 주세요. ‘|’ 글자는 쓸 수 없습니다.' : null);
         if (wrong) return wrong;
       }
@@ -92,7 +99,7 @@ export function problem(field: Field, value: Value | undefined): string | null {
     case 'select': return field.options?.some((option) => option.value === value) ? null : '목록에서 골라 주세요.';
     case 'switch': return typeof value === 'boolean' ? null : '켜거나 꺼 주세요.';
     case 'date': return typeof value === 'string' && day(value) ? null : '날짜를 골라 주세요.';
-    case 'number': return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 100000 ? null : '0 이상의 숫자를 써 주세요.';
+    case 'number': case 'money': return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 100000 ? null : '0 이상의 숫자를 써 주세요.';
   }
 }
 export type Problem = { part: 'shared' | Locale; key: string; label: string; text: string };

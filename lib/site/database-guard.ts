@@ -1,8 +1,7 @@
 // Which database a deployment may use at all. Pure module (relative imports, node --test).
 //
-// The real store's database answers only the real site, somebody's own computer and Vercel's previews, which ask for a
-// login and only read (lib/preview-settings.ts). A test deploy on any other host must be given its own database and say so
-// (COCONENNE_ISOLATED_DATABASE=confirmed); even then the real one is refused, by its address, so a value copied by
+// The real store's database answers only the real site and somebody's own computer. A test deploy on any host, Vercel's
+// previews included since P4.13 (DEC-169), must be given its own database and say so (COCONENNE_ISOLATED_DATABASE=confirmed); even then the real one is refused, by its address, so a value copied by
 // mistake connects to nothing. A refused deploy works like one without a database: built-in texts, no sign-in.
 import { createHash } from 'node:crypto';
 import { isTestDeployment, siteEnvironment, type Env } from './environment.ts';
@@ -13,8 +12,8 @@ export const isRealDatabase = (url: string) => createHash('sha256').update(new U
 
 export type DatabaseRefusal = 'real_database' | 'not_confirmed';
 export function databaseRefusal(url: string, env: Env = process.env, build?: Parameters<typeof siteEnvironment>[1]): DatabaseRefusal | null {
-  const { host, service, stage } = siteEnvironment(env, build);
-  if (service || stage === 'local' || host === 'vercel' || (!build && !isTestDeployment(env))) return null;
+  const { service, stage } = siteEnvironment(env, build);
+  if (service || stage === 'local' || (!build && !isTestDeployment(env))) return null;
   if (isRealDatabase(url)) return 'real_database';
   return env.COCONENNE_ISOLATED_DATABASE?.trim() === 'confirmed' ? null : 'not_confirmed';
 }

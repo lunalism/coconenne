@@ -1,5 +1,7 @@
 # Operator workspace
 
+> 검색엔진과 AI 수집기가 읽는 범위, FAQ 페이지, 검색엔진 확인 코드: 설정 → 검색·AI 노출 ([SEO.md](SEO.md)). 처음에는 닫혀 있고, 저장하면 다시 배포하지 않아도 적용됩니다. 시험 사이트에서는 켜도 열리지 않습니다. 검색엔진 등록 기록은 운영자가 적는 메모입니다.
+
 > AI 상담원이 통화 중에 조회하는 정보와 연결 키: 설정 → AI 고객상담 ([MCP.md](MCP.md)). 새 키에는 쓸 수 있는 기간을 고르며, 만료되거나 폐기한 키는 바로 거절됩니다. AI 상담 전화번호와 안내 문구: 설정 → 판매자·고객지원.
 **Session 18 (local, uncommitted; DEC-047):** `/studio` is an operational dashboard. Sidebar (요약 · 주문·입금 · 상품 · 다운로드 · 감사 기록 · 설정); a disclosure menu on narrow screens. Every page except settings has 7-day/30-day/custom Seoul date ranges; orders and downloads also filter by product, orders by status. Numbers come from `public.studio_metrics` (migration 5, definitions in ANALYTICS “Studio metrics v1”), lists from row-level-secured queries with exact totals (showing the latest 100–200 rows). Empty data shows empty states; a failed aggregate shows an error panel with its code while order handling keeps working. Not yet: members, refund settlement, notifications, exports, visit analytics.
 
@@ -217,3 +219,7 @@ Studio → 판매 링크 → 전체 판매 설정. Six switches: 전체, 한국�
 - It hides the links of this site. Gumroad keeps selling to anyone who has the address; unpublish there too when a sale must really stop.
 - A maintenance notice for every page is the site notice under 텍스트.
 - Own orders and membership cannot be opened here while the site sells outside.
+
+## Studio → 상품 등록 (P4.12, DEC-158, DEC-159; migration 37 applied 2026-12-31, code not released)
+Products sold on Gumroad alone: a series, its volumes, a further PDF language of a product or a diary, many PDFs with a CSV, the public pages, prices and links, preview, publication, taking back and earlier versions. The owner's manual with pictures is `manual.html` in the P4.12 review folder.
+A series can offer up to three sets (volume from, number of volumes, price, address). After publication the page copies the pictures to the public storage by itself and shows how many are left; keep it open until it says that none are (migration 38, IMAGES).

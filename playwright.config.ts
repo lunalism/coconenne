@@ -159,5 +159,12 @@ export default defineConfig({
         SUPABASE_SECRET_KEY: 'sb_secret_mock', COCONENNE_SITE_URL: 'http://127.0.0.1:3285', COCONENNE_FREE_WORKBOOK_URL: 'http://127.0.0.1:54329/free/test-free-workbook.pdf' },
       url: 'http://127.0.0.1:3285',
     },
+    // The same with search decided by Studio (tests/search.spec.ts): the local simulation follows the stored setting, as the real site does.
+    {
+      command: 'pnpm start --port 3286',
+      env: { COCONENNE_SALES_MODE: 'external', COCONENNE_PAGE_CACHE: 'on', COCONENNE_SEO_SIMULATE_INDEXING: 'settings', COCONENNE_OFFER_CHECK: 'off', COCONENNE_DEMO: '0', SUPABASE_URL: 'http://127.0.0.1:54329', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_mock',
+        SUPABASE_SECRET_KEY: 'sb_secret_mock', COCONENNE_SITE_URL: 'http://127.0.0.1:3286', COCONENNE_FREE_WORKBOOK_URL: 'http://127.0.0.1:54329/free/test-free-workbook.pdf' },
+      url: 'http://127.0.0.1:3286',
+    },
   ],
 });

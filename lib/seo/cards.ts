@@ -70,7 +70,7 @@ export const cardList: readonly Card[] = [
     covers: diaryCovers, alt: '하루를 모으는 다이어리 표지 세 가지 (1년, 3년, 5년)' },
   { name: 'diaries-en', locale: 'en', eyebrow: 'Digital diaries · PDF', title: ['Gathered Days Diary'], note: 'From six months to five years, dated or undated',
     covers: diaryCovers, alt: 'Three Gathered Days Diary covers (one, three and five years)' },
-  { name: 'diaries-ja', locale: 'ja', eyebrow: 'デジタルダイアリー・PDF', title: ['日々をあつめるダイアリー'], note: '6か月から5年まで、日付入りとフリー日付',
+  { name: 'diaries-ja', locale: 'ja', eyebrow: 'デジタルダイアリー・PDF', title: ['日々をあつめるダイアリー'], note: '6か月から5年まで、日付入りと日付なし',
     covers: diaryCovers, alt: '日々をあつめるダイアリーの表紙3種（1年・3年・5年）' },
   { name: 'fumiune-ko', locale: 'ko', eyebrow: '서체 개발', title: ['FUMIUNE'], note: '한국어, 영어, 일본어를 함께 지원할 다국어 서체를 준비하고 있습니다.', covers: [], alt: 'FUMIUNE 서체 개발 이야기' },
   { name: 'fumiune-en', locale: 'en', eyebrow: 'Typeface in progress', title: ['FUMIUNE'], note: 'A typeface that writes Korean, English and Japanese together', covers: [], alt: 'FUMIUNE, a typeface in progress' },

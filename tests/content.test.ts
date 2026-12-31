@@ -6,7 +6,9 @@ import { bookKeys, builtInProjects, colourKeys, defaultContent, editionKeys, isB
 import { fieldsOf } from '../lib/content/fields.ts';
 import { portfolio } from '../lib/portfolio/copy.ts';
 
-const keys = { home: ['main'], site: ['main'], project: Object.keys(builtInProjects), product: bookKeys, series: [...seriesKeys], edition: editionKeys, colour: [...colourKeys] };
+const keys = { home: ['main'], site: ['main'], project: Object.keys(builtInProjects), product: bookKeys, series: [...seriesKeys], edition: editionKeys, colour: [...colourKeys],
+  // Registered in Studio alone: the code has no text of its own for them (tests/goods.test.ts).
+  category: [], collection: [], item: [], pdf: [] };
 
 test('CONTENT-01: every built-in text fits its field, so Studio can save it back unchanged, and saving it stores nothing', () => {
   assert.deepEqual([keys.product.length, keys.edition.length], [39, 11]);

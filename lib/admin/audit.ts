@@ -58,6 +58,8 @@ const labels: Record<string, string> = {
   mcp_key_revoked: 'AI 상담 연결 키 폐기',
   mcp_prices_checked: 'AI 상담용 판매처 가격 비교',
   sale_controls_saved: '전체·언어별 판매 설정 변경',
+  search_settings_saved: '검색·AI 노출 설정 변경',
+  search_engine_noted: '검색엔진 등록 상태 기록',
   site_switch: '사이트 운영 스위치 변경',
   site_settings_saved: '사이트 설정 변경',
   content_started: '콘텐츠 초안 만들기',

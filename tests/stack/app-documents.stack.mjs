@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { chromium } from '@playwright/test';
 import { totp } from '../support/totp.mjs';
-import { appUrl, gatewayUrl, startStack } from './stack.mjs';
+import { appUrl, gatewayUrl, real, startStack } from './stack.mjs';
 
 let stack, browser, page;
 const kinds = ['support', 'privacy', 'terms'], prefixes = ['', '/en', '/ja'];
@@ -13,7 +13,7 @@ const read = async (path) => { const response = await fetch(appUrl + path, { red
 const until = async (path, ok) => { let last; for (let n = 0; n < 40; n += 1) { last = await read(path); if (ok(last)) return last; await new Promise((done) => setTimeout(done, 250)); } assert.fail(`${path}: ${last.status}`); };
 
 before(async () => {
-  stack = await startStack({ appEnv: { COCONENNE_SALES_MODE: 'external', COCONENNE_OFFER_CHECK: 'off', COCONENNE_PREVIEW_LOCALES: 'en,ja' } });
+  stack = await startStack({ seed: real ? 'update private.storefront_locales set published = true' : '', appEnv: { COCONENNE_SALES_MODE: 'external', COCONENNE_OFFER_CHECK: 'off', COCONENNE_PREVIEW_LOCALES: 'en,ja' } });
   browser = await chromium.launch();
   const who = { sub: '90000000000009001', email: 'apps@example.test', name: 'Synthetic' }; stack.accounts.set(who.sub, who);
   const context = await browser.newContext({ baseURL: appUrl, viewport: { width: 1280, height: 900 } }); context.setDefaultTimeout(10_000);

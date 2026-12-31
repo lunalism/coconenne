@@ -8,13 +8,15 @@ import { ContentMark } from '@/components/content-mark';
 import { ProductExtras, Subtitle } from '@/components/product-extras';
 import { list, str } from '@/lib/content/content';
 import { hiddenProducts, ownText } from '@/lib/content/server';
+import { ShopBook } from '@/components/shop-book';
+import { workbookPage } from '@/lib/shop/pages';
 import { KoreanSeriesPage } from '@/components/korean-series-page';
 import { PreviewGallery } from '@/components/preview-gallery';
 import { ActionLink, CoverImage, ErrorNote, Intro } from '@/components/storefront';
 import { findIssue, freeWorkbook, issueSummary, printedSeriesTitle, type Issue } from '@/lib/catalog';
 import { errorMessage } from '@/lib/commerce/errors';
 import { productPath } from '@/lib/commerce/readiness';
-import { saleState } from '@/lib/commerce/sale';
+import { saleState, type SaleState } from '@/lib/commerce/sale';
 import { Purchase, purchaseFallback } from '@/components/purchase';
 import { bimojiCopy } from '@/lib/i18n/catalog/bimoji-copy';
 import { findKoreanIssue, koreanEditions, koreanSeriesText } from '@/lib/i18n/catalog/korean-series';
@@ -29,39 +31,47 @@ import { ExternalPurchase } from '@/components/external-purchase';
 import { salesMode } from '@/lib/site/switches';
 import { pageMetadata } from '@/lib/seo/metadata';
 import { webPage, workbook } from '@/lib/seo/jsonld';
+import { workbookListed } from '@/lib/seo/listed';
+import { viewOffers } from '@/lib/seo/offers';
+import { bimojiSearch, koreanIssueSearch } from '@/lib/seo/search-copy';
 import { absoluteUrl } from '@/lib/seo/policy';
 import { StructuredData } from '@/lib/seo/structured-data';
 import type { KoreanSeriesEntry } from '@/lib/i18n/catalog/korean-series';
 import type { Locale } from '@/lib/i18n/config';
 
 /**
- * A monthly workbook of 365일 일본어 바른 글씨 습관 (SEO Phase 3, DEC-088). An Offer only on the Korean page, where it
- * is ordered, and only while its catalog_sale row is published and orderable at a price (shown on the page).
+ * A monthly workbook of 365일 일본어 바른 글씨 습관 (SEO Phase 3, DEC-088). Its Offer is
+ * the one its own button shows: the outside store's, or this site's while it sells by itself.
  */
 async function bimojiData(issue: Issue, slug: string, locale: Locale, name: string, description: string) {
-  const sale = (await saleState()).items.get(slug);
-  const offer = locale === 'ko' && sale?.orderable && sale.price ? { price: sale.price, url: absoluteUrl(`/books/${slug}`) } : null;
-  return <StructuredData page={{ kind: 'bimoji-issue', slug, published: sale !== undefined }} nodes={({ canonical, language }) => {
+  const state = await saleState(), sale = state.items.get(slug);
+  const offers = salesMode() === 'external' ? viewOffers(state.outside.get(slug)?.view, locale)
+    : locale === 'ko' && sale?.orderable && sale.price ? [{ priceMinor: sale.price, currency: 'KRW' as const, url: absoluteUrl(`/books/${slug}`), store: null }] : [];
+  return <StructuredData page={{ kind: 'bimoji-issue', slug, listed: listedNow(state, slug) }} nodes={({ canonical, language }) => {
     const item = workbook({
       path: `/books/${slug}`, name, alternateName: `${printedSeriesTitle} ${issue.month}月号`, description, url: absoluteUrl(`/books/${slug}`),
-      cover: issue.cover, teachesLanguage: 'ja', pdfLanguages: ['ja', 'ko'], pages: issue.pages, topics: [issue.theme], free: false, offer,
+      cover: issue.cover, teachesLanguage: 'ja', pdfLanguages: ['ja', 'ko'], pages: issue.pages, topics: [issue.theme], free: false, offers,
     });
     return [webPage({ type: 'ItemPage', canonical, name, description, language, mainEntity: item['@id'] as string }), item];
   }} />;
 }
 
-/** A preview issue of 365 Days of Beautiful Korean Handwriting: facts only, never an Offer (no price, no file). */
-function koreanIssueData(entry: KoreanSeriesEntry, locale: Locale) {
+/** A Korean handwriting issue. Sold on the outside stores only, so its Offer is the one its button shows, if any. */
+async function koreanIssueData(entry: KoreanSeriesEntry, locale: Locale) {
+  const state = await saleState();
   const text = koreanSeriesText(locale, entry), { language: explained } = koreanEditions[entry.edition];
-  return <StructuredData page={{ kind: 'korean-issue', slug: entry.slug! }} nodes={({ canonical, language }) => {
+  return <StructuredData page={{ kind: 'korean-issue', slug: entry.slug!, explained, listed: listedNow(state, entry.slug!) }} nodes={({ canonical, language }) => {
     const item = workbook({
       // Identified by the page in the language that explains it; each language names it as its page shows it.
       path: `/${explained}/books/${entry.slug}`, name: text.title, description: text.description, url: absoluteUrl(`/${explained}/books/${entry.slug}`),
-      cover: entry.cover, teachesLanguage: 'ko', pdfLanguages: ['ko', explained], pages: entry.pages, topics: [...entry.topics], free: false,
+      cover: entry.cover, teachesLanguage: 'ko', pdfLanguages: ['ko', explained], pages: entry.pages, topics: [...entry.topics], free: false, offers: viewOffers(state.outside.get(entry.slug!)?.view, locale),
     });
     return [webPage({ type: 'ItemPage', canonical, name: text.title, description: text.description, language, mainEntity: item['@id'] as string }), item];
   }} />;
 }
+
+/** Whether searchers of its language are sent to this workbook now (lib/seo/listed.ts); selling here, a published product row decides. */
+const listedNow = (state: SaleState, slug: string) => (salesMode() === 'external' ? workbookListed(state.outside.get(slug)?.view) : state.items.has(slug));
 
 type Params = { params: Promise<{ slug: string }> };
 
@@ -77,16 +87,17 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const issue = (await hiddenProducts()).has(slug) ? undefined : findIssue(slug), own = await ownText('product', slug, locale);
   const written = { title: str(own.meta_title) || str(own.title), description: str(own.meta_description) || str(own.summary) };
   if (issue) {
-    // Primary (Korean storefront) only while its catalog_sale row is published; a failed read counts as unpublished.
-    const page = { kind: 'bimoji-issue' as const, slug, published: (await saleState()).items.has(slug) };
-    if (isDefaultLocale(locale)) return pageMetadata({ page, title: written.title || issue.title, card: slug,
-      description: written.description || `${issue.shortTitle} · ${issue.theme} · A4 PDF ${issue.pages}쪽, ${issue.days}일 과정. ${issueSummary}` });
+    // Primary (Korean storefront) while it is on sale or only paused.
+    const page = { kind: 'bimoji-issue' as const, slug, listed: listedNow(await saleState(), slug) }, found = bimojiSearch(issue);
+    if (isDefaultLocale(locale)) return pageMetadata({ page, title: written.title || found.title, absoluteTitle: !written.title, card: slug, description: written.description || found.description,
+      social: { title: `${str(own.title) || issue.title} · coconenne`, description: written.description || found.description } });
     return pageMetadata({ page, title: written.title || bimojiCopy[locale].issueTitle(issue), description: written.description || bimojiCopy[locale].summary, card: slug });
   }
   const korean = await servedKoreanIssue(slug);
   if (korean) {
-    const text = koreanSeriesText(locale, korean);
-    return pageMetadata({ page: { kind: 'korean-issue', slug }, title: written.title || text.title, description: written.description || text.description, card: korean.edition === 'korean-handwriting-ja' ? 'korean-series-ja' : slug });
+    const text = koreanSeriesText(locale, korean), found = koreanIssueSearch(locale, korean), description = written.description || found?.description || text.description;
+    return pageMetadata({ page: { kind: 'korean-issue', slug, explained: koreanEditions[korean.edition].language, listed: listedNow(await saleState(), slug) }, title: written.title || found?.title || text.title, absoluteTitle: !written.title && !!found, description,
+      social: { title: `${str(own.title) || text.title} · coconenne`, description }, card: korean.edition === 'korean-handwriting-ja' ? 'korean-series-ja' : slug });
   }
   return {};
 }
@@ -110,13 +121,14 @@ export default async function IssuePage({ params, searchParams }: Params & { sea
   const { error } = await searchParams;
   if (!issue) {
     const korean = await servedKoreanIssue(slug);
-    if (korean) return <>{koreanIssueData(korean, locale)}<KoreanSeriesPage locale={locale} entry={korean} /></>;
+    if (korean) return salesMode() === 'external' ? <ShopBook page={await workbookPage(locale, korean, () => koreanIssueData(korean, locale))} /> : <>{koreanIssueData(korean, locale)}<KoreanSeriesPage locale={locale} entry={korean} /></>;
     // Not a built-in issue. A product registered in Studio lives at /products/<slug>; send old-style links
     // there only if it is published (drafts stay invisible: 404, never a redirect that reveals them).
     const product = (await saleState()).items.get(slug);
     if (!product) notFound();
     permanentRedirect(localePath(locale, productPath(slug)));
   }
+  if (salesMode() === 'external') return <ShopBook page={await workbookPage(locale, issue, (name, description) => bimojiData(issue, slug, locale, name, description))} />;
   if (!isDefaultLocale(locale)) return <>{await bimojiData(issue, slug, locale, str(own.title) || bimojiCopy[locale].issueTitle(issue), str(own.summary) || bimojiCopy[locale].summary)}<LocalizedIssue locale={locale} issue={issue} slug={slug} /></>;
   const previews = issuePreviews(issue);
   const c = catalogMessages.ko;

@@ -52,8 +52,8 @@ export const koreanFreeGuide: FreeGuide = {
     { q: '프린터로 출력할 수 있나요?', a: '네. A4 크기 PDF라 가정용 프린터로 인쇄할 수 있습니다. 인쇄 설정에서 실제 크기(100%)를 고르세요.' },
     { q: '아이패드에서도 사용할 수 있나요?', a: '네. PDF에 손글씨를 쓸 수 있는 노트 앱에서 열면 태블릿 펜으로 바로 쓸 수 있습니다.' },
     { q: '어떤 내용을 연습할 수 있나요?', a: '기본 획과 히라가나·가타카나, 탁음·반탁음·요음, 비슷한 글자 교정, 일상 단어, 자주 사용하는 한자, 한자와 가나의 균형, 일상 회화 문장, 감성 문장 필사, 가로쓰기와 세로쓰기, 손편지와 메시지 카드를 연습합니다.' },
-    // Owner-approved usage policy (2026-12-16, DEC-088), the same for both free workbooks. Paragraphs: blank line.
-    { q: '다른 사람에게 워크북을 공유해도 되나요?', a: '이 워크북은 개인 학습 및 가정에서의 인쇄를 위해 무료로 제공됩니다. PDF 파일의 무단 공유, 재판매 및 재배포는 허용되지 않습니다.\n\n주변 분들에게도 소개하고 싶으시다면 이 페이지의 링크를 공유해 주세요. 누구나 회원가입 없이 무료로 다운로드할 수 있습니다.' },
+    // The approved licence, clause “free” (lib/policies/license.ts), which replaced the narrower notice of DEC-088 (P4.12). Paragraphs: blank line.
+    { q: '다른 사람에게 워크북을 공유해도 되나요?', a: '개인 학습과 비영리 교육을 위해 자유롭게 인쇄하고 수업에 필요한 만큼 무료로 나누어 사용할 수 있습니다. 학원이나 유료 강의에서 쓰려면 먼저 문의해 주세요. PDF 파일을 다른 사람에게 보내거나 인터넷에 올리는 것, 판매하는 것은 허용되지 않습니다.\n\n주변 분들에게도 소개하고 싶으시다면 이 페이지의 링크를 공유해 주세요. 누구나 회원가입 없이 무료로 다운로드할 수 있습니다.' },
   ],
   relatedTitle: '함께 보면 좋은 교재',
   related: [
@@ -85,8 +85,8 @@ export const englishFreeGuide: FreeGuide = {
     { q: 'Can I print the workbook?', a: 'Yes. It’s an A4 PDF made for home printing. Print at actual size (100%) on A4 paper, or choose “Fit to page” on US Letter paper.' },
     { q: 'Can I use it on an iPad or tablet?', a: 'Yes. Open the PDF in a note-taking app that lets you write on PDFs, then write with a stylus.' },
     { q: 'Does it include English explanations?', a: 'Yes. The instructions and explanations are in English, with romanized reading aids. Romanization only approximates Korean sounds, so listen to spoken Korean as well.' },
-    // Owner-approved usage policy (2026-12-16, DEC-088), the same for both free workbooks.
-    { q: 'Can I share the workbook with others?', a: 'This workbook is free for personal study and home printing. Unauthorized sharing, resale, or redistribution of the PDF is not permitted.\n\nIf you’d like to recommend it to someone, please share the link to this page. Anyone can download the workbook for free without creating an account.' },
+    // The same licence as above.
+    { q: 'Can I share the workbook with others?', a: 'You can freely print it for personal study and non-profit education, and hand out as many copies as your class needs at no charge. Contact us first if you’d like to use it in paid classes. Please don’t send the PDF file to others, post it online, or sell it.\n\nIf you’d like to recommend it to someone, please share the link to this page. Anyone can download the workbook for free without creating an account.' },
   ],
   relatedTitle: 'Keep going',
   related: [

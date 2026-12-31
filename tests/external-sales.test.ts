@@ -37,8 +37,11 @@ test('EXT-02: single switches change alone; a payment way cannot be on without o
 });
 
 test('EXT-03: only the real site is the service; other hosts must be told, and a Netlify test never is', () => {
-  assert.ok(isService({ VERCEL: '1', VERCEL_ENV: 'production' }));
-  assert.ok(!isService({ VERCEL: '1', VERCEL_ENV: 'preview' }));
+  assert.ok(isService({ VERCEL: '1', VERCEL_ENV: 'production', COCONENNE_SERVICE: 'production' }));
+  // Vercel too since P4.13: a production deployment nobody declared (an old project, a merge) is a public test; a preview never is the service.
+  assert.deepEqual(siteEnvironment({ VERCEL: '1', VERCEL_ENV: 'production' }), { host: 'vercel', stage: 'preview', service: false });
+  for (const env of [{ VERCEL: '1', VERCEL_ENV: 'preview' }, { VERCEL: '1', VERCEL_ENV: 'development' }, { VERCEL: '1' }]) assert.ok(!isService({ ...env, COCONENNE_SERVICE: 'production' }));
+  assert.ok(!draftsShown({ VERCEL: '1', VERCEL_ENV: 'production' }) && !draftsShown({ VERCEL: '1', VERCEL_ENV: 'production', COCONENNE_SERVICE: 'production' }));
   // A Netlify function is told almost nothing; the build's own context decides, and even a production deploy has to say it is the real site.
   const netlify = (context: string) => ({ host: 'netlify', context });
   assert.deepEqual(siteEnvironment({}, netlify('production')), { host: 'netlify', stage: 'preview', service: false });
@@ -244,8 +247,9 @@ test('EXT-15: a test deploy uses another database only once it is named as separ
   assert.equal(databaseRefusal(other, { KUBERNETES_SERVICE_HOST: '10.0.0.1' }, none), 'not_confirmed');
   assert.equal(databaseRefusal(other, {}, live), 'not_confirmed');
   assert.equal(databaseRefusal(other, {}, none), null);
-  assert.equal(databaseRefusal(other, { VERCEL: '1', VERCEL_ENV: 'production' }), null);
-  assert.equal(databaseRefusal(other, { VERCEL: '1', VERCEL_ENV: 'preview' }), null);
+  assert.equal(databaseRefusal(other, { VERCEL: '1', VERCEL_ENV: 'production', COCONENNE_SERVICE: 'production' }), null);
+  assert.equal(databaseRefusal(other, { VERCEL: '1', VERCEL_ENV: 'preview' }), 'not_confirmed');
+  assert.equal(databaseRefusal(other, { VERCEL: '1', VERCEL_ENV: 'preview', COCONENNE_ISOLATED_DATABASE: 'confirmed' }), null);
   assert.equal(databaseRefusal(other, { COCONENNE_SERVICE: 'production' }, live), null);
 });
 
@@ -260,7 +264,7 @@ test('EXT-HOST: netlify.toml repeats the cache rules of next.config.ts for the f
   const [day, year] = [...config.matchAll(/'Cache-Control', value: '([^']+)'/g)].map((match) => match[1]);
   const icons = /:icon\(([^)]+)\)/.exec(config)![1].replaceAll('\\\\', '').split('|');
   assert.ok(icons.length > 5);
-  assert.deepEqual(rules, { '/portfolio/*': year, '/webfonts/*': year, '/og/*': day, ...Object.fromEntries(icons.map((icon) => [`/${icon}`, day])) });
+  assert.deepEqual(rules, { '/portfolio/*': year, '/shop-pictures/*': year, '/webfonts/*': year, '/og/*': day, ...Object.fromEntries(icons.map((icon) => [`/${icon}`, day])) });
 });
 
 test('EXT-HOST-07 on Netlify, which copies the query to a redirect without one, no page redirects to itself and no sign-in code is copied', () => {

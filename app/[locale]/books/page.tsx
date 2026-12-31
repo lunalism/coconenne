@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { ShopBooks } from '@/components/shop-books';
 import { StoreTabs } from '@/components/store-tabs';
 import { IssueGrid, Intro, ProductGrid, type IssueCard } from '@/components/storefront';
 import { ContentMark } from '@/components/content-mark';
@@ -29,12 +30,16 @@ import { absoluteUrl } from '@/lib/seo/policy';
 import { StructuredData } from '@/lib/seo/structured-data';
 import { productPath } from '@/lib/commerce/readiness';
 
+/** What the page is called in search and in its structured data. */
+async function booksMeta(locale: Locale) {
+  const own = await seriesText(isDefaultLocale(locale) ? 'bimoji-ko' : `korean-handwriting-${locale}`, locale), c = catalogMessages[locale].books, series = isDefaultLocale(locale) ? str(own.title) || seriesTitle : seriesTitle;
+  return { title: str(own.meta_title) || fill(c.metaTitle, { series }), description: str(own.meta_description) || fill(c.metaDescription, { series }) };
+}
+
 export async function generateMetadata(): Promise<Metadata> {
   const { locale } = await currentMessages();
-  const c = catalogMessages[locale].books;
   // Separate subjects per language (lib/seo/policy.ts): no hreflang between /books and /en/books.
-  const own = await seriesText(isDefaultLocale(locale) ? 'bimoji-ko' : `korean-handwriting-${locale}`, locale), series = isDefaultLocale(locale) ? str(own.title) || seriesTitle : seriesTitle;
-  return pageMetadata({ page: { kind: 'books' }, title: str(own.meta_title) || fill(c.metaTitle, { series }), description: str(own.meta_description) || fill(c.metaDescription, { series }),
+  return pageMetadata({ page: { kind: 'books' }, ...await booksMeta(locale),
     card: locale === defaultLocale ? 'bimoji-series' : locale === 'en' ? 'korean-series' : 'korean-series-ja' });
 }
 
@@ -58,6 +63,8 @@ const koreanCards = (locale: Exclude<Locale, 'ko'>, entries: readonly KoreanSeri
 export default async function Books() {
   const { locale } = await currentMessages();
   const c = catalogMessages[locale];
+  // Sold on the outside store, the page is the shelf of this language's own books (P4.12); what follows is this site's own shop.
+  if (salesMode() === 'external') { const meta = await booksMeta(locale); return <ShopBooks locale={locale} title={meta.title} description={meta.description} />; }
   const editionId = locale === 'ja' ? 'korean-handwriting-ja' : 'korean-handwriting-en', edition = koreanEditions[editionId];
   const [sale, issues, korean, bimojiOwn, koreanOwn] = await Promise.all([saleState(), bookOrder(builtInIssues, locale), bookOrder(edition.entries, locale), seriesText('bimoji-ko', locale), seriesText(editionId, locale)]), outside = salesMode() === 'external';
   const extras = extraProducts(sale.items, 'handwriting');

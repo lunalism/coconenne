@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { createContext, useContext, useState, useTransition } from 'react';
+import { createContext, useContext, useEffect, useState, useTransition } from 'react';
 import { diarySwatches } from '@/lib/commerce/diary';
 import { productPath } from '@/lib/commerce/readiness';
 import type { Option } from '@/lib/commerce/diary-series';
@@ -20,11 +20,16 @@ import s from '@/app/site.module.css';
  * DiaryChoice holds the loading state for the whole hero; ColourSwatches and PurchaseGuard read it, so the swatches
  * and the purchase card can sit in different cells of one grid.
  */
-type Choice = { loading: boolean; target: string | null; locale: Locale; go: (event: React.MouseEvent<HTMLAnchorElement>, slug: string) => void };
-const ChoiceContext = createContext<Choice>({ loading: false, target: null, locale: defaultLocale, go: () => undefined });
+type Choice = { loading: boolean; target: string | null; locale: Locale; go: (event: React.MouseEvent<HTMLAnchorElement>, slug: string) => void; near: (slug: string) => void };
+const ChoiceContext = createContext<Choice>({ loading: false, target: null, locale: defaultLocale, go: () => undefined, near: () => undefined });
 /** True while another colour's page is loading: the purchase button must not lead to the previous SKU. */
 export const useOptionsLoading = () => useContext(ChoiceContext).loading;
+export const useDiaryGo = () => useContext(ChoiceContext).go;
+/** Asks for a diary's page when it is pressed, before the click is complete. Next keeps such a page for five minutes: going back to a colour asks nobody. */
+export const useDiaryNear = () => useContext(ChoiceContext).near;
 
+// The diary a visitor is leaving for another option of it; the next page is a new component and does not know.
+let left: string | null = null;
 export function DiaryChoice({ selected, children, locale = defaultLocale }: { selected: string; children: React.ReactNode; locale?: Locale }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -32,11 +37,16 @@ export function DiaryChoice({ selected, children, locale = defaultLocale }: { se
   const go = (event: React.MouseEvent<HTMLAnchorElement>, slug: string) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return; // new tab: plain link
     event.preventDefault();
-    setTarget(slug);
+    setTarget(slug); left = selected;
     start(() => router.push(localePath(locale, productPath(slug)), { scroll: false }));
   };
+  const near = (slug: string) => router.prefetch(localePath(locale, productPath(slug)), { kind: 'full' });
+  // The diary just left is the one most often gone back to; the one opened first was never asked for in this way.
+  useEffect(() => {
+    if (left && left !== selected) { router.prefetch(localePath(locale, productPath(left)), { kind: 'full' }); left = null; }
+  }, [selected, locale, router]);
   const loading = pending && target !== null && target !== selected;
-  return <ChoiceContext.Provider value={{ loading, target, locale, go }}>{children}</ChoiceContext.Provider>;
+  return <ChoiceContext.Provider value={{ loading, target, locale, go, near }}>{children}</ChoiceContext.Provider>;
 }
 
 /** Five (or fewer) small swatches; the selected one has a ring and a check mark, and its name is written beside the heading. */

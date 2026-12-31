@@ -24,7 +24,7 @@ type IssueSource = {
   days: number;
 };
 
-/** Theme as printed on page 2 of each issue (8–12월호 print it in Japanese). */
+/** Theme as printed on page 2 of each issue. 8–12월호 print it in Japanese; the owner chose their Korean words (DEC-156, 2026-12-31). */
 const sources: readonly IssueSource[] = [
   { month: 1, theme: '새해와 일상 인사', themeLang: 'ko', pages: 95, days: 31 },
   { month: 2, theme: '늦겨울과 따뜻한 마음', themeLang: 'ko', pages: 86, days: 28 },
@@ -33,11 +33,11 @@ const sources: readonly IssueSource[] = [
   { month: 5, theme: '신록과 여행, 함께하는 휴일', themeLang: 'ko', pages: 95, days: 31 },
   { month: 6, theme: '장마와 수국, 건강과 함께하는 일상', themeLang: 'ko', pages: 92, days: 30 },
   { month: 7, theme: '여름 하늘과 다나바타', themeLang: 'ko', pages: 95, days: 31 },
-  { month: 8, theme: '夏祭りと花火', themeLang: 'ja', pages: 95, days: 31 },
-  { month: 9, theme: '秋の訪れ', themeLang: 'ja', pages: 92, days: 30 },
-  { month: 10, theme: '紅葉の季節', themeLang: 'ja', pages: 95, days: 31 },
-  { month: 11, theme: '深まる秋', themeLang: 'ja', pages: 92, days: 30 },
-  { month: 12, theme: '冬の灯りとクリスマス', themeLang: 'ja', pages: 95, days: 31 },
+  { month: 8, theme: '여름 축제와 불꽃놀이', themeLang: 'ko', pages: 95, days: 31 },
+  { month: 9, theme: '가을의 시작', themeLang: 'ko', pages: 92, days: 30 },
+  { month: 10, theme: '단풍의 계절', themeLang: 'ko', pages: 95, days: 31 },
+  { month: 11, theme: '깊어 가는 가을', themeLang: 'ko', pages: 92, days: 30 },
+  { month: 12, theme: '겨울 불빛과 크리스마스', themeLang: 'ko', pages: 95, days: 31 },
 ];
 
 const pad = (month: number) => String(month).padStart(2, '0');

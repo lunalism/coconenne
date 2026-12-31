@@ -21,7 +21,8 @@ export function previewGaps(env: Env, koreanFree: boolean): PreviewGap[] {
 }
 
 /**
- * A test deployment (Vercel Preview, any Netlify deploy that is not the declared service, an unknown host) may be connected to the real store's database. Until the owner states that its database is a separate
+ * A test deployment (Vercel Preview, any deploy that is not the declared service, an unknown host) never gets the real store's
+ * database (lib/site/database-guard.ts). Until the owner states that the one it was given is a separate
  * one (COCONENNE_ISOLATED_DATABASE=confirmed), the server refuses every request that could change something: orders,
  * refunds, closures, Studio saves, policies, payment messages (proxy.ts). Production and local servers are unaffected.
  */

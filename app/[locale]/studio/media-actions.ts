@@ -6,7 +6,7 @@ import { adminForAction } from '@/lib/auth/session';
 import { refreshPublic } from '@/lib/cache/refresh';
 import { errorCode, errorMessage } from '@/lib/commerce/errors';
 import { isUuid } from '@/lib/commerce/labels';
-import { imageWidths, maxImageBytes, maxVideoBytes, sniff } from '@/lib/content/media-path';
+import { goodsWidths, imageWidths, maxImageBytes, maxVideoBytes, sniff } from '@/lib/content/media-path';
 import { createServiceClient } from '@/lib/supabase/service';
 
 // Pictures and videos for the site. The browser sends the bytes straight to the private bucket content-media, with addresses
@@ -14,7 +14,7 @@ import { createServiceClient } from '@/lib/supabase/service';
 const bucket = 'content-media';
 const fail = (code: string): Failed => ({ ok: false, code, message: errorMessage(code) ?? `처리하지 못했습니다. (${code})` });
 const ending: Record<string, string> = { 'image/webp': 'webp', 'image/jpeg': 'jpg', 'image/png': 'png', 'video/mp4': 'mp4' };
-const sizeOk = (size: string) => size === 'original' || (imageWidths as readonly number[]).includes(Number(size));
+const sizeOk = (size: string) => size === 'original' || ([...imageWidths, ...goodsWidths] as readonly number[]).includes(Number(size));
 const pathOf = (id: string, size: string, mime: string) => `${id}/${size}.${ending[mime]}`;
 
 export type UploadPlan = { ok: true; id: string; to: { size: string; url: string }[] } | Failed;

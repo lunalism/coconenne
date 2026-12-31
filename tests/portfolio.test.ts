@@ -96,7 +96,7 @@ test('PORT-07 the withdrawn film stays gone; the approved one is a single silent
 
 test('PORT-08 a Preview deployment names the settings it lacks, never values; production and local say nothing', () => {
   assert.deepEqual(previewGaps({}, false), []);
-  assert.deepEqual(previewGaps({ VERCEL_ENV: 'production' }, false), []);
+  assert.deepEqual(previewGaps({ VERCEL_ENV: 'production', COCONENNE_SERVICE: 'production' }, false), []);
   assert.equal(previewGaps({ VERCEL_ENV: 'preview' }, false).length, 3);
   const set = { VERCEL_ENV: 'preview', SUPABASE_URL: 'https://a.example', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_secretish', COCONENNE_FREE_WORKBOOK_URL: 'https://a.example/f.pdf' };
   assert.deepEqual(previewGaps(set, true), []);
@@ -111,5 +111,5 @@ test('PREVIEW-WRITE: a Preview whose database is not confirmed as separate only 
   for (const method of ['GET', 'HEAD', 'OPTIONS']) assert.equal(refusedOnPreview(method, preview), false, method);
   assert.equal(refusedOnPreview('POST', { ...preview, COCONENNE_ISOLATED_DATABASE: 'yes' }), true);
   assert.equal(refusedOnPreview('POST', { ...preview, COCONENNE_ISOLATED_DATABASE: 'confirmed' }), false);
-  for (const env of [{}, { VERCEL: '1', VERCEL_ENV: 'production' }]) assert.equal(refusedOnPreview('POST', env), false);
+  for (const env of [{}, { VERCEL: '1', VERCEL_ENV: 'production', COCONENNE_SERVICE: 'production' }]) assert.equal(refusedOnPreview('POST', env), false);
 });

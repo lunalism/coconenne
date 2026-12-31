@@ -11,9 +11,10 @@ import { draftCookie } from '@/lib/cache/routes';
 import { siteOrigin } from '@/lib/supabase/config';
 import { errorCode, errorMessage } from '@/lib/commerce/errors';
 import { isUuid } from '@/lib/commerce/labels';
-import { blankContent, isContentKind, mark, parseContent, problems, sparse, type Content, type ContentKind } from '@/lib/content/content';
+import { blankContent, isContentKind, isGoodsKind, mark, parseContent, problems, sparse, type Content, type ContentKind } from '@/lib/content/content';
 import { bookKeys, defaultContent, isBuiltIn, productBase, takenSlugs } from '@/lib/content/defaults';
 import { fieldsOf } from '@/lib/content/fields';
+import { sharePictures } from '@/lib/goods/share';
 
 // Every call passes the operator gate here and again in SQL (private.require_admin). Saving answers instead of redirecting,
 // so an ended session never throws away what is being written. Visitors see nothing until a version is published.
@@ -23,6 +24,7 @@ const keyOk = (key: unknown): key is string => typeof key === 'string' && /^[a-z
 
 /** The text the site was built with. A product's comes from its row, so an unknown product has none. */
 async function baseOf(supabase: Db, kind: ContentKind, key: string): Promise<Content | null> {
+  if (isGoodsKind(kind)) return blankContent;
   if (kind !== 'product' || bookKeys.includes(key)) return kind === 'project' || isBuiltIn(kind, key) ? defaultContent(kind, key) : null;
   const { data } = await supabase.from('products').select('title,description').eq('slug', key).maybeSingle();
   return data ? productBase(data as { title: string; description: string | null }) : null;
@@ -88,7 +90,7 @@ export async function publishContent(kind: unknown, id: unknown, revision: unkno
   if (at !== null && Number.isNaN(Date.parse(at))) return fail('CN_CONTENT_TIME');
   const { error } = await gate.supabase.rpc('studio_content_publish', { p_id: id, p_revision: revision, p_at: at });
   if (error) return fail(errorCode(error));
-  if (at === null) return changedFor(kind);
+  if (at === null) { if (isGoodsKind(kind)) await sharePictures(); return changedFor(kind); }
   refreshPublic(kind);
   return { ok: true, mark: null };
 }
@@ -96,9 +98,11 @@ export async function publishContent(kind: unknown, id: unknown, revision: unkno
 export async function showContent(kind: unknown, key: unknown, revision: unknown, shown: 'shown' | 'hidden' | 'archived'): Promise<Moved> {
   const gate = await adminForAction();
   if (!gate.ok) return fail(gate.code);
-  if ((kind !== 'project' && kind !== 'product') || !keyOk(key) || !Number.isInteger(revision) || !(await baseOf(gate.supabase, kind, key))) return fail('CN_CONTENT_INVALID');
+  if (!isContentKind(kind) || (kind !== 'project' && kind !== 'product' && !isGoodsKind(kind)) || !keyOk(key) || !Number.isInteger(revision) || !(await baseOf(gate.supabase, kind, key))) return fail('CN_CONTENT_INVALID');
   const { error } = await gate.supabase.rpc('studio_content_show', { p_kind: kind, p_key: key, p_builtin: builtinOf(kind, key), p_revision: revision, p_shown: shown });
-  return error ? fail(errorCode(error)) : changedFor(kind);
+  if (error) return fail(errorCode(error));
+  if (isGoodsKind(kind)) await sharePictures();
+  return changedFor(kind);
 }
 
 /** The order of all projects, and which are on the home page and the list. */

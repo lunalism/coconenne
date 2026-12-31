@@ -14,9 +14,12 @@ export function CloseAccountForm({ action, fingerprint }: { action: (state: Clos
   const [asking, setAsking] = useState(false);
   const question = useRef<HTMLHeadingElement>(null);
   const all = closureAcks.every(({ key }) => agreed[key]);
+  // A box ticked before this script ran is ticked on the page but unknown here: the button would stay locked.
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => { const early = [...form.current!.querySelectorAll<HTMLInputElement>('input[type=checkbox]:checked')].map((box) => [box.name, true]); if (early.length) setAgreed((now) => ({ ...now, ...Object.fromEntries(early) })); }, []);
   useEffect(() => { if (asking) question.current?.focus(); }, [asking]);
   useEffect(() => { if (state.status === 'error') setAsking(false); }, [state]);
-  return <form action={submit} className={`${s.card} ${s.stack}`} aria-labelledby="confirm-close" data-close-form>
+  return <form ref={form} action={submit} className={`${s.card} ${s.stack}`} aria-labelledby="confirm-close" data-close-form>
     <h2 id="confirm-close">확인</h2>
     {state.status === 'error' && <p className={s.note} role="alert">{errorMessage(state.code) ?? errorMessage('CN_UNKNOWN')}
       {(state.code === 'CN_CLOSURE_CHANGED' || state.code === 'CN_REAUTH_REQUIRED') && <> <a href="/account/close">화면 새로 고침</a></>}</p>}

@@ -11,6 +11,8 @@ import { FreePdfLink } from '@/components/free-pdf-link';
 import { FreeUseNote } from '@/components/free-use-note';
 import { Ko } from '@/components/ko-text';
 import { PreviewGallery } from '@/components/preview-gallery';
+import { ShopFree } from '@/components/shop-free';
+import { bimojiFreeShots } from '@/lib/shop/shots';
 import { StoreTabs } from '@/components/store-tabs';
 import { OutsideFree } from '@/components/outside-free';
 import { salesMode } from '@/lib/site/switches';
@@ -85,6 +87,10 @@ export default async function FreeWorkbook() {
         ...(url ? [faqPage(canonical, language, guide.faq)] : []),
       ];
     }} />
+    {salesMode() === 'external' ? <><ShopFree locale="ko" id="free-workbook" name={str(own.title) || freeWorkbook.title} lead={str(own.summary) || `${freeWorkbook.label}. ${url ? '로그인 없이 바로 받을 수 있습니다.' : '로그인 없이 무료로 받을 수 있도록 배포를 준비하고 있습니다.'}`} own={own}
+      shots={bimojiFreeShots('ko', { src: freeWorkbook.cover, alt: freeWorkbook.coverAlt, pages: freeWorkbook.pages })} learning="ja" pages={freeWorkbook.pages} size={size} days={30} printed={freeWorkbook.printedTitle}
+      action={url ? <DownloadButton url={url} placement="top" label={download} /> : <p data-free-preparing><b>배포 준비 중</b><br /><Ko text="준비가 끝나면 이 페이지에서 바로 받을 수 있습니다." /></p>}
+      usage={freeUsage} guide={guide.guide.filter((entry) => !entry.detail.includes('{size}'))} topics={freeWorkbook.topics} faq={url ? guide.faq : []} /><ConjugationTables locale="ko" /></> : <>
     <StoreTabs locale="ko" now="free" />
     <Intro label="무료 워크북" title={str(own.title) || freeWorkbook.title}>
       {str(own.subtitle) || freeWorkbook.label}. <Ko text={url ? '로그인 없이 무료로 받을 수 있습니다.' : '로그인 없이 무료로 받을 수 있도록 배포를 준비하고 있습니다.'} />
@@ -121,7 +127,7 @@ export default async function FreeWorkbook() {
     <section className={s.ctaBand} aria-labelledby="free-cta"><div><h2 id="free-cta">오늘 한 장부터 시작해 보세요</h2>
       <p><Ko text={url ? `A4 PDF ${freeWorkbook.pages}쪽 · ${size} · 로그인 없이 무료` : '배포 준비 중입니다. 준비가 끝나면 여기에서 바로 받을 수 있습니다.'} /></p></div>
       {url && <DownloadButton url={url} placement="bottom" label={download} />}
-    </section>
+    </section></>}
   </div>;
 }
 

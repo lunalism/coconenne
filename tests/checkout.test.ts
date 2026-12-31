@@ -145,7 +145,7 @@ test('Studio readiness adds description, cover and an active payment account whe
 });
 
 test('Studio paths: settings tabs, product registration pages and safe returns', () => {
-  assert.deepEqual(settingsNavFor('/studio').map((item) => item.href), ['/studio/settings/site', '/studio/settings/security', '/studio/settings/payment-accounts', '/studio/settings/payments', '/studio/settings/categories', '/studio/settings/seller', '/studio/settings/assistant', '/studio/settings/policies', '/studio/settings/legal', '/studio/settings/notices', '/studio/settings/languages', '/studio/settings/holidays', '/studio/settings/privacy', '/studio/settings/readiness']);
+  assert.deepEqual(settingsNavFor('/studio').map((item) => item.href), ['/studio/settings/site', '/studio/settings/security', '/studio/settings/payment-accounts', '/studio/settings/payments', '/studio/settings/categories', '/studio/settings/seller', '/studio/settings/assistant', '/studio/settings/policies', '/studio/settings/legal', '/studio/settings/notices', '/studio/settings/languages', '/studio/settings/search', '/studio/settings/holidays', '/studio/settings/privacy', '/studio/settings/readiness']);
   const products = studioNavFor('/studio').find((item) => item.href === '/studio/products')!;
   assert.ok(products.current('/studio/products/bulk'));
   assert.ok(!studioNavFor('/studio')[0].current('/studio/products'));

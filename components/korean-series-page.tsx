@@ -15,6 +15,8 @@ import { FreeUseNote } from '@/components/free-use-note';
 import { PreviewGallery } from '@/components/preview-gallery';
 import { FreeGuideSections } from '@/components/free-guide';
 import type { FreeGuide } from '@/lib/i18n/catalog/free-guides';
+import { ShopFree } from '@/components/shop-free';
+import { koreanShots } from '@/lib/shop/shots';
 import { StoreTabs } from '@/components/store-tabs';
 import { CoverImage, Intro } from '@/components/storefront';
 import { koreanEditions, koreanMonthName, koreanSeriesText, koreanSibling, type KoreanSeriesEntry } from '@/lib/i18n/catalog/korean-series';
@@ -51,6 +53,16 @@ export async function KoreanSeriesPage({ locale, entry, download, guide }: { loc
   const otherHref = editionServed(other.edition, (await currentAvailability()).served) ? localePath(locale, other.slug ? `/books/${other.slug}` : otherSeries.freePath) : null;
   const otherLabel = other.edition === 'korean-handwriting-ja' ? c.koreanSeries.otherJa : c.koreanSeries.otherEn;
   const free = entry.issue === null;
+  // The lines were written for the English-explained books; the Japanese-explained ones name their own language.
+  const usage = japanese ? c.koreanSeries.usage.map((line) => line.replace('解説は英語です', '解説は日本語です').replace('해설은 영어입니다', '해설은 일본어입니다').replace('Use the English explanations', 'Use the Japanese explanations')) : c.koreanSeries.usage;
+  // The free workbook on the shelf of its own language has the design of the product pages; a page of another language keeps this one.
+  if (free && salesMode() === 'external' && locale === (japanese ? 'ja' : 'en')) return <ShopFree locale={locale} id={japanese ? 'korean-handwriting-ja-free' : 'korean-handwriting-free'} name={text.title} lead={text.description} own={own} shots={koreanShots(locale, entry)}
+    learning="ko" pages={typeof own.pages === 'number' ? own.pages : entry.pages} size={download?.size ?? null} days={entry.days} printed={null}
+    action={download ? <div data-free-download><FreePdfLink url={download.url} placement="top">{fill(c.koreanSeries.download, { size: download.size })}</FreePdfLink></div>
+      : japanese ? <OutsideFree id="korean-free-ja" locale={locale} title={c.koreanSeries.outsideFreeTitle} text={c.koreanSeries.outsideFreeText} button={c.koreanSeries.outsideFreeButton} />
+      : <p data-sale-status="preview" role="status"><b>{c.koreanSeries.freeStatusTitle}</b><br />{c.koreanSeries.freeStatusText}</p>}
+    usage={download || japanese ? usage : []} guide={guide ? guide.guide.filter((entry) => !entry.detail.includes('{size}')) : []} topics={text.topics} topicsLang={text.topicsLang} faq={guide?.faq ?? []}
+    every={download ? { pages: download.pages, browse: fill(c.koreanSeries.browseAll, { pages: entry.pages }) } : null} />;
   const place = entry.issue ? (locale === 'ko' ? entry.issue.place : showcase[locale].place[entry.issue.place]) : null;
   return <Prose locale={locale}>
     <div data-edition={edition.id} data-edition-status={edition.status} data-product-page={entry.slug ?? (japanese ? 'korean-handwriting-ja-free' : 'korean-handwriting-free')}>
@@ -91,7 +103,7 @@ export async function KoreanSeriesPage({ locale, entry, download, guide }: { loc
             whole={{ inline: download.inline, browse: fill(c.koreanSeries.browseAll, { pages: entry.pages }) }} />
         </section>
         <section className={s.section} aria-labelledby="korean-usage"><div className={s.sectionHead}><h2 id="korean-usage">{c.koreanSeries.usageTitle}</h2></div>
-          <ol className={s.usage}>{(list(own.usage).length ? list(own.usage) : c.koreanSeries.usage).map((line) => <li key={line}>{line}</li>)}</ol>
+          <ol className={s.usage}>{(list(own.usage).length ? list(own.usage) : usage).map((line) => <li key={line}>{line}</li>)}</ol>
           <p className={s.meta}>{c.koreanSeries.licence}</p>
         </section>
       </> : <section className={s.section} aria-labelledby="korean-preview"><div className={s.sectionHead}><h2 id="korean-preview">{c.koreanSeries.preview}</h2></div>

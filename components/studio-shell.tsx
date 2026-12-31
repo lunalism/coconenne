@@ -24,7 +24,7 @@ export async function StudioShell({ title, description, path, access, problem, b
   const showEarlier = earlier.length > 0 && (!access || await hasOrders());
   const current = all.find((item) => item.current(path));
   const list = (items: typeof all) => <ul>{items.map((item) => <li key={item.href}>
-    <Link href={item.href} aria-current={item.current(path) ? 'page' : undefined}>{item.name}</Link>
+    <Link href={item.href} prefetch={false} aria-current={item.current(path) ? 'page' : undefined}>{item.name}</Link>
   </li>)}</ul>;
   const links = <>{list(nav)}{showEarlier && <div className={s.studioNavGroup} role="group" aria-label="기존 구매 관리"><p className={s.studioSideLabel}>기존 구매 관리</p>{list(earlier)}</div>}</>;
   const signOut = access ? <SignOut size="xs" /> : null;
@@ -51,7 +51,7 @@ export async function StudioShell({ title, description, path, access, problem, b
       </p>}
       {path.startsWith(`${base}/settings/`) && <nav aria-label="설정 메뉴" className={s.settingsTabs}><ul>
         {settingsNavFor(base, mode, shop).map((item) => <li key={item.href}>
-          <Link href={item.href} aria-current={item.href === path || path.startsWith(`${item.href}/`) ? 'page' : undefined}>{item.name}</Link></li>)}
+          <Link href={item.href} prefetch={false} aria-current={item.href === path || path.startsWith(`${item.href}/`) ? 'page' : undefined}>{item.name}</Link></li>)}
       </ul></nav>}
       {children}
     </div>

@@ -12,7 +12,7 @@ import { showcase } from '../i18n/products.ts';
 import { github, portfolio } from '../portfolio/copy.ts';
 import { issueUsage } from '../previews.ts';
 import type { Locale } from '../i18n/config.ts';
-import { blankContent, type Content, type ContentKind, type Fields } from './content.ts';
+import { blankContent, isGoodsKind, type Content, type ContentKind, type Fields } from './content.ts';
 import { homeSections } from './fields.ts';
 
 const perLocale = (shared: Fields, of: (locale: Locale) => Fields): Content => ({ shared, ko: of('ko'), en: of('en'), ja: of('ja') });
@@ -97,11 +97,14 @@ export function defaultContent(kind: ContentKind, key: string): Content {
     case 'series': return series[key as SeriesKey] ?? blankContent;
     case 'edition': return editions[key] ?? blankContent;
     case 'colour': return colours[key] ?? blankContent;
+    // Registered in Studio alone: the code knows nothing of them.
+    case 'category': case 'collection': case 'item': case 'pdf': return blankContent;
   }
 }
 /** Whether an entry came with the site: hiding it must reach the built-in page, and its name is no secret. */
 export function isBuiltIn(kind: ContentKind, key: string): boolean {
   if (kind === 'home' || kind === 'site') return key === 'main';
+  if (isGoodsKind(kind)) return false;
   if (kind === 'product') return Object.hasOwn(books, key) || /^diary-\d{6}$/.test(key);
   return kind === 'project' ? isBuiltInProject(key) : kind === 'series' ? Object.hasOwn(series, key) : kind === 'edition' ? Object.hasOwn(editions, key) : Object.hasOwn(colours, key);
 }

@@ -350,3 +350,70 @@ Hours and days off stay one saved line each (migration 9 and 18). A line may hol
 
 ## DEC-151 · 2026-12-30 · Owner's instruction; nothing unwritten can be published
 A text that still holds a line of the blank page (“내용을 적어 주세요” and its translations) is refused when it is published, alone or together. A start value Studio does not know is refused instead of opening a blank page; the test site had published almost empty Mellow policies that way. Microsoft's row in the privacy policy now says that the storage country is not verified and names the countries its contract allows. The owner confirmed: Apple's standard licence only, no separate Mellow terms.
+
+## DEC-152 · 2026-12-31 · Owner's decision (P4.11); search is opened and closed in Studio (migration 36)
+- **One switch, two conditions.** Studio's setting opens search only on the real site; a test site stays closed with the very same setting. The variable `COCONENNE_SEARCH_INDEXING` can now only force it shut.
+- **At first:** search closed, AI search allowed, AI training refused, Google-Extended refused, questions page closed. Before migration 36, or when the settings cannot be read, the same.
+- **Google-Extended apart**, because refusing it also takes the site out of the answers the Gemini app grounds on Google Search.
+- **What the operator noted about a search service** (registered, verified) is kept apart from what the site really answers. Nothing is sent to anyone.
+- Every change is a new row with the earlier one kept; two windows cannot overwrite each other; an earlier state comes back only when confirmed.
+
+## DEC-153 · 2026-12-31 · Owner's decision (P4.11); one page in search for each kind of diary
+Fifty-five pages differed by colour only, and one purchase includes every colour. Eleven stand for their kind (the page the catalogue card opens); the other 44 keep their address, their button and their sharing, and point to it. The 36 monthly workbooks are in search while they are on sale at the outside store, each for its own readers.
+
+## DEC-154 · 2026-12-31 · Implementation; what structured data may say about a sale
+Price, currency, seller and address of the buttons on that page, and nothing else: no rating, stock, discount or date. BreadcrumbList stays out while no path is visible on the page. FAQ markup describes visible questions and promises no rich result.
+
+## DEC-155 · 2026-12-31 · Implementation; requests that a visit does not need
+Links in the footer, the Studio menu and the diary filters are not read ahead any more, and crawlers are asked to leave the filtered diary views. Nothing visible changed. On the free plan every request is counted.
+
+## DEC-156 · 2026-12-31 · Owner's decision (P4.12); the design of the product pages
+Design C, with A's large interior pages on workbooks and B's comparison table and quick options on diaries. The home page does not change. Korean themes for months 8–12 and the names 날짜형/만년형, Dated/Undated, 日付入り/日付なし are fixed. The Japanese site keeps showing the Korean edition of a diary first.
+
+## DEC-157 · 2026-12-31 · Owner's decision (P4.12); a workbook stands only on the shelf of the language it is explained in
+Lists, related products, sitemap and structured data follow one field. A page in another language stays open, is not in search, and points to an edition in the reader's language only when it is the same kind of book; nobody is redirected to a different product. Diaries are in all three languages.
+
+## DEC-158 · 2026-12-31 · Implementation (P4.12); goods registered in Studio are versioned texts (migration 37)
+Categories, series, products and PDF languages are four kinds of the content of migration 25, so drafts, preview, history and restore work as they do elsewhere. The own shop's conditions stay on `public.products`. A Japanese diary is an edition beside the product, not a copy of it. What is missing is checked in the database on every way to the public. The rollback file hides them and keeps every row.
+
+## DEC-159 · 2026-12-31 · Implementation (P4.12); original PDFs stay on the owner's computer
+The browser reads the PDF, makes the pictures of the chosen pages and uploads those alone. File name and fingerprint are for Studio and are never sent to visitors.
+
+## DEC-160 · 2026-12-31 · Owner's instruction (P4.12); the free workbooks' questions follow the approved licence
+Personal study and non-profit education may print and share; a paid class asks first. This replaces the stricter sentences of DEC-088 on the pages. No new condition was written.
+
+## DEC-161 · 2026-12-31 · Implementation (P4.12-FINAL); product pictures go straight from the storage to the visitor (migration 38)
+Four ways were measured with one build (IMAGES). First pictures appear equally fast; Netlify sends about 46 % less per visit, a second visit asks for 5 files instead of 22, and the registered pictures no longer run a function. The same files stay in the site as the way out when the storage does not answer. The cost is storage traffic, which shares its free limit with the database's project: about 0.56 MB for a visit.
+
+## DEC-162 · 2026-12-31 · Implementation (P4.12-FINAL); public copies, not a public library
+Pictures registered in Studio stay in the private bucket. Only those of published goods are copied to the public one, and the copy is removed when the goods are taken back.
+
+## DEC-163 · 2026-12-31 · Owner's instruction (P4.12-FINAL); originals of the Japanese-explained workbooks
+The 13 files with the size and page count that Gumroad shows are the present candidates, and so is the 40-page conjugation table; the 42-page one is kept as a revision. Size and pages do not prove the same content: their pages stay out of a release until a downloaded copy has the same SHA-256.
+
+## DEC-164 · 2026-12-31 · Implementation (P4.12-FINAL); three sets per series, discounts rounded down
+A series may offer three sets. Two sets may not have the same address or the same volumes, and one that names a volume not on sale is not shown. 19.88 % is shown as 19 %. Prices used in tests are for review and are not decided; they are kept outside the repository.
+
+## DEC-165 · 2026-12-31 · Implementation (P4.12-FINAL); the free January 2027 sample is a recovery candidate
+Rebuilt from the one-year 2027 PDFs (Oatmeal, pages 1–35, Korean and English). It is a different file from the one on Gumroad, kept outside Git, and replaces nothing.
+
+## DEC-166 · 2026-12-31 · Owner (P4.12, closing); pictures from the storage, this site as the way out
+The owner chose way B of DEC-161. A picture that gets no answer for six seconds is fetched from this site beside the first request; a slow one is not cancelled. When neither place has it, its place and description stay. Goods taken back are refused on both ways; a picture registered in Studio has no file on this site, only `/api/media`, which asks the database first. Studio's public copies may be kept by a browser for one hour instead of one day. See [IMAGES](IMAGES.md).
+
+## DEC-167 · 2026-12-31 · Implementation (P4.12, closing); a diary already seen is not asked for again
+Next's own store in the browser keeps the diary just left and the one pressed for five minutes, so a price changed in that time appears after a reload or at the store, which decides the price. No page is fetched before the visitor presses one.
+
+## DEC-168 · 2026-12-31 · Implementation (P4.12, closing); what a push publishes
+The repository is public and a push sends every commit, not only the last state. The commits not yet pushed hold no key, address of a person, customer or production row, PDF or page picture; two of them name planned books and review prices in documents and tests. The last state no longer does. Sending the work as one new commit keeps them out; the local commits stay as they are. The owner decides.
+
+## DEC-169 · 2026-12-31 · Implementation (P4.13); the real site says so on every host
+Until now a production deployment on Vercel was the real site by itself, and a Vercel preview could read the real database. Two hosts may now have production deployments of this code, so Vercel needs `COCONENNE_SERVICE=production` too, and no test deployment on any host gets the real database, not even to read. An undeclared production deployment on Vercel is public, so it shows no drafts. See [HOSTING](HOSTING.md).
+
+## DEC-170 · 2026-12-31 · Implementation (P4.13); a build from Git fetches the pictures
+The inside pages and made sizes are not in the public repository. Vercel's build takes them from the public bucket, by names that come from their content, and stops when one is missing. Pages that wait for the owner are never asked for. `vercel.json` keeps `main` from being built by itself until the owner decides otherwise.
+
+## DEC-171 · 2026-12-31 · Open; where the public site stands until development ends
+Vercel's Hobby plan is for personal or non-commercial use, and the public site leads to paid products. Whether a preview behind a login counts is not written there. The owner decides between staying on Netlify, Vercel Pro and asking Vercel; nothing was moved.
+
+## DEC-172 · 2026-12-31 · Owner; the public site returns to Vercel, on Pro
+Trial until 2027-01-14, then US$20 a month. Settles DEC-171. Netlify's projects, settings and domain entries stay as the way back. The published privacy policy promises notice 7 days ahead, so the order is: migrations (the owner's tool stops when anything was saved since the backup), notice of the changed privacy texts, preview, merge and one production deploy, then DNS and direct pictures on or after the effective date.

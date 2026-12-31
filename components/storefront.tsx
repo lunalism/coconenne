@@ -29,7 +29,7 @@ export function Intro({ label, title, children, koTitle = false, keepColours = f
 export function CoverImage({ src, alt, sizes, className, priority = false }: {
   src: string; alt: string; sizes: string; className?: string; priority?: boolean;
 }) {
-  return <Image className={`${s.coverImage} ${className ?? ''}`} src={src} alt={alt} width={900} height={1273} sizes={sizes} priority={priority} />;
+  return <Image className={`${s.coverImage} ${className ?? ''}`} src={src} alt={alt} width={900} height={1273} sizes={sizes} loading={priority ? 'eager' : 'lazy'} fetchPriority={priority ? 'high' : undefined} />;
 }
 
 /** “판매 준비 중” unless Supabase has a published row with a price. */

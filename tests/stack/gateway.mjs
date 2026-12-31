@@ -1,5 +1,7 @@
 // TEST ONLY. Stands in for the hosted API gateway: /auth/v1 -> Auth server, /rest/v1 -> PostgREST, with the API key check.
-// Storage has no server here: only "create signed URL" is answered, with a URL that serves nothing (a labelled stub).
+// Storage has no server here. The bucket content-media is kept in memory behind signed addresses, as the hosted service does it (one-use
+// upload address, no reading without a signature); for every other bucket "create signed URL" answers with a URL that serves nothing.
+import { randomUUID } from 'node:crypto';
 import { createServer, request as httpRequest } from 'node:http';
 
 // Endpoints a browser or another server opens without an API key.
@@ -7,7 +9,9 @@ const open = ['/auth/v1/authorize', '/auth/v1/callback', '/auth/v1/verify', '/au
 
 export async function startGateway({ port, authPort, restPort, keys }) {
   const hooks = { before: null, after: null }; // test-only failure injection
-  const log = [];
+  const log = [], files = new Map(), tickets = new Map(), shared = new Map(); // shared: the public bucket shop-pictures
+  const open_ = '/storage/v1/object/public/shop-pictures/';
+  const media = '/content-media/';
   const server = createServer((request, response) => handle(request, response).catch(() => response.destroy()));
   async function handle(request, response) {
     const url = new URL(request.url, `http://127.0.0.1:${port}`);
@@ -15,6 +19,43 @@ export async function startGateway({ port, authPort, restPort, keys }) {
     const chunks = []; for await (const chunk of request) chunks.push(chunk);
     const body = Buffer.concat(chunks);
     log.push(`${request.method} ${url.pathname}`);
+    if (url.pathname.startsWith(open_) && ['GET', 'HEAD'].includes(request.method)) {
+      if (await hooks.before?.(request.method, url.pathname) === 'drop') return response.destroy();
+      const file = shared.get(decodeURIComponent(url.pathname.slice(open_.length)));
+      if (!file) return send(400, { statusCode: '404', error: 'not_found', message: 'Object not found' });
+      response.writeHead(200, { 'content-type': file.type, 'content-length': file.body.length, 'cache-control': file.cache ?? 'no-cache', 'access-control-allow-origin': '*' }); return response.end(request.method === 'HEAD' ? undefined : file.body);
+    }
+    if (url.pathname === '/storage/v1/object/copy' || url.pathname === '/storage/v1/object/shop-pictures' || url.pathname.startsWith('/storage/v1/object/shop-pictures/')) {
+      if (request.headers.apikey !== keys.service) return send(403, { message: 'secret key only' });
+      if (await hooks.before?.(request.method, url.pathname) === 'drop') return response.destroy();
+      if (request.method === 'DELETE') { for (const name of JSON.parse(body).prefixes) shared.delete(name); return send(200, []); }
+      if (url.pathname.endsWith('/copy')) {
+        const { bucketId, sourceKey, destinationBucket, destinationKey } = JSON.parse(body), file = files.get(sourceKey);
+        if (bucketId !== 'content-media' || destinationBucket !== 'shop-pictures' || !file) return send(404, { message: 'Object not found' });
+        if (shared.has(destinationKey)) return send(409, { message: 'The resource already exists' });
+        shared.set(destinationKey, file); return send(200, { Key: `shop-pictures/${destinationKey}` });
+      }
+      const name = decodeURIComponent(url.pathname.slice('/storage/v1/object/shop-pictures/'.length));
+      if (shared.has(name)) return send(400, { statusCode: '409', error: 'Duplicate', message: 'The resource already exists' });
+      shared.set(name, { body, type: request.headers['content-type'], cache: request.headers['cache-control'] }); return send(200, { Key: name });
+    }
+    if (url.pathname.startsWith('/storage/v1/object/') && url.pathname.includes(media)) {
+      const path = decodeURIComponent(url.pathname.slice(url.pathname.indexOf(media) + media.length)), origin = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'PUT, GET' }, token = url.searchParams.get('token');
+      if (request.method === 'OPTIONS') { response.writeHead(204, origin); return response.end(); }
+      if (request.method === 'POST') {
+        if (request.headers.apikey !== keys.service) return send(403, { message: 'secret key only' });
+        const kind = url.pathname.includes('/upload/sign/') ? 'put' : 'get', ticket = randomUUID();
+        if (kind === 'get' && !files.has(path)) return send(404, { message: 'Object not found' });
+        tickets.set(ticket, `${kind} ${path}`);
+        return send(200, kind === 'put' ? { url: `/object/upload/sign${media}${path}?token=${ticket}` } : { signedURL: `/object/sign${media}${path}?token=${ticket}` });
+      }
+      if (await hooks.before?.(request.method, url.pathname) === 'drop') return response.destroy();
+      if (tickets.get(token) !== `${request.method === 'PUT' ? 'put' : 'get'} ${path}`) return send(400, { message: 'bad signature' });
+      if (request.method === 'PUT') { tickets.delete(token); files.set(path, { body, type: request.headers['content-type'], cache: request.headers['cache-control'] }); response.writeHead(200, { ...origin, 'content-type': 'application/json' }); return response.end('{}'); }
+      const file = files.get(path), range = /^bytes=(\d+)-(\d+)$/.exec(request.headers.range ?? ''), piece = range ? file.body.subarray(Number(range[1]), Number(range[2]) + 1) : file.body;
+      response.writeHead(range ? 206 : 200, { ...origin, 'content-type': file.type, 'content-length': piece.length, ...(range ? { 'content-range': `bytes ${range[1]}-${Number(range[1]) + piece.length - 1}/${file.body.length}` } : {}) });
+      return response.end(piece);
+    }
     const key = request.headers.apikey ?? url.searchParams.get('apikey');
     if (!open.includes(url.pathname) && !Object.values(keys).includes(key)) return send(401, { message: key ? 'Invalid API key' : 'No API key found in request' });
     if (request.method === 'POST' && url.pathname.startsWith('/storage/v1/object/sign/')) {
@@ -37,5 +78,5 @@ export async function startGateway({ port, authPort, restPort, keys }) {
     upstream.end(body);
   }
   await new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, '127.0.0.1', resolve); });
-  return { hooks, log, stop: () => new Promise((resolve) => { server.close(resolve); server.closeAllConnections(); }) };
+  return { hooks, log, files, shared, stop: () => new Promise((resolve) => { server.close(resolve); server.closeAllConnections(); }) };
 }

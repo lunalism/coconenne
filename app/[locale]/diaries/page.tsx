@@ -10,6 +10,7 @@ import { FilterPanel } from '@/components/filter-panel';
 import { Ko } from '@/components/ko-text';
 import { ResetIcon } from '@/components/reset-icon';
 import { DiarySample } from '@/components/outside-free';
+import { ShopDiaries } from '@/components/shop-diaries';
 import { StoreTabs } from '@/components/store-tabs';
 import { salesMode } from '@/lib/site/switches';
 import { Intro, ProductGrid } from '@/components/storefront';
@@ -64,7 +65,7 @@ async function DiaryCatalog({ all, filter, items, base, locale }: {
   const count = groupCatalog(items, words).length;
   const href = (next: DiaryFilter) => filterHref(locale, next);
   const chip = (label: string, next: DiaryFilter, current: boolean) =>
-    <li key={label}><Link href={href(next)} aria-current={current ? 'true' : undefined} scroll={false}>{label}</Link></li>;
+    <li key={label}><Link href={href(next)} prefetch={false} aria-current={current ? 'true' : undefined} scroll={false}>{label}</Link></li>;
   const group = (name: string, choices: React.ReactNode[]) =>
     <div className={s.filterGroup} key={name}><p className={s.filterLabel} aria-hidden="true">{name}</p><ul className={s.filterChips} aria-label={name}>{choices}</ul></div>;
   const hasOptions = options.durations.length + options.formats.length + options.years.length + options.colours.length > 0;
@@ -88,7 +89,7 @@ async function DiaryCatalog({ all, filter, items, base, locale }: {
   const chips = applied.length > 0 && <ul className={s.appliedChips} aria-label={t.applied}>
     {applied.map((item) => <li key={item.label} data-missing={item.missing || undefined}>
       <span>{item.label}{item.missing && <span className={s.meta}>{words.separator}{t.missing}</span>}</span>
-      <Link href={href(item.clear)} scroll={false} aria-label={fill(t.remove, { label: item.label })}>✕</Link></li>)}
+      <Link href={href(item.clear)} prefetch={false} scroll={false} aria-label={fill(t.remove, { label: item.label })}>✕</Link></li>)}
   </ul>;
   const reset = filterHref(locale, { duration: null, format: '', year: null, colour: '' });
   return <div className={hasOptions ? s.catalogLayout : undefined} data-diary-catalog>
@@ -104,7 +105,7 @@ async function DiaryCatalog({ all, filter, items, base, locale }: {
       <div className={s.catalogHead}>
         <p id="diary-results" tabIndex={-1} className={s.catalogCount} role="status">{fill(t.count, { count })}</p>
         {chips}
-        {applied.length > 0 && <Link href={reset} scroll={false} className={s.filterReset} data-filter-reset><ResetIcon />{t.reset}</Link>}
+        {applied.length > 0 && <Link href={reset} prefetch={false} scroll={false} className={s.filterReset} data-filter-reset><ResetIcon />{t.reset}</Link>}
       </div>
       {applied.some((item) => item.missing) && <p className={s.meta} role="status">{t.missingNote}</p>}
       {items.length === 0 ? <p className={s.note} role="status">{t.empty} <Link href={reset}>{t.emptyLink}</Link></p>
@@ -121,6 +122,7 @@ async function DiaryCatalog({ all, filter, items, base, locale }: {
 export default async function Diaries({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const locale = await currentLocale();
   const t = catalogMessages[locale];
+  if (salesMode() === 'external') return <ShopDiaries locale={locale} title={t.diaries.title} description={t.diaries.metaDescription} duration={parseDiaryFilter(await searchParams).duration} />;
   const [sale, own, words] = await Promise.all([saleState(), seriesText('coconenne-diary', locale), diaryWordsNow(locale)]);
   const all = extraProducts(sale.items, 'diary');
   const filter = parseDiaryFilter(await searchParams);

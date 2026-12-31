@@ -37,11 +37,11 @@ const ja: DiaryWords = {
   duration: homeDiaryWords.ja.duration,
   datedPeriod: (period) => `${period}年・日付入り`,
   dated: '日付入り',
-  undated: 'フリー日付',
+  undated: '日付なし',
   year: (year) => `${year}年`,
   edition: (series, duration, format) => `${series} ${duration}・${format}`,
   series: { 'coconenne-diary': '日々をあつめるダイアリー' },
-  summaryPeriod: (choice, period) => (!choice.dated ? 'フリー日付・日付は自分で書き込みます'
+  summaryPeriod: (choice, period) => (!choice.dated ? '日付なし・日付は自分で書き込みます'
     : choice.monthFrom && choice.monthTo ? `日付入り・${choice.yearFrom}年${choice.monthFrom}月〜${choice.yearTo === choice.yearFrom ? '' : `${choice.yearTo}年`}${choice.monthTo}月`
       : `日付入り・${period}年`),
   colourCount: (count) => `全${count}色`,
@@ -65,7 +65,7 @@ export function diaryFactsIn(locale: Exclude<Locale, 'ko'>, diary: DiaryDetails)
         : `日付入り・${diary.yearFrom}年${diary.monthFrom}月〜${to === diary.yearFrom ? '' : `${to}年`}${diary.monthTo}月`)
       : words.datedPeriod(`${diary.yearFrom}${to !== diary.yearFrom ? `–${to}` : ''}`));
   } else if (diary.dated === true) facts.push(words.dated);
-  if (diary.dated === false) facts.push(locale === 'en' ? 'Undated (write in your own dates and start any time)' : 'フリー日付（日付を書き込んで、いつからでも始められます）');
+  if (diary.dated === false) facts.push(locale === 'en' ? 'Undated (write in your own dates and start any time)' : '日付なし（日付を書き込んで、いつからでも始められます）');
   if (diary.durationMonths) facts.push(locale === 'en' ? `${words.duration(diary.durationMonths)} of pages` : `${words.duration(diary.durationMonths)}分`);
   if (diary.colour) facts.push(locale === 'en' ? `Colour: ${words.colour(diary.colour)}` : `カラー：${words.colour(diary.colour)}`);
   return facts;

@@ -13,7 +13,7 @@ test('CLOSE-UNIT-01: a Preview never closes accounts; every other deployment nee
   const on = { COCONENNE_SALES_MODE: 'commerce', COCONENNE_ACCOUNT_CLOSURE: 'enabled', SUPABASE_SECRET_KEY: 'x' };
   assert.equal(closureEnabledFrom({ ...on, COCONENNE_SALES_MODE: 'external' }), false); // the creative studio has no members
   assert.equal(closureEnabledFrom(on), true);
-  assert.equal(closureEnabledFrom({ ...on, VERCEL_ENV: 'production' }), true);
+  assert.equal(closureEnabledFrom({ ...on, VERCEL_ENV: 'production', COCONENNE_SERVICE: 'production' }), true);
   for (const env of [{ ...on, VERCEL_ENV: 'preview' }, { ...on, SUPABASE_SECRET_KEY: '' }, { ...on, COCONENNE_ACCOUNT_CLOSURE: '1' }, { COCONENNE_SALES_MODE: 'commerce', SUPABASE_SECRET_KEY: 'x' }, {}]) assert.equal(closureEnabledFrom(env), false);
 });
 

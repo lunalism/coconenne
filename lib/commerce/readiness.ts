@@ -183,7 +183,7 @@ export function diaryFilterOptions(items: readonly SaleItem[]) {
     durations: [...new Set(items.map((item) => item.diary.durationMonths).filter((months): months is number => months !== null))].sort((a, b) => a - b),
     formats: (['dated', 'undated'] as const).filter((format) => items.some((item) => item.diary.dated === (format === 'dated'))),
     years: [...new Set(items.flatMap((item) => diaryYears(item.diary)))].sort((a, b) => a - b),
-    colours: [...new Set(items.map((item) => item.diary.colour).filter((colour): colour is string => !!colour))].sort((a, b) => a.localeCompare(b)),
+    colours: [...new Set(items.map((item) => item.diary.colour).filter((colour): colour is string => !!colour))].sort((a, b) => a.localeCompare(b, 'en')),
   };
 }
 

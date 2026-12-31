@@ -11,11 +11,24 @@ import { faviconIcoSizes, iconFiles, iconPublicPaths, markColours, markDarkColou
 import { resolveAvailability } from '../lib/i18n/availability.ts';
 import { locales, type Locale } from '../lib/i18n/config.ts';
 import { cardList, cardSize } from '../lib/seo/cards.ts';
-import { indexingMode, indexingOn } from '../lib/seo/indexing.ts';
+import { indexingLock, indexingMode, indexingOn } from '../lib/seo/indexing.ts';
+import { issues } from '../lib/catalog.ts';
+import { groupCatalog } from '../lib/commerce/diary-series.ts';
+import type { OfferView } from '../lib/commerce/offers.ts';
+import { saleItems } from '../lib/commerce/readiness.ts';
+import { staticCatalogue } from '../lib/commerce/static-catalogue.ts';
+import { diaryPreviewGroups } from '../lib/diary-previews.ts';
+import { faqCopy } from '../lib/i18n/catalog/faq.ts';
+import { koreanJaEntries, koreanSeriesEntries } from '../lib/i18n/catalog/korean-series.ts';
+import { isTranslatedPath } from '../lib/i18n/config.ts';
+import { representatives, workbookListed } from '../lib/seo/listed.ts';
+import { bimojiSearch, diarySearch, koreanIssueSearch } from '../lib/seo/search-copy.ts';
+import { closedSettings, parseSearchSettings, searchChanges, searchSettingsFrom, verificationCode } from '../lib/seo/settings.ts';
+import { isService } from '../lib/site/environment.ts';
 import {
   absoluteUrl, candidatePages, canonicalOrigin, decide, pagePath, registry, robotsContent, sitemapUrls, type SeoContext, type SeoPage,
 } from '../lib/seo/policy.ts';
-import { crawlers, privatePaths, robotsFile, trainingAgents, trainingPolicy } from '../lib/seo/robots.ts';
+import { aiSearchAgents, crawlers, privatePaths, refusedAgents, robotsFile, robotsText, trainingAgents } from '../lib/seo/robots.ts';
 import { sitemapIndexXml, urlsetXml } from '../lib/seo/sitemap.ts';
 
 const root = join(import.meta.dirname, '..');
@@ -24,29 +37,35 @@ const bytes = (path: string) => readFileSync(join(root, path));
 
 // ---------------------------------------------------------------------------------------------- indexing switch
 
-test('SEO-01 indexing is off unless the production deployment says exactly "enabled"', () => {
-  const cases: [Record<string, string | undefined>, string][] = [
-    [{}, 'disabled'],
-    [{ VERCEL_ENV: 'production' }, 'disabled'],
-    [{ VERCEL_ENV: 'production', COCONENNE_SEARCH_INDEXING: 'true' }, 'disabled'],
-    [{ VERCEL_ENV: 'production', COCONENNE_SEARCH_INDEXING: '1' }, 'disabled'],
-    [{ VERCEL_ENV: 'production', COCONENNE_SEARCH_INDEXING: 'Enabled' }, 'disabled'],
-    [{ VERCEL_ENV: 'production', COCONENNE_SEARCH_INDEXING: ' enabled' }, 'disabled'],
-    [{ VERCEL_ENV: 'preview', COCONENNE_SEARCH_INDEXING: 'enabled' }, 'disabled'],
-    [{ VERCEL_ENV: 'development', COCONENNE_SEARCH_INDEXING: 'enabled' }, 'disabled'],
-    [{ COCONENNE_SEARCH_INDEXING: 'enabled' }, 'disabled'],
-    [{ NODE_ENV: 'production', COCONENNE_SEARCH_INDEXING: 'enabled' }, 'disabled'],
-    [{ VERCEL_ENV: 'production', COCONENNE_SEARCH_INDEXING: 'enabled' }, 'enabled'],
-  ];
-  for (const [env, mode] of cases) assert.equal(indexingMode(env), mode, JSON.stringify(env));
+const real = { NETLIFY: 'true', CONTEXT: 'production' }, open = { indexing: true }, shut = { indexing: false };
+
+test('SEO-01 only the real site opens, and only when Studio says so', () => {
+  const service = [{ VERCEL_ENV: 'production', COCONENNE_SERVICE: 'production' }, ...(isService(real) ? [real] : [])];
+  for (const env of service) {
+    assert.equal(indexingMode(open, env), 'enabled');
+    assert.equal(indexingMode(shut, env), 'disabled');
+    assert.equal(indexingMode(shut, { ...env, COCONENNE_SEARCH_INDEXING: 'enabled' }), 'disabled', 'a variable never opens it');
+    assert.equal(indexingMode(open, { ...env, COCONENNE_SEARCH_INDEXING: 'off' }), 'disabled', 'a variable can keep it shut');
+    assert.equal(indexingLock(env), null); assert.equal(indexingLock({ ...env, COCONENNE_SEARCH_INDEXING: 'off' }), 'variable');
+  }
+  for (const env of [{}, { NODE_ENV: 'production' }, { VERCEL_ENV: 'preview' }, { VERCEL_ENV: 'development' }, { NETLIFY: 'true', CONTEXT: 'deploy-preview' }, { NETLIFY: 'true', CONTEXT: 'branch-deploy' }] as Record<string, string>[]) {
+    assert.equal(indexingMode(open, env), 'disabled', JSON.stringify(env)); assert.equal(indexingLock(env), 'not_the_real_site', JSON.stringify(env));
+  }
 });
 
-test('SEO-02 the local simulation never switches on in a Vercel build or function', () => {
-  assert.equal(indexingMode({ COCONENNE_SEO_SIMULATE_INDEXING: '1' }), 'simulated');
-  assert.equal(indexingMode({ COCONENNE_SEO_SIMULATE_INDEXING: 'true' }), 'disabled');
-  assert.equal(indexingMode({ COCONENNE_SEO_SIMULATE_INDEXING: '1', VERCEL: '1' }), 'disabled');
-  assert.equal(indexingMode({ COCONENNE_SEO_SIMULATE_INDEXING: '1', VERCEL_ENV: 'preview' }), 'disabled');
-  assert.equal(indexingMode({ COCONENNE_SEO_SIMULATE_INDEXING: '1', VERCEL: '1', VERCEL_ENV: 'production' }), 'disabled');
+test('SEO-01b a test deployment stays shut whatever its database and variables say', () => {
+  for (const base of [{ VERCEL_ENV: 'preview', VERCEL: '1' }, { NETLIFY: 'true', CONTEXT: 'deploy-preview' }, { NETLIFY: 'true', CONTEXT: 'production', COCONENNE_ENVIRONMENT: 'staging' }] as Record<string, string>[]) {
+    if (isService(base)) continue;
+    for (const more of [{}, { COCONENNE_SEARCH_INDEXING: 'enabled' }, { COCONENNE_SEO_SIMULATE_INDEXING: '1' }, { COCONENNE_SEO_SIMULATE_INDEXING: 'settings' }]) assert.equal(indexingMode(open, { ...base, ...more }), 'disabled', JSON.stringify({ ...base, ...more }));
+  }
+});
+
+test('SEO-02 the simulation works on a developer’s computer only', () => {
+  assert.equal(indexingMode(shut, { COCONENNE_SEO_SIMULATE_INDEXING: '1' }), 'simulated');
+  assert.equal(indexingMode(open, { COCONENNE_SEO_SIMULATE_INDEXING: 'settings' }), 'simulated');
+  assert.equal(indexingMode(shut, { COCONENNE_SEO_SIMULATE_INDEXING: 'settings' }), 'disabled');
+  assert.equal(indexingMode(shut, { COCONENNE_SEO_SIMULATE_INDEXING: 'true' }), 'disabled');
+  for (const env of [{ VERCEL: '1' }, { VERCEL_ENV: 'preview' }, { NETLIFY: 'true' }, { VERCEL: '1', VERCEL_ENV: 'production', COCONENNE_SERVICE: 'production' }] as Record<string, string>[]) assert.equal(indexingMode(shut, { COCONENNE_SEO_SIMULATE_INDEXING: '1', ...env }), 'disabled');
   assert.equal(indexingOn('disabled'), false);
   assert.equal(indexingOn('simulated'), true);
 });
@@ -57,6 +76,7 @@ const contextFor = (published: Locale[], mode: SeoContext['mode'] = 'enabled'): 
   ({ mode, publicLocales: resolveAvailability(published.map((locale) => ({ locale, published: true })), { env: {} }).public });
 const failedContext = (mode: SeoContext['mode'] = 'enabled'): SeoContext => ({ mode, publicLocales: resolveAvailability(null, { env: {} }).public });
 
+const books = [{ slug: 'bimoji-monthly-01', explained: 'ko', listed: true }, { slug: 'bimoji-monthly-02', explained: 'ko', listed: false }] as const;
 const home: SeoPage = { kind: 'home' };
 const diaries: SeoPage = { kind: 'diaries' };
 const fumiune: SeoPage = { kind: 'fumiune' };
@@ -64,7 +84,7 @@ const diary: SeoPage = { kind: 'product', slug: 'diary-000003', shared: true };
 
 test('SEO-03 while indexing is disabled every page says noindex, nofollow and nothing is in a sitemap', () => {
   const pages: SeoPage[] = [home, diaries, fumiune, diary, { kind: 'books' }, { kind: 'free' }, { kind: 'login' },
-    { kind: 'korean-free', downloadPublic: true }, { kind: 'bimoji-issue', slug: 'bimoji-monthly-01', published: true }];
+    { kind: 'korean-free', downloadPublic: true }, { kind: 'bimoji-issue', slug: 'bimoji-monthly-01', listed: true }];
   for (const page of pages) for (const locale of locales) {
     const decision = decide(page, locale, contextFor(['en', 'ja'], 'disabled'));
     assert.equal(robotsContent(decision.robots), 'noindex, nofollow', `${page.kind} ${locale}`);
@@ -88,7 +108,7 @@ test('SEO-04 canonical URLs are absolute, on the apex origin, without query or f
 test('SEO-05 different learning products are never declared translations (no hreflang across subjects)', () => {
   const all = contextFor(['en', 'ja']);
   for (const page of [{ kind: 'books' }, { kind: 'free' }, { kind: 'korean-free', downloadPublic: true },
-    { kind: 'bimoji-issue', slug: 'bimoji-monthly-01', published: true }, { kind: 'korean-issue', slug: 'korean-handwriting-01' }] as SeoPage[]) {
+    { kind: 'bimoji-issue', slug: 'bimoji-monthly-01', listed: true }, { kind: 'korean-issue', slug: 'korean-handwriting-01', explained: 'en', listed: false }] as SeoPage[]) {
     assert.equal(registry(page).group, null, page.kind);
     for (const locale of locales) assert.equal(decide(page, locale, all).languages, null, `${page.kind} ${locale}`);
   }
@@ -110,9 +130,9 @@ test('SEO-05 different learning products are never declared translations (no hre
 
 test('SEO-06 availability states only ever remove pages: unpublished products, preview editions, unpublished downloads', () => {
   const all = contextFor(['en', 'ja']);
-  assert.equal(decide({ kind: 'bimoji-issue', slug: 'bimoji-monthly-01', published: false }, 'ko', all).robots.index, false);
+  assert.equal(decide({ kind: 'bimoji-issue', slug: 'bimoji-monthly-01', listed: false }, 'ko', all).robots.index, false);
   assert.equal(decide({ kind: 'korean-free', downloadPublic: false }, 'en', all).robots.index, false);
-  for (const locale of locales) assert.equal(decide({ kind: 'korean-issue', slug: 'korean-handwriting-01' }, locale, all).robots.index, false);
+  for (const locale of locales) assert.equal(decide({ kind: 'korean-issue', slug: 'korean-handwriting-01', explained: 'en', listed: false }, locale, all).robots.index, false);
   assert.equal(robotsContent(decide({ kind: 'login' }, 'ko', all).robots), 'noindex, follow');
   assert.equal(robotsContent(decide({ kind: 'product', slug: 'font-x', shared: false }, 'en', all).robots), 'noindex, follow');
   assert.equal(decide({ kind: 'product', slug: 'font-x', shared: false }, 'ko', all).robots.index, true);
@@ -141,7 +161,7 @@ test('SEO-07 the five publication configurations (Korean only, +English, +Japane
     ['unreadable', failedContext(), ['ko']],
   ];
   const catalog = [{ slug: 'diary-000003', category: 'diary' }, { slug: 'bimoji-monthly-01', category: 'handwriting' }];
-  const pages = candidatePages(catalog, { issueSlugs: ['bimoji-monthly-01', 'bimoji-monthly-02'], koreanFreePublic: true });
+  const pages = candidatePages(catalog, { workbooks: books, koreanFreePublic: true });
   for (const [name, context, expected] of configurations) {
     assert.deepEqual([...context.publicLocales], expected, name);
     for (const page of [home, diaries, fumiune, diary]) assertReciprocal(page, context);
@@ -163,7 +183,7 @@ test('SEO-07 the five publication configurations (Korean only, +English, +Japane
 
 test('SEO-08 sitemap candidates: published products only, the right pages per language, no filters', () => {
   const catalog = [{ slug: 'diary-000003', category: 'diary' }, { slug: 'bimoji-monthly-01', category: 'handwriting' }];
-  const pages = candidatePages(catalog, { issueSlugs: ['bimoji-monthly-01', 'bimoji-monthly-02'], koreanFreePublic: true });
+  const pages = candidatePages(catalog, { workbooks: books, koreanFreePublic: true });
   const context = contextFor(['en']);
   const ko = sitemapUrls('ko', pages, context).map((url) => url.loc);
   const en = sitemapUrls('en', pages, context).map((url) => url.loc);
@@ -171,41 +191,113 @@ test('SEO-08 sitemap candidates: published products only, the right pages per la
   assert.deepEqual(en, ['/en', '/en/apps/mellow', '/en/projects', '/en/about', '/en/books', '/en/free-workbook/korean-handwriting', '/en/diaries', '/en/fonts/fumiune', '/en/products/diary-000003'].map(absoluteUrl));
   for (const loc of [...ko, ...en]) assert.ok(!loc.includes('?') && !loc.includes('#'), loc);
   // The English free workbook is listed only while its download is public.
-  const withoutDownload = candidatePages(catalog, { issueSlugs: [], koreanFreePublic: false });
+  const withoutDownload = candidatePages(catalog, { workbooks: [], koreanFreePublic: false });
   assert.ok(!sitemapUrls('en', withoutDownload, context).some((url) => url.loc.endsWith('/korean-handwriting')));
   // A failed catalog read is not an empty catalog: the route answers 503 (lib/seo/sitemap-data.ts), never this list.
   assert.match(read('lib/seo/sitemap-data.ts'), /status: 'unavailable'/);
 });
 
+test('SEO-08b a monthly workbook belongs to the language that explains it, while it is sold or only paused', () => {
+  const all = contextFor(['en', 'ja']);
+  for (const [kind, slug, explained] of [['bimoji-issue', 'bimoji-monthly-01', 'ko'], ['korean-issue', 'korean-handwriting-01', 'en'], ['korean-issue', 'korean-handwriting-ja-01', 'ja']] as const) for (const locale of locales) {
+    const at = (listed: boolean) => decide({ kind, slug, explained, listed } as SeoPage, locale, all);
+    assert.equal(at(true).robots.index, locale === explained, `${slug} ${locale}`); assert.equal(at(true).languages, null);
+    assert.equal(at(false).robots.index, false); assert.equal(at(false).robots.follow, true);
+  }
+  assert.deepEqual(['on_sale', 'stopped', 'ended', 'preparing'].map((state) => workbookListed({ state, offers: [] } as unknown as OfferView)), [true, true, false, false]);
+  assert.equal(workbookListed(undefined), false);
+});
+
+test('SEO-08c eleven diaries: one colour stands for each, the others stay open and name it, in their own language', () => {
+  const items = [...saleItems(staticCatalogue).values()].filter((item) => item.category === 'diary'), stands = representatives(items);
+  assert.equal(items.length, 55); assert.equal(stands.size, 55);
+  const chosen = [...new Set(stands.values())].sort();
+  assert.deepEqual(chosen, ['03', '07', '14', '20', '23', '27', '34', '40', '43', '47', '55'].map((n) => `diary-0000${n}`));
+  assert.deepEqual(chosen, groupCatalog(items).map((entry) => (entry.kind === 'edition' ? entry.representative.slug : '')).sort(), 'the same page the catalogue card opens');
+  assert.deepEqual(representatives(items.map((item) => ({ ...item, orderable: item.slug === 'diary-000001' }))), stands, 'a pause moves no canonical');
+  const all = contextFor(['en', 'ja']);
+  for (const [slug, one] of stands) for (const locale of locales) {
+    const decision = decide({ kind: 'product', slug, shared: true, representative: one }, locale, all);
+    assert.equal(decision.robots.index, true, 'canonical and noindex are never mixed');
+    assert.equal(decision.canonical, decide({ kind: 'product', slug: one, shared: true, representative: one }, locale, all).canonical);
+    assert.equal(decision.sitemap, slug === one); assert.equal(decision.languages !== null, slug === one); assert.ok(decision.self.endsWith(slug));
+  }
+});
+
+test('SEO-08d search titles and descriptions are the page’s own: none repeats, none is empty or cut to nothing', () => {
+  for (const locale of locales) {
+    const found = diaryPreviewGroups.map((group) => diarySearch(locale, group));
+    if (locale === 'ko') found.push(...issues.map(bimojiSearch)); else found.push(...[...koreanSeriesEntries, ...koreanJaEntries].map((entry) => koreanIssueSearch(locale, entry)).filter((copy) => copy !== null));
+    assert.equal(found.length, 23, locale);
+    for (const key of ['title', 'description'] as const) assert.equal(new Set(found.map((copy) => copy[key])).size, found.length, `${locale} ${key}`);
+    for (const { title, description } of found) { assert.ok(title.length >= 15 && title.length <= 90, title); assert.ok(description.length >= 50 && description.length <= 215, `${description.length} ${description}`); assert.doesNotMatch(title + description, /undefined|null|NaN|goodnotes|굿노트/i); }
+    const other = diarySearch(locale, diaryPreviewGroups[0], { colour: 'X-colour' });
+    assert.match(other.title, /X-colour/);
+  }
+  assert.doesNotMatch(diarySearch('ko', diaryPreviewGroups[0], { everyColour: false }).description, /다섯 색/);
+});
+
+test('SEO-08e the questions page: the same subjects in every language, no repeats, no prices, links that exist', () => {
+  for (const locale of locales) {
+    const copy = faqCopy[locale], items = copy.groups.flatMap((group) => group.items);
+    assert.deepEqual(copy.groups.map((group) => group.id), faqCopy.ko.groups.map((group) => group.id));
+    assert.ok(items.length >= 15 && items.length <= 50); assert.equal(new Set(items.map((item) => item.q)).size, items.length);
+    for (const { q, a, link } of items) { assert.ok(q && a.length > 10); assert.doesNotMatch(a, /[$₩¥]\s?\d|\d+원|010-/); if (link) assert.ok(isTranslatedPath(link.href), link.href); }
+    for (const link of copy.more.links) assert.ok(isTranslatedPath(link.href), link.href);
+  }
+  const context = contextFor(['en', 'ja']);
+  const listed = (faq: boolean) => sitemapUrls('ja', candidatePages([], { workbooks: [], koreanFreePublic: false, faq }), context).some((url) => url.loc.endsWith('/faq'));
+  assert.equal(listed(true), true); assert.equal(listed(false), false);
+});
+
 // ------------------------------------------------------------------------------------------------------ robots.txt
 
-test('SEO-09 robots.txt: public pages crawlable, private sections listed, no sitemap and no training rule yet', () => {
-  const off = robotsFile('disabled');
+test('SEO-09 robots.txt: public pages readable, private sections listed, training refused and search allowed as first set', () => {
+  const off = robotsFile('disabled', closedSettings);
   assert.equal(off.sitemap, undefined);
-  assert.equal(off.rules.length, 1);
   assert.equal(off.rules[0].userAgent, '*');
   assert.equal(off.rules[0].allow, '/');
   const disallow = off.rules[0].disallow as string[];
   for (const path of ['/studio', '/checkout', '/library', '/orders', '/demo', '/api/', '/auth/', '/en/studio', '/ja/library']) assert.ok(disallow.includes(path), path);
   // Public pages and sign-in stay readable, so crawlers can see their noindex.
   for (const path of ['/', '/login', '/en', '/books', '/diaries', '/free-workbook', '/_next/']) assert.ok(!disallow.some((rule) => path.startsWith(rule)), path);
+  assert.deepEqual(disallow.filter((rule) => rule.includes('*')), ['/*?*duration=', '/*?*format=', '/*?*year=', '/*?*colour=']);
   assert.deepEqual(privatePaths(), disallow);
-  assert.equal(robotsFile('enabled').sitemap, 'https://coconenne.net/sitemap.xml');
-  assert.equal(robotsFile('simulated').sitemap, 'https://coconenne.net/sitemap.xml');
-  // Training policy is an owner decision: not activated.
-  assert.equal(trainingPolicy, 'unspecified');
-  const blocked = robotsFile('enabled', 'disallow').rules[1];
-  assert.deepEqual(blocked, { userAgent: trainingAgents, disallow: '/' });
+  assert.equal(robotsFile('enabled', closedSettings).sitemap, 'https://coconenne.net/sitemap.xml');
+  assert.deepEqual(off.rules[1], { userAgent: [...trainingAgents, 'Google-Extended'], disallow: '/' });
+  assert.equal(off.rules.length, 2);
+  const text = robotsText(robotsFile('enabled', closedSettings));
+  assert.match(text, /^User-Agent: \*\nAllow: \/\nDisallow: \/api\//); assert.match(text, /User-Agent: GPTBot\n/); assert.match(text, /User-Agent: __usage_ai-training\n/); assert.match(text, /\n\nSitemap: https:\/\/coconenne\.net\/sitemap\.xml\n$/);
 });
 
-test('SEO-10 crawler registry: mixed-purpose search agents are never treated as training crawlers', () => {
+test('SEO-09b each AI switch changes its own crawlers only', () => {
+  const refused = (over: Partial<typeof closedSettings>) => refusedAgents({ ...closedSettings, ...over });
+  assert.deepEqual(refused({ ai_training: true, google_extended: true }), []);
+  assert.deepEqual(refused({ ai_training: true }), ['Google-Extended']);
+  assert.ok(!refused({ google_extended: true }).includes('Google-Extended') && refused({ google_extended: true }).includes('GPTBot'));
+  assert.deepEqual(refused({ ai_search: false, ai_training: true, google_extended: true }), aiSearchAgents);
+  // Allowed while other training is refused: Google must be told so by name, and still kept out of private sections.
+  const own = robotsFile('enabled', { ...closedSettings, google_extended: true }).rules[1];
+  assert.deepEqual(own, { userAgent: 'Google-Extended', allow: '/', disallow: privatePaths() });
+});
+
+test('SEO-10 crawler registry: search agents are never treated as training crawlers', () => {
   const byAgent = new Map(crawlers.map((crawler) => [crawler.agent, crawler]));
-  for (const agent of ['Googlebot', 'Google-Extended', 'Bingbot', 'OAI-SearchBot', 'GPTBot', 'ChatGPT-User', 'ClaudeBot', 'Claude-SearchBot',
-    'Claude-User', 'PerplexityBot', 'Perplexity-User', 'Yeti', 'Applebot', 'Applebot-Extended', 'CCBot']) assert.ok(byAgent.has(agent), agent);
-  for (const agent of ['Googlebot', 'Bingbot', 'Yeti', 'Applebot', 'OAI-SearchBot', 'Claude-SearchBot', 'PerplexityBot', 'ChatGPT-User', 'Claude-User', 'Perplexity-User']) {
-    assert.ok(!trainingAgents.includes(agent), agent);
+  assert.equal(byAgent.size, crawlers.length, 'no agent twice');
+  for (const agent of ['Googlebot', 'Bingbot', 'Yeti', 'Daum', 'DuckDuckBot', 'Applebot', 'OAI-SearchBot', 'Claude-SearchBot', 'PerplexityBot', 'ChatGPT-User', 'Claude-User', 'Perplexity-User', 'facebookexternalhit']) {
+    assert.ok(byAgent.has(agent), agent); assert.ok(!trainingAgents.includes(agent), agent); if (byAgent.get(agent)!.purpose !== 'ai-search') assert.ok(!aiSearchAgents.includes(agent), agent);
   }
-  assert.deepEqual([...trainingAgents].sort(), ['Applebot-Extended', 'CCBot', 'ClaudeBot', 'GPTBot', 'Google-Extended']);
+  assert.deepEqual([...trainingAgents].sort(), ['Amazonbot', 'Applebot-Extended', 'Bytespider', 'CCBot', 'ClaudeBot', 'GPTBot', 'MistralAI-Training', '__usage_ai-training', 'meta-externalagent'].sort());
+});
+
+test('SEO-10b stored settings: closed when nothing or something wrong is stored, codes also from a pasted tag', () => {
+  assert.deepEqual(searchSettingsFrom(null), closedSettings); assert.equal(closedSettings.indexing, false);
+  for (const bad of [{}, 'x', { ...closedSettings, indexing: 'true' }, { ...closedSettings, verify_google: '<x>' }]) assert.equal(searchSettingsFrom(bad), null);
+  assert.equal(verificationCode('<meta name="google-site-verification" content="abc_DEF-123456" />'), 'abc_DEF-123456');
+  assert.equal(verificationCode(''), null); assert.equal(verificationCode('a b'), undefined);
+  const form = (values: Record<string, string>) => ({ get: (name: string) => values[name] ?? null });
+  assert.deepEqual(parseSearchSettings(form({ ai_search: 'on' })), closedSettings); assert.equal(parseSearchSettings(form({ verify_bing: 'no good' })), null);
+  assert.deepEqual(searchChanges(closedSettings, { ...closedSettings, indexing: true, google_extended: true }), ['전체 검색 노출: 켜기', 'Google-Extended (Gemini 학습과 답변 근거): 허용']);
 });
 
 // ---------------------------------------------------------------------------------------------------- sitemap XML

@@ -1,5 +1,5 @@
 # Netlify hosting test
-Test only (DEC-110). The real site stays on Vercel. No domain, database or secret is connected to the test project.
+Written for the hosting test (DEC-110). Since 2026-12-30 the real site is served by the project `coconenne-net`; what holds for both hosts is in [HOSTING](HOSTING.md).
 
 ## What the code needs to know
 - Build: `netlify.toml`. Node comes from `.nvmrc`. The adapter is Netlify's own and is not pinned.

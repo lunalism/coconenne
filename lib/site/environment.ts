@@ -4,9 +4,10 @@
 //   stage    what kind of deployment this is (local, development, preview, production);
 //   service  whether it is the real site at coconenne.net. A host's “production deploy” of a test project is not.
 //
-// Vercel sets VERCEL and VERCEL_ENV everywhere; its production deployment is the real site, as it has always been here.
+// Vercel sets VERCEL and VERCEL_ENV everywhere. Since P4.13 its production deployment, like that of any other host, is the real
+// site only when it says so: two hosts may have a production deployment of this code at the same time (DEC-169).
 // Netlify gives a running function only URL, SITE_NAME and SITE_ID, so next.config.ts writes the build's own context into
-// the bundle. Anywhere but Vercel the real site must also say so itself: COCONENNE_SERVICE=production.
+// the bundle. Everywhere the real site must also say so itself: COCONENNE_SERVICE=production.
 // Whatever cannot be recognised counts as a public preview: nothing unfinished is shown and nothing dangerous runs.
 export type Env = Record<string, string | undefined>;
 export type Stage = 'local' | 'development' | 'preview' | 'production';
@@ -30,8 +31,9 @@ function publicOrigin(env: Env) {
 export function siteEnvironment(env: Env = process.env, build = built): SiteEnvironment {
   const declared = env.COCONENNE_SERVICE?.trim() === 'production';
   if (env.VERCEL || env.VERCEL_ENV) {
-    const stage = env.VERCEL_ENV === 'production' || env.VERCEL_ENV === 'development' ? env.VERCEL_ENV : 'preview';
-    return { host: 'vercel', stage, service: stage === 'production' };
+    if (env.VERCEL_ENV === 'development') return { host: 'vercel', stage: 'development', service: false };
+    const service = env.VERCEL_ENV === 'production' && declared;
+    return { host: 'vercel', stage: service ? 'production' : 'preview', service };
   }
   if (env.NETLIFY || env.SITE_ID || build.host === 'netlify') {
     const context = env.CONTEXT || build.context;
@@ -47,13 +49,13 @@ export function siteEnvironment(env: Env = process.env, build = built): SiteEnvi
 export const isService = (env: Env = process.env) => siteEnvironment(env).service;
 /** Somebody's own computer: demos, stand-ins for outside services, files outside the project. */
 export const isLocal = (env: Env = process.env) => siteEnvironment(env).stage === 'local';
-/** Any test deployment: it may be connected to the real database, so it only reads (lib/preview-settings.ts). */
+/** Any test deployment. It never gets the real database (database-guard.ts), and only reads until its own is confirmed (lib/preview-settings.ts). */
 export const isTestDeployment = (env: Env = process.env) => { const { stage, service } = siteEnvironment(env); return !service && stage !== 'local'; };
 /**
- * Unpublished texts and languages: on a computer, and on Vercel's previews, which ask for a login. A Netlify deploy is
- * open to anyone who has its address, so it shows published things only.
+ * Unpublished texts and languages: on a computer, and on Vercel's previews, which ask for a login. A Netlify deploy, and a
+ * production deployment on Vercel that is not the real site, are open to anyone who has the address: published things only.
  */
-export const draftsShown = (env: Env = process.env) => { const { host, stage, service } = siteEnvironment(env); return !service && (stage === 'local' || host === 'vercel'); };
+export const draftsShown = (env: Env = process.env) => { const { host, stage, service } = siteEnvironment(env); return !service && (stage === 'local' || (host === 'vercel' && env.VERCEL_ENV !== 'production')); };
 
 /**
  * Netlify adds the query of the request to a redirect whose target has none. A page that only tidies its own address must

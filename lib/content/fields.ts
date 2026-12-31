@@ -73,5 +73,40 @@ const edition: Field[] = [words('headline', '첫머리 (줄마다 한 칸)', 'li
   detail('features', '특징', 'pairs', required), detail('summary', '한 줄 요약', 'lines', { ...required, max: 60 }), detail('contents', '안에 담긴 구성', 'pairs', required)];
 const colour: Field[] = [words('name', '색상 이름', 'text', { ...required, max: 30 }), words('text', '색상 설명', 'long', { max: 300 })];
 
-const byKind: Record<ContentKind, readonly Field[]> = { home, site, project, product, series, edition, colour };
+// Goods registered in Studio alone (migration 37). Nothing about them is in the code: languages, shelf, series, prices and pages are fields.
+export const goodsLanguages = [{ value: 'ko', label: '한국어' }, { value: 'en', label: '영어' }, { value: 'ja', label: '일본어' }, { value: 'zh', label: '중국어' }, { value: 'es', label: '스페인어' }, { value: 'fr', label: '프랑스어' }, { value: 'de', label: '독일어' },
+  { value: 'it', label: '이탈리아어' }, { value: 'pt', label: '포르투갈어' }, { value: 'vi', label: '베트남어' }, { value: 'th', label: '태국어' }, { value: 'id', label: '인도네시아어' }] as const;
+const explaining = goodsLanguages.slice(0, 3), where = f('분류와 순서', true), sort = where('sort', '표시 순서', 'number', { hint: '작은 숫자가 앞에 옵니다. 비워 두면 권 번호나 이름 순서입니다.' });
+const category: Field[] = [words('title', '분류 이름', 'text', { ...required, max: 40 }), words('text', '짧은 설명', 'text', { max: 120 }),
+  where('shelf', '보이는 곳', 'select', { ...required, options: [{ value: 'books', label: '교재 페이지' }, { value: 'diaries', label: '다이어리 페이지' }] }), sort];
+const collection: Field[] = [
+  words('title', '홈페이지에 보일 시리즈 이름', 'text', { ...required, max: 80 }), words('learners', '누구에게 맞나요', 'long', { max: 300 }), words('goal', '무엇을 배우나요', 'long', { max: 300 }), words('note', '고르는 방법', 'long', { max: 300 }),
+  f('이름과 소개', true)('cover_title', '실제 표지에 적힌 시리즈 이름', 'text', { max: 120, hint: '홈페이지 이름과 달라도 됩니다. 상품 정보에 ‘표지 제목’으로 보입니다.' }),
+  where('category', '상품 분류', 'choice', required), where('learning', '배우는 언어', 'select', { options: goodsLanguages }),
+  where('explanation', '설명 언어', 'select', { options: explaining, hint: '이 언어의 홈페이지에만 진열됩니다. 다이어리처럼 언어를 배우는 상품이 아니면 비워 두세요. 그러면 세 언어에 모두 보입니다.' }),
+  where('volumes', '전체 권수', 'number', { hint: '비워 두면 공개한 권수를 셉니다.' }), sort, f('그림', true)('cover_media', '시리즈 대표 그림', 'image', { hint: '비워 두면 첫 권의 표지를 씁니다.' }),
+  detail('steps', '하루 학습 방법', 'pairs'),
+  ...([1, 2, 3] as const).flatMap((n) => { const set = f(`세트 상품 ${n}`, true); return [set(`bundle${n}_url`, 'Gumroad 주소', 'url', { hint: '세트가 없으면 비워 둡니다. 옵션을 고르는 ?variant= 까지 붙입니다. 포함된 권이 모두 판매 중일 때만 방문자에게 보입니다.' }),
+    set(`bundle${n}_count`, '권수', 'number'), set(`bundle${n}_from`, '시작 권 번호', 'number', { hint: '비워 두면 1권부터입니다.' }), set(`bundle${n}_price`, '가격 (달러)', 'money', { hint: '예: 15.99' })]; }),
+  search('meta_title', '검색용 제목', 'text', { max: 90 }), search('meta_description', '검색 설명', 'long', { max: 200 })];
+const item: Field[] = [
+  words('title', '홈페이지에 보일 상품 이름', 'text', { ...required, max: 120 }), words('subtitle', '부제', 'text', { max: 120 }), words('summary', '한 문장 소개', 'long', { max: 600 }),
+  f('이름과 소개', true)('cover_title', '실제 표지 제목', 'text', { max: 160 }),
+  where('collection', '시리즈', 'choice', { hint: '시리즈에 넣으면 분류와 언어를 시리즈에서 가져옵니다.' }), where('volume', '권 번호', 'number'), where('category', '상품 분류 (시리즈가 없을 때)', 'choice'),
+  where('learning', '배우는 언어 (시리즈와 다를 때)', 'select', { options: goodsLanguages }), where('explanation', '설명 언어 (시리즈와 다를 때)', 'select', { options: explaining }), where('free', '무료 상품', 'switch'), sort,
+  f('그림', true)('cover_media', '표지', 'image', { ...required, hint: 'PDF에서 뽑은 실제 표지를 씁니다.' }),
+  detail('learners', '추천 대상', 'lines', { max: 200 }), detail('goals', '학습 목표', 'lines', { max: 200 }), detail('features', '핵심 특징', 'pairs'), detail('contents', '목차와 구성', 'pairs'), detail('steps', '하루 학습 방법', 'pairs'), detail('faq', '자주 묻는 질문 (질문과 답)', 'pairs'),
+  where('related', '관련 상품 (상품 주소 이름)', 'lines', { max: 80, hint: '비워 두면 같은 시리즈의 다른 권을 보여 줍니다.' }),
+  search('meta_title', '검색용 제목', 'text', { max: 90 }), search('meta_description', '검색 설명', 'long', { max: 200 })];
+const paper = f('파일 정보', true), shop = f('Gumroad 판매', true), proof = f('공개 전 확인', true), kept = f('원본 기록 (방문자에게 보이지 않음)', true);
+const pdf: Field[] = [
+  paper('pages', 'PDF 전체 페이지 수', 'number', required), paper('paper', '규격', 'text', { max: 40, hint: '예: A4' }), paper('all_colours', '한 번 구매하면 모든 색상 제공 (다이어리)', 'switch'), paper('colour', '미리보기에 쓴 색상 (다이어리)', 'select', { options: [{ value: 'sage', label: '세이지' }, { value: 'oatmeal', label: '오트밀' }, { value: 'dusty_blue', label: '더스티 블루' }, { value: 'rose_beige', label: '로즈 베이지' }, { value: 'aqua_2027', label: '아쿠아' }] }),
+  f('미리보기', true)('page_media', '공개할 내지', 'pages', { hint: '고른 쪽만 방문자에게 보입니다. 정답이나 구매자 전용 내용이 있는 쪽은 고르지 마세요.' }), f('미리보기', true)('page_numbers', 'PDF 쪽 번호', 'aside', { max: 4 }), f('미리보기')('page_text', '내지 제목과 설명', 'aside', { max: 500 }),
+  shop('sale_state', '판매 상태', 'select', { ...required, options: [{ value: 'preparing', label: '준비 중 (공개할 수 없음)' }, { value: 'on_sale', label: '판매 중' }, { value: 'stopped', label: '일시 중단' }, { value: 'ended', label: '판매 종료' }] }),
+  shop('sale_url', 'Gumroad 상품 주소', 'url', { hint: '예: https://이름.gumroad.com/l/상품. 옵션이 있으면 ?variant=옵션이름 까지 붙입니다.' }), shop('price_minor', '가격 (달러)', 'money', { hint: '예: 3.99, 무료는 0' }),
+  shop('currency', '통화', 'select', { options: [{ value: 'USD', label: '미국 달러 (USD)' }] }),
+  proof('sale_ok', '구매 주소를 열어 상품과 가격이 맞는지 확인했습니다', 'switch'), proof('original_ok', 'Gumroad에 올린 최종 PDF에서 뽑은 내지입니다', 'switch'), proof('licence_ok', '이용 조건(라이선스)이 이 상품에도 맞습니다', 'switch'),
+  kept('source_name', '원본 파일 이름', 'text', { max: 200 }), kept('source_sha256', '원본 파일 지문 (SHA-256)', 'text', { max: 64 }), kept('memo', '메모', 'long', { max: 600 })];
+
+const byKind: Record<ContentKind, readonly Field[]> = { home, site, project, product, series, edition, colour, category, collection, item, pdf };
 export const fieldsOf = (kind: ContentKind) => byKind[kind];

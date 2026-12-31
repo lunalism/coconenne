@@ -7,7 +7,11 @@ import { freeWorkbookUrlFrom } from '@/lib/delivery/free-workbook';
 import { cardOffer, publicOffers, type Offer, type OfferView } from '@/lib/commerce/offers';
 import { outsideViews } from '@/lib/commerce/outside';
 import { publicListings, type Held, type Listings } from '@/lib/commerce/listings';
-import { controlledListings } from '@/lib/commerce/controls';
+import { controlledListings, controlledView, type SaleControls } from '@/lib/commerce/controls';
+import { DIARY_SERIES } from '@/lib/commerce/diary-series';
+import { diaryPreviewGroup } from '@/lib/diary-previews';
+import { goodsNow } from '@/lib/goods/server';
+import type { Locale } from '@/lib/i18n/config';
 import { saleControls } from '@/lib/commerce/controls-server';
 import { saleItems, type SaleItem, type SaleRow } from '@/lib/commerce/readiness';
 import { staticCatalogue } from '@/lib/commerce/static-catalogue';
@@ -89,9 +93,25 @@ export const freeWorkbookUrl = async () => (switchedOn('free_downloads') && (awa
 
 async function external(items: Map<string, SaleItem>, stored: ReadonlyMap<string, Offer[]>, pages: { listings: Listings; held: Held } | null): Promise<SaleState> {
   const locale = await currentLocale(), hidden = await hiddenProducts(), controls = await saleControls();
-  const outside = new Map([...outsideViews({ items, stored, pages, hidden, controls, locale })].map(([slug, view]) => [slug, { view, text: cardOffer([view], locale) }] as const));
+  const views = await withEditions(outsideViews({ items, stored, pages, hidden, controls, locale }), items, controls, locale);
+  const outside = new Map([...views].map(([slug, view]) => [slug, { view, text: cardOffer([view], locale) }] as const));
   return { known: true, prices: new Map(), outside, listings: pages ? controlledListings(pages.listings, controls, locale) : new Map(), items: new Map([...items].map(([slug, item]) => {
     const own = outside.get(slug)!;
     return [slug, { ...item, price: null, orderable: own.view.state === 'on_sale', outside: own }];
   })) };
+}
+
+/**
+ * The editions of a diary that were added in Studio (migration 37) beside those of the built-in records: one entry serves all
+ * colours of a diary. An edition entered there replaces the record of the same language; paused or ended there, it is not sold.
+ */
+async function withEditions(views: Map<string, OfferView>, items: ReadonlyMap<string, SaleItem>, controls: SaleControls, locale: Locale): Promise<Map<string, OfferView>> {
+  const { diaries } = await goodsNow(locale);
+  if (!diaries.size || !switchedOn('external_links')) return views;
+  return new Map([...views].map(([slug, view]) => {
+    const item = items.get(slug), group = item?.series === DIARY_SERIES ? diaryPreviewGroup(item.diary) : null, added = group ? diaries.get(group.key) ?? [] : [];
+    if (!added.length) return [slug, view];
+    const languages = new Set(added.map((pdf) => pdf.language)), offers = [...(view.state === 'on_sale' ? view.offers : []).filter((offer) => !offer.language || !languages.has(offer.language)), ...added.flatMap((pdf) => (pdf.offer?.state === 'on_sale' ? [{ ...pdf.offer, allColours: pdf.allColours }] : []))];
+    return [slug, offers.length ? controlledView({ state: 'on_sale', offers: offers.sort((a, b) => Number(b.language === locale) - Number(a.language === locale)) }, controls, locale) : view.state === 'on_sale' ? { state: 'stopped' } : view];
+  }));
 }

@@ -1,7 +1,10 @@
 // Structured data builders and free-workbook guide content (SEO Phase 3, DEC-088).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { viewOffers } from '../lib/seo/offers.ts';
+import type { Offer, OfferView } from '../lib/commerce/offers.ts';
 import { entityId, faqPage, graph, ids, itemList, offer, organization, pageId, product, serializeJsonLd, typeface, webPage, website, workbook } from '../lib/seo/jsonld.ts';
+import { builtInPolicy } from '../lib/policies/index.ts';
 import { englishFreeGuide, koreanFreeGuide } from '../lib/i18n/catalog/free-guides.ts';
 
 const freeKo = () => workbook({
@@ -45,21 +48,33 @@ test('without a public download the workbook names no file', () => {
   assert.equal(node.encoding, undefined);
 });
 
-test('an Offer needs a positive whole-won price and is always KRW', () => {
-  assert.throws(() => offer({ price: 0, url: 'https://coconenne.net/x' }));
-  assert.throws(() => offer({ price: -1, url: 'https://coconenne.net/x' }));
-  assert.throws(() => offer({ price: 1.5, url: 'https://coconenne.net/x' }));
-  const made = offer({ price: 4900, url: 'https://coconenne.net/products/diary-000001' });
-  assert.equal(made.priceCurrency, 'KRW');
-  assert.equal(made.availability, 'https://schema.org/InStock');
+test('an Offer says exactly what the button shows: amount, currency, address and store', () => {
+  const store = { name: 'Gumroad', url: 'https://gumroad.com' }, url = 'https://chrisholic.gumroad.com/l/x';
+  for (const priceMinor of [0, -1, 1.5]) assert.throws(() => offer({ priceMinor, currency: 'USD', url, store }));
+  const usd = offer({ priceMinor: 599, currency: 'USD', url, store });
+  assert.deepEqual([usd.price, usd.priceCurrency, usd.url, usd.availability], [5.99, 'USD', url, 'https://schema.org/InStock']);
+  assert.equal((usd.seller as { name: string }).name, 'Gumroad');
+  assert.equal(offer({ priceMinor: 4900, currency: 'KRW', url, store: null }).price, 4900, 'won have no smaller unit');
+  for (const key of ['priceValidUntil', 'inventoryLevel', 'aggregateRating', 'discount', 'shippingDetails']) assert.equal(usd[key], undefined, key);
+});
+
+test('offers come only from a sale that is open at an exact price', () => {
+  const row = { platform: 'gumroad', url: 'https://chrisholic.gumroad.com/l/x', priceMode: 'exact', priceMinor: 599, currency: 'USD', buttonLabel: null } as unknown as Offer;
+  const on = (over: Partial<Offer> = {}, state = 'on_sale') => viewOffers({ state, offers: [{ ...row, ...over }] } as OfferView, 'en');
+  assert.equal(on().length, 1);
+  for (const priceMode of ['from', 'about', 'hidden'] as const) assert.equal(on({ priceMode }).length, 0, priceMode);
+  for (const state of ['stopped', 'ended', 'preparing']) assert.equal(on({}, state).length, 0, state);
+  assert.equal(viewOffers(undefined, 'en').length, 0);
+  const both = viewOffers({ state: 'on_sale', offers: [{ ...row, language: 'en' }, { ...row, language: 'ko' }] } as OfferView, 'en');
+  assert.deepEqual(both.map((item) => item.name), ['English edition', 'Korean edition']);
 });
 
 test('a paid workbook without an offer is not a Product', () => {
-  const node = workbook({ path: '/books/bimoji-monthly-01', name: 'n', description: 'd', url: 'https://coconenne.net/books/bimoji-monthly-01', cover: '/c.jpg', teachesLanguage: 'ja', pdfLanguages: ['ja', 'ko'], pages: 93, topics: ['x'], free: false, offer: null });
+  const node = workbook({ path: '/books/bimoji-monthly-01', name: 'n', description: 'd', url: 'https://coconenne.net/books/bimoji-monthly-01', cover: '/c.jpg', teachesLanguage: 'ja', pdfLanguages: ['ja', 'ko'], pages: 93, topics: ['x'], free: false, offers: [] });
   assert.deepEqual(node['@type'], ['Book', 'LearningResource']);
   assert.equal(node.offers, undefined);
   assert.equal(node.isAccessibleForFree, undefined);
-  const sold = workbook({ path: '/books/bimoji-monthly-01', name: 'n', description: 'd', url: 'https://coconenne.net/books/bimoji-monthly-01', cover: '/c.jpg', teachesLanguage: 'ja', pdfLanguages: ['ja', 'ko'], pages: 93, topics: ['x'], free: false, offer: { price: 9900, url: 'https://coconenne.net/books/bimoji-monthly-01' } });
+  const sold = workbook({ path: '/books/bimoji-monthly-01', name: 'n', description: 'd', url: 'https://coconenne.net/books/bimoji-monthly-01', cover: '/c.jpg', teachesLanguage: 'ja', pdfLanguages: ['ja', 'ko'], pages: 93, topics: ['x'], free: false, offers: [{ priceMinor: 399, currency: 'USD', url: 'https://chrisholic.gumroad.com/l/x', store: { name: 'Gumroad', url: 'https://gumroad.com' } }] });
   assert.ok((sold['@type'] as string[]).includes('Product'));
 });
 
@@ -128,13 +143,13 @@ test('the approved titles and descriptions are used verbatim', () => {
   assert.equal(englishFreeGuide.search.description, 'Learn to write Hangul with a free 30-day Korean handwriting workbook for beginners. 83 printable A4 pages with English explanations. No sign-in required.');
 });
 
-test('the owner-approved usage policy, verbatim, in both free workbooks', () => {
-  const en = englishFreeGuide.faq.find((entry) => /share/i.test(entry.q))!;
-  assert.equal(en.q, 'Can I share the workbook with others?');
-  assert.equal(en.a, 'This workbook is free for personal study and home printing. Unauthorized sharing, resale, or redistribution of the PDF is not permitted.\n\nIf you’d like to recommend it to someone, please share the link to this page. Anyone can download the workbook for free without creating an account.');
-  const ko = koreanFreeGuide.faq.find((entry) => entry.q.includes('공유'))!;
-  assert.equal(ko.q, '다른 사람에게 워크북을 공유해도 되나요?');
-  assert.equal(ko.a, '이 워크북은 개인 학습 및 가정에서의 인쇄를 위해 무료로 제공됩니다. PDF 파일의 무단 공유, 재판매 및 재배포는 허용되지 않습니다.\n\n주변 분들에게도 소개하고 싶으시다면 이 페이지의 링크를 공유해 주세요. 누구나 회원가입 없이 무료로 다운로드할 수 있습니다.');
-  // The English policy agrees with the licence line printed in the English PDF.
-  assert.match(en.a, /personal study and home printing/);
+test('what a free workbook may be used for is said as the approved licence says it', () => {
+  const en = englishFreeGuide.faq.find((entry) => /share/i.test(entry.q))!, ko = koreanFreeGuide.faq.find((entry) => entry.q.includes('공유'))!, licence = builtInPolicy('license', 'external');
+  const free = (code: 'ko' | 'en') => JSON.stringify(licence.text[code]);
+  // The sentence of the licence itself, and nothing that takes it back.
+  assert.ok(free('ko').includes('개인 학습과 비영리 교육을 위해 자유롭게 인쇄하고 수업에 필요한 만큼 무료로 나누어 사용할 수 있습니다'));
+  assert.ok(ko.a.startsWith('개인 학습과 비영리 교육을 위해 자유롭게 인쇄하고 수업에 필요한 만큼 무료로 나누어 사용할 수 있습니다.'));
+  assert.match(free('en'), /personal study and non-profit education, and hand out as many copies as your class needs at no charge/);
+  assert.match(en.a, /personal study and non-profit education, and hand out as many copies as your class needs at no charge/);
+  for (const answer of [ko.a, en.a]) assert.doesNotMatch(answer, /가정에서의 인쇄|home printing/);
 });

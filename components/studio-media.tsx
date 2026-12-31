@@ -2,39 +2,24 @@
 
 import { Button, Checkbox, TextInput } from '@mantine/core';
 import { useRef, useState } from 'react';
-import { changeMedia, finishUpload, planUpload } from '@/app/[locale]/studio/media-actions';
+import { changeMedia } from '@/app/[locale]/studio/media-actions';
+import { SendError, sendMade, sized, type Made } from '@/components/studio-picture';
 import { kindNames, type StudioMedia } from '@/lib/admin/content';
-import { imageWidths, maxImageBytes, maxVideoBytes, mediaPath } from '@/lib/content/media-path';
+import { maxVideoBytes, mediaPath } from '@/lib/content/media-path';
+import { sizeText } from '@/lib/admin/size';
 import e from '@/app/content-editor.module.css';
 import s from '@/app/site.module.css';
 
-export const sizeText = (bytes: number) => (bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)}MB` : `${Math.max(1, Math.round(bytes / 1024))}KB`);
+export { sizeText };
 const ratio = (w: number, h: number) => { const r = w / h; const near = ([[1, '1:1'], [4 / 3, '4:3'], [3 / 2, '3:2'], [16 / 9, '16:9'], [1200 / 630, '1.91:1'], [3 / 4, '3:4'], [9 / 16, '9:16'], [9 / 19.5, '9:19.5']] as const).find(([x]) => Math.abs(x - r) / x < 0.02); return near ? near[1] : `${r.toFixed(2)}:1`; };
 const small = (file: StudioMedia) => mediaPath(file.id, Object.hasOwn(file.paths, '480') ? 480 : 'original');
 
-type Part = { size: string; blob: Blob };
 /** Drawn again in the browser: smaller, and without the place and camera data a photograph carries. */
-async function drawn(file: File): Promise<{ mime: string; width: number; height: number; parts: Part[] }> {
+async function drawn(file: File): Promise<Made> {
   const picture = await createImageBitmap(file, { imageOrientation: 'from-image' }), scale = Math.min(1, 2400 / Math.max(picture.width, picture.height));
-  const width = Math.round(picture.width * scale), height = Math.round(picture.height * scale);
-  const make = async (w: number, type: string) => {
-    const canvas = document.createElement('canvas'), h = Math.round((height * w) / width);
-    canvas.width = w; canvas.height = h;
-    const pen = canvas.getContext('2d')!;
-    if (type === 'image/jpeg') { pen.fillStyle = '#fff'; pen.fillRect(0, 0, w, h); }
-    pen.imageSmoothingQuality = 'high';
-    pen.drawImage(picture, 0, 0, w, h);
-    return new Promise<Blob>((done, stop) => canvas.toBlob((blob) => (blob ? done(blob) : stop(new Error('draw'))), type, 0.86));
-  };
-  // A browser that cannot write WebP answers with another type: then every size is JPEG.
-  let mime = 'image/webp', original = await make(width, mime);
-  if (original.type !== mime) { mime = 'image/jpeg'; original = await make(width, mime); }
-  const parts: Part[] = [{ size: 'original', blob: original }];
-  for (const w of imageWidths) if (w < width) parts.push({ size: String(w), blob: await make(w, mime) });
-  picture.close();
-  return { mime, width, height, parts };
+  try { return await sized(picture, Math.round(picture.width * scale), Math.round(picture.height * scale)); } finally { picture.close(); }
 }
-const film = (file: File) => new Promise<{ mime: string; width: number; height: number; parts: Part[] }>((done, stop) => {
+const film = (file: File) => new Promise<Made>((done, stop) => {
   const video = document.createElement('video'), url = URL.createObjectURL(file);
   video.preload = 'metadata';
   video.onloadedmetadata = () => { URL.revokeObjectURL(url); done({ mime: 'video/mp4', width: video.videoWidth, height: video.videoHeight, parts: [{ size: 'original', blob: file }] }); };
@@ -58,22 +43,12 @@ export function MediaUpload({ kind, onDone }: { kind?: 'image' | 'video'; onDone
     try {
       setBusy('파일을 준비하고 있습니다…');
       const made = await (file.type === 'video/mp4' ? film(file) : drawn(file));
-      if (made.mime !== 'video/mp4' && made.parts.some(({ blob }) => blob.size > maxImageBytes)) throw new Error('large');
-      const plan = await planUpload(made.mime, made.parts.map(({ size }) => size));
-      if (!plan.ok) return setWrong(plan.message);
-      for (const [n, { size, url }] of plan.to.entries()) {
-        setBusy(`올리고 있습니다… (${n + 1}/${plan.to.length})`);
-        const sent = await fetch(url, { method: 'PUT', headers: { 'Content-Type': made.mime }, body: made.parts.find((part) => part.size === size)!.blob });
-        if (!sent.ok) throw new Error('send');
-      }
-      setBusy('올린 파일을 검사하고 있습니다…');
-      const done = await finishUpload({ id: plan.id, mime: made.mime, sizes: made.parts.map(({ size }) => size), name: file.name.replace(/[/\\]/g, ' ').slice(0, 120), width: made.width, height: made.height, alt });
-      if (!done.ok) return setWrong(done.message);
+      const media = await sendMade(made, file.name, alt, setBusy);
       setFile(null); setAlt({ ko: '', en: '' });
       if (input.current) input.current.value = '';
-      onDone(done.media);
+      onDone(media);
     } catch (error) {
-      setWrong(error instanceof Error && error.message === 'large' ? '줄인 뒤에도 4MB가 넘는 그림입니다. 더 작은 그림을 올려 주세요.' : '올리지 못했습니다. 인터넷 연결을 확인한 뒤 ‘올리기’를 다시 눌러 주세요. 저장된 것은 없습니다.');
+      setWrong(error instanceof SendError ? error.message : '올리지 못했습니다. 인터넷 연결을 확인한 뒤 ‘올리기’를 다시 눌러 주세요. 저장된 것은 없습니다.');
     } finally { setBusy(''); }
   };
   return <div className={e.upload} data-media-upload>
@@ -103,7 +78,7 @@ export function MediaPicker({ kind, many, value, files, onFiles, onChange, label
     </div>}
   </div>;
 }
-const Thumb = ({ file }: { file: StudioMedia }) => (file.kind === 'video' ? <span className={e.thumb}>▶ 영상</span>
+export const Thumb = ({ file }: { file: StudioMedia }) => (file.kind === 'video' ? <span className={e.thumb}>▶ 영상</span>
   : <img className={e.thumb} src={small(file)} alt={file.alt.ko || file.name} width={file.width} height={file.height} loading="lazy" decoding="async" />);
 
 /** Studio → 미디어. */

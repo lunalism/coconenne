@@ -1,4 +1,56 @@
 # Handoff
+## 2026-12-31 · Return to Vercel Pro, prepared (P4.13, DEC-172) — migrations 36 to 38 applied to production, code not released
+
+The owner moved the Vercel project to a Pro trial team (ends 2027-01-14) and chose Vercel for the public site. Owner's four stops: before migrations 36–38, before merge and production deploy, before product pictures become public, before DNS.
+- **Migrations 36–38 are applied in production** (2026-12-31 18:38 KST, one transaction, run by the owner); never run them again. Read back over a new connection: 64 tables and 401 rights and RLS entries unchanged, search settings empty, no new products, `shop-pictures` empty. The live site still runs the earlier code.
+- **Backup** after the move: restored in isolation, all 64 tables and 290 files the same as production. Migrations 36–38 forward, back and forward again on that copy; the live code and this code both work ([VALIDATION](VALIDATION.md)).
+- **The published privacy policy promises notice 7 days before a change takes effect** (30 if it matters to rights). It names the present host, and says product photos come from this site's own address, which direct pictures make untrue. New versions of six documents (privacy, app privacy; three languages) are published right after the migrations, not before (a saved text makes the backup differ and the tool stops); DNS and direct pictures on or after their effective date.
+- **Before the push:** the Vercel preview settings (values in the preview scope, sign-in protection) have to be seen. Unknown until the owner signs in.
+- **Merge does not deploy:** `vercel.json` keeps `main` from building by itself. The production deploy is started by hand, once.
+## 2026-12-31 · Ready for either host (P4.13, DEC-169 to DEC-171) — local, not pushed or released
+
+Branch `feature/vercel-return` = P4.12 `136967b` + the host rules. Nothing outside this computer changed; no new migration.
+- **Before the next deploy anywhere:** the real site needs `COCONENNE_SERVICE=production` on Vercel too (Netlify has it). A Vercel project that still has the old settings builds a site without a database.
+- **Netlify has no link to GitHub,** so a push or merge costs no credits. Vercel builds every pushed branch except, from this commit on, `main`.
+- **Public site on Vercel:** only with Pro or Vercel's answer (DEC-171). Also needed then: policy versions that name the host.
+- **For the push:** a branch with one new commit, the same files as this branch, without the earlier local commits (DEC-168).
+- **Waiting for the owner:** a backup made after the move, so that 36 to 38 can be tried on a copy of the real data; the settings of the Vercel project.
+## 2026-12-31 · P4.12 closed locally (DEC-166 to DEC-168) — not pushed or released
+
+The owner chose the storage with this site as the way out (B). No push today; the owner decides on 2027-01-01 or later. Migrations and the order of release are as in the entry below; [RELEASE_36_38](RELEASE_36_38.md) says what each does and how to go back.
+- **All 55 diary covers** have their small sizes. The 33 were not made because only 22 storage addresses were known, not for want of files.
+- **Pictures that do not come:** no answer at all, and neither place having one, are handled too ([IMAGES](IMAGES.md)). Goods taken back stay away on both ways.
+- **Diary colours:** going back to one seen in the last five minutes takes about 25 ms and asks nobody (was about 160). A new one still needs the server.
+- **Migration 36** has a rollback file now; 38, 37, 36 and forward again is tested (GOODS-DB-08).
+- **A push publishes the history too.** Vercel has built every branch pushed so far.
+- **Waiting for the owner:** 14 PDFs to compare, prices of new books, the free sample, Vercel's setting, credits used per day, real phones, native readers.
+## 2026-12-31 · Before the move to production (P4.12-FINAL, DEC-161 to DEC-165) — built and tested locally, not pushed or released
+
+Same branch, `feature/global-storefront-redesign`; adds migration 38. This entry replaces the release order and the LCP note of the entry below.
+- **Pictures** go straight from the public bucket `shop-pictures` to the visitor, with this site's own copy as the way out: [IMAGES](IMAGES.md).
+- **Studio:** three sets per series; pictures of published goods are copied to the public bucket and removed when taken back.
+- **Fixed:** boxes ticked before the page was ready kept the account-closure button locked; the large picture moved the page when it arrived.
+- **Review:** the same folder, `index.html` (20 sections and the ten answers), earlier results in `p412-review.html`. Rebuild with `tools/build-final.py`, then `tools/build-last.py`.
+- **Release order, each with the owner's approval:** push → 7-day result on 2027-01-06 → the owner turns off Vercel's build of `main` → merge → backup and a tried restore → migrations 36, 37, 38 (back: 38, 37, 36) → `shop-pictures.mjs check --release`, upload, verify → one Netlify deploy → look at the real paths and credits → search, new products.
+- **Still open:** SHA-256 of 14 PDFs against Gumroad, credits used per day, Vercel's setting, real phones, native readers.
+## 2026-12-31 · Product pages and Studio registration (P4.12, DEC-156 to DEC-160) — built and tested locally, not pushed or released
+
+Branch `feature/global-storefront-redesign` = P4.11 `7b97731` + migration 37. Local commits only.
+- **Review:** the owner's local review folder, `index.html`, with `manual.html` (owner's manual), `gumroad.html` (what to prepare at the seller) and `originals.html`. Rebuild: `tools/results.py`, then `tools/build-final.py`. The folder holds pictures of paid pages: never into Git, never published.
+- **Pages:** `components/shop-*.tsx`, `lib/shop/`, `app/shop.module.css`. They serve the outside-sale mode only; the own shop's pages are unchanged. The home page is pixel-identical at nine widths in three languages.
+- **Studio → 상품 등록** (`lib/goods/`, migration 37): series, products and PDF languages without code or a deploy. PDFs are read in the browser with `public/vendor/pdfjs-*` and never uploaded.
+- **Release order, each with the owner's approval:** push the branch (Vercel builds a preview only) → the owner turns off Vercel's production build of `main` → merge → backup → migrations 36 and 37 → one Netlify deploy with the Git-ignored preview folders → search, new products.
+- **`COCONENNE_PENDING_PREVIEWS=1`** shows the pages of the Japanese-explained workbooks. Leave it unset for a release until the owner confirms the files. On 2026-12-31 the sizes shown by Gumroad equalled the owner's 13 files, and the 40-page conjugation table, to the byte.
+- **Not checked:** real phones, native readers, Netlify, the free space in Supabase. The Korean workbook page has an LCP of 2.8 s in the mobile test (goal 2.5).
+## 2026-12-31 · Search in three languages (P4.11, DEC-152 to DEC-155) — not released
+
+Branch `feature/global-search` = the live code + migration 36. Local commits only; nothing in production changed and search is still closed.
+- **Migration 36** (`private.search_settings`, `private.search_engines`) only adds. Order for release: the owner's backup, migration 36, one deploy. The new code without it stays closed.
+- **Studio → 설정 → 검색·AI 노출:** search, AI search, AI training, Google-Extended, the questions page, verification codes, history, notes about search services. See SEO.
+- **`/faq`** in three languages is written and closed. A Japanese reader has not checked it yet.
+- **Fixed:** “판매 링크 0 / 55” now counts what visitors can buy; the 36 workbooks can be found; the diary colours no longer compete with each other.
+- **`.claude/skills/`:** search rules, AI crawlers, report and credits. For another site copy them and rewrite `coconenne-seo/project.json`.
+- **Next, each with the owner's approval:** backup, migration, deploy, opening search, registering at the search services.
 ## 2026-12-31 · The move is done: coconenne.net is served by Netlify (P4.10-B)
 
 The owner confirmed the sign-in, MFA, an iPhone and general use. Everything marked “not released” below, up to and including DEC-151, is live, except migrations 33 and 34 and the telephone assistant.

@@ -1,0 +1,13 @@
+{
+  "note": "Everything that belongs to one site. For another site copy the three skill folders and rewrite this file; the instructions stay.",
+  "origin": "https://coconenne.net",
+  "languages": { "ko": "", "en": "/en", "ja": "/ja" },
+  "xDefault": "ko",
+  "policyDoc": "docs/SEO.md",
+  "wordingFile": "lib/seo/search-copy.ts",
+  "neverIndexed": ["/studio", "/login", "/api/", "/auth/", "/checkout", "/library", "/orders"],
+  "seller": "Gumroad",
+  "forbiddenFacts": ["aggregateRating", "review", "award", "isbn", "priceValidUntil"],
+  "titleMax": { "ko": 60, "en": 90, "ja": 60 },
+  "credits": { "month": 300, "deploy": 15, "perGB": 20, "per10000Requests": 2, "perGBHour": 10, "pageKB": 20, "renderSeconds": 0.33, "reserve": 35 }
+}

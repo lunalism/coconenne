@@ -69,9 +69,9 @@ test('availability: previews are granted only server-side, never on Vercel produ
   const local = resolveAvailability(pub({}), { env: { COCONENNE_PREVIEW_LOCALES: 'en,ja' } });
   assert.deepEqual(local.served, ['ko', 'en', 'ja']);
   assert.deepEqual(local.preview, ['en', 'ja']);
-  assert.deepEqual(resolveAvailability(pub({}), { env: { COCONENNE_PREVIEW_LOCALES: 'en,ja', VERCEL_ENV: 'production' } }).served, ['ko']);
+  assert.deepEqual(resolveAvailability(pub({}), { env: { COCONENNE_PREVIEW_LOCALES: 'en,ja', VERCEL_ENV: 'production', COCONENNE_SERVICE: 'production' } }).served, ['ko']);
   // Phase 4: a Studio operator with verified MFA (decided by the server) may preview every unpublished language.
-  const operator = resolveAvailability(pub({ en: true }), { env: { VERCEL_ENV: 'production' }, operator: true });
+  const operator = resolveAvailability(pub({ en: true }), { env: { VERCEL_ENV: 'production', COCONENNE_SERVICE: 'production' }, operator: true });
   assert.deepEqual(operator.public, ['ko', 'en']);
   assert.deepEqual(operator.preview, ['ja']);
   // The availability interface takes no request URL or query: there is no way to ask for a preview by parameter.

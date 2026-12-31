@@ -6,7 +6,7 @@ export const github = 'https://github.com/lunalism';
 export const portfolio = {
   ko: {
     meta: {
-      home: [ 'coconenne. — Chris가 만드는 앱과 글자, 기록의 도구', 'iPhone 브이로그 앱 Mellow, 손글씨 교재와 디지털 다이어리, 서체 FUMIUNE까지. Chris가 직접 기획하고 만드는 coconenne입니다.' ],
+      home: [ 'coconenne. — Chris가 만드는 앱과 글자, 기록의 도구', 'iPhone 브이로그 앱 Mellow, 손글씨 교재와 디지털 다이어리, 서체 FUMIUNE까지. Chris가 직접 기획하고 만드는 coconenne(코코넨네)입니다.' ],
       projects: [ '프로젝트', 'Chris가 만든 앱과 서체, 그리고 지금 만들고 있는 것들.' ],
       about: [ 'Chris 소개', 'IT 엔지니어로 일해 온 길과 하는 일, 만드는 방식, 쓰는 도구. coconenne를 만드는 Chris를 소개합니다.' ]
     },

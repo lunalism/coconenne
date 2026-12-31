@@ -9,6 +9,7 @@ import { editionServed } from '@/lib/i18n/editions';
 import { currentAvailability, currentLocale } from '@/lib/i18n/server';
 import { webPage, workbook } from '@/lib/seo/jsonld';
 import { pageMetadata } from '@/lib/seo/metadata';
+import { koreanJaFreeSearch } from '@/lib/seo/search-copy';
 import { absoluteUrl } from '@/lib/seo/policy';
 import { StructuredData } from '@/lib/seo/structured-data';
 
@@ -19,7 +20,9 @@ const page = { kind: 'korean-ja-free' as const };
 export async function generateMetadata(): Promise<Metadata> {
   if (!(await served())) return {};
   const locale = await currentLocale(), text = koreanSeriesText(locale, koreanJaFreeEntry), own = await ownText('product', freeKeys.koreanJa, locale);
-  return pageMetadata({ page, title: str(own.meta_title) || str(own.title) || text.title, description: str(own.meta_description) || str(own.summary) || text.description, card: 'korean-ja-free' });
+  const written = str(own.meta_title) || str(own.title), found = locale === 'ja' ? koreanJaFreeSearch(koreanJaFreeEntry.pages, koreanJaFreeEntry.days) : null;
+  return pageMetadata({ page, title: written || found?.title || text.title, absoluteTitle: !written && !!found, description: str(own.meta_description) || str(own.summary) || found?.description || text.description,
+    social: { title: `${str(own.title) || text.title} · coconenne`, description: str(own.summary) || text.description }, card: 'korean-ja-free' });
 }
 
 /** ハングル美文字練習帳 はじめての30日間. The file is handed out on the store: no copy of it is published on this site. */

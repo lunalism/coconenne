@@ -23,9 +23,9 @@ export function filled(fields: readonly Field[], base: Content, own: Content | n
   }
   return { ...out, checked: own?.checked ?? {} } as Content;
 }
-export const kindNames: Record<ContentKind, string> = { home: '홈페이지', site: '공지와 푸터', project: '프로젝트', product: '상품', series: '시리즈', edition: '다이어리 구성', colour: '색상' };
+export const kindNames: Record<ContentKind, string> = { home: '홈페이지', site: '공지와 푸터', project: '프로젝트', product: '상품', series: '시리즈', edition: '다이어리 구성', colour: '색상', category: '상품 분류', collection: '시리즈', item: '상품', pdf: 'PDF 판본' };
 /** A Korean visitor page that shows this kind, for the check after a change. */
-export const checkPath: Record<ContentKind, string> = { home: '/', site: '/', project: '/projects', product: '/books', series: '/books', edition: '/diaries', colour: '/diaries' };
+export const checkPath: Record<ContentKind, string> = { home: '/', site: '/', project: '/projects', product: '/books', series: '/books', edition: '/diaries', colour: '/diaries', category: '/books', collection: '/books', item: '/books', pdf: '/diaries' };
 export function itemStatus(item: StudioItem | null | undefined): { label: string; tone: 'live' | 'draft' | 'off' } {
   if (item?.shown === 'archived') return { label: '보관', tone: 'off' };
   if (item?.shown === 'hidden') return { label: '비공개', tone: 'off' };

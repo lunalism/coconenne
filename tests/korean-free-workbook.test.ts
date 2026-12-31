@@ -52,7 +52,7 @@ test('free workbook access: off unless both review paths are set; never on a dep
   assert.deepEqual(koreanFreeAccessFrom({}, app, current), { state: 'off', reason: 'unset' });
   assert.deepEqual(koreanFreeAccessFrom({ COCONENNE_KOREAN_FREE_REVIEW_FILE: file }, app, current), { state: 'off', reason: 'unset' });
   assert.deepEqual(koreanFreeAccessFrom({ COCONENNE_KOREAN_FREE_REVIEW_FILE: file, COCONENNE_KOREAN_FREE_REVIEW_PAGES: pages }, app, current), { state: 'preview', file, pages });
-  assert.deepEqual(koreanFreeAccessFrom({ COCONENNE_KOREAN_FREE_REVIEW_FILE: file, COCONENNE_KOREAN_FREE_REVIEW_PAGES: pages, VERCEL_ENV: 'production' }, app, current),
+  assert.deepEqual(koreanFreeAccessFrom({ COCONENNE_KOREAN_FREE_REVIEW_FILE: file, COCONENNE_KOREAN_FREE_REVIEW_PAGES: pages, VERCEL_ENV: 'production', COCONENNE_SERVICE: 'production' }, app, current),
     { state: 'off', reason: 'production' });
   assert.equal(koreanFreeAccessFrom({ COCONENNE_KOREAN_FREE_REVIEW_FILE: file, COCONENNE_KOREAN_FREE_REVIEW_PAGES: pages, VERCEL_ENV: 'preview' }, app, current).state, 'off');
 });
@@ -73,7 +73,7 @@ test('free workbook published: both public Storage URLs, https, naming the curre
     koreanFreeAccessFrom({ COCONENNE_KOREAN_FREE_URL: pdf, COCONENNE_KOREAN_FREE_PAGES_URL: folder, ...extra }, app, current);
   assert.deepEqual(env(pdfUrl, pagesUrl), { state: 'public', pdf: pdfUrl, pages: pagesUrl });
   // On Vercel production: the published state works there (it is the only one that does), without any file path.
-  assert.deepEqual(env(pdfUrl, pagesUrl.slice(0, -1), { VERCEL_ENV: 'production' }), { state: 'public', pdf: pdfUrl, pages: pagesUrl });
+  assert.deepEqual(env(pdfUrl, pagesUrl.slice(0, -1), { VERCEL_ENV: 'production', COCONENNE_SERVICE: 'production' }), { state: 'public', pdf: pdfUrl, pages: pagesUrl });
   // Published wins over a local review setting.
   assert.equal(env(pdfUrl, pagesUrl, { COCONENNE_KOREAN_FREE_REVIEW_FILE: file, COCONENNE_KOREAN_FREE_REVIEW_PAGES: pages }).state, 'public');
   // Both or nothing; https only (http only on loopback); no credentials, query or fragment.

@@ -1,4 +1,25 @@
 # Work queue
+## 2026-12-31 · Two hosts (P4.13)
+
+| ID | State | Next |
+|---|---|---|
+| HOST-01 | One code for Vercel and Netlify: built and tested locally | Push after approval |
+| HOST-02 | On Pro trial (owner); preview scope, protection and required DNS values still unseen | Owner signs in to the Vercel program |
+| HOST-03 | Done 2026-12-31: migrations 36 to 38 applied in production and read back | None; never run them again |
+| HOST-04 | Vercel Pro (DEC-172); six privacy documents to change, notice 7 days ahead | Owner approves the texts |
+
+## 2026-12-31 · Product pages (P4.12)
+
+| ID | State | Next |
+|---|---|---|
+| SHOP-01 | Design C with parts of A and B: built and tested locally | Owner reviews |
+| SHOP-02 | 13 files and the 40-page table have the size and pages Gumroad shows; content not compared | Owner downloads them; compare SHA-256 |
+| SHOP-03 | Push, merge, migrations 36, 37 and 38, picture upload, one deploy | Separate approvals; Vercel's build of `main` off before the merge |
+| SHOP-04 | New books ready to register | Prices, sets and Gumroad pages from the owner |
+| SHOP-05 | Free January 2027 sample: recovery candidates in Korean and English made | Owner looks at them; decides about Gumroad |
+| SHOP-07 | All 55 diary covers have their small sizes | Done |
+| SHOP-06 | Measure speed and credits on Netlify | After the deploy |
+
 ## 2026-12-30 · App pages (DEC-146 to DEC-148)
 
 | ID | State | Next |

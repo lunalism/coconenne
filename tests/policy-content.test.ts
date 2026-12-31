@@ -56,7 +56,7 @@ const stored = (version: number, effective_on: string, title = `v${version}`) =>
 test('policy view: nothing published → the built-in draft, outside production only; then the stored version; future and earlier versions are marked', () => {
   const page = (over: Partial<StoredPage>): StoredPage => ({ current: null, upcoming: null, chosen: null, versions: [], ...over });
   assert.equal(storedView(page({}), undefined), null);
-  assert.equal(builtInView('refund', 'ko', undefined, { VERCEL_ENV: 'production' }), null);
+  assert.equal(builtInView('refund', 'ko', undefined, { VERCEL_ENV: 'production', COCONENNE_SERVICE: 'production' }), null);
   assert.equal(builtInView('refund', 'ko', undefined, { VERCEL_ENV: 'preview' })?.status, 'draft');
   const versions = [{ version: 2, effective_on: '2027-02-01', change_note: 'b' }, { version: 1, effective_on: '2027-01-01', change_note: 'a' }];
   const both = page({ current: stored(1, '2027-01-01'), upcoming: stored(2, '2027-02-01'), versions });

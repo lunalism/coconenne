@@ -1,7 +1,7 @@
 import 'server-only';
 import { refreshPublic } from '@/lib/cache/refresh';
 import { supabaseConfig } from '@/lib/supabase/config';
-import type { CatalogEntry } from '@/lib/seo/policy';
+import { saleItems, type SaleItem, type SaleRow } from '@/lib/commerce/readiness';
 
 /**
  * Cache tag of the sitemap's catalog read. Studio product actions call updateTag(catalogTag) after any change to a
@@ -14,9 +14,9 @@ export const catalogTag = 'catalog-sale';
  * granted to anon; the same rows any visitor sees). Cached at most 5 minutes, tagged. Throws on any failure: a
  * sitemap without its products would tell crawlers those pages are gone, so the route answers 503 instead.
  */
-export async function publishedCatalog(): Promise<CatalogEntry[]> {
+export async function publishedCatalog(): Promise<Map<string, SaleItem>> {
   const settings = supabaseConfig();
-  if (!settings) return [];
+  if (!settings) return new Map();
   const response = await fetch(`${settings.url}/rest/v1/rpc/catalog_sale`, {
     method: 'GET',
     headers: { apikey: settings.publishableKey, Accept: 'application/json' },
@@ -26,8 +26,7 @@ export async function publishedCatalog(): Promise<CatalogEntry[]> {
   if (!response.ok) throw new Error(`catalog_sale: HTTP ${response.status}`);
   const rows: unknown = await response.json();
   if (!Array.isArray(rows)) throw new Error('catalog_sale: malformed answer');
-  return rows.filter((row): row is { slug: string; category?: string | null } => typeof row?.slug === 'string' && /^[a-z0-9-]+$/.test(row.slug))
-    .map((row) => ({ slug: row.slug, category: typeof row.category === 'string' ? row.category : null }));
+  return saleItems(rows.filter((row): row is SaleRow => typeof row?.slug === 'string' && /^[a-z0-9-]+$/.test(row.slug)));
 }
 
 /**

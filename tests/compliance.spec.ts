@@ -113,6 +113,22 @@ test('CLOSE-WEB-02: a buyer sees what is not downloaded and what is open; every 
   await again.context.close();
 });
 
+test('CLOSE-WEB-06: boxes ticked before the page is ready count once it is', async ({ browser }) => {
+  await seeded();
+  await control({ compliance: { closureSwitch: true } });
+  const { context, page } = await signIn(browser);
+  let go = () => {}; const held = new Promise<void>((resolve) => { go = resolve; });
+  await page.route('**/_next/static/chunks/*.js', async (route) => { await held; await route.continue(); });
+  await page.goto('/account/close', { waitUntil: 'commit' });
+  const form = page.locator('[data-close-form]'), boxes = form.getByRole('checkbox');
+  await expect(boxes).toHaveCount(3);
+  for (const box of await boxes.all()) await box.check();
+  go();
+  await expect(form.getByRole('button', { name: '탈퇴 계속하기' })).toBeEnabled();
+  for (const box of await boxes.all()) await expect(box).toBeChecked();
+  await context.close();
+});
+
 test('CLOSE-WEB-03: an older sign-in signs in again first; a failed removal ends access anyway and finishes later', async ({ browser }) => {
   await seeded();
   await control({ compliance: { closureSwitch: true, closureFail: true } });

@@ -63,7 +63,7 @@ export default async function KoreanFreeWorkbook() {
         path: '/en/free-workbook/korean-handwriting', name: text.title, description: text.description,
         url: absoluteUrl('/en/free-workbook/korean-handwriting'), cover: koreanFreeEntry.cover, teachesLanguage: 'ko', pdfLanguages: ['ko', 'en'],
         pages: koreanFreeEntry.pages, topics: koreanFreeEntry.source.topicsEn, educationalLevel: 'Beginner', free: true,
-        copyrightNotice: '© coconenne. For personal study and home printing. No unauthorized sharing, resale or redistribution.',
+        copyrightNotice: '© coconenne',
         download: download && publicPdf ? { url: publicPdf, size: download.size, name: koreanFreeEntry.source.file } : null,
       });
       return [

@@ -1,7 +1,7 @@
 // The site as it runs by default: products are sold on outside platforms and visitors never sign in. 3282 has the mock database,
 // 3283 none (an open hosting test). Own-shop behaviour is tested in the other files, as COCONENNE_SALES_MODE=commerce.
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { seedDiaries } from './support/diary-fixture.mjs';
 import { mockOffer } from './support/mock-sales.mjs';
 import { totp } from './support/totp.mjs';
@@ -80,7 +80,7 @@ test('EXT-WEB-03: without a usable link there is no button: unchecked, broken, s
   const cases: [string, string, string][] = [['/products/diary-000003', 'preparing', '판매 준비 중'], ['/products/diary-000004', 'preparing', '판매 준비 중'], ['/products/diary-000002', 'stopped', '일시 판매 중단']];
   for (const [path, offer, text] of cases) {
     await page.goto(`${app}${path}`);
-    await expect(page.locator(`[data-offer-state="${offer}"] h3`), path).toHaveText(text);
+    await expect(page.locator(`[data-offer-state="${offer}"] h2`), path).toHaveText(text);
     await expect(page.locator(buy), path).toHaveCount(0);
     expect(await page.content(), path).not.toMatch(/gumroad\.com\/l\/(sample|bxgvye|juwpdo)/);
   }
@@ -162,7 +162,7 @@ test('EXT-WEB-08: Studio still needs the second factor; an operator links a prod
   await expect(visitor.locator('h1')).toHaveText('운영자 로그인');
   const { context, page } = await operator(browser);
   await expect(page.locator('h1')).toHaveText('대시보드');
-  await expect(page.locator('[data-home-card="판매 링크"]')).toContainText('1');
+  await expect(page.locator('[data-home-card="판매 중인 상품"]')).toContainText('월간 교재');
   const menu = page.locator('aside').getByRole('navigation', { name: '운영 메뉴' });
   await expect(menu.getByRole('link', { name: '판매 링크' })).toBeVisible();
   await expect(menu.getByRole('link', { name: /결제 관리|매출/ })).toHaveCount(0);
@@ -317,7 +317,7 @@ test('EXT-WEB-15: without Studio’s own links the owner’s Gumroad listings op
   for (const month of [1, 7, 12]) {
     const two = String(month).padStart(2, '0'), name = ['January', 'July', 'December'][[1, 7, 12].indexOf(month)];
     await expect(await at(`/books/bimoji-monthly-${two}`)).toHaveAttribute('href', `https://chrisholic.gumroad.com/l/bimoji-japanese-handwriting?variant=${encodeURIComponent(`${month}월호`)}`);
-    await expect(page.locator('[data-offer-price]')).toHaveText('$3.99');
+    await expect(page.locator('[data-offer-price=one]')).toHaveText('$3.99');
     await expect(await at(`/en/books/korean-handwriting-${two}`)).toHaveAttribute('href', `https://chrisholic.gumroad.com/l/korean-handwriting-365-en?variant=${name}`);
   }
   await page.goto(`${bare}/books`);
@@ -327,7 +327,7 @@ test('EXT-WEB-15: without Studio’s own links the owner’s Gumroad listings op
   await expect(await at('/free-workbook')).toHaveCount(0);
   // The five colours of one length are one purchase: the same address, and the page says so.
   const hrefs = new Set<string>();
-  for (const slug of ['diary-000001', 'diary-000002', 'diary-000003', 'diary-000004', 'diary-000005']) { hrefs.add((await (await at(`/products/${slug}`)).first().getAttribute('href'))!); await expect(page.locator('[data-offer-colours]')).toHaveText('한 번 구매하면 다섯 가지 색상을 모두 받을 수 있어요.'); }
+  for (const slug of ['diary-000001', 'diary-000002', 'diary-000003', 'diary-000004', 'diary-000005']) { hrefs.add((await (await at(`/products/${slug}`)).first().getAttribute('href'))!); await expect(page.locator('[data-offer-colours]')).toHaveText('한 번 구매하면 다섯 가지 색상을 모두 받습니다.'); }
   expect([...hrefs]).toEqual([listing('bxgvye', '1년 날짜형 2027 (5가지 색상)')]);
   for (const [path, text] of [['/', '판매 중'], ['/en', 'On sale']]) { await page.goto(`${bare}${path}`); await expect(page.locator('[data-shelf=diaries]'), path).toHaveText(text); }
 });
@@ -386,42 +386,44 @@ test('EXT-WEB-LAYOUT: button labels sit in the middle; a sentence that quotes a 
 test('EXT-WEB-EDITIONS: the inside pages follow the chosen edition in every language; colour, page and scroll position stay', async ({ page }) => {
   test.skip(!existsSync('public/previews/diary-en'), 'no English pictures in this checkout');
   await control({ locales: { en: true, ja: true } });
-  const choice = page.locator('[data-preview-editions]'), facts = page.locator('[data-preview-colours]'), figures = page.locator('main figure img');
-  const folder = async () => figures.evaluateAll((all) => [...new Set(all.map((img) => (decodeURIComponent(img.getAttribute('src') ?? '').match(/previews\/(diary(?:-en)?)\//) ?? [])[1]))]);
-  for (const [prefix, names, first, facts1, facts2] of [
-    ['', ['한국어판', '영어판'], 0, '실제 한국어판 PDF(', '실제 영어판 PDF('],
-    ['/en', ['Korean edition', 'English edition'], 1, 'PDF of the Korean edition', 'PDF of the English edition'],
-    ['/ja', ['韓国語版', '英語版'], 0, '実際の韓国語版のPDF', '実際の英語版のPDF'],
-  ] as const) {
-    await page.goto(`${app}${prefix}/products/diary-000001`);
+  const choice = page.locator('[data-edition-choice]'), one = (code: string) => page.locator(`[data-edition-option=${code}]`), figures = page.locator('[data-figures] img');
+  // A made picture is named after its content (lib/shop/pictures.json); the list says which file it was made from.
+  const made = new Map(Object.entries(JSON.parse(readFileSync('lib/shop/pictures.json', 'utf8')) as Record<string, { id: string }>).map(([key, { id }]) => [id, key]));
+  const folderOf = (src: string) => /previews\/(diary(?:-en)?)\//.exec(made.get(/shop-pictures\/(?:p\/)?([0-9a-f]{16})-/.exec(src)?.[1] ?? '') ?? decodeURIComponent(src))?.[1];
+  const folder = async () => [...new Set((await figures.evaluateAll((all) => all.map((img) => img.getAttribute('src') ?? ''))).map(folderOf))];
+  const folders = { ko: 'diary', en: 'diary-en' }, store = { ko: 'bxgvye', en: 'juwpdo' };
+  for (const [prefix, names, first, other] of [['', ['한국어판', '영어판'], 'ko', 'en'], ['/en', ['English edition', 'Korean edition'], 'en', 'ko'], ['/ja', ['韓国語版', '英語版'], 'ko', 'en']] as const) {
+    await page.goto(`${app}${prefix}/products/diary-000006`);
     await expect(choice.getByRole('button')).toHaveText([...names]);
-    await expect(choice.getByRole('button', { name: names[first] })).toHaveAttribute('aria-pressed', 'true');
-    expect(await folder(), prefix).toEqual([first ? 'diary-en' : 'diary']);
-    await expect(facts).toContainText(first ? facts2 : facts1);
-    const other = first ? 0 : 1, count = await figures.count();
-    await choice.getByRole('button', { name: names[other] }).scrollIntoViewIfNeeded();
-    const top = () => choice.evaluate((node) => Math.round(node.getBoundingClientRect().top)), before = await top();
-    await choice.getByRole('button', { name: names[other] }).click();
-    await expect(facts).toContainText(other ? facts2 : facts1);
-    expect(await folder(), prefix).toEqual([other ? 'diary-en' : 'diary']);
+    await expect(one(first)).toHaveAttribute('aria-pressed', 'true');
+    expect(await folder(), prefix).toEqual([folders[first]]);
+    await expect(page.locator(buy)).toHaveAttribute('href', new RegExp(store[first]));
+    const count = await figures.count(), top = () => choice.evaluate((node) => Math.round(node.getBoundingClientRect().top));
+    expect(count).toBeGreaterThanOrEqual(5);
+    await one(other).scrollIntoViewIfNeeded();
+    const before = await top();
+    await one(other).click();
+    // Pictures and the one buy button change together: what is seen is what is bought.
+    await expect(page.locator(buy)).toHaveAttribute('href', new RegExp(store[other]));
+    await expect(page.locator(buy)).toHaveCount(1);
+    expect(await folder(), prefix).toEqual([folders[other]]);
     expect(await figures.count()).toBe(count);
     expect(Math.abs(await top() - before), 'nothing moves under the pointer').toBeLessThanOrEqual(1);
-    if (other) expect(await page.locator('main figure figcaption').allInnerTexts().then((all) => all.join(' '))).not.toMatch(/오늘의 기록|이날을 기억할/);
   }
   // Another colour is another product page: the edition stays chosen, and the page does not jump.
-  await page.goto(`${app}/products/diary-000001`);
-  await choice.getByRole('button', { name: '영어판' }).click();
+  await page.goto(`${app}/products/diary-000006`);
+  await one('en').click();
   await page.locator('[data-diary-colours]').scrollIntoViewIfNeeded();
   const y = await page.evaluate(() => window.scrollY), from = page.url();
   await page.locator('[data-diary-colours] a').first().click();
   await expect(page).not.toHaveURL(from);
-  await expect(page.locator('[data-diary-colours]')).toHaveAttribute('data-diary-colours', /.*/);
   expect(Math.abs(await page.evaluate(() => window.scrollY) - y)).toBeLessThanOrEqual(2);
-  await expect(choice.getByRole('button', { name: '영어판' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(one('en')).toHaveAttribute('aria-pressed', 'true');
   expect(await folder()).toEqual(['diary-en']);
   // The large view shows the English page too.
-  await page.locator('main figure a').first().click();
-  await expect(page.locator('[data-preview-viewer] [data-viewer-stage] img')).toHaveAttribute('src', /diary-en/);
+  await figures.first().click();
+  await expect.poll(async () => folderOf((await page.locator('[data-shop-viewer] img').first().getAttribute('src')) ?? '')).toBe('diary-en');
+  await page.keyboard.press('Escape');
   for (const width of widths) { await page.setViewportSize({ width, height: 900 }); expect(await overflow(page), `${width}`).toBeLessThanOrEqual(0); }
   await control({ locales: 'reset' }); await control({ locales: { en: true } });
 });
@@ -479,4 +481,87 @@ test('AI-WEB-01: the assistant is saved apart from the main number, shown in thr
   await expect(box).toHaveAttribute('data-ai-support', 'off');
   for (const path of ['/', '/en', '/ja', '/about', '/terms', '/en/privacy']) expect(await read(path), path).not.toMatch(/070-?0000|data-ai-contact/);
   await context.close();
+});
+
+test('EXT-WEB-21: the large picture has its place before its file arrives, so nothing moves', async ({ browser }) => {
+  for (const width of [1440, 390]) {
+    const context = await browser.newContext({ baseURL: app, viewport: { width, height: 900 } }), page = await context.newPage(), first = page.locator('[data-shop-gallery] img').first();
+    const size = async () => { const box = (await first.boundingBox())!; return [Math.round(box.width), Math.round(box.height)]; };
+    let go = () => {}; const held = new Promise<void>((resolve) => { go = resolve; });
+    await page.route((url) => /\/(_next\/image|shop-pictures\/)/.test(url.href), async (route) => { await held; await route.continue(); });
+    await page.goto(paidWorkbook, { waitUntil: 'domcontentloaded' });
+    await expect(first).toBeVisible(); const before = await size();
+    expect(before[0]).toBeGreaterThan(250); expect(await first.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(0);
+    go(); await expect.poll(() => first.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+    expect(await size()).toEqual(before);
+    await context.close();
+  }
+});
+
+test('EXT-WEB-20: product pictures come from the storage, and from this site when the storage has none; every one is shown, also enlarged', async ({ browser }) => {
+  test.skip(!existsSync('public/shop-pictures'), 'the made pictures are not in the repository (scripts/shop-pictures.mjs)');
+  // 3282: a storage that answers “not found”. 3283: no database, so this site's own copies from the start.
+  for (const [base, asksStorage] of [[app, true], [bare, false]] as const) {
+    const context = await browser.newContext({ baseURL: base, viewport: { width: 1200, height: 900 } }), page = await context.newPage(), asked: string[] = [];
+    page.on('request', (request) => { if (request.resourceType() === 'image') asked.push(request.url()); });
+    await page.goto(paidWorkbook); await page.waitForLoadState('networkidle');
+    const gallery = page.locator('[data-shop-gallery] img');
+    await expect(gallery.first()).toBeVisible();
+    await gallery.evaluateAll(async (list) => { for (const img of list as HTMLImageElement[]) { img.scrollIntoView({ block: 'center', inline: 'center' }); for (let n = 0; n < 60 && !img.naturalWidth; n += 1) await new Promise((done) => setTimeout(done, 50)); } });
+    const shown = await gallery.evaluateAll((list) => (list as HTMLImageElement[]).map((img) => [img.naturalWidth > 0, new URL(img.currentSrc).pathname.startsWith('/shop-pictures/')]));
+    expect(shown.length).toBeGreaterThan(5); expect(shown.every(([seen, own]) => seen && own)).toBe(true);
+    expect(asked.some((url) => url.includes('/storage/v1/object/public/shop-pictures/p/'))).toBe(asksStorage);
+    expect(asked.filter((url) => url.includes('/_next/image'))).toEqual([]);
+    await page.locator('[data-shop-gallery] a').first().click();
+    await expect.poll(() => page.locator('[data-shop-viewer] img').evaluate((img: HTMLImageElement) => img.naturalWidth > 0)).toBe(true);
+    await expect(page.locator('[data-shop-viewer] [role=alert]')).toHaveCount(0);
+    await context.close();
+  }
+});
+
+test('EXT-WEB-22: whatever goes wrong with the storage, the same pictures are shown from this site; when neither has one its place is kept', async ({ browser }) => {
+  test.skip(!existsSync('public/shop-pictures'), 'the made pictures are not in the repository (scripts/shop-pictures.mjs)');
+  test.setTimeout(90_000);
+  const storage = /\/storage\/v1\/object\/public\/shop-pictures\//, own = /\/shop-pictures\/[0-9a-f]{16}-\d+\.(avif|webp)$/;
+  type Answer = (route: import('@playwright/test').Route) => Promise<void>;
+  const faults: Record<string, Answer> = {
+    'connection refused': (route) => route.abort('connectionrefused'), 'network changed': (route) => route.abort('internetdisconnected'), 'file missing': (route) => route.fulfill({ status: 400, json: { statusCode: '404' } }),
+    'server error': (route) => route.fulfill({ status: 503, body: '' }), 'over the free limit': (route) => route.fulfill({ status: 402, body: '' }), 'a spoiled copy in a cache': (route) => route.fulfill({ status: 200, contentType: 'image/avif', body: 'not a picture' }),
+    'no answer': () => new Promise(() => undefined),
+  };
+  await Promise.all(Object.entries(faults).map(async ([name, answer]) => {
+    const context = await browser.newContext({ baseURL: app, viewport: { width: 1200, height: 900 } }), page = await context.newPage(), first = page.locator('[data-shop-gallery] img').first();
+    await page.route(storage, answer);
+    await page.goto(paidWorkbook, { waitUntil: 'domcontentloaded' });
+    await expect.poll(() => first.evaluate((img: HTMLImageElement) => (img.naturalWidth > 0 ? img.currentSrc : '')), { message: name, timeout: 20_000 }).toMatch(own);
+    expect(await page.locator('img[data-missing]').count(), name).toBe(0);
+    await context.close();
+  }));
+  const context = await browser.newContext({ baseURL: bare, viewport: { width: 390, height: 844 } }), page = await context.newPage(), first = page.locator('[data-shop-gallery] img').first();
+  // Neither the storage nor this site: a place of the same size with the description, and back when the line is.
+  let gone = true;
+  await page.route((url) => own.test(url.pathname), (route) => (gone ? route.abort('internetdisconnected') : route.continue()));
+  await page.goto(paidWorkbook, { waitUntil: 'domcontentloaded' });
+  await expect(first).toHaveAttribute('data-missing', ''); const box = (await first.boundingBox())!;
+  expect(box.width).toBeGreaterThan(200); expect(box.height / box.width).toBeGreaterThan(1.3); expect(await first.getAttribute('alt')).toBeTruthy();
+  await page.locator('[data-shop-gallery] a').first().click();
+  await expect(page.locator('[data-shop-viewer] [role=alert]')).toBeVisible(); await page.keyboard.press('Escape');
+  gone = false; await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect.poll(() => first.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0); await expect(first).not.toHaveAttribute('data-missing', '');
+  await context.close();
+});
+
+test('EXT-WEB-23: a slow picture that is coming is not thrown away, also when this site cannot send it either', async ({ browser }) => {
+  test.skip(!existsSync('public/shop-pictures'), 'the made pictures are not in the repository (scripts/shop-pictures.mjs)');
+  test.setTimeout(60_000);
+  const storage = /\/storage\/v1\/object\/public\/shop-pictures\/p\//;
+  await Promise.all([[3000, true], [9000, false]].map(async ([delay, ownWorks]) => {
+    const context = await browser.newContext({ baseURL: app, viewport: { width: 1200, height: 900 } }), page = await context.newPage(), first = page.locator('[data-shop-gallery] img').first();
+    await page.route(storage, async (route) => { await new Promise((done) => setTimeout(done, delay as number)); await route.fulfill({ path: `public/shop-pictures/${new URL(route.request().url()).pathname.split('/').at(-1)}` }).catch(() => undefined); });
+    if (!ownWorks) await page.route((url) => url.pathname.startsWith('/shop-pictures/'), (route) => route.abort('failed'));
+    await page.goto(paidWorkbook, { waitUntil: 'domcontentloaded' });
+    await expect.poll(() => first.evaluate((img: HTMLImageElement) => (img.naturalWidth > 0 ? img.currentSrc : '')), { timeout: 20_000 }).toMatch(storage);
+    expect(await page.locator('img[data-missing]').count()).toBe(0);
+    await context.close();
+  }));
 });

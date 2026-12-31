@@ -14,7 +14,7 @@ const TOKEN = '123456789:TEST_ONLY_not_a_real_bot_token_abcdef';
 const SECRET_PART = TOKEN.split(':')[1];
 const CHAT = '100000001';
 const ORDER = '5d6c9a43-8c7b-4a7f-9d3c-0d1e2f3a4b5c';
-const prod = { TELEGRAM_BOT_TOKEN: TOKEN, TELEGRAM_CHAT_ID: CHAT, VERCEL: '1', VERCEL_ENV: 'production', COCONENNE_SITE_URL: 'https://coconenne.net' };
+const prod = { TELEGRAM_BOT_TOKEN: TOKEN, TELEGRAM_CHAT_ID: CHAT, VERCEL: '1', VERCEL_ENV: 'production', COCONENNE_SERVICE: 'production', COCONENNE_SITE_URL: 'https://coconenne.net' };
 
 test('NOTIFY-UNIT-01: sending is on only in Vercel Production with both values and an https origin', () => {
   const on = telegramSettings(prod);
@@ -32,7 +32,7 @@ test('NOTIFY-UNIT-01: sending is on only in Vercel Production with both values a
   assert.deepEqual(telegramSettings({ ...prod, TELEGRAM_CHAT_ID: '@channel' }), { ok: false, reason: 'invalid' });
   // Local runs, previews, builds and tests never send to Telegram.
   assert.deepEqual(telegramSettings({ ...prod, VERCEL_ENV: 'preview' }), { ok: false, reason: 'not_production' });
-  assert.deepEqual(telegramSettings({ ...prod, VERCEL: undefined, VERCEL_ENV: undefined }), { ok: false, reason: 'not_production' });
+  assert.deepEqual(telegramSettings({ ...prod, COCONENNE_SERVICE: undefined }), { ok: false, reason: 'not_production' });
   assert.deepEqual(telegramSettings({ ...prod, VERCEL_ENV: 'development' }), { ok: false, reason: 'not_production' });
   assert.deepEqual(telegramSettings({ ...prod, COCONENNE_SITE_URL: '' }), { ok: false, reason: 'no_origin' });
   assert.deepEqual(telegramSettings({ ...prod, COCONENNE_SITE_URL: 'http://127.0.0.1:3000' }), { ok: false, reason: 'no_origin' });

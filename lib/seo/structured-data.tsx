@@ -2,12 +2,11 @@ import 'server-only';
 import { sellerInfo } from '@/lib/commerce/seller-server';
 import { localeSettings, type Locale } from '@/lib/i18n/config';
 import { currentAvailability, currentLocale } from '@/lib/i18n/server';
-import { indexingMode } from '@/lib/seo/indexing';
 import { graph, organization, serializeJsonLd, website, type Node } from '@/lib/seo/jsonld';
 import { decide, type SeoPage } from '@/lib/seo/policy';
 
 export type StructuredContext = {
-  /** This page's absolute self-canonical URL (lib/seo/policy.ts). */
+  /** This page's own absolute URL (lib/seo/policy.ts). A diary colour's page names itself here, and its product by the page that stands for it. */
   canonical: string;
   locale: Locale;
   /** BCP 47 tag of the page language. */
@@ -24,10 +23,10 @@ export type StructuredContext = {
  */
 export async function StructuredData({ page, nodes, home = false }: { page: SeoPage; nodes: (context: StructuredContext) => Node[]; home?: boolean }) {
   const [locale, availability, seller] = await Promise.all([currentLocale(), currentAvailability(), sellerInfo()]);
-  const decision = decide(page, locale, { mode: indexingMode(), publicLocales: availability.public });
+  const decision = decide(page, locale, { mode: 'disabled', publicLocales: availability.public });
   if (decision.audience === 'private') return null;
   const publicLanguages = availability.public.map((code) => localeSettings[code].htmlLang);
-  const context: StructuredContext = { canonical: decision.canonical, locale, language: localeSettings[locale].htmlLang, publicLanguages };
+  const context: StructuredContext = { canonical: decision.self, locale, language: localeSettings[locale].htmlLang, publicLanguages };
   const legalName = seller.known ? seller.values.business_name : null;
   const body = graph([organization({ legalName }), ...(home ? [website({ languages: publicLanguages })] : []), ...nodes(context)]);
   return <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(body) }} />;

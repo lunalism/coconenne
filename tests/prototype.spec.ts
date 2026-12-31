@@ -212,7 +212,7 @@ test('T01: storefront, real catalog, free workbook and FUMIUNE work on desktop a
     await page.screenshot({ path: info.outputPath(`books-${width}.png`), fullPage: true });
     await page.getByRole('link', { name: /^1월호/ }).click();
     await expect(page.getByRole('heading', { name: '365일 일본어 바른 글씨 습관 — 1월호', level: 1 })).toBeVisible();
-    await expect(page).toHaveTitle('365일 일본어 바른 글씨 습관 — 1월호 · coconenne');
+    await expect(page).toHaveTitle('일본어 글씨 교정 교재 PDF 1월호 | 365일 일본어 바른 글씨 습관');
     await expect(page.getByText('A4 PDF · 95쪽 (연습 93쪽)')).toBeVisible();
     await expect(page.getByRole('heading', { name: '판매 준비 중' })).toBeVisible();
     await expect(page.getByRole('button', { name: /주문/ })).toHaveCount(0);
@@ -535,6 +535,7 @@ test('AUTH-01/T18: Google OAuth PKCE flow, HttpOnly session, admin grant and rev
 });
 
 test('STUDIO-UI: /studio needs grant + app-verified TOTP (aal2); enrolment window, direct calls, lockout and audit (local mock)', async ({ browser }, info) => {
+  test.setTimeout(90_000); // dozens of sign-ins and pages in one story: 10 seconds alone in WebKit, three times that beside other suites
   const app = 'http://127.0.0.1:3277';
   const mock = 'http://127.0.0.1:54329';
   const control = (body: object) => fetch(`${mock}/__control`, { method: 'POST', body: JSON.stringify(body) });
@@ -3268,7 +3269,7 @@ test('DIARY-04: diary editions — 11 products from 55 SKUs, colours only within
     await page.goto(`/products/${slugOf(36, false, 'oatmeal')}`);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('하루를 모으는 다이어리 3년 · 만년형'); // shared name, not the SKU title
     await expect(page.locator('[data-selected-colour]')).toHaveText('선택한 색상 오트밀');
-    await expect(page).toHaveTitle(/하루를 모으는 다이어리 3년 · 만년형 · 오트밀/);
+    await expect(page).toHaveTitle(/날짜 없는 3년 디지털 다이어리 PDF, 만년형 속지 · 오트밀/);
     await expect(group.locator('[aria-current="true"]')).toHaveText('오트밀 (선택됨)');
     await expect(page.locator('[data-colour-name]')).toHaveText('오트밀');
     await expect(page.getByText('의 색상입니다')).toHaveCount(0); // no explanation of how colour navigation works

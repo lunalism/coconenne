@@ -5,11 +5,12 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { moveContent, publishContent, refreshAll, restoreContent, saveContent, showContent, startPreview } from '@/app/[locale]/studio/content-actions';
 import { ContentCheck } from '@/components/content-check';
+import { CoverFromPdf, PagesField } from '@/components/studio-pages';
 import { MediaPicker } from '@/components/studio-media';
 import { exactKst } from '@/lib/admin/list';
 import { checkPath, filled, itemStatus, type StudioItem, type StudioMedia, type VersionRow } from '@/lib/admin/content';
 import { koreaInstant } from '@/lib/admin/policies';
-import { compare, list, needsReview, pair, problems, reviewed, sparse, str, type Content, type ContentKind, type Field, type Value } from '@/lib/content/content';
+import { compare, isGoodsKind, list, needsReview, pair, problems, reviewed, sparse, str, type Content, type ContentKind, type Field, type Value } from '@/lib/content/content';
 import { fieldsOf } from '@/lib/content/fields';
 import e from '@/app/content-editor.module.css';
 import s from '@/app/site.module.css';
@@ -17,10 +18,14 @@ import s from '@/app/site.module.css';
 type Part = 'shared' | 'ko' | 'en' | 'ja';
 const languages = ['ko', 'en', 'ja'] as const;
 const partName = { shared: '공통', ko: '한국어', en: '영어', ja: '일본어' } as const;
+const canHide = (kind: ContentKind) => kind === 'project' || kind === 'product' || isGoodsKind(kind);
+/** The number field gives back the text itself when it ends in a zero after the point (4.80, 10.00). */
+const numberOf = (next: string | number) => { const text = String(next).trim(), number = Number(text); return text && Number.isFinite(number) ? number : null; };
 export const shownValue = (field: Field, value: Value | undefined): string => {
   const name = (item: string) => field.options?.find((option) => option.value === item)?.label ?? item;
   if (value === null || value === undefined || value === '' || (Array.isArray(value) && !value.length)) return '(비어 있음)';
   if (typeof value === 'boolean') return value ? '켬' : '끔';
+  if (field.kind === 'money') return `$${(Number(value) / 100).toFixed(2)}`;
   return Array.isArray(value) ? value.map((item) => (field.kind === 'pairs' ? pair(item).join(': ') : name(String(item)))).join(' / ') : name(String(value));
 };
 
@@ -28,14 +33,15 @@ export const shownValue = (field: Field, value: Value | undefined): string => {
  * One entry: its fields in Korean, English and Japanese, saved as a draft two seconds after the last change. Visitors see nothing of it
  * until “공개”, which shows every difference first.
  */
-type EditorProps = { kind: ContentKind; itemKey: string; item: StudioItem | null; base: Content; history: VersionRow[]; media: StudioMedia[]; previewPath: string; publicPath: string };
+type EditorProps = { kind: ContentKind; itemKey: string; item: StudioItem | null; base: Content; history: VersionRow[]; media: StudioMedia[]; previewPath: string; publicPath: string; choices?: Choices };
+export type Choices = Readonly<Record<string, readonly { value: string; label: string }[]>>;
 export function ContentEditor(props: EditorProps) {
   const { item, kind, publicPath } = props, [mark, setMark] = useState<string | null>(null);
   // Publishing draws this page again from the database, so the editor starts anew; the check of the visitors' page stays.
   return <>{mark && <ContentCheck mark={mark} path={publicPath || checkPath[kind]} refresh={() => refreshAll(kind)} />}
     <Editor key={[item?.revision, item?.current?.id, item?.open?.id, item?.open?.state, item?.open?.revision].join('.')} {...props} onMark={setMark} /></>;
 }
-function Editor({ kind, itemKey, item, base, history, media, previewPath, onMark }: EditorProps & { onMark: (mark: string | null) => void }) {
+function Editor({ kind, itemKey, item, base, history, media, previewPath, onMark, choices }: EditorProps & { onMark: (mark: string | null) => void }) {
   const router = useRouter(), fields = fieldsOf(kind);
   const [full, setFull] = useState(() => filled(fields, base, item?.open_content ?? item?.content)), [past, setPast] = useState<Content[]>([]);
   const [draft, setDraft] = useState(item?.open ? { id: item.open.id, revision: item.open.revision } : null), [note, setNote] = useState(item?.open?.note ?? '');
@@ -98,11 +104,12 @@ function Editor({ kind, itemKey, item, base, history, media, previewPath, onMark
     {wrong.length > 0 && <ul className={e.wrong} role="alert">{wrong.map((item) => <li key={item.part + item.key}>{partName[item.part]} · {item.label}: {item.text}</li>)}</ul>}
     <div className={e.tabs} role="group" aria-label="고칠 언어">{languages.map((name) => <button type="button" key={name} aria-pressed={language === name} onClick={() => setLanguage(name)}>{partName[name]}{name !== 'ko' && unread.includes(name) ? ' · 번역 검토 필요' : ''}</button>)}</div>
     {language !== 'ko' && unread.includes(language) && <p className={s.note}>한국어 문구가 바뀐 뒤 {partName[language]}를 확인하지 않았습니다. {partName[language]}를 고치거나 그대로 두어도 되는지 본 뒤 눌러 주세요. <Button size="xs" variant="default" disabled={locked} onClick={() => change(reviewed(fields, base, full, language))}>{partName[language]} 확인 마침</Button></p>}
-    <fieldset disabled={locked || !ready} className={e.fields}>{groups.map((group) => { const inside = fields.filter((field) => field.group === group && (field.shared || language)); return <section key={group} className={s.card}><h2>{group}</h2>{inside.map((field) => { const part: Part = field.shared ? 'shared' : language;
-      return <FieldInput key={part + field.key} field={field} part={part} value={full[part]?.[field.key]} built={base[part]?.[field.key]} korean={part === 'en' || part === 'ja' ? full.ko[field.key] : undefined} files={files} onFiles={(file) => setFiles((all) => [file, ...all])} onChange={(value) => set(part, field.key, value)} />; })}</section>; })}</fieldset>
+    <fieldset disabled={locked || !ready} className={e.fields}>{groups.map((group) => { const inside = fields.filter((field) => field.group === group && field.kind !== 'aside'); if (!inside.length) return null; return <section key={group} className={s.card}><h2>{group}</h2>{inside.map((field) => { const part: Part = field.shared ? 'shared' : language;
+      if (field.kind === 'pages') return <PagesField key={field.key} name={itemKey} full={full} language={language} files={files} onFiles={(file) => setFiles((all) => [file, ...all])} onChange={(next) => change(next)} />;
+      return <FieldInput key={part + field.key} field={field} choices={choices?.[field.key]} part={part} value={full[part]?.[field.key]} built={base[part]?.[field.key]} korean={part === 'en' || part === 'ja' ? full.ko[field.key] : undefined} files={files} onFiles={(file) => setFiles((all) => [file, ...all])} onChange={(value) => set(part, field.key, value)} />; })}{kind === 'item' && group === '그림' && <CoverFromPdf name={itemKey} onDone={(file) => { setFiles((all) => [file, ...all]); set('shared', 'cover_media', file.id); }} />}</section>; })}</fieldset>
     <section className={s.card}><h2>관리</h2><div className={e.buttons}>
-      {(kind === 'project' || kind === 'product') && (item?.shown ?? 'shown') === 'shown' && <Button variant="default" loading={busy} onClick={() => void show('hidden')}>비공개로 바꾸기</Button>}
-      {(kind === 'project' || kind === 'product') && item && item.shown !== 'shown' && <Button loading={busy} onClick={() => void show('shown')}>다시 보이기</Button>}
+      {canHide(kind) && (item?.shown ?? 'shown') === 'shown' && <Button variant="default" loading={busy} onClick={() => void show('hidden')}>비공개로 바꾸기</Button>}
+      {canHide(kind) && item && item.shown !== 'shown' && <Button loading={busy} onClick={() => void show('shown')}>다시 보이기</Button>}
       {kind === 'project' && item?.shown !== 'archived' && <Button variant="default" loading={busy} onClick={() => void show('archived')}>보관</Button>}
       {draft && !planned && <Button variant="default" onClick={() => setPanel(panel === 'discard' ? '' : 'discard')}>초안 버리기…</Button>}
       <Button variant="default" aria-expanded={panel === 'history'} onClick={() => setPanel(panel === 'history' ? '' : 'history')}>이전 버전 ({history.length})</Button></div>
@@ -121,7 +128,7 @@ function History({ rows, kind, itemKey, base, full, open, say }: { rows: Version
     {row.state !== 'draft' && <Button size="xs" variant="default" disabled={open} onClick={async () => { const done = await restoreContent(kind, itemKey, row.id); if (done.ok) router.refresh(); else say(done.message); }}>이 버전을 새 초안으로</Button>}</details></li>)}</ol></>;
 }
 
-export function FieldInput({ field, part, value, built, korean, files, onFiles, onChange }: { field: Field; part: Part; value: Value | undefined; built?: Value; korean?: Value; files: readonly StudioMedia[]; onFiles: (file: StudioMedia) => void; onChange: (value: Value) => void }) {
+export function FieldInput({ field, choices, part, value, built, korean, files, onFiles, onChange }: { field: Field; choices?: Choices[string]; part: Part; value: Value | undefined; built?: Value; korean?: Value; files: readonly StudioMedia[]; onFiles: (file: StudioMedia) => void; onChange: (value: Value) => void }) {
   const label = part === 'en' || part === 'ja' ? `${field.label} (${partName[part]})` : field.label, max = field.max;
   const counted = typeof value === 'string' && max ? `${value.length}/${max}자` : '', korea = korean ? `한국어: ${shownValue(field, korean)}` : '';
   const more = [field.hint, korea, counted].filter(Boolean).join(' · ') || undefined, items = list(value);
@@ -134,7 +141,9 @@ export function FieldInput({ field, part, value, built, korean, files, onFiles, 
     case 'text': case 'url': return <TextInput label={label} description={more} required={field.required} inputMode={field.kind === 'url' ? 'url' : undefined} value={str(value)} onChange={(event) => onChange(event.currentTarget.value)} />;
     case 'date': return <TextInput type="date" label={label} description={more} value={str(value)} onChange={(event) => onChange(event.currentTarget.value)} />;
     case 'long': return <Textarea label={label} description={more} required={field.required} autosize minRows={3} value={str(value)} onChange={(event) => onChange(event.currentTarget.value)} />;
-    case 'number': return <NumberInput label={label} description={more} min={0} max={100000} allowDecimal={false} value={typeof value === 'number' ? value : ''} onChange={(next) => onChange(typeof next === 'number' ? next : null)} />;
+    case 'money': return <NumberInput label={label} description={more} min={0} max={1000} decimalScale={2} fixedDecimalScale prefix="$" value={typeof value === 'number' ? value / 100 : ''} onChange={(next) => onChange(numberOf(next) === null ? null : Math.round(numberOf(next)! * 100))} />;
+    case 'choice': return <NativeSelect label={label} description={more} value={str(value)} data={[{ value: '', label: '고르지 않음' }, ...(choices ?? []), ...(str(value) && !choices?.some((option) => option.value === value) ? [{ value: str(value), label: `${str(value)} (목록에 없음)` }] : [])]} onChange={(event) => onChange(event.currentTarget.value || null)} />;
+    case 'number': return <NumberInput label={label} description={more} min={0} max={100000} allowDecimal={false} value={typeof value === 'number' ? value : ''} onChange={(next) => onChange(numberOf(next))} />;
     case 'select': return <NativeSelect label={label} description={more} value={str(value)} data={[{ value: '', label: '고르지 않음' }, ...(field.options ?? [])]} onChange={(event) => onChange(event.currentTarget.value || null)} />;
     case 'switch': return <Checkbox label={label} description={more} checked={value === true} onChange={(event) => onChange(event.currentTarget.checked)} />;
     case 'lines': case 'urls': return lines(put, (item, n) => <Textarea aria-label={`${label} ${n + 1}`} autosize minRows={1} value={item} onChange={(event) => onChange(put(n, event.currentTarget.value))} />, '');

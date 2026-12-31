@@ -232,7 +232,7 @@ export const bimojiCopy: Record<BimojiLocale, BimojiLocaleCopy> = {
     seriesTitle: jaSeries,
     issueTitle: (issue) => `${jaSeries} ${issue.month}月号`,
     issueShort: (issue) => `${issue.month}月号`,
-    theme: (issue) => ({ text: issue.themeLang === 'ja' ? issue.theme : themes[issue.month]?.ja ?? issue.theme, lang: 'ja' }),
+    theme: (issue) => ({ text: themes[issue.month].ja, lang: 'ja' }),
     coverAlt: (issue) => `${printedCover(issue)}の表紙`,
     summary: '1日3ページで、単語5つ・日常表現3つ・応用文1つをグレーのお手本でなぞってから自分で書く、月刊の日本語手書き練習帳です。漢字にはふりがなを付け、ローマ字と韓国語の意味も載せています。',
     facts: (issue) => [

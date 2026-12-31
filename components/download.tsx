@@ -2,7 +2,7 @@
 
 import { Button, Checkbox } from '@mantine/core';
 import { useRouter } from 'next/navigation';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { DownloadNotice } from '@/components/notice-text';
 import { noticeKindInfo } from '@/lib/commerce/notices';
 
@@ -64,7 +64,9 @@ export function Download({ order, endpoint, fileName, consent, reportSaves = fal
   reportSaves?: boolean;
 }) {
   const router = useRouter();
-  const [agreed, setAgreed] = useState(false);
+  const [agreed, setAgreed] = useState(false), agree = useRef<HTMLInputElement>(null);
+  // Ticked before this script ran: see components/close-account-form.tsx.
+  useEffect(() => { if (agree.current?.checked) setAgreed(true); }, []);
   const [status, setStatus] = useState('');
   const [file, setFile] = useState<Blob>();
   const [received, setReceived] = useState<string>();
@@ -131,7 +133,7 @@ export function Download({ order, endpoint, fileName, consent, reportSaves = fal
 
   return <div>
     {consent && <div style={{ marginBottom: 12 }}><DownloadNotice notice={consent} /></div>}
-    <Checkbox checked={agreed} onChange={(event) => setAgreed(event.currentTarget.checked)}
+    <Checkbox ref={agree} checked={agreed} onChange={(event) => setAgreed(event.currentTarget.checked)}
       label={consent ? noticeKindInfo.download.agree : '즉시 제공 및 전체 파일 수신 후 단순 변심 환불 제한 안내를 확인했습니다.'} />
     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
       <Button onClick={receive} disabled={!agreed || busy}>교재 파일 받기</Button>

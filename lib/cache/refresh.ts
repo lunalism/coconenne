@@ -17,6 +17,7 @@ const changed = {
   seller: [tags.seller],
   hosting: [tags.hosting, tags.offers],
   languages: [tags.languages],
+  search: [tags.search],
   home: [contentTag('home'), tags.schedule, mediaTag],
   /** Footer, notice and links: on every page. */
   site: [contentTag('site'), tags.schedule],
@@ -26,6 +27,8 @@ const changed = {
   series: [contentTag('series'), tags.schedule],
   edition: [contentTag('edition'), tags.schedule],
   colour: [contentTag('colour'), tags.schedule],
+  /** Goods registered in Studio: their shelves, pages, series, prices and the sitemap are all made from these four answers. */
+  category: [contentTag('category'), tags.schedule], collection: [contentTag('collection'), tags.schedule, mediaTag], item: [contentTag('item'), tags.schedule, mediaTag], pdf: [contentTag('pdf'), tags.schedule, mediaTag],
   /** Everything a visitor sees: “캐시 새로고침” in Studio, and texts that every page shows. */
   everything: [tags.all],
 } as const satisfies Record<string, readonly string[]>;

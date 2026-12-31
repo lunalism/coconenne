@@ -27,7 +27,7 @@ test('payment settings: everything right, or off; live keys, production and an u
   assert.equal(reason({ PADDLE_API_KEY: '' }), 'key_missing');
   assert.equal(reason({ PADDLE_API_KEY: 'pdl_sdbx_apikey_short' }), 'key_mismatch');
   assert.equal(reason({ PADDLE_WEBHOOK_SECRET: 'whsec_other' }), 'key_mismatch');
-  assert.equal(reason({ VERCEL_ENV: 'production', COCONENNE_ISOLATED_DATABASE: 'confirmed' }), 'production_refused');
+  assert.equal(reason({ VERCEL_ENV: 'production', COCONENNE_SERVICE: 'production', COCONENNE_ISOLATED_DATABASE: 'confirmed' }), 'production_refused');
   assert.equal(reason({ VERCEL_ENV: 'preview' }), 'preview_refused');
   assert.equal(reason({ VERCEL_ENV: 'preview', COCONENNE_ISOLATED_DATABASE: 'confirmed' }), 'on');
   assert.equal(testApi({ COCONENNE_PADDLE_TEST_API: 'http://127.0.0.1:9614' }), 'http://127.0.0.1:9614');

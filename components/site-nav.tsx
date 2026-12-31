@@ -47,7 +47,7 @@ export function SiteNav({ operator, locale = defaultLocale, journal = false, lib
   // Current route from the path only (never from a query such as /login?next=/library). A database product page
   // (/products/<slug>) names its catalog with <NavSection>.
   const item = (href: string, label: string, lang?: string) => <li key={href}>
-    <Link href={localePath(locale, href)} lang={lang} aria-current={navCurrent(href, pathname, section)} onClick={() => setOpen(false)}>{label}</Link>
+    <Link href={localePath(locale, href)} prefetch={false} lang={lang} aria-current={navCurrent(href, pathname, section)} onClick={() => setOpen(false)}>{label}</Link>
   </li>;
   const { nav } = shell;
   return <nav ref={root} className={s.nav} aria-label={shell.navLabel}>
