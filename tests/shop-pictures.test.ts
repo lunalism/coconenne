@@ -61,6 +61,17 @@ test('PIC-05: the upload stops when the storage fails, goes on where it was, rea
   } finally { server.close(); server.closeAllConnections(); }
 });
 
+test('PIC-TEST: pictures approved for the test database reach nothing else', async () => {
+  const { testBuild, waitingFolders, testFolders } = await import('../scripts/shop-pictures.mjs' as string) as { testBuild: (env: Record<string, string>, from: string) => boolean; waitingFolders: string[]; testFolders: string[] };
+  const from = 'https://aaaaaaaaaaaaaaaaaaaa.supabase.co', good = { COCONENNE_ISOLATED_DATABASE: 'confirmed', VERCEL_ENV: 'preview' };
+  assert.equal(testBuild(good, from), true);
+  for (const env of [{}, { VERCEL_ENV: 'preview' }, { COCONENNE_ISOLATED_DATABASE: 'confirmed' }, { ...good, VERCEL_ENV: 'production' }, { ...good, COCONENNE_SERVICE: 'production' }]) assert.equal(testBuild(env as Record<string, string>, from), false, JSON.stringify(env));
+  const hash = (path: string) => /realDatabase = '([0-9a-f]{64})'/.exec(readFileSync(path, 'utf8'))?.[1]; assert.ok(hash('lib/site/database-guard.ts')); assert.equal(hash('scripts/shop-pictures.mjs'), hash('lib/site/database-guard.ts'));
+  assert.deepEqual(waitingFolders, ['/previews/workbook-ja/'], 'these wait everywhere'); assert.equal(testFolders.length, 3);
+  const plan = (...args: string[]) => new Promise<{ files: number; waiting: number }>((done) => execFile(process.execPath, ['scripts/shop-pictures.mjs', 'plan', ...args], (_, out) => done(JSON.parse(out))));
+  const [real, trial] = await Promise.all([plan(), plan('--test')]); assert.equal(trial.files - real.files, 1041); assert.equal(trial.waiting, 462); assert.equal(real.waiting, 1503);
+});
+
 test('PIC-GIT: a build from GitHub offers a set of inside pages only when all of its made pictures were fetched', () => {
   const root = mkdtempSync(join(tmpdir(), 'built-')), one = (id: string) => ({ id, avif: [160, 640], webp: [400] });
   const entries = { '/previews/workbook-ko/a.jpg': one('aa'), '/previews/workbook-ko/b.jpg': one('bb'), '/previews/workbook-ja/c.jpg': one('cc'), '/previews/diary-en/d.jpg': one('dd'), '/previews/diary-en-covers/e.jpg': one('ee') };

@@ -417,3 +417,6 @@ Vercel's Hobby plan is for personal or non-commercial use, and the public site l
 
 ## DEC-172 · 2026-12-31 · Owner; the public site returns to Vercel, on Pro
 Trial until 2027-01-14, then US$20 a month. Settles DEC-171. Netlify's projects, settings and domain entries stay as the way back. The published privacy policy promises notice 7 days ahead, so the order is: migrations (the owner's tool stops when anything was saved since the backup), notice of the changed privacy texts, preview, merge and one production deploy, then DNS and direct pictures on or after the effective date.
+
+## DEC-173 · 2026-12-31 · Owner; a lasting test environment, and what it may show
+`coconenne-staging` with the Preview scope of one branch, for P4.14 and later too. No production key, customer, order or sign-in goes there. The owner approved 133 pictures that were never public (1,041 files) for the test storage only; the 66 pages of the workbooks explained in Japanese wait, and production is approved separately.

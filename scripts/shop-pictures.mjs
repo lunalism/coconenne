@@ -7,7 +7,9 @@
 //   node scripts/shop-pictures.mjs verify --to <…>            reads every file back
 //   node scripts/shop-pictures.mjs fetch [--from <…>]         for a build made from GitHub, which has no pictures: takes them from the public bucket (COCONENNE_PICTURES_FROM); without an address it does nothing
 //
-// `waiting` below: folders whose pictures were never public. They are not sent, a build does not ask for them, and pages do without them. The owner's approval takes a line out.
+// `waitingFolders` below: pictures that were never public. They are not sent, a build does not ask for them, and pages do without them.
+// `testFolders`: the same, but the owner approved them for the test database (DEC-173). A test deployment that confirmed its own database asks for
+// them; `plan`, `upload` and `verify` take them with --test, which refuses the real database. Production goes on without them until it is approved too.
 //
 // Nothing is ever overwritten or deleted, here or there. A run that stopped is run again and goes on where it was.
 // Sources: covers and inside pages in public/, which are only read; --covers: diary covers as the shop's database has them.
@@ -18,7 +20,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..'), out = join(root, 'public/shop-pictures'), listFile = join(root, 'lib/shop/pictures.json');
-export const bucket = 'shop-pictures', folder = 'p', waitingFolders = ['/previews/workbook-ja/', '/previews/workbook-en/', '/previews/workbook-ko/', '/previews/diary-en-covers/'];
+export const bucket = 'shop-pictures', folder = 'p', waitingFolders = ['/previews/workbook-ja/'], testFolders = ['/previews/workbook-en/', '/previews/workbook-ko/', '/previews/diary-en-covers/'];
 const [command, ...rest] = process.argv.slice(2), flag = (name) => rest.includes(`--${name}`), value = (name) => (rest.includes(`--${name}`) ? rest[rest.indexOf(`--${name}`) + 1] : undefined);
 const read = () => (existsSync(listFile) ? JSON.parse(readFileSync(listFile, 'utf8')) : {});
 const digest = (bytes) => createHash('sha256').update(bytes).digest('hex');
@@ -58,8 +60,13 @@ async function make() {
   writeFileSync(listFile, `${JSON.stringify(Object.fromEntries(Object.entries({ ...before, ...list }).sort(([a], [b]) => (a < b ? -1 : 1))), null, 0).replaceAll('},"', '},\n"')}\n`);
   console.log(`${Object.keys(list).length} pictures, ${made} files made, ${[...seen.values()].filter((keys) => keys.length > 1).length} pictures used under two names`);
 }
-/** Files that may go out: without the pages whose originals the owner has not confirmed. */
-const held = (key) => waitingFolders.some((path) => key.startsWith(path));
+const realDatabase = '6254ab2921740d8cd929a72545a28b98af0428b461ede9554427710d772fe0ad'; // lib/site/database-guard.ts; a test keeps the two equal
+const isReal = (address) => createHash('sha256').update(new URL(address).hostname.toLowerCase()).digest('hex') === realDatabase;
+/** A test deployment with a database of its own; never the real site, a production deployment or the real database. */
+export const testBuild = (env, from) => env.COCONENNE_ISOLATED_DATABASE?.trim() === 'confirmed' && !env.COCONENNE_SERVICE?.trim() && env.VERCEL_ENV === 'preview' && !isReal(from);
+let forTest = false;
+/** Files that may go out: without the pictures the owner has not approved for this place. */
+const held = (key) => [...waitingFolders, ...(forTest ? [] : testFolders)].some((path) => key.startsWith(path));
 function wanted() { const list = Object.entries(read()), waiting = new Set(list.filter(([key]) => held(key)).flatMap(([, entry]) => filesOf(entry))), open = new Set(list.filter(([key]) => !held(key)).flatMap(([, entry]) => filesOf(entry))); return { open: [...open], waiting: [...waiting].filter((name) => !open.has(name)) }; }
 const megabytes = (names) => (names.reduce((sum, name) => sum + (existsSync(join(out, name)) ? statSync(join(out, name)).size : 0), 0) / 1024 / 1024).toFixed(1);
 function check() {
@@ -76,6 +83,7 @@ const picture = (name, bytes) => { const head = bytes.subarray(0, 12).toString('
 async function fetchAll(from) {
   if (!from) { console.log('Pictures: no address given, nothing fetched'); return; }
   if (!/^https?:\/\/[^/]+$/.test(from)) throw new Error('COCONENNE_PICTURES_FROM: the address of the project alone');
+  forTest = testBuild(process.env, from);
   const kept = join(root, '.next/cache/shop-pictures'), { open } = wanted(), bad = []; let got = 0; mkdirSync(out, { recursive: true }); mkdirSync(kept, { recursive: true });
   await pool(open, 12, async (name) => {
     const file = join(out, name), copy = join(kept, name); if (existsSync(file) || bad.length > 4) return;
@@ -109,6 +117,7 @@ async function upload(to) {
   if (problems.length) { console.log(problems.join('\n')); process.exitCode = 1; } else await verify(to, open);
 }
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  if (flag('test') && ['plan', 'upload', 'verify'].includes(command)) { if (value('to') && isReal(value('to'))) throw new Error('--test: this is the real database'); forTest = true; }
   if (command === 'make') await make(); else if (command === 'check') check(); else if (command === 'upload') await upload(value('to')); else if (command === 'fetch') await fetchAll((value('from') ?? process.env.COCONENNE_PICTURES_FROM)?.trim().replace(/\/+$/, '')); else if (command === 'verify') await verify(value('to'), wanted().open);
   else if (command === 'plan') { const { open, waiting } = wanted(); console.log(JSON.stringify({ files: open.length, megabytes: Number(megabytes(open)), waiting: waiting.length, waitingMegabytes: Number(megabytes(waiting)) })); } else { console.log('make | check | plan | upload | verify | fetch'); process.exitCode = 1; }
 }

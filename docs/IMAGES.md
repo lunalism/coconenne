@@ -17,7 +17,9 @@ Without a database the way is `static`; without `public/shop-pictures` in the bu
 `node scripts/shop-pictures.mjs make [--covers <folder>] | check [--release] | plan | upload --to <address> --yes | verify --to <address>`
 - `make` keeps what is there and writes `public/shop-pictures/` (Git-ignored) and `lib/shop/pictures.json` (in Git).
 - `upload` only adds. After five failures it stops; run it again to go on. It then reads every file back and compares SHA-256. The key is given as `SHOP_PICTURES_KEY` in the shell and is never stored.
-- Pictures that were never public wait for the owner: the extra inside pages of the 36 workbooks (`workbook-ja`, `-en`, `-ko`) and the English diary covers (`waitingFolders` in the script; 1,503 files). `upload` does not send them, a build from GitHub does not ask for them and shows the pages without them, and `check --release` refuses a build that holds them. Approval takes the folder out of the list.
+- Pictures that were never public wait for the owner. `upload` does not send them, a build from GitHub does not ask for them and shows the pages without them, and `check --release` refuses a build that holds them. Two lists in the script:
+  - `waitingFolders`: `workbook-ja` (66 pages, 462 files), nowhere yet.
+  - `testFolders`: `workbook-en` (66 pages), `workbook-ko` (12) and the English diary covers (55), 1,041 files, approved for the test database only (DEC-173). `plan`, `upload` and `verify` take them with `--test`, which refuses the real database; a build asks for them only on a Vercel preview with `COCONENNE_ISOLATED_DATABASE=confirmed`. Approval for production moves nothing by itself: take the folders out of the list then.
 - `--covers`: diary covers as the shop's database has them, named `<product>__<file>.jpg`. All 55 are made (2026-12-31).
 
 ## Sizes
