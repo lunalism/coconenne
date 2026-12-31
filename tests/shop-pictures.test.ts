@@ -54,7 +54,7 @@ test('PIC-05: the upload stops when the storage fails, goes on where it was, rea
     assert.match((await run('upload'))[1], /Add --yes/); assert.equal(seen.length, 0, 'nothing leaves without --yes');
     const [failed, first] = await run('upload', '--yes'); assert.equal(failed, 1); assert.match(first, /stopped; run it again/); assert.equal(held.size, 300);
     failAfter = Infinity; const [ok, second] = await run('upload', '--yes'); assert.equal(ok, 0, second); assert.match(second, /, 300 were there, 0 failed/); assert.match(second, new RegExp(`${held.size} of ${held.size} files read back and equal`));
-    const list = JSON.parse(readFileSync('lib/shop/pictures.json', 'utf8')) as Record<string, { id: string }>, open = new Set(Object.entries(list).filter(([key]) => !key.startsWith('/previews/workbook-ja/')).map(([, { id }]) => id));
+    const list = JSON.parse(readFileSync('lib/shop/pictures.json', 'utf8')) as Record<string, { id: string }>, open = new Set(Object.entries(list).filter(([key]) => !/^\/previews\/(workbook-(ja|en|ko)|diary-en-covers)\//.test(key)).map(([, { id }]) => id));
     for (const name of held.keys()) assert.ok(open.has(name.slice(0, 16)), `${name} waits for the owner`);
     assert.ok(seen.every((line) => /^POST \/storage\/v1\/object\/shop-pictures\/p\/[\w.-]+ test-key$/.test(line)), 'only additions: nothing replaced or deleted');
     held.set([...held.keys()][7], Buffer.from('changed')); assert.equal((await run('verify'))[0], 1, 'a file that differs is noticed');

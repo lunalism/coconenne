@@ -17,7 +17,7 @@ Without a database the way is `static`; without `public/shop-pictures` in the bu
 `node scripts/shop-pictures.mjs make [--covers <folder>] | check [--release] | plan | upload --to <address> --yes | verify --to <address>`
 - `make` keeps what is there and writes `public/shop-pictures/` (Git-ignored) and `lib/shop/pictures.json` (in Git).
 - `upload` only adds. After five failures it stops; run it again to go on. It then reads every file back and compares SHA-256. The key is given as `SHOP_PICTURES_KEY` in the shell and is never stored.
-- Files of `/previews/workbook-ja/` wait for the owner: `upload` does not send them and `check --release` refuses a build that holds them.
+- Pictures that were never public wait for the owner: the extra inside pages of the 36 workbooks (`workbook-ja`, `-en`, `-ko`) and the English diary covers (`waitingFolders` in the script; 1,503 files). `upload` does not send them, a build from GitHub does not ask for them and shows the pages without them, and `check --release` refuses a build that holds them. Approval takes the folder out of the list.
 - `--covers`: diary covers as the shop's database has them, named `<product>__<file>.jpg`. All 55 are made (2026-12-31).
 
 ## Sizes

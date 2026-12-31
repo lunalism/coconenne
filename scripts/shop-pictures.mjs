@@ -7,6 +7,8 @@
 //   node scripts/shop-pictures.mjs verify --to <…>            reads every file back
 //   node scripts/shop-pictures.mjs fetch [--from <…>]         for a build made from GitHub, which has no pictures: takes them from the public bucket (COCONENNE_PICTURES_FROM); without an address it does nothing
 //
+// `waiting` below: folders whose pictures were never public. They are not sent, a build does not ask for them, and pages do without them. The owner's approval takes a line out.
+//
 // Nothing is ever overwritten or deleted, here or there. A run that stopped is run again and goes on where it was.
 // Sources: covers and inside pages in public/, which are only read; --covers: diary covers as the shop's database has them.
 import { createHash } from 'node:crypto';
@@ -16,7 +18,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..'), out = join(root, 'public/shop-pictures'), listFile = join(root, 'lib/shop/pictures.json');
-export const bucket = 'shop-pictures', folder = 'p', pendingFrom = '/previews/workbook-ja/';
+export const bucket = 'shop-pictures', folder = 'p', waitingFolders = ['/previews/workbook-ja/', '/previews/workbook-en/', '/previews/workbook-ko/', '/previews/diary-en-covers/'];
 const [command, ...rest] = process.argv.slice(2), flag = (name) => rest.includes(`--${name}`), value = (name) => (rest.includes(`--${name}`) ? rest[rest.indexOf(`--${name}`) + 1] : undefined);
 const read = () => (existsSync(listFile) ? JSON.parse(readFileSync(listFile, 'utf8')) : {});
 const digest = (bytes) => createHash('sha256').update(bytes).digest('hex');
@@ -57,7 +59,8 @@ async function make() {
   console.log(`${Object.keys(list).length} pictures, ${made} files made, ${[...seen.values()].filter((keys) => keys.length > 1).length} pictures used under two names`);
 }
 /** Files that may go out: without the pages whose originals the owner has not confirmed. */
-function wanted() { const list = Object.entries(read()), waiting = new Set(list.filter(([key]) => key.startsWith(pendingFrom)).flatMap(([, entry]) => filesOf(entry))), open = new Set(list.filter(([key]) => !key.startsWith(pendingFrom)).flatMap(([, entry]) => filesOf(entry))); return { open: [...open], waiting: [...waiting].filter((name) => !open.has(name)) }; }
+const held = (key) => waitingFolders.some((path) => key.startsWith(path));
+function wanted() { const list = Object.entries(read()), waiting = new Set(list.filter(([key]) => held(key)).flatMap(([, entry]) => filesOf(entry))), open = new Set(list.filter(([key]) => !held(key)).flatMap(([, entry]) => filesOf(entry))); return { open: [...open], waiting: [...waiting].filter((name) => !open.has(name)) }; }
 const megabytes = (names) => (names.reduce((sum, name) => sum + (existsSync(join(out, name)) ? statSync(join(out, name)).size : 0), 0) / 1024 / 1024).toFixed(1);
 function check() {
   const { open, waiting } = wanted(), problems = [];

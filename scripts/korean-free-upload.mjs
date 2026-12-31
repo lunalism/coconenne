@@ -104,7 +104,8 @@ async function verify(origin, objects) {
   }
   // The page's download link asks Storage for an attachment with the original file name.
   const pdf = objects[0];
-  const download = await fetch(`${publicUrl(origin, pdf)}?download=${encodeURIComponent(free.file)}`, { method: 'HEAD', cache: 'no-store' });
+  const download = await fetch(`${publicUrl(origin, pdf)}?download=${encodeURIComponent(free.file)}`, { headers: { range: 'bytes=0-0' }, cache: 'no-store' }); // not HEAD: the storage leaves this header out there
+  await download.body?.cancel();
   const disposition = download.headers.get('content-disposition') ?? '';
   if (!download.ok || !disposition.includes('attachment') || !disposition.includes(free.file)) problems.push(`download link: HTTP ${download.status}, Content-Disposition "${disposition}"`);
   console.log(`verify: ${ok}/${objects.length} public objects identical to the local files (anonymous GET, SHA-256); download link ${problems.some((p) => p.startsWith('download')) ? 'WRONG' : 'attachment ok'}`);
