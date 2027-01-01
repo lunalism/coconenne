@@ -3,12 +3,11 @@
 // app/site-cache/[edition] holds the same public pages as app/[locale], rendered once and kept until their content changes
 // or their time is up. Only a plain visit goes there. Everything with a person or a secret in it (Studio, sign-in, the API,
 // drafts, every form post) stays in the per-request tree, and so does the whole site while COCONENNE_PAGE_CACHE is not “on”.
-import { defaultLocale, isTranslatedPath, type Locale } from '../i18n/config.ts';
+import { cacheSegment, defaultLocale, isTranslatedPath, type Locale } from '../i18n/config.ts';
 import { parseDiaryFilter } from '../commerce/diary-filter.ts';
 import { switchesFrom, salesMode } from '../site/switches.ts';
 
 export type Env = Record<string, string | undefined>;
-export const cacheSegment = 'site-cache';
 /** Set by Studio's preview for this browser. It only leaves the stored pages; who may see a draft is decided on the server. */
 export const draftCookie = 'cn_draft';
 

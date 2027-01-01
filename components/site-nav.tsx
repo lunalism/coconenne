@@ -1,10 +1,10 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useNavSection } from '@/components/nav-section';
-import { defaultLocale, localePath, stripLocale, type Locale } from '@/lib/i18n/config';
+import { useVisitorPath } from '@/components/visitor-path';
+import { defaultLocale, localePath, type Locale } from '@/lib/i18n/config';
 import { messages } from '@/lib/i18n/messages';
 import { navCurrent } from '@/lib/portfolio/nav';
 import s from '@/app/site.module.css';
@@ -21,9 +21,9 @@ import s from '@/app/site.module.css';
  */
 export function SiteNav({ operator, locale = defaultLocale, journal = false, library = true, children }: { operator?: { href: string; label: string }; locale?: Locale; journal?: boolean; library?: boolean; children?: ReactNode }) {
   const shell = messages[locale].shell;
-  // Locale-independent path (/en/books → /books; also the internal /ko prefix a server render may see), so the
+  // Locale-independent path (/en/books → /books; also from an inner address a server render may see), so the
   // server and browser agree and the current-page logic is the same in every language.
-  const pathname = stripLocale(usePathname());
+  const pathname = useVisitorPath();
   const section = useNavSection(pathname);
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLElement>(null);

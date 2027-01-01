@@ -61,6 +61,8 @@ export const koreanOnlySections: readonly string[] = ['account', 'checkout', 'li
 /** Internal route segments the proxy rewrites to (never public addresses; see lib/i18n/routing.ts). */
 export const koreanOnlySegment = 'korean-only';
 export const unavailableSegment = 'unavailable';
+/** Where stored pages are made (lib/cache/routes.ts). */
+export const cacheSegment = 'site-cache';
 
 /**
  * Top-level page sections of the Korean storefront (app/[locale]/<segment>). Any other first segment is unknown and
@@ -91,6 +93,19 @@ export function stripLocale(pathname: string): string {
   if (!isLocale(first)) return pathname || '/';
   const rest = pathname.slice(first.length + 1);
   return rest === '' ? '/' : rest.startsWith('/') ? rest : `/${rest}`;
+}
+
+/**
+ * The locale-independent address a visitor has for a page, from what `usePathname()` says while the page is made. A host may
+ * make a stored page under its inner address (Vercel: `/site-cache/en/books`; Netlify and `next start` pass the visitor's).
+ * Without this the inner address ends up in links that are then stored for everybody. A diary view is the list without its
+ * query, and the one stored 404 has no address of its own. Only for what is shown: routing keeps `stripLocale`, so the inner
+ * address stays closed.
+ */
+export function visitorPath(pathname: string): string {
+  const [, segment, edition, ...rest] = pathname.split('/');
+  if (segment !== cacheSegment || !isLocale(edition)) return stripLocale(pathname);
+  return rest[0] === 'missing' ? '/' : rest[0] === 'diaries' ? '/diaries' : `/${rest.join('/')}`;
 }
 
 /**

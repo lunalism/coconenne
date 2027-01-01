@@ -52,7 +52,9 @@ const state = {
 };
 // Like the bucket settings: which content types each public free bucket accepts, and its per-file limit.
 const publicBuckets = { 'free-workbooks': { types: ['application/pdf'], limit: 26214400 }, 'free-workbook-pages': { types: ['image/jpeg'], limit: 2097152 } };
-const freshLocales = () => new Map([['ko', true], ['en', false], ['ja', false]].map(([locale, published]) =>
+/** MOCK_LOCALES=en,ja: open from the start, for servers whose first page is kept (tests/inner-address.spec.ts). */
+const openLocales = (process.env.MOCK_LOCALES ?? '').split(',');
+const freshLocales = () => new Map([['ko', true], ['en', openLocales.includes('en')], ['ja', openLocales.includes('ja')]].map(([locale, published]) =>
   [locale, { locale, published, revision: 0, updated_at: '2026-12-16T00:00:00.000Z', updated_by: null }]));
 state.locales = freshLocales();
 // TEST ONLY synthetic bot token and chat id the 3277 server is configured with (never real values).

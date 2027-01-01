@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { diaryFilterPath, diaryFilterQuery, pageCacheOn, storedPage } from '../lib/cache/routes.ts';
+import { diaryFilterPath, diaryFilterQuery, pageCacheOn, storedMissing, storedPage } from '../lib/cache/routes.ts';
+import { localePath, stripLocale, visitorPath } from '../lib/i18n/config.ts';
 
 const on = { COCONENNE_PAGE_CACHE: 'on', COCONENNE_SALES_MODE: 'external' };
 const page = (locale: 'ko' | 'en' | 'ja', path: string, query = '') => storedPage(locale, path, new URLSearchParams(query));
@@ -36,6 +37,23 @@ test('CACHE-04: a diary filter is one stored view whatever the order of its part
   assert.deepEqual(diaryFilterQuery(['duration-12', 'colour-dusty_blue']), { duration: '12', colour: 'dusty_blue' });
   assert.equal(diaryFilterPath(new URLSearchParams('colour=../x')), null);
   assert.equal(diaryFilterPath(new URLSearchParams('duration=12&duration=24')), null);
+});
+
+test('CACHE-PATH: the address a stored page is made under leads back to the visitor\'s, in every language', () => {
+  for (const locale of ['ko', 'en', 'ja'] as const) {
+    for (const path of ['/', '/projects', '/projects/on-the-frame', '/about', '/apps/mellow', '/apps/mellow/privacy', '/fonts/fumiune', '/books', '/books/bimoji-monthly-03', '/products/diary-1', '/diaries', '/free-workbook/korean-handwriting', '/terms', '/faq']) {
+      assert.equal(visitorPath(page(locale, path)!), path, `${locale} ${path}`);
+      assert.equal(visitorPath(localePath(locale, path)), path);
+    }
+    assert.equal(visitorPath(page(locale, '/diaries', 'duration=12&colour=sage')!), '/diaries');
+    assert.equal(visitorPath(storedMissing(locale)), '/');
+  }
+  for (const path of ['/site-cached/ko', '/site-cache/xx/books']) assert.equal(visitorPath(path), path);
+  assert.equal(page('ko', stripLocale('/site-cache/ko')), null, 'the inner address stays closed');
+  // usePathname() may be the inner address on the server: what is rendered from it goes through components/visitor-path.ts. These use it in effects only.
+  const effects = ['nav-section.tsx', 'navigation-progress.tsx', 'visitor-path.ts', 'visitor-tracker.tsx'];
+  const users = ['app', 'components', 'lib'].flatMap((folder) => readdirSync(join(root, folder), { recursive: true, encoding: 'utf8' }).filter((name) => /\.tsx?$/.test(name) && /import \{[^}]*\busePathname\b/.test(readFileSync(join(root, folder, name), 'utf8'))));
+  assert.deepEqual(users.sort(), effects);
 });
 
 test('CACHE-05: nothing in the stored tree reads a cookie, a header or a session', () => {

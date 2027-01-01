@@ -434,3 +434,6 @@ Written and tested; on the test database since 2027-01-01, not on production. Sa
 
 ## DEC-177 · 2027-01-01 · Owner; plans stay out of this public repository
 What is planned but not built (the next Studio, sales plans, calculations, names of unreleased goods) is kept in the owner's private notes, not here. This repository says what the code does. Only a checked final state is pushed, as one new commit; working branches are not.
+
+## DEC-178 · 2027-01-01 · Implementation; a stored page speaks of the visitor's address, not its own
+A host may make a stored page under its inner address (Vercel does; Netlify and `next start` pass the visitor's). `usePathname()` then says `/site-cache/…`, and the language links carried it. What is rendered from the path asks `useVisitorPath()` (`components/visitor-path.ts`); `usePathname()` itself is only for effects, and CACHE-PATH refuses other uses. Routing is unchanged and the inner address stays closed.

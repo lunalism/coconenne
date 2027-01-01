@@ -166,5 +166,24 @@ export default defineConfig({
         SUPABASE_SECRET_KEY: 'sb_secret_mock', COCONENNE_SITE_URL: 'http://127.0.0.1:3286', COCONENNE_FREE_WORKBOOK_URL: 'http://127.0.0.1:54329/free/test-free-workbook.pdf' },
       url: 'http://127.0.0.1:3286',
     },
+    // Three languages open from the start, with a mock of their own: pages made per request (3288; servers of one folder share their
+    // stored pages), and stored pages from a host that makes them under their inner address, as Vercel does (3287; tests/inner-address.spec.ts).
+    {
+      command: 'node tests/support/mock-supabase.mjs',
+      env: { MOCK_SUPABASE_PORT: '54330', MOCK_LOCALES: 'en,ja' },
+      url: 'http://127.0.0.1:54330/health',
+    },
+    {
+      command: 'pnpm start --port 3288',
+      env: { COCONENNE_SALES_MODE: 'external', COCONENNE_OFFER_CHECK: 'off', COCONENNE_DEMO: '0', SUPABASE_URL: 'http://127.0.0.1:54330', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_mock', SUPABASE_SECRET_KEY: 'sb_secret_mock',
+        COCONENNE_SITE_URL: 'http://127.0.0.1:3288', COCONENNE_FREE_WORKBOOK_URL: 'http://127.0.0.1:54329/free/test-free-workbook.pdf' },
+      url: 'http://127.0.0.1:3288',
+    },
+    {
+      command: 'node --disable-warning=ExperimentalWarning tests/support/inner-host.mjs 3287 3288',
+      env: { COCONENNE_SALES_MODE: 'external', COCONENNE_PAGE_CACHE: 'on', COCONENNE_OFFER_CHECK: 'off', COCONENNE_DEMO: '0', SUPABASE_URL: 'http://127.0.0.1:54330', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_mock', SUPABASE_SECRET_KEY: 'sb_secret_mock',
+        COCONENNE_SITE_URL: 'http://127.0.0.1:3288', COCONENNE_FREE_WORKBOOK_URL: 'http://127.0.0.1:54329/free/test-free-workbook.pdf', NODE_ENV: 'production' },
+      url: 'http://127.0.0.1:3287',
+    },
   ],
 });

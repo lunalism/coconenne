@@ -1,7 +1,7 @@
 'use client';
 
-import { usePathname } from 'next/navigation';
-import { localeCookie, localeCookieMaxAge, localeSettings, stripLocale, switchLocaleHref, type Locale } from '@/lib/i18n/config';
+import { useVisitorPath } from '@/components/visitor-path';
+import { localeCookie, localeCookieMaxAge, localeSettings, switchLocaleHref, type Locale } from '@/lib/i18n/config';
 import s from '@/app/site.module.css';
 
 /**
@@ -15,7 +15,7 @@ import s from '@/app/site.module.css';
  * `/` in that language next time; any explicit address wins. Never shown with fewer than two languages.
  */
 export function LanguageSwitcher({ current, enabled, label }: { current: Locale; enabled: readonly Locale[]; label: string }) {
-  const pathname = stripLocale(usePathname());
+  const pathname = useVisitorPath();
   const withLocation = (event: { currentTarget: HTMLAnchorElement }, code: Locale) => {
     event.currentTarget.href = switchLocaleHref(code, pathname, window.location.search, window.location.hash);
   };

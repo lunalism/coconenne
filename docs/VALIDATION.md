@@ -1,5 +1,14 @@
 # Documentation validation
 2026-12-06. Initial package only.
+## 2027-01-01 · Language links on Vercel (DEC-178, local)
+
+- **Found** by the owner on the Preview: the Korean home page linked to `/en/site-cache/ko`. Reproduced here with the server part of Next.js alone: on 51 of 51 stored pages the three language links were wrong, 153 links, and the menu did not mark the page one is on. JavaScript did not mend the address; pointer, focus or a click did. Without JavaScript the link led to a 404.
+- **Not touched by it:** canonical, hreflang, `og:`, X card, JSON-LD, sitemap and robots were the same as elsewhere. The site on Netlify sent the right links (home and books looked at).
+- **After:** both ways of making a page send the same links, marks and head on 57 addresses, with the test database, read only. HTML and text of a plain server are as before.
+- **Tests:** CACHE-PATH, INNER-01 (39 addresses in three languages) and INNER-02 (no JavaScript; scripts held back) are new; the INNER tests fail on the code before.
+- **Everything:** unit and database 604 of 604; Chromium and WebKit 198 passed and 2 skipped each; stack suites goods 10 and creative-studio 12.
+- **Not checked:** Vercel itself, which needs the next Preview.
+
 ## 2027-01-01 · One repeat for a picture that failed (EXT-WEB-22, local)
 
 - **Cause:** Safari's engine starts a picture anew at each change of its `<picture>`, which made two requests of the one repeat; a file shown in two places was repeated for each. The repeat is now one request for a file, and every place takes its result.
