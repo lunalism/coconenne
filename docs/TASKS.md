@@ -1,4 +1,11 @@
 # Work queue
+## 2027-01-01 · The new Studio
+
+| ID | State | Next |
+|---|---|---|
+| STUDIO-N01 | Frame, list, registration, dashboard, calculator built and tested locally (DEC-179, DEC-180) | Owner looks at it on the Preview |
+| STUDIO-N02 | Checks by hand: real Safari and iPhone, composing Korean and Japanese, a real book of the owner | Owner |
+
 ## 2027-01-01 · Pictures apart from the build (F-1)
 
 | ID | State | Next |

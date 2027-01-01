@@ -70,23 +70,30 @@ function RowActions({ row, actions }: { row: OfferRow; actions?: OfferActions })
 export type Selling = { now: number; all: number; diaries: number; workbooks: number };
 export type SiteResult = { ok: true; data: SiteFacts } | { ok: false; code: string };
 
-/** Studio → 대시보드 while products are sold elsewhere. */
+/** What is known of earlier purchases and the last changes. The dashboard shows it alone; the demo under its cards. */
+export function StudioRecord({ base, site, shop = true }: { base: string; site: SiteResult; shop?: boolean }) {
+  return <div className={s.studioBody} data-studio-record>
+    {shop && site.ok && site.data.earlier.orders > 0 && <section className={s.studioSection} aria-labelledby="home-earlier"><h2 id="home-earlier" className={s.sectionTitle}>기존 구매</h2>
+      <p>구매자 {site.data.earlier.buyers}명 · 결제 완료 {site.data.earlier.paid}건 · 입금 대기 {site.data.earlier.unpaid}건 · 환불 처리 중 {site.data.earlier.refunding}건 <Link href={`${base}/orders`}>주문 보기</Link></p></section>}
+    <section className={s.studioSection} aria-labelledby="home-recent"><h2 id="home-recent" className={s.sectionTitle}>최근 변경 기록</h2>
+      {site.ok ? site.data.recent.length ? <ul className={s.plainList}>{site.data.recent.map((item, index) => <li key={index}><time dateTime={item.at} title={exactKst(item.at)}>{shortKst(item.at)}</time> · {auditLabel(item.kind)}</li>)}</ul> : <p className={s.meta}>아직 기록이 없습니다.</p> : <p className={s.meta}>{missing(site.code)}</p>}
+      <p><Link href={`${base}/audit`}>전체 기록</Link></p></section>
+  </div>;
+}
+
+/** The front page of /demo/studio while products are sold elsewhere. The Studio itself shows components/studio-dashboard.tsx. */
 export function StudioHome({ base, offers, site, seller, policies, selling = null, shop = true }: { /** What the Korean pages offer right now, by the same rule as their buttons; null when it could not be read. */ selling?: Selling | null; shop?: boolean; base: string; offers: OffersResult; site: SiteResult; seller: readonly string[] | null; policies: { title: string; published: boolean }[] | null }) {
   const sum = offers.ok ? offerSummary(offers.data) : null, open = policies?.filter((policy) => !policy.published) ?? [];
   const cards: { title: string; value: ReactNode; detail: ReactNode; href: string; tone: string }[] = [
     { title: '공개 상품', value: site.ok ? `${site.data.products.published}개` : '확인 안 됨', detail: site.ok ? site.data.products.draft ? `작성 중 ${site.data.products.draft}개는 예전 자체 판매용 상품 등록이며 Gumroad 판매와 관계없습니다` : '작성 중인 상품 없음' : missing(site.code), href: `${base}/products`, tone: 'muted' },
-    { title: '판매 중인 상품', value: selling ? `${selling.now} / ${selling.all}` : '확인 안 됨', detail: selling ? `한국어 화면에서 구매 버튼이 열린 상품입니다. 다이어리 ${selling.diaries}개, 월간 교재 ${selling.workbooks}개${sum && sum.unchecked + sum.problem ? ` · 따로 저장한 링크 중 확인 전 ${sum.unchecked}개, 확인 필요 ${sum.problem}개` : ''}` : missing(offers.ok ? '' : offers.code), href: `${base}/links`, tone: sum?.problem ? 'danger' : selling && selling.now === selling.all ? 'ok' : 'warn' },
+    { title: '판매 중인 상품', value: selling ? `${selling.now} / ${selling.all}` : '확인 안 됨', detail: selling ? `이전 상품과 기본 교재 가운데 한국어 화면에서 구매 버튼이 열린 상품입니다. 다이어리 ${selling.diaries}개, 월간 교재 ${selling.workbooks}개${sum && sum.unchecked + sum.problem ? ` · 따로 저장한 링크 중 확인 전 ${sum.unchecked}개, 확인 필요 ${sum.problem}개` : ''}` : missing(offers.ok ? '' : offers.code), href: `${base}/links`, tone: sum?.problem ? 'danger' : selling && selling.now === selling.all ? 'ok' : 'warn' },
     { title: '사업자 정보', value: seller === null ? '확인 안 됨' : seller.length ? `${seller.length}개 비어 있음` : '모두 입력함', detail: seller?.join(', ') || '필수 공개 항목', href: `${base}/settings/seller`, tone: seller?.length ? 'warn' : 'ok' },
     { title: '정책', value: policies === null ? '확인 안 됨' : `${policies.length - open.length} / ${policies.length} 공개`, detail: open.length ? `공개 전: ${open.map((policy) => policy.title).join(', ')}` : '모든 정책이 공개되어 있습니다', href: `${base}/settings/policies`, tone: open.length ? 'warn' : 'ok' },
   ];
   return <div className={s.studioBody} data-studio-home>
     <section className={s.studioSection} aria-labelledby="home-now"><h2 id="home-now" className={s.sectionTitle}>운영 현황</h2>
       <div className={s.homeCards}>{cards.map((card) => <article key={card.title} className={s.card} data-home-card={card.title}><h3 className={s.sectionTitle}><Link href={card.href}>{card.title}</Link></h3><p><Pill tone={card.tone}>{card.value}</Pill></p><p className={s.cellNote}>{card.detail}</p></article>)}</div></section>
-    {shop && site.ok && site.data.earlier.orders > 0 && <section className={s.studioSection} aria-labelledby="home-earlier"><h2 id="home-earlier" className={s.sectionTitle}>기존 구매</h2>
-      <p>구매자 {site.data.earlier.buyers}명 · 결제 완료 {site.data.earlier.paid}건 · 입금 대기 {site.data.earlier.unpaid}건 · 환불 처리 중 {site.data.earlier.refunding}건 <Link href={`${base}/orders`}>주문 보기</Link></p></section>}
-    <section className={s.studioSection} aria-labelledby="home-recent"><h2 id="home-recent" className={s.sectionTitle}>최근 수정</h2>
-      {site.ok ? site.data.recent.length ? <ul className={s.plainList}>{site.data.recent.map((item, index) => <li key={index}><time dateTime={item.at} title={exactKst(item.at)}>{shortKst(item.at)}</time> · {auditLabel(item.kind)}</li>)}</ul> : <p className={s.meta}>아직 기록이 없습니다.</p> : <p className={s.meta}>{missing(site.code)}</p>}
-      <p><Link href={`${base}/audit`}>전체 기록</Link></p></section>
+    <StudioRecord base={base} site={site} shop={shop} />
   </div>;
 }
 

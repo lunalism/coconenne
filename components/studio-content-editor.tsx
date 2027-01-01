@@ -11,15 +11,14 @@ import { PictureShare } from '@/components/studio-share';
 import { exactKst } from '@/lib/admin/list';
 import { checkPath, filled, itemStatus, type Moved, type StudioItem, type StudioMedia, type VersionRow } from '@/lib/admin/content';
 import { koreaInstant } from '@/lib/admin/policies';
-import { compare, isGoodsKind, list, needsReview, pair, problems, reviewed, sparse, str, type Content, type ContentKind, type Field, type Value } from '@/lib/content/content';
+import { compare, isGoodsKind, list, needsReview, pair, problems, reviewed, sparse, str, type Content, type ContentKind, type Field, type Part, type Value } from '@/lib/content/content';
 import { fieldsOf } from '@/lib/content/fields';
 import type { Shared } from '@/lib/goods/share-state';
 import e from '@/app/content-editor.module.css';
 import s from '@/app/site.module.css';
 
-type Part = 'shared' | 'ko' | 'en' | 'ja';
 const languages = ['ko', 'en', 'ja'] as const;
-const partName = { shared: '공통', ko: '한국어', en: '영어', ja: '일본어' } as const;
+const partName = { shared: '공통', checked: '내부 기록', ko: '한국어', en: '영어', ja: '일본어' } as const;
 const canHide = (kind: ContentKind) => kind === 'project' || kind === 'product' || isGoodsKind(kind);
 /** The number field gives back the text itself when it ends in a zero after the point (4.80, 10.00). */
 const numberOf = (next: string | number) => { const text = String(next).trim(), number = Number(text); return text && Number.isFinite(number) ? number : null; };
@@ -109,7 +108,7 @@ function Editor({ kind, itemKey, item, base, history, media, previewPath, onMark
     {wrong.length > 0 && <ul className={e.wrong} role="alert">{wrong.map((item) => <li key={item.part + item.key}>{partName[item.part]} · {item.label}: {item.text}</li>)}</ul>}
     <div className={e.tabs} role="group" aria-label="고칠 언어">{languages.map((name) => <button type="button" key={name} aria-pressed={language === name} onClick={() => setLanguage(name)}>{partName[name]}{name !== 'ko' && unread.includes(name) ? ' · 번역 검토 필요' : ''}</button>)}</div>
     {language !== 'ko' && unread.includes(language) && <p className={s.note}>한국어 문구가 바뀐 뒤 {partName[language]}를 확인하지 않았습니다. {partName[language]}를 고치거나 그대로 두어도 되는지 본 뒤 눌러 주세요. <Button size="xs" variant="default" disabled={locked} onClick={() => change(reviewed(fields, base, full, language))}>{partName[language]} 확인 마침</Button></p>}
-    <fieldset disabled={locked || !ready} className={e.fields}>{groups.map((group) => { const inside = fields.filter((field) => field.group === group && field.kind !== 'aside'); if (!inside.length) return null; return <section key={group} className={s.card}><h2>{group}</h2>{inside.map((field) => { const part: Part = field.shared ? 'shared' : language;
+    <fieldset disabled={locked || !ready} className={e.fields}>{groups.map((group) => { const inside = fields.filter((field) => field.group === group && field.kind !== 'aside'); if (!inside.length) return null; return <section key={group} className={s.card}><h2>{group}</h2>{inside.map((field) => { const part: Part = field.inner ? 'checked' : field.shared ? 'shared' : language;
       if (field.kind === 'pages') return <PagesField key={field.key} name={itemKey} full={full} language={language} files={files} onFiles={(file) => setFiles((all) => [file, ...all])} onChange={(next) => change(next)} />;
       return <FieldInput key={part + field.key} field={field} choices={choices?.[field.key]} part={part} value={full[part]?.[field.key]} built={base[part]?.[field.key]} korean={part === 'en' || part === 'ja' ? full.ko[field.key] : undefined} files={files} onFiles={(file) => setFiles((all) => [file, ...all])} onChange={(value) => set(part, field.key, value)} />; })}{kind === 'item' && group === '그림' && <CoverFromPdf name={itemKey} onDone={(file) => { setFiles((all) => [file, ...all]); set('shared', 'cover_media', file.id); }} />}</section>; })}</fieldset>
     <section className={s.card}><h2>관리</h2><div className={e.buttons}>

@@ -18,12 +18,12 @@ const buy = '[data-offer-state] [data-offer=true]';
 const listing = (slug: string, option: string) => `https://chrisholic.gumroad.com/l/${slug}?variant=${encodeURIComponent(option).replace(/[()]/g, (mark) => `%${mark.charCodeAt(0).toString(16)}`)}`;
 
 test.beforeEach(async () => {
-  await control({ provider: 'google', resetMfa: true, grant: null, withOrder: false, consent: true, products: [], rpc: [], authorize: [], shop: 'reset', compliance: 'reset', locales: 'reset', expireSessions: true, sales: 'reset' });
+  await control({ provider: 'google', resetMfa: true, grant: null, withOrder: false, consent: true, products: [], rpc: [], authorize: [], shop: 'reset', compliance: 'reset', locales: 'reset', expireSessions: true, sales: 'reset', content: 'reset' });
   await seedDiaries(mock);
   await control({ locales: { en: true }, sales: { offers: [mockOffer('diary-000001', { url: `${shopUrl}?variant=Sage`, price_mode: 'exact', price_minor: 990, currency: 'USD' }), mockOffer('diary-000002', { state: 'stopped' }),
     mockOffer('diary-000003', { link_state: 'problem' }), mockOffer('diary-000004', { link_state: 'unchecked' }), mockOffer('diary-000005', { locale: 'ko', button_label: '판매처로 가기' })] } });
 });
-test.afterAll(async () => { await control({ shop: 'reset', compliance: 'reset', locales: 'reset', consent: false, grant: null, resetMfa: true, expireSessions: true, sales: 'reset' }); });
+test.afterAll(async () => { await control({ shop: 'reset', compliance: 'reset', locales: 'reset', consent: false, grant: null, resetMfa: true, expireSessions: true, sales: 'reset', content: 'reset' }); });
 
 async function signIn(browser: Browser, next: string, base = app) {
   const context = await browser.newContext({ baseURL: base, viewport: { width: 1200, height: 900 } }), page = await context.newPage();
@@ -161,9 +161,10 @@ test('EXT-WEB-08: Studio still needs the second factor; an operator links a prod
   await visitor.goto(`${app}/studio/links`);
   await expect(visitor).toHaveURL(/\/login\?next=%2Fstudio%2Flinks/);
   await expect(visitor.locator('h1')).toHaveText('운영자 로그인');
+  await control({ content: 'empty' }); // the functions of migration 25 exist: without them the figure is “확인 안 됨”
   const { context, page } = await operator(browser);
   await expect(page.locator('h1')).toHaveText('대시보드');
-  await expect(page.locator('[data-home-card="판매 중인 상품"]')).toContainText('월간 교재');
+  await expect(page.locator('[data-stat="판매 중인 상품"]')).toContainText(/교재 [1-9]\d* ·/);
   const menu = page.locator('aside').getByRole('navigation', { name: '운영 메뉴' });
   await expect(menu.getByRole('link', { name: '판매 링크' })).toBeVisible();
   await expect(menu.getByRole('link', { name: /결제 관리|매출/ })).toHaveCount(0);

@@ -18,7 +18,7 @@ export function DropZone({ label, hint, accept, many, disabled, onFiles }: { lab
   const [over, setOver] = useState(false);
   return <label className={g.drop} data-over={over || undefined} data-drop onDragOver={(event) => { event.preventDefault(); if (!disabled) setOver(true); }} onDragLeave={() => setOver(false)}
     onDrop={(event) => { event.preventDefault(); setOver(false); if (!disabled) onFiles([...event.dataTransfer.files].slice(0, many ? 200 : 1)); }}>
-    <b>{label}</b>{hint && <span>{hint}</span>}<input type="file" accept={accept} multiple={many} disabled={disabled} onChange={(event) => { const files = [...event.currentTarget.files ?? []]; event.currentTarget.value = ''; if (files.length) onFiles(files); }} /></label>;
+    <b>{label}</b>{hint && <span>{hint}</span>}<em className={g.pickFile} aria-hidden>{many ? '파일 고르기 (여러 개 가능)' : '파일 고르기'}</em><input type="file" accept={accept} multiple={many} disabled={disabled} onChange={(event) => { const files = [...event.currentTarget.files ?? []]; event.currentTarget.value = ''; if (files.length) onFiles(files); }} /></label>;
 }
 
 /** Small pictures of an open PDF, twelve at a time and one after another, so that a long book does not fill the memory. */

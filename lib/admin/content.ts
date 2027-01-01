@@ -1,7 +1,7 @@
 // Shapes of public.studio_content and its companions, and what the Studio pages derive from them. Pure module.
 import type { Content, ContentKind, Field, Value } from '../content/content.ts';
 import type { Shared } from '../goods/share-state.ts';
-import { contentLocales } from '../content/content.ts';
+import { partsOf } from '../content/content.ts';
 
 export type VersionState = 'draft' | 'scheduled' | 'published' | 'discarded';
 export type VersionRow = { id: string; version: number | null; state: VersionState; note: string | null; publish_at: string | null; based_on: string | null; revision: number; created_at: string; updated_at: string; updated_name: string | null; content?: Content };
@@ -17,12 +17,12 @@ export type Moved = { ok: true; mark: string | null; pictures?: Shared } | Faile
 
 /** Every field with the text that applies: the stored one, or the one the site was built with. */
 export function filled(fields: readonly Field[], base: Content, own: Content | null | undefined): Content {
-  const out: Record<string, Record<string, Value>> = { shared: {}, ko: {}, en: {}, ja: {} };
-  for (const field of fields) for (const part of field.shared ? (['shared'] as const) : contentLocales) {
+  const out: Record<string, Record<string, Value>> = { shared: {}, ko: {}, en: {}, ja: {}, checked: { ...own?.checked } };
+  for (const field of fields) for (const part of partsOf(field)) {
     const value = own?.[part]?.[field.key] ?? base[part]?.[field.key];
     if (value !== undefined && value !== null) out[part][field.key] = value;
   }
-  return { ...out, checked: own?.checked ?? {} } as Content;
+  return out as Content;
 }
 export const kindNames: Record<ContentKind, string> = { home: '홈페이지', site: '공지와 푸터', project: '프로젝트', product: '상품', series: '시리즈', edition: '다이어리 구성', colour: '색상', category: '상품 분류', collection: '시리즈', item: '상품', pdf: 'PDF 판본' };
 /** A Korean visitor page that shows this kind, for the check after a change. */

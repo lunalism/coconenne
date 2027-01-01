@@ -8,11 +8,11 @@ const app = 'http://127.0.0.1:3286', closed = 'http://127.0.0.1:3285', mock = 'h
 const control = (body: object) => fetch(`${mock}/__control`, { method: 'POST', body: JSON.stringify(body) });
 
 test.beforeEach(async () => {
-  await control({ provider: 'google', resetMfa: true, grant: null, withOrder: false, consent: true, products: [], rpc: [], authorize: [], shop: 'reset', compliance: 'reset', locales: 'reset', expireSessions: true, sales: 'reset' });
+  await control({ provider: 'google', resetMfa: true, grant: null, withOrder: false, consent: true, products: [], rpc: [], authorize: [], shop: 'reset', compliance: 'reset', locales: 'reset', expireSessions: true, sales: 'reset', content: 'reset' });
   await seedDiaries(mock);
   await control({ locales: { en: true, ja: true }, sales: { offers: [] } });
 });
-test.afterAll(async () => { await control({ shop: 'reset', compliance: 'reset', locales: 'reset', consent: false, grant: null, resetMfa: true, expireSessions: true, sales: 'reset' }); });
+test.afterAll(async () => { await control({ shop: 'reset', compliance: 'reset', locales: 'reset', consent: false, grant: null, resetMfa: true, expireSessions: true, sales: 'reset', content: 'reset' }); });
 
 async function operator(browser: Browser, base = app) {
   await control({ grant: { enroll_until: new Date(Date.now() + 30 * 60_000).toISOString(), revoked: false } });
@@ -161,7 +161,11 @@ test('SEARCH-6: every colour page names one representative; the offer in the pag
 });
 
 test('SEARCH-7: the dashboard counts what visitors can buy, not only links saved one by one', async ({ browser }) => {
-  const { context, page } = await operator(browser); await page.goto('/studio');
-  const card = page.locator('[data-home-card="판매 중인 상품"]'); await expect(card).toContainText('월간 교재 36개'); await expect(card).not.toContainText(/^0 \//);
+  const { context, page } = await operator(browser);
+  await control({ content: 'empty' }); // the functions of migration 25 exist: without them the figure is “확인 안 됨”
+  await page.goto('/studio');
+  const card = page.locator('[data-stat="판매 중인 상품"]'); await expect(card).toHaveCount(1); await expect(card).toContainText('교재 36 ·'); await expect(card.locator('strong')).not.toHaveText(/^(0개|확인 안 됨)$/);
+  // Each figure once: what the parts above say is not said again below the changes.
+  await expect(page.locator('[data-home-card]')).toHaveCount(0); await expect(page.getByRole('heading', { name: '최근 변경 기록' })).toHaveCount(1); await expect(page.getByRole('link', { name: '전체 기록' })).toHaveAttribute('href', /\/studio\/audit$/);
   await context.close();
 });

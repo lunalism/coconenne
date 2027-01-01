@@ -98,6 +98,8 @@ const item: Field[] = [
   detail('learners', '추천 대상', 'lines', { max: 200 }), detail('goals', '학습 목표', 'lines', { max: 200 }), detail('features', '핵심 특징', 'pairs'), detail('contents', '목차와 구성', 'pairs'), detail('steps', '하루 학습 방법', 'pairs'), detail('faq', '자주 묻는 질문 (질문과 답)', 'pairs'),
   where('related', '관련 상품 (상품 주소 이름)', 'lines', { max: 80, hint: '비워 두면 같은 시리즈의 다른 권을 보여 줍니다.' }),
   search('meta_title', '검색용 제목', 'text', { max: 90 }), search('meta_description', '검색 설명', 'long', { max: 200 })];
+/** Never sent to a visitor: see Field.inner. */
+const inner = { inner: true } as const, booth = f('BOOTH 판매 (기록만, 방문자에게 보이지 않음)', true);
 const paper = f('파일 정보', true), shop = f('Gumroad 판매', true), proof = f('공개 전 확인', true), kept = f('원본 기록 (방문자에게 보이지 않음)', true);
 const pdf: Field[] = [
   paper('pages', 'PDF 전체 페이지 수', 'number', required), paper('paper', '규격', 'text', { max: 40, hint: '예: A4' }), paper('all_colours', '한 번 구매하면 모든 색상 제공 (다이어리)', 'switch'), paper('colour', '미리보기에 쓴 색상 (다이어리)', 'select', { options: [{ value: 'sage', label: '세이지' }, { value: 'oatmeal', label: '오트밀' }, { value: 'dusty_blue', label: '더스티 블루' }, { value: 'rose_beige', label: '로즈 베이지' }, { value: 'aqua_2027', label: '아쿠아' }] }),
@@ -105,7 +107,8 @@ const pdf: Field[] = [
   shop('sale_state', '판매 상태', 'select', { ...required, options: [{ value: 'preparing', label: '준비 중 (공개할 수 없음)' }, { value: 'on_sale', label: '판매 중' }, { value: 'stopped', label: '일시 중단' }, { value: 'ended', label: '판매 종료' }] }),
   shop('sale_url', 'Gumroad 상품 주소', 'url', { hint: '예: https://이름.gumroad.com/l/상품. 옵션이 있으면 ?variant=옵션이름 까지 붙입니다.' }), shop('price_minor', '가격 (달러)', 'money', { hint: '예: 3.99, 무료는 0' }),
   shop('currency', '통화', 'select', { options: [{ value: 'USD', label: '미국 달러 (USD)' }] }),
-  proof('sale_ok', '구매 주소를 열어 상품과 가격이 맞는지 확인했습니다', 'switch'), proof('original_ok', 'Gumroad에 올린 최종 PDF에서 뽑은 내지입니다', 'switch'), proof('licence_ok', '이용 조건(라이선스)이 이 상품에도 맞습니다', 'switch'),
+  booth('booth_url', 'BOOTH 상품 주소', 'url', { ...inner, hint: '판매처 등록을 기억해 두는 칸입니다. 홈페이지에는 아직 BOOTH 구매 버튼이 나오지 않습니다.' }), booth('booth_price', 'BOOTH 가격 (엔)', 'number', { ...inner, hint: '정수로 씁니다. 무료는 0' }),
+  proof('sale_seen', '구매 주소를 확인한 날', 'date', inner), proof('sale_ok', '구매 주소를 열어 상품과 가격이 맞는지 확인했습니다', 'switch'), proof('original_ok', 'Gumroad에 올린 최종 PDF에서 뽑은 내지입니다', 'switch'), proof('licence_ok', '이용 조건(라이선스)이 이 상품에도 맞습니다', 'switch'),
   kept('source_name', '원본 파일 이름', 'text', { max: 200 }), kept('source_sha256', '원본 파일 지문 (SHA-256)', 'text', { max: 64 }), kept('memo', '메모', 'long', { max: 600 })];
 
 const byKind: Record<ContentKind, readonly Field[]> = { home, site, project, product, series, edition, colour, category, collection, item, pdf };

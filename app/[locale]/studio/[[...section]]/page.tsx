@@ -1,4 +1,3 @@
-import { workbookSlugs } from '@/lib/commerce/outside';
 import { saleState } from '@/lib/commerce/sale';
 import { notFound, redirect } from 'next/navigation';
 import { confirmPayment, setProductPrice, setProductStatus, verifyAsset } from '@/app/[locale]/studio/actions';
@@ -14,8 +13,10 @@ import { auditKinds } from '@/lib/admin/audit';
 import { expiryStatus } from '@/lib/admin/expiry';
 import type { StudioMetrics } from '@/lib/admin/metrics';
 import { studioBase, studioOrderPath, studioPath, studioSections } from '@/lib/admin/paths';
-import { StudioHome } from '@/components/studio-offers';
-import type { OffersData } from '@/lib/admin/offers';
+import { StudioRecord } from '@/components/studio-offers';
+import { Dashboard, type Task } from '@/components/studio-dashboard';
+import { studioCatalog } from '@/lib/admin/catalog-server';
+import { offerSummary, type OffersData } from '@/lib/admin/offers';
 import type { PolicyRow } from '@/lib/admin/policies';
 import { policyFacts, storedPolicyFacts } from '@/lib/admin/policy-facts';
 import { siteFacts } from '@/lib/admin/site-server';
@@ -27,7 +28,7 @@ import { canonicalQuery, isEditSlug, listUrl, parseFilter, type ProductFilter } 
 import type { CategoryRow } from '@/lib/admin/products';
 import { lastPage, PAGE_SIZE, pageRows, parsePage, parseSort } from '@/lib/admin/list';
 import { parseDownloadFilter, type Activity, type AttemptRpcRow, type CustomerTotals } from '@/lib/admin/downloads';
-import { parseRange, rangeQuery } from '@/lib/admin/range';
+import { addDays, parseRange, rangeQuery, seoulStart, seoulToday } from '@/lib/admin/range';
 import { analyticsStatus, visitorAnalytics } from '@/lib/analytics/server';
 import { AnalyticsStatusView, VisitorCountries, VisitorsView } from '@/components/studio-visitors';
 import { requireAdmin } from '@/lib/auth/session';
@@ -121,7 +122,7 @@ export default async function Studio({ params, searchParams }: { params: Promise
   // Every query below runs as the operator, under row-level security, and studio_metrics re-checks is_admin().
   const { supabase, access } = await requireAdmin(slug ? `${studioPath('products')}/${slug}` : studioPath(active.key));
   // Sold elsewhere: the front page is about products, links and texts, not about this site's own payments.
-  if (!active.key && salesMode() === 'external') return <StudioShell title="대시보드" path={studioBase} access={access} description="공개 상품, 판매 링크, 사업자 정보와 정책이 갖춰졌는지 한눈에 봅니다.">
+  if (!active.key && salesMode() === 'external') return <StudioShell title="대시보드" path={studioBase} access={access}>
     <Suspense fallback={<StudioSkeleton section="" />}><ExternalHome supabase={supabase} /></Suspense></StudioShell>;
   const query = await searchParams;
   // Products: categories are read once here (filters need their kinds) and passed down; a non-canonical URL is replaced.
@@ -144,11 +145,16 @@ export default async function Studio({ params, searchParams }: { params: Promise
 }
 
 async function ExternalHome({ supabase }: { supabase: Awaited<ReturnType<typeof requireAdmin>>['supabase'] }) {
-  const [offers, site, seller, stored, sale] = await Promise.all([supabase.rpc('studio_external_offers'), siteFacts(), sellerInfo(), supabase.rpc('studio_policies'), saleState()]);
-  const open = [...sale.outside].filter(([, { view }]) => view.state === 'on_sale').map(([slug]) => slug), books = open.filter((slug) => workbookSlugs.includes(slug)).length;
-  const policies = stored.error ? policyFacts() : storedPolicyFacts(stored.data as PolicyRow[], studioBase);
-  return <StudioHome selling={sale.known ? { now: open.length, all: sale.outside.size, workbooks: books, diaries: open.length - books } : null} shop={switchedOn('shop_studio')} base={studioBase} site={site} offers={offers.error ? { ok: false, code: offers.error.code ?? 'unknown' } : { ok: true, data: offers.data as OffersData }}
-    seller={seller.known ? missingSeller(seller.values).map((key) => sellerFields[key].label) : null} policies={policies.map(({ title, published }) => ({ title, published }))} />;
+  const today = seoulToday(), from = addDays(today, -13), analytics = analyticsStatus().mode === 'api';
+  const [offers, site, seller, stored, sale, { rows, failed }, visitors] = await Promise.all([supabase.rpc('studio_external_offers'), siteFacts(), sellerInfo(), supabase.rpc('studio_policies'), saleState(), studioCatalog(supabase), analytics ? visitorAnalytics(from, today, seoulStart(from), seoulStart(addDays(today, 1))) : null]);
+  // Products with a sales record whose button is not open on the Korean pages.
+  const shut = [...sale.outside].filter(([, { view }]) => view.state !== 'on_sale').length;
+  const policies = stored.error ? policyFacts() : storedPolicyFacts(stored.data as PolicyRow[], studioBase), blank = seller.known ? missingSeller(seller.values).map((key) => sellerFields[key].label) : null, sum = offers.error ? null : offerSummary(offers.data as OffersData);
+  const closed = policies.filter((policy) => !policy.published), unknown = [...(offers.error ? ['판매 링크'] : []), ...(sale.known ? [] : ['판매 상태']), ...(seller.known ? [] : ['사업자 정보']), ...(stored.error ? ['정책'] : [])];
+  const tasks: Task[] = [...(sum?.problem ? [{ icon: 'store', title: '열리지 않는 판매 링크', note: `${sum.problem}개`, href: studioPath('links') }] : []), ...(sum?.unchecked ? [{ icon: 'store', title: '확인 전 판매 링크', note: `${sum.unchecked}개`, href: studioPath('links') }] : []), ...(blank?.length ? [{ icon: 'case', title: '비어 있는 사업자 정보', note: blank.join(', '), href: `${studioBase}/settings/seller` }] : []),
+    ...(shut && sale.known ? [{ icon: 'store', title: '구매 버튼이 닫힌 기존 상품', note: `${sale.outside.size}개 가운데 ${shut}개`, href: studioPath('links') }] : []), ...(closed.length ? [{ icon: 'doc', title: '공개 전 정책', note: `${policies.length}개 가운데 ${closed.length}개`, href: `${studioBase}/settings/policies` }] : []), ...(unknown.length ? [{ icon: 'doc', title: '확인하지 못한 항목', note: unknown.join(', '), href: studioBase }] : [])];
+  return <Dashboard rows={rows} failed={failed} tasks={tasks} today={new Intl.DateTimeFormat('ko-KR', { dateStyle: 'full', timeZone: 'Asia/Seoul' }).format(new Date())} visits={!visitors ? { state: 'off' } : visitors.ok ? { state: 'ok', total: visitors.data.visitors, daily: visitors.data.daily } : { state: 'error', code: visitors.code }}
+    works={<StudioRecord shop={switchedOn('shop_studio')} base={studioBase} site={site} />} />;
 }
 
 /** Everything that reads data for a Studio section; runs as the operator under row-level security. */

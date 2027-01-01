@@ -1,4 +1,13 @@
 # Handoff
+## 2027-01-01 · The new Studio, first part (DEC-179 to DEC-181) — on the release branch for a Preview, not released
+
+- **Frame:** `components/studio-frame.tsx`, menu in `lib/admin/studio-menu.ts`. Only while products are sold elsewhere; `/demo/studio` and the own shop keep the earlier frame. A page that is not built has no menu entry.
+- **All products:** `/studio/catalog` reads the three places that keep products (`lib/admin/catalog-server.ts`) and opens the editor of each. It stores nothing.
+- **Registration:** `/studio/register` is the one way in. Rules in `lib/goods/register.ts` (pure), folders in `lib/goods/folder.ts`. It saves drafts only and goes on to `/studio/goods`, whose exact publication is unchanged. The earlier screens stay at `/studio/goods/import` and `/studio/products/new`.
+- **Dashboard and calculator:** `components/studio-dashboard.tsx`, `/studio/pricing`. A figure that is not collected says so.
+- **No migration.** BOOTH address and price and the day of the address check are records for the operator (`inner` fields, DEC-181). They are stored in `checked`, which `public.content_public` never sends. The code before ignores them, but its editor does not know them: see the way back in [VALIDATION](VALIDATION.md).
+- **Dashboard:** each figure once. What the earlier cards told is in the figures or under “확인할 일”; purchases and the last changes stay below (`StudioRecord`).
+- **Tests:** `tests/studio-register.test.ts`, `tests/stack/studio-register.stack.mjs`.
 ## 2027-01-01 · Studio's three worst defects and the slow goods functions (DEC-175, DEC-176) — local commits, not pushed or released
 
 - **Publication:** `lib/goods/board.ts` works out the list for the screen and again for the server. `CN_GOODS_CHANGED` means nothing was published.

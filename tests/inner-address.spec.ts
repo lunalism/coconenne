@@ -23,6 +23,34 @@ test('INNER-01: every main page in three languages links to real addresses in th
   for (const closed of ['/site-cache/ko', '/en/site-cache/ko', '/ja/site-cache/ko/books']) expect((await request.get(plain + closed)).status(), closed).toBe(404);
 });
 
+test('INNER-03: whatever can be followed from the three home pages is a real address: links, pictures, downloads, moved pages and the way back from a 404', async ({ request, page }) => {
+  test.setTimeout(120_000);
+  const internal = /site-cache|\/ko(?=[/?#]|$)|korean-only|\/unavailable|\[(edition|locale)\]/, seen = new Set<string>();
+  let next = ['/', '/en', '/ja'];
+  while (next.length) {
+    const found = new Set<string>();
+    for (let at = 0; at < next.length; at += 8) await Promise.all(next.slice(at, at + 8).map(async (path) => {
+      seen.add(path);
+      const answer = await request.get(inner + path, { maxRedirects: 0 }), moved = answer.headers().location;
+      if (moved) { expect(moved, path).not.toMatch(internal); found.add(moved.replace(inner, '')); return; }
+      // What is not a stored page is answered by the plain server, as the proxy does on a real host.
+      if (answer.status() === 404) { expect((await request.get(plain + path)).status(), path).toBe(200); return; }
+      for (const tag of tags(await answer.text(), /<[a-z][^>]*>/g)) for (const [, name, value] of tag.matchAll(/ ([\w-]+)="([^"]*)"/g)) {
+        if (!/^(href|src|srcset|action|poster|content)$/i.test(name)) continue;
+        expect(value, `${path}: ${tag}`).not.toMatch(internal);
+        if (name === 'href' && tag.startsWith('<a ') && /^\/(?!\/)/.test(value)) found.add(value.split('#')[0].replaceAll('&amp;', '&'));
+      }
+    }));
+    next = [...found].filter((path) => path && !seen.has(path) && !/^\/(api|studio|auth|login)(\/|$)|\.[a-z0-9]+$/.test(path));
+  }
+  expect(seen.size).toBeGreaterThan(60);
+  for (const [lost, home] of [['/no-such-page', '/'], ['/en/no-such-page', '/en'], ['/ja/books/none', '/ja']]) {
+    await page.goto(inner + lost);
+    await expect(page.locator('main a').first()).toHaveAttribute('href', home);
+    for (const href of await page.locator('a').evaluateAll((all) => all.map((a) => a.getAttribute('href') ?? ''))) expect(href, lost).not.toMatch(internal);
+  }
+});
+
 test('INNER-02: the language links work without JavaScript, and say the same before and after it runs on a slow line', async ({ browser }) => {
   const off = await browser.newContext({ javaScriptEnabled: false }), still = await off.newPage();
   await still.goto(`${inner}/books`);

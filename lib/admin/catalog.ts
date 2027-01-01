@@ -1,0 +1,31 @@
+// Every product in one list: the product rows of this site, the workbooks that live in the code, and the goods registered in Studio.
+// Nothing is copied or moved: a line says where its entry is kept and opens the editor of that place. Pure module.
+export type CatalogState = 'live' | 'draft' | 'hidden' | 'archived';
+export type CatalogSale = 'on_sale' | 'check' | 'none' | 'stopped';
+export type CatalogRow = { /** Where it is kept and its name there: unique. */ id: string; key: string; name: string; /** The names in the other languages, for the search. */ also: string; series: string; type: 'book' | 'diary' | 'other'; language: string;
+  state: CatalogState; /** In the words of that place. */ status: string; /** A change is waiting beside what visitors see. */ draft: boolean; sale: CatalogSale; store: string; price: string; cover: string | null; updated: string; edit: string; missing: string };
+export const catalogTypes = { book: '교재', diary: '다이어리', other: '기타' } as const;
+export const catalogStates = { live: '공개', draft: '초안', hidden: '비공개', archived: '보관' } as const;
+export const catalogSales = { on_sale: '판매 중', check: '확인 필요', stopped: '판매 중단', none: '구매 주소 없음' } as const;
+export const catalogSorts = { updated: '최근 수정 순', name: '이름 순', state: '상태 순' } as const;
+export type CatalogFilter = { q: string; type: string; state: string; lang: string; sale: string; sort: string; view: string };
+export const noFilter: CatalogFilter = { q: '', type: '', state: '', lang: '', sale: '', sort: 'updated', view: 'list' };
+
+/** Only known values are taken from an address; the rest counts as not chosen. */
+export function readFilter(input: URLSearchParams | Record<string, string | string[] | undefined>): CatalogFilter {
+  const get = (name: string) => { const value = input instanceof URLSearchParams ? input.get(name) : input[name]; return typeof value === 'string' ? value.slice(0, 80) : ''; }, one = (name: string, known: object, fallback = '') => (Object.hasOwn(known, get(name)) ? get(name) : fallback);
+  return { q: get('q'), type: one('type', catalogTypes), state: one('state', { ...catalogStates, waiting: 1 }), lang: /^[a-z]{2}$/.test(get('lang')) ? get('lang') : '', sale: one('sale', catalogSales), sort: one('sort', catalogSorts, 'updated'), view: one('view', { list: 1, cards: 1 }, 'list') };
+}
+export const filterQuery = (filter: CatalogFilter) => new URLSearchParams(Object.entries(filter).filter(([name, value]) => value && value !== noFilter[name as keyof CatalogFilter])).toString();
+const plain = (text: string) => text.normalize('NFKC').toLowerCase();
+/** The one rule for the list, the saved filters and the figures of the dashboard, so that they cannot differ. */
+export function pick(rows: readonly CatalogRow[], filter: CatalogFilter): CatalogRow[] {
+  const words = plain(filter.q).split(/\s+/).filter(Boolean);
+  const found = rows.filter((row) => (!filter.type || row.type === filter.type) && (!filter.state || (filter.state === 'waiting' ? row.draft && row.state === 'live' : row.state === filter.state)) && (!filter.lang || row.language === filter.lang) && (!filter.sale || row.sale === filter.sale)
+    && (!words.length || (() => { const text = plain(`${row.name} ${row.also} ${row.key} ${row.series}`); return words.every((word) => text.includes(word)); })()));
+  const order = Object.keys(catalogStates), byName = (a: CatalogRow, b: CatalogRow) => a.name.localeCompare(b.name, 'ko', { numeric: true }) || a.id.localeCompare(b.id);
+  return found.sort(filter.sort === 'name' ? byName : filter.sort === 'state' ? (a, b) => order.indexOf(a.state) - order.indexOf(b.state) || byName(a, b) : (a, b) => b.updated.localeCompare(a.updated) || byName(a, b));
+}
+export const howMany = (rows: readonly CatalogRow[], filter: Partial<CatalogFilter>) => pick(rows, { ...noFilter, ...filter }).length;
+/** What is for sale is public and has an address that opens. */
+export const onSale = (rows: readonly CatalogRow[]) => rows.filter((row) => row.state === 'live' && row.sale === 'on_sale');

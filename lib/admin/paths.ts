@@ -38,6 +38,12 @@ export const studioTextPath = (kind: 'series' | 'edition' | 'colour' | 'product'
 export const studioGoodsPath = (kind: 'category' | 'collection' | 'item' | 'pdf', key: string) => `${studioPath('goods')}/${kind}/${key}`;
 export const studioImportPath = `${studioPath('goods')}/import`;
 export const studioPreviewPath = `${studioBase}/preview`;
+/** The new Studio: every product in one list, the one way to register, and the calculator. */
+export const studioCatalogPath = `${studioBase}/catalog`;
+export const studioRegisterPath = `${studioBase}/register`;
+export const studioPricingPath = `${studioBase}/pricing`;
+export const studioGoodsPublishPath = studioPath('goods');
+export const studioRegisterOpen = (key: string) => `${studioRegisterPath}?edit=${encodeURIComponent(key)}`;
 
 /** One order in Studio (Telegram notification button, order list links). The id must be a UUID. */
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -126,6 +132,7 @@ export function safeStudioPath(value: unknown): string {
   const text = /^\/studio\/(?:projects|texts\/(?:series|edition|colour|product))\/([^/]+)$/.exec(value);
   if (text && contentKey.test(text[1])) return value;
   if (/^\/studio\/apps\/[a-z][a-z0-9-]{0,39}(?:\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})?$/.test(value)) return value;
+  if (value === studioCatalogPath || value === studioRegisterPath || value === studioPricingPath || /^\/studio\/register\?edit=[a-z0-9][a-z0-9-]{0,79}$/.test(value)) return value;
   if (value === studioPreviewPath || value === studioImportPath || /^\/studio\/goods\/(?:category|collection|item|pdf)\/[a-z0-9][a-z0-9-]{0,79}$/.test(value)) return value;
   if (value === `${studioPath('products')}/new` || value === `${studioPath('products')}/bulk` || value === `${studioPath('products')}/series`) return value;
   // One product's edit route (a slug, never one of the fixed pages above), so a reload or a new login reopens its drawer.

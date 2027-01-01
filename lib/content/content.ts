@@ -24,8 +24,12 @@ export type PublicRow = { key: string; shown: boolean; version?: number | null; 
 export type FieldKind = 'text' | 'long' | 'lines' | 'pairs' | 'url' | 'urls' | 'image' | 'images' | 'video' | 'select' | 'switch' | 'date' | 'number' /** Cents; written in dollars. */ | 'money' | 'order'
   /** One of the entries the Studio page offers (a series, a category): the key is stored. */ | 'choice'
   /** The pictures of an edition's inside pages; its page numbers and captions (`aside`) are written beside them (components/studio-pages.tsx). */ | 'pages' | 'aside';
-export type Field = { key: string; label: string; kind: FieldKind; group: string; shared?: boolean; max?: number; hint?: string; required?: boolean;
+export type Field = { key: string; label: string; kind: FieldKind; group: string; shared?: boolean; /** A record for the operator alone: kept in `checked`, the part that public.content_public never sends. Always shared. */ inner?: boolean; max?: number; hint?: string; required?: boolean;
   options?: readonly { value: string; label: string }[] };
+
+export type Part = 'shared' | 'checked' | Locale;
+/** Where a field is stored: once for all languages, once per language, or in the part no visitor can read. */
+export const partsOf = (field: Field): readonly Part[] => (field.inner ? ['checked'] : field.shared ? ['shared'] : contentLocales);
 
 const same = (a: Value | undefined, b: Value | undefined) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 const empty = (value: Value | undefined) => value === undefined || value === null || value === '' || (Array.isArray(value) && value.length === 0);
@@ -34,7 +38,7 @@ const empty = (value: Value | undefined) => value === undefined || value === nul
 export function resolve(fields: readonly Field[], base: Content, own: Content | null | undefined, locale: Locale): Record<string, Value> {
   const out: Record<string, Value> = {};
   for (const field of fields) {
-    const part = field.shared ? 'shared' : locale, stored = own?.[part]?.[field.key], built = base[part]?.[field.key] ?? null;
+    const part = field.inner ? 'checked' : field.shared ? 'shared' : locale, stored = own?.[part]?.[field.key], built = base[part]?.[field.key] ?? null;
     out[field.key] = stored === undefined || stored === null || (field.required && empty(stored)) ? built : stored;
   }
   return out;
@@ -44,13 +48,14 @@ export const changedOnly = (own: Content | null | undefined, locale: Locale): Fi
 
 /** What is stored: known fields only, in their own shape, without those that equal the built-in text. */
 export function sparse(fields: readonly Field[], base: Content, full: Content): Content {
-  const out: Record<string, Record<string, Value>> = { shared: {}, ko: {}, en: {}, ja: {} };
-  for (const field of fields) for (const part of field.shared ? (['shared'] as const) : contentLocales) {
+  const marks = Object.fromEntries((['en', 'ja'] as const).flatMap((name) => (full.checked?.[name] ? [[name, full.checked[name]]] : [])));
+  const out: Record<string, Record<string, Value>> = { shared: {}, ko: {}, en: {}, ja: {}, checked: marks };
+  for (const field of fields) for (const part of partsOf(field)) {
     const value = full[part]?.[field.key];
     if (value === undefined || value === null || same(value, base[part]?.[field.key]) || (empty(value) && empty(base[part]?.[field.key]))) continue;
     out[part][field.key] = value;
   }
-  return { ...out, checked: full.checked ?? {} } as Content;
+  return out as Content;
 }
 
 /** A short name for a text (FNV-1a), to see whether it is still the one somebody looked at. Not for security. */
@@ -102,9 +107,9 @@ export function problem(field: Field, value: Value | undefined): string | null {
     case 'number': case 'money': return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 100000 ? null : '0 이상의 숫자를 써 주세요.';
   }
 }
-export type Problem = { part: 'shared' | Locale; key: string; label: string; text: string };
+export type Problem = { part: Part; key: string; label: string; text: string };
 export function problems(fields: readonly Field[], full: Content): Problem[] {
-  return fields.flatMap((field) => (field.shared ? (['shared'] as const) : contentLocales).flatMap((part) => {
+  return fields.flatMap((field) => partsOf(field).flatMap((part) => {
     const text = problem(field, full[part]?.[field.key]);
     return text ? [{ part, key: field.key, label: field.label, text }] : [];
   }));
@@ -118,8 +123,8 @@ export function parseContent(fields: readonly Field[], raw: unknown): Content | 
     if (body === undefined) continue;
     if (typeof body !== 'object' || body === null || Array.isArray(body)) return null;
     for (const [key, value] of Object.entries(body)) {
-      if (part === 'checked') { if ((key === 'en' || key === 'ja') && typeof value === 'string' && /^[a-z0-9]{1,12}$/.test(value)) out.checked[key] = value; continue; }
-      const field = fields.find((item) => item.key === key && !!item.shared === (part === 'shared'));
+      if (part === 'checked' && (key === 'en' || key === 'ja')) { if (typeof value === 'string' && /^[a-z0-9]{1,12}$/.test(value)) out.checked[key] = value; continue; }
+      const field = fields.find((item) => item.key === key && partsOf(item).includes(part as Part));
       if (field) out[part][key] = value as Value;
     }
   }
@@ -127,7 +132,7 @@ export function parseContent(fields: readonly Field[], raw: unknown): Content | 
 }
 /** Differences between two versions, for “비교”. */
 export const compare = (fields: readonly Field[], before: Content, after: Content) =>
-  fields.flatMap((field) => (field.shared ? (['shared'] as const) : contentLocales).flatMap((part) => {
+  fields.flatMap((field) => partsOf(field).flatMap((part) => {
     const old = before[part]?.[field.key], next = after[part]?.[field.key];
     return same(old, next) || (empty(old) && empty(next)) ? [] : [{ part, field, before: old ?? null, after: next ?? null }];
   }));

@@ -23,7 +23,8 @@ import { seoul, won } from '@/lib/catalog';
 import { orderStatus, orderStatusOf } from '@/lib/labels';
 import type { CategoryRow } from '@/lib/admin/products';
 import { catalogPathFor, coverUrl, productPath } from '@/lib/commerce/readiness';
-import type { ProductDrawerTab } from '@/lib/admin/paths';
+import { studioBase, studioRegisterPath, type ProductDrawerTab } from '@/lib/admin/paths';
+import { salesMode } from '@/lib/site/switches';
 import {
   activeKeys, canonicalQuery, emptyFilter, filterKeys, keyKind, listUrl, matches, productStatuses, selectionScope,
   type FilterDetail, type FilterKey, type ProductFilter,
@@ -674,8 +675,9 @@ export function ProductsView({ base, range, result, verify, setStatus, setPrice,
 
   return <div className={s.studioBody}>
     <div className={s.accountActions}>
-      <Link className={s.studioAction} href={`${base}/products/new`}>상품 등록</Link>
-      <Link className={s.studioAction} href={`${base}/products/bulk`}>여러 상품 등록</Link>
+      {/* Sold elsewhere, there is one way to register. The forms of the own shop stay at their addresses. */}
+      {base === studioBase && salesMode() === 'external' ? <Link className={s.studioAction} href={studioRegisterPath}>상품 등록</Link> : <><Link className={s.studioAction} href={`${base}/products/new`}>상품 등록</Link>
+      <Link className={s.studioAction} href={`${base}/products/bulk`}>여러 상품 등록</Link></>}
       <Link className={s.studioAction} href={`${base}/products/series`}>다이어리 시리즈·가격</Link>
     </div>
     {created && <p className={s.note} role="status">‘{created}’ 상품을 준비 중 상태로 등록했습니다. 목록의 ‘관리’에서 표지와 교재 PDF를 올리세요.</p>}

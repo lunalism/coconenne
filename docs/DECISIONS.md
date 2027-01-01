@@ -437,3 +437,12 @@ What is planned but not built (the next Studio, sales plans, calculations, names
 
 ## DEC-178 · 2027-01-01 · Implementation; a stored page speaks of the visitor's address, not its own
 A host may make a stored page under its inner address (Vercel does; Netlify and `next start` pass the visitor's). `usePathname()` then says `/site-cache/…`, and the language links carried it. What is rendered from the path asks `useVisitorPath()` (`components/visitor-path.ts`); `usePathname()` itself is only for effects, and CACHE-PATH refuses other uses. Routing is unchanged and the inner address stays closed.
+
+## DEC-179 · 2027-01-01 · Owner; the new Studio
+The owner approved the look and left the choices to the implementation. Kept: every earlier address and screen, the exact publication, the preserved own shop.
+
+## DEC-180 · 2027-01-01 · Implementation; one registration screen over the stored drafts, one list over three places
+All four ways of editing write the same draft through the same fields. After every attempt to save, the database is read again, and only that is told: saved, partly, not, changed elsewhere, or unknown. Another PDF takes the pages and approvals of the old one away; another price or address takes its check away. Products are not moved into one table: the list reads the three places and counts each entry once, and the dashboard uses the same rule. Nothing can be typed before the page listens.
+
+## DEC-181 · 2027-01-01 · Owner; what the homepage does not show is not in the public data either
+A field marked `inner` in `lib/content/fields.ts` is stored in the part `checked` of a version. The public function has left that part out since migration 25, so no migration is needed. New records for the operator alone must be marked the same way; REG-17 and REG-S-02 check it.

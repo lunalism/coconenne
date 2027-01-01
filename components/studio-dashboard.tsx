@@ -1,0 +1,42 @@
+'use client';
+
+import { Button } from '@mantine/core';
+import Link from 'next/link';
+import { useEffect, useState, type ReactNode } from 'react';
+import { howMany, filterQuery, noFilter, onSale, pick, catalogStates, type CatalogRow } from '@/lib/admin/catalog';
+import { studioCatalogPath, studioRegisterPath } from '@/lib/admin/paths';
+import { firstLayout, moveWidget, readLayout, turnWidget, widgetNames, type Layout, type Widget } from '@/lib/admin/widgets';
+import { savedFilters, type SavedFilter } from '@/components/studio-saved';
+import { StudioIcon } from '@/components/studio-frame';
+import r from '@/app/studio-register.module.css';
+
+/** Visitors: a figure, or why there is none. “0” is only ever a counted nought. */
+export type Visits = { state: 'ok'; /** Different visitors of the whole period, as the service counts them; days must not be added up. */ total: number; daily: { day: string; pageviews: number; visitors: number }[] } | { state: 'off' } | { state: 'error'; code: string };
+export type Task = { icon: string; title: string; note: string; href: string };
+const store = 'cn-studio-dashboard';
+
+export function Dashboard({ rows, failed, visits, tasks, works, today }: { rows: CatalogRow[]; failed: string[]; visits: Visits; tasks: Task[]; works: ReactNode; today: string }) {
+  const [layout, setLayout] = useState<Layout>(firstLayout), [draft, setDraft] = useState<Layout | null>(null), [days, setDays] = useState<7 | 14>(7), [saved, setSaved] = useState<SavedFilter[]>([]);
+  useEffect(() => { try { setLayout(readLayout(JSON.parse(localStorage.getItem(store) ?? 'null'))); } catch { /* the usual order */ } setSaved(savedFilters()); }, []);
+  const now = draft ?? layout, whole = !failed.length, selling = onSale(rows), daily = visits.state === 'ok' ? visits.daily.slice(-days) : [], stores = [...new Set(selling.map((row) => row.store).filter(Boolean))], list = (filter: Partial<typeof noFilter>) => `${studioCatalogPath}?${filterQuery({ ...noFilter, ...filter })}`;
+  const none = visits.state === 'off' ? '미수집' : '읽지 못함', most = Math.max(1, ...daily.map((one) => one.pageviews)), todo = [...tasks, ...([['store', '구매 주소 확인', { state: 'live', sale: 'check' }], ['doc', '작성 중인 초안', { state: 'draft' }], ['doc', '고치는 중인 상품', { state: 'waiting' }]] as const).flatMap(([icon, title, filter]) => { const n = howMany(rows, filter); return n ? [{ icon, title, note: `상품 ${n}개`, href: list(filter) }] : []; })];
+  const stat = (icon: string, title: string, value: string | null, unit: string, note: string, href: string, empty = '확인 안 됨') => <Link className={r.stat} href={href} prefetch={false} data-stat={title}><span className={r.row}><StudioIcon name={icon} />{title}</span>{value === null ? <strong data-empty>{empty}</strong> : <strong>{value}{unit}</strong>}<small>{note}</small></Link>;
+  const parts: Record<Widget, ReactNode> = {
+    stats: <div className={r.stats}>{stat('box', '판매 중인 상품', whole ? String(selling.length) : null, '개', whole ? `교재 ${selling.filter((row) => row.type === 'book').length} · 다이어리 ${selling.filter((row) => row.type === 'diary').length}` : `${failed.join(', ')}을(를) 읽지 못했습니다`, list({ state: 'live', sale: 'on_sale' }))}
+      {stat('globe', '방문자', visits.state === 'ok' ? visits.total.toLocaleString('ko-KR') : null, '명', visits.state === 'ok' ? '최근 14일 추정' : visits.state === 'off' ? '분석 대시보드에서 직접 볼 수 있습니다' : '분석 서비스가 답하지 않았습니다', '/studio/analytics', none)}
+      {stat('chart', '구매 링크 클릭', null, '', '아직 기록하지 않는 항목입니다', '/studio/analytics', '미수집')}{stat('store', '연결된 판매처', whole ? String(stores.length) : null, '곳', stores.join(' · ') || '판매 중인 주소 없음', '/studio/links')}</div>,
+    visits: <section className={`${r.box} ${r.widget}`}><div className={r.boxHead}><h2>방문과 구매 관심</h2><div className={r.tabs} role="group" aria-label="기간">{([7, 14] as const).map((n) => <button key={n} type="button" aria-pressed={days === n} onClick={() => setDays(n)}>{n}일</button>)}</div></div>
+      {visits.state === 'ok' && daily.length ? <><svg className={r.chart} viewBox="0 0 560 190" role="img" aria-label={`최근 ${days}일 하루 조회: ${daily.map((one) => `${one.day.slice(5)} ${one.pageviews}회`).join(', ')}`}>{daily.map((one, at) => { const wide = 560 / daily.length, high = (one.pageviews / most) * 140; return <g key={one.day}><rect x={at * wide + wide * 0.2} y={160 - high} width={wide * 0.6} height={high} rx="3" fill="#648859"><title>{`${one.day} 조회 ${one.pageviews}회`}</title></rect><text x={at * wide + wide / 2} y="180" textAnchor="middle" fontSize="12" fill="#626e62">{one.day.slice(5).replace('-', '/')}</text></g>; })}</svg><p className={r.empty}>막대는 하루 조회 수입니다. 구매 링크 클릭은 아직 수집하지 않습니다.</p></>
+        : <p className={r.empty} data-visits={visits.state}>{visits.state === 'off' ? '미수집: 이 화면에 연결된 방문 분석이 없습니다. 방문 수는 분석 대시보드에서 볼 수 있고, 구매 링크 클릭은 아직 기록하지 않습니다.' : visits.state === 'error' ? `방문 분석을 읽지 못했습니다 (${visits.code}).` : '이 기간의 기록이 없습니다.'} <Link href="/studio/analytics">방문 분석</Link></p>}</section>,
+    tasks: <section className={`${r.box} ${r.widget}`}><div className={r.boxHead}><h2>확인할 일</h2></div>{todo.length ? <ul className={r.list}>{todo.map((one) => <li key={one.title}><Link href={one.href} prefetch={false}><b>{one.title}</b><small>{one.note}</small></Link><StudioIcon name={one.icon} /></li>)}</ul> : <p className={r.empty}>{whole ? '지금 확인할 일이 없습니다.' : '일부를 읽지 못해 확인할 일을 모두 알 수 없습니다.'}</p>}</section>,
+    filters: saved.length ? <section className={`${r.box} ${r.widget}`} data-wide><div className={r.boxHead}><h2>저장한 필터</h2></div><ul className={r.list}>{saved.map((one) => <li key={one.name}><Link href={list(one.filter)} prefetch={false}><b>{one.name}</b></Link><span className={r.tag} data-saved-count={one.name}>{howMany(rows, one.filter)}개</span></li>)}</ul></section> : draft ? <section className={r.box} data-wide><p className={r.empty}>전체 상품에서 필터를 저장하면 여기에 개수가 보입니다.</p></section> : null,
+    recent: <section className={`${r.box} ${r.widget}`} data-wide><div className={r.boxHead}><h2>최근 수정한 상품</h2><Link href={studioCatalogPath} prefetch={false}>전체 상품</Link></div>{pick(rows, noFilter).filter((row) => row.updated).slice(0, 4).map((row) => <Link key={row.id} className={r.item} href={row.edit} prefetch={false}>{row.cover ? <img src={row.cover} alt="" /> : <i />}<span><b>{row.name}</b><small>{row.key}</small></span><span data-more>{row.type === 'diary' ? '다이어리' : row.type === 'book' ? '교재' : '기타'}</span><span className={r.tag} data-tone={row.state}>{catalogStates[row.state]}</span><span data-more>{row.store || '–'}</span><span data-more><small>{row.updated.slice(0, 10)}</small></span></Link>)}{!rows.length && <p className={r.empty}>아직 상품이 없습니다.</p>}</section>,
+    works: <div data-wide>{works}</div>,
+  };
+  const shown = now.order.filter((one) => draft || !now.hidden.includes(one));
+  return <div className={r.flow} data-dashboard={draft ? 'edit' : 'view'}><div className={r.title}><p className={r.dim}>{today}</p><div className={r.row}>{draft
+      ? <><Button variant="default" onClick={() => setDraft(firstLayout)}>기본으로</Button><Button variant="default" onClick={() => setDraft(null)}>취소</Button><Button onClick={() => { setLayout(draft); try { localStorage.setItem(store, JSON.stringify(draft)); } catch { /* until the next visit */ } setDraft(null); }}>저장</Button></>
+      : <><Button variant="default" onClick={() => setDraft(layout)}>화면 편집</Button><Button component={Link} href={studioRegisterPath} prefetch={false}>상품 등록</Button></>}</div></div>
+    {draft && <p className={r.note} role="status">위젯의 순서와 표시를 바꾸고 저장하세요. 이 브라우저에만 저장됩니다.</p>}
+    <div className={r.halves}>{shown.map((one) => { const body = parts[one], full = one !== 'visits' && one !== 'tasks'; if (!body) return null; return <div key={one} data-widget={one} data-wide={full || undefined}>{draft && <div className={r.edit} role="group" aria-label={`${widgetNames[one]} 위젯`}><b>{widgetNames[one]}</b><Button size="xs" variant="default" disabled={now.order[0] === one} aria-label={`${widgetNames[one]} 앞으로`} onClick={() => setDraft(moveWidget(draft, one, -1))}>↑</Button><Button size="xs" variant="default" disabled={now.order.at(-1) === one} aria-label={`${widgetNames[one]} 뒤로`} onClick={() => setDraft(moveWidget(draft, one, 1))}>↓</Button><Button size="xs" variant="default" onClick={() => setDraft(turnWidget(draft, one))}>{now.hidden.includes(one) ? '보이기' : '숨기기'}</Button></div>}<div inert={!!draft} style={draft && now.hidden.includes(one) ? { opacity: 0.4 } : undefined}>{body}</div></div>; })}</div></div>;
+}

@@ -1,5 +1,17 @@
 # Documentation validation
 2026-12-06. Initial package only.
+## 2027-01-01 · The new Studio, first part (DEC-179 to DEC-181, local)
+
+- **New tests:** REG-01 to 17 (rules) and REG-S-01 to 15 with real Auth, PostgREST and PostgreSQL 17, in Chromium and WebKit: one book of five pages with pages 2 and 3, saved, left and taken up again; several books; a folder; publication beside five other drafts, which stay drafts; hidden and shown again; a lost answer, a cut line, two windows, the same file twice, a broken file.
+- **Nothing of the operator's records is public:** REG-S-02 and 15 read the pages as HTML and as navigation data, the sitemap and every kind of `content_public` without a login: no BOOTH address or price, day of check, file name, fingerprint or note. The three yes-or-no checks (`original_ok`, `licence_ok`, `sale_ok`) are still in the public answer, always true there, since migration 37 asks for them in that part; taking them out needs a migration.
+- **Two editors:** REG-S-14: the earlier editor and the new screen keep each other's fields, also when an earlier version is taken back.
+- **Customer in Japanese:** REG-S-15: a new book on the Japanese pages alone, with price and sales address; drafts stay 404 and no PDF is sent.
+- **Alignment:** nine addresses and the four ways of editing at 1600, 1280, 820 and 390 px: fields of a row within 1 px, no sideways scrolling, no text under 12 px, controls of the registration at least 44 px high on a phone.
+- **Found by these tests and mended:** a PDF that could not be read was stored as a draft; the product search failed on the server; words typed before the page listened were shown but not taken, while it said that all was saved.
+- **Everything:** unit and database 621 of 621; Chromium and WebKit 199 passed and 2 skipped each; stack suites goods 10, studio-safety 7, originals 1, creative-studio 12, payments-policies 12, app-documents 5, account-closure 18, studio-register 15 in each engine.
+- **Way back:** revert the code commits of DEC-179 to 181. Nothing in a database changes. Products registered meanwhile stay; if the earlier editor then saves one of them, its BOOTH fields and day of check are dropped.
+- **Not checked:** real Safari and a real iPhone, a composition in Safari on a Mac, hundreds of files at once, the stores themselves.
+
 ## 2027-01-01 · Language links on Vercel (DEC-178, local)
 
 - **Found** by the owner on the Preview: the Korean home page linked to `/en/site-cache/ko`. Reproduced here with the server part of Next.js alone: on 51 of 51 stored pages the three language links were wrong, 153 links, and the menu did not mark the page one is on. JavaScript did not mend the address; pointer, focus or a click did. Without JavaScript the link led to a 404.
@@ -7,7 +19,9 @@
 - **After:** both ways of making a page send the same links, marks and head on 57 addresses, with the test database, read only. HTML and text of a plain server are as before.
 - **Tests:** CACHE-PATH, INNER-01 (39 addresses in three languages) and INNER-02 (no JavaScript; scripts held back) are new; the INNER tests fail on the code before.
 - **Everything:** unit and database 604 of 604; Chromium and WebKit 198 passed and 2 skipped each; stack suites goods 10 and creative-studio 12.
-- **Not checked:** Vercel itself, which needs the next Preview.
+- **Other inner addresses:** none. Every link of 392 addresses was followed on such a host with the test database (12,003 links, 71 files of this site), then menus, neighbours, colours, languages and the way back from a 404 in both engines, moved pages, and the 41 addresses of an opened sitemap. INNER-03 keeps a smaller walk of this kind in the browser tests. The scripts in a page still name the inner folder, as they name other parts of the code; nobody is led there and it answers 404.
+- **On the Preview** (70ea97c, looked at in a signed-in Chrome for the owner): home and books in three languages, 18 of 18 language links right, no inner address in a rendered link, the menu marks Books & Diaries on `/en/books`. Build 28 s.
+- **Not checked:** the first HTML as Vercel sends it, Safari on a real iPhone, a composition in Safari on a Mac.
 
 ## 2027-01-01 · One repeat for a picture that failed (EXT-WEB-22, local)
 

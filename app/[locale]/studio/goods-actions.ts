@@ -11,6 +11,8 @@ import { agreedStill, lineName, type Agreed } from '@/lib/goods/board';
 import { sharePictures } from '@/lib/goods/share';
 import type { Shared } from '@/lib/goods/share-state';
 import { isDiaryEdition, itemKeyOk, pdfRef } from '@/lib/goods/keys';
+import { heldOf } from '@/lib/goods/held';
+import type { Held } from '@/lib/goods/register';
 import { goodsDesk } from '@/lib/goods/studio';
 
 // Goods registered in Studio alone (migration 37). Every call passes the operator gate here and again in SQL. New entries are drafts;
@@ -84,6 +86,18 @@ export async function publishedGoods(agreed: Agreed[]): Promise<{ ok: true; done
   const verdict = agreedStill(desk.groups.flatMap((group) => group.lines), agreed);
   if (verdict.ok && verdict.already) refreshPublic(...goodsKinds);
   return { ok: true, done: verdict.ok && verdict.already };
+}
+
+/** Products and files by name (`item/<key>`, `pdf/<key>`) as they are stored now. What is not there is left out. */
+export async function readGoods(names: string[]): Promise<{ ok: true; held: Held[] } | Failed> {
+  const gate = await adminForAction();
+  if (!gate.ok) return fail(gate.code);
+  if (!Array.isArray(names) || names.length < 1 || names.length > 400 || names.some((name) => typeof name !== 'string' || !/^(item|pdf)\/[a-z0-9-]{1,80}$/.test(name))) return fail('CN_CONTENT_INVALID');
+  const wanted = new Set(names), kinds = (['item', 'pdf'] as const).filter((kind) => names.some((name) => name.startsWith(`${kind}/`)));
+  const reads = await Promise.all(kinds.map((kind) => gate.supabase.rpc('studio_content', { p_kind: kind })));
+  const bad = reads.find(({ data, error }) => error || !Array.isArray(data));
+  if (bad) return fail(bad.error ? errorCode(bad.error) : 'CN_UNCERTAIN');
+  return { ok: true, held: reads.flatMap(({ data }) => data as StudioItem[]).filter((row) => wanted.has(`${row.kind}/${row.key}`)).map(heldOf) };
 }
 
 /** The next pictures into, or out of, the public storage. Called again until none are left. */
