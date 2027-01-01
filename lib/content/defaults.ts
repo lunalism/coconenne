@@ -14,6 +14,7 @@ import { issueUsage } from '../previews.ts';
 import type { Locale } from '../i18n/config.ts';
 import { blankContent, isGoodsKind, type Content, type ContentKind, type Fields } from './content.ts';
 import { homeSections } from './fields.ts';
+import { freeKeys } from './free-keys.ts';
 
 const perLocale = (shared: Fields, of: (locale: Locale) => Fields): Content => ({ shared, ko: of('ko'), en: of('en'), ja: of('ja') });
 
@@ -52,7 +53,7 @@ const books: Record<string, Content> = {};
 for (const issue of issues) books[issue.slug] = { shared: { pages: issue.pages }, ko: { title: issue.title, summary: issueSummary, usage: issueUsage },
   en: { title: bimojiCopy.en.issueTitle(issue), summary: bimojiCopy.en.summary, usage: bimojiCopy.en.usage }, ja: { title: bimojiCopy.ja.issueTitle(issue), summary: bimojiCopy.ja.summary, usage: bimojiCopy.ja.usage } };
 for (const entry of [...koreanSeriesEntries, ...koreanJaEntries]) books[entry.slug!] = perLocale({ pages: entry.pages }, (locale) => { const text = koreanSeriesText(locale, entry); return { title: text.title, summary: text.description }; });
-export const freeKeys = { bimoji: 'free-japanese-handwriting', korean: 'free-korean-handwriting', koreanJa: 'free-korean-handwriting-ja' } as const;
+export { freeKeys };
 books[freeKeys.bimoji] = { shared: { pages: freeWorkbook.pages }, ko: { title: freeWorkbook.title, subtitle: freeWorkbook.label },
   en: { title: bimojiCopy.en.free.title, subtitle: bimojiCopy.en.free.label }, ja: { title: bimojiCopy.ja.free.title, subtitle: bimojiCopy.ja.free.label } };
 books[freeKeys.korean] = perLocale({ pages: koreanFreeEntry.pages }, (locale) => { const text = koreanSeriesText(locale, koreanFreeEntry); return { title: text.title, summary: text.description }; });

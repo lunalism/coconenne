@@ -208,10 +208,14 @@ test('CMS-WEB-06: stopping a sale takes the button off the stored page at once; 
   await expect(bulk.locator('[data-content-check]')).toHaveAttribute('data-content-check', 'current', { timeout: 15000 });
   await visitor.reload();
   await expect(visitor.locator('[data-offer-state] [data-offer=true]')).toHaveCount(0);
+  // The original that stands in for a picture the storage does not send goes with the product, also for a page that is still open.
+  const original = async (path: string) => (await visitor.request.get(`${app}/api/shop-picture${path}`, { maxRedirects: 0 })).status();
+  expect(await original('/covers/diary-000001.jpg')).toBe(307); expect(await original('/covers/diary-000099.jpg'), 'not in the catalogue').toBe(404); expect(await original('/covers/bimoji-monthly-01.jpg')).toBe(307);
+  const samples = [...(await html(visitor, '/products/diary-000001')).text.matchAll(/data-original="(\/previews\/diary\/[^"]+)"/g)].map((match) => match[1]); expect(samples.length).toBeGreaterThan(2); for (const path of samples) expect(await original(path), path).toBe(307);
   await page.goto('/studio/texts/product/diary-000001');
   await page.getByRole('button', { name: '비공개로 바꾸기' }).click();
   await expect(page.locator('[data-content-check]')).toHaveAttribute('data-content-check', 'current', { timeout: 15000 });
-  expect((await html(visitor, '/products/diary-000001')).status).toBe(404);
+  expect((await html(visitor, '/products/diary-000001')).status).toBe(404); expect(await original('/covers/diary-000001.jpg')).toBe(404); expect(await original('/covers/bimoji-monthly-01.jpg')).toBe(307);
   expect((await html(visitor, '/diaries')).text).not.toContain('/products/diary-000001"');
   await context.close();
 });

@@ -9,7 +9,7 @@ const open = ['/auth/v1/authorize', '/auth/v1/callback', '/auth/v1/verify', '/au
 
 export async function startGateway({ port, authPort, restPort, keys }) {
   const hooks = { before: null, after: null }; // test-only failure injection
-  const log = [], files = new Map(), tickets = new Map(), shared = new Map(); // shared: the public bucket shop-pictures
+  const log = [], files = new Map(), tickets = new Map(), shared = new Map(), edge = new Map(); // shared: the public bucket shop-pictures; edge: copies the network in front of it still gives out
   const open_ = '/storage/v1/object/public/shop-pictures/';
   const media = '/content-media/';
   const server = createServer((request, response) => handle(request, response).catch(() => response.destroy()));
@@ -21,14 +21,20 @@ export async function startGateway({ port, authPort, restPort, keys }) {
     log.push(`${request.method} ${url.pathname}`);
     if (url.pathname.startsWith(open_) && ['GET', 'HEAD'].includes(request.method)) {
       if (await hooks.before?.(request.method, url.pathname) === 'drop') return response.destroy();
-      const file = shared.get(decodeURIComponent(url.pathname.slice(open_.length)));
+      const wanted = decodeURIComponent(url.pathname.slice(open_.length)), file = shared.get(wanted) ?? edge.get(wanted);
       if (!file) return send(400, { statusCode: '404', error: 'not_found', message: 'Object not found' });
       response.writeHead(200, { 'content-type': file.type, 'content-length': file.body.length, 'cache-control': file.cache ?? 'no-cache', 'access-control-allow-origin': '*' }); return response.end(request.method === 'HEAD' ? undefined : file.body);
     }
-    if (url.pathname === '/storage/v1/object/copy' || url.pathname === '/storage/v1/object/shop-pictures' || url.pathname.startsWith('/storage/v1/object/shop-pictures/')) {
+    if (url.pathname === '/storage/v1/object/list/shop-pictures') {
       if (request.headers.apikey !== keys.service) return send(403, { message: 'secret key only' });
       if (await hooks.before?.(request.method, url.pathname) === 'drop') return response.destroy();
-      if (request.method === 'DELETE') { for (const name of JSON.parse(body).prefixes) shared.delete(name); return send(200, []); }
+      const { prefix } = JSON.parse(body); return send(200, [...shared.keys()].filter((name) => name.startsWith(`${prefix.replace(/\/$/, '')}/`)).map((name) => ({ name: name.split('/').at(-1), id: name })));
+    }
+    if (url.pathname === '/storage/v1/object/copy' || url.pathname === '/storage/v1/object/shop-pictures' || url.pathname.startsWith('/storage/v1/object/shop-pictures/')) {
+      if (request.headers.apikey !== keys.service) return send(403, { message: 'secret key only' });
+      const wish = await hooks.before?.(request.method, url.pathname, body);
+      if (wish === 'drop') return response.destroy();
+      if (request.method === 'DELETE') { if (wish !== 'keep') for (const name of JSON.parse(body).prefixes) { if (wish === 'edge') edge.set(name, shared.get(name)); shared.delete(name); } return send(200, []); } // keep: says yes and deletes nothing
       if (url.pathname.endsWith('/copy')) {
         const { bucketId, sourceKey, destinationBucket, destinationKey } = JSON.parse(body), file = files.get(sourceKey);
         if (bucketId !== 'content-media' || destinationBucket !== 'shop-pictures' || !file) return send(404, { message: 'Object not found' });
@@ -78,5 +84,5 @@ export async function startGateway({ port, authPort, restPort, keys }) {
     upstream.end(body);
   }
   await new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, '127.0.0.1', resolve); });
-  return { hooks, log, files, shared, stop: () => new Promise((resolve) => { server.close(resolve); server.closeAllConnections(); }) };
+  return { hooks, log, files, shared, edge, stop: () => new Promise((resolve) => { server.close(resolve); server.closeAllConnections(); }) };
 }

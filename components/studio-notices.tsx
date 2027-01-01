@@ -1,7 +1,9 @@
 'use client';
 
 import { Button, Textarea, TextInput } from '@mantine/core';
-import { useActionState, useState } from 'react';
+import { unstable_rethrow } from 'next/navigation';
+import { useActionState, useRef, useState } from 'react';
+import { keepTyping } from '@/components/keep-typing';
 import { DownloadNotice, PurchaseNotice } from '@/components/notice-text';
 import { PendingButton } from '@/components/pending-button';
 import { exactKst } from '@/lib/admin/list';
@@ -19,13 +21,20 @@ type ActivateAction = (state: NoticeActivateState, form: FormData) => Promise<No
 export type NoticeActions = { save: DraftAction; remove: DraftAction; activate: ActivateAction };
 // seed: starting text of a new draft — a stored version's text, or the ready-made template (with a suggested id).
 type Seed = { id?: string; title: string; body: string; template?: boolean };
-type Selection = { kind: NoticeKind; id: string | null; seed?: Seed };
+// editor: which opening of the editor this is. It stays when a new draft gets saved, so the same fields go on and nothing typed meanwhile is lost.
+// sent: the id of a new draft whose saving got no answer; if it turns up as a draft, it is this one.
+type Selection = { kind: NoticeKind; id: string | null; seed?: Seed; editor?: number; sent?: string };
 
 const statusPill = { active: ['ok', '활성'], draft: ['info', '초안'], retired: ['muted', '보관'] } as const;
 // CN_CONSENT_* messages already say nothing changed; any other failure (network, server) says so explicitly.
 const failure = (code: string) => code.startsWith('CN_CONSENT_') && errorMessage(code)
   ? errorMessage(code)! : `처리하지 못했습니다. ${errorMessage(code) ?? ''} 아무것도 바뀌지 않았습니다. (${code})`;
 const short = (sha: string) => sha.slice(0, 12);
+
+/** No answer came (connection cut, server gone): whether it was done is not known, and the editor and its text stay. */
+async function answered<S>(ask: () => Promise<S>): Promise<S | { status: 'error'; code: string }> {
+  try { return await ask(); } catch (error) { unstable_rethrow(error); return { status: 'error', code: 'CN_CONSENT_UNANSWERED' }; }
+}
 
 /**
  * Studio → 설정 → 구매·다운로드 안내 (migration 10). Versions of each notice: drafts (editable, never shown to
@@ -35,12 +44,13 @@ const short = (sha: string) => sha.slice(0, 12);
 export function NoticesView({ result, actions }: { result: NoticesResult; actions?: NoticeActions }) {
   const [selected, setSelected] = useState<Selection | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
+  const opened = useRef(0);
   if (!result.ok) {
     return <div className={s.studioBody}><p className={s.note} role="alert">
       안내 버전을 불러오지 못했습니다 ({result.code}). 마이그레이션 10이 적용되었는지 확인해 주세요. 이미 활성화된 안내와 주문은 그대로 동작합니다.
     </p></div>;
   }
-  const select = (next: Selection | null) => { setFlash(null); setSelected(next); };
+  const select = (next: Selection | null) => { setFlash(null); setSelected(next && { ...next, editor: next.editor ?? (opened.current += 1) }); };
   return <div className={s.studioBody}>
     {flash && <p className={s.note} role="status">{flash}</p>}
     <p className={s.meta}>
@@ -60,7 +70,8 @@ function KindSection({ kind, docs, taken, impact, selected, onSelect, onFlash, a
 }) {
   const info = noticeKindInfo[kind];
   const active = docs.find((doc) => doc.status === 'active') ?? null;
-  const open = selected ? docs.find((doc) => doc.id === selected.id) ?? null : null;
+  const open = selected ? docs.find((doc) => doc.id === selected.id || (selected.id === null && doc.id === selected.sent && doc.status === 'draft')) ?? null : null;
+  const editing = selected && (!open || open.status === 'draft');
   const headingId = `notice-${kind}`;
   return <section className={s.noticeKind} aria-labelledby={headingId} data-notice-kind={kind}>
     <div className={s.noticeHead}>
@@ -85,17 +96,16 @@ function KindSection({ kind, docs, taken, impact, selected, onSelect, onFlash, a
       </li>)}
     </ul> : <p className={s.meta}>아직 만든 버전이 없습니다. 기본 안내문을 불러와 검토하고 고친 뒤 초안으로 저장할 수 있습니다.</p>}
     {/* Hidden while a draft editor is open, so starting another draft never discards its unsaved text. */}
-    {!(selected && (selected.id === null || open?.status === 'draft')) && <div className={s.noticeStart} data-notice-start>
+    {!editing && <div className={s.noticeStart} data-notice-start>
       {docs.length === 0
         ? <><Button size="sm" disabled={!actions} onClick={() => onSelect({ kind, id: null, seed: templateSeed(kind, taken) })}>기본 안내문 불러오기</Button>
           <Button size="sm" variant="default" disabled={!actions} onClick={() => onSelect({ kind, id: null })}>직접 작성</Button></>
         : <><Button size="compact-sm" variant="light" disabled={!actions} onClick={() => onSelect({ kind, id: null })}>새 초안</Button>
           <Button size="compact-sm" variant="default" disabled={!actions} onClick={() => onSelect({ kind, id: null, seed: templateSeed(kind, taken) })}>기본 안내문으로 새 초안</Button></>}
     </div>}
-    {selected && selected.id === null && <DraftEditor key={`${kind}:new:${selected.seed?.template ? 'template' : selected.seed ? 'copy' : 'blank'}`} kind={kind} doc={null} seed={selected.seed} taken={taken} active={active}
-      impact={impact} actions={actions} onClose={() => onSelect(null)} onSaved={(id, message) => { onSelect({ kind, id }); onFlash(message); }} />}
-    {open && open.status === 'draft' && <DraftEditor key={`${kind}:${open.id}`} kind={kind} doc={open} taken={taken} active={active}
-      impact={impact} actions={actions} onClose={() => onSelect(null)} onSaved={(id, message) => { onSelect(id ? { kind, id } : null); onFlash(message); }} />}
+    {editing && <DraftEditor key={selected.editor} kind={kind} doc={open} seed={selected.seed} taken={taken} active={active}
+      impact={impact} actions={actions} onClose={() => onSelect(null)} onUnanswered={(id) => { if (!taken.includes(id)) onSelect({ ...selected, sent: id }); }}
+      onSaved={(id, message) => { onSelect(id ? { kind, id, editor: selected.editor } : null); onFlash(message); }} />}
     {open && open.status !== 'draft' && <VersionView doc={open} canCopy={!!actions}
       onCopy={() => onSelect({ kind, id: null, seed: { title: open.title, body: open.body } })} />}
   </section>;
@@ -134,20 +144,24 @@ function VersionView({ doc, canCopy, onCopy }: { doc: NoticeDoc; canCopy: boolea
   </div>;
 }
 
-function DraftEditor({ kind, doc, seed, taken, active, impact, actions, onClose, onSaved }: {
+function DraftEditor({ kind, doc, seed, taken, active, impact, actions, onClose, onSaved, onUnanswered }: {
   kind: NoticeKind; doc: NoticeDoc | null; seed?: Seed; taken: string[]; active: NoticeDoc | null; impact: number | null;
-  actions?: NoticeActions; onClose: () => void; onSaved: (id: string | null, message: string) => void;
+  actions?: NoticeActions; onClose: () => void; onSaved: (id: string | null, message: string) => void; onUnanswered: (id: string) => void;
 }) {
   // Outcomes are reported from the action itself: a successful save or delete re-renders the page with new
   // versions, which can unmount this editor before an effect would run.
   const [saveState, saveAction] = useActionState<NoticeDraftState, FormData>(async (previous, form) => {
-    const next = actions ? await actions.save(previous, form) : previous;
+    const next = actions ? await answered(() => actions.save(previous, form)) : previous;
+    if (next.status === 'error' && next.code === 'CN_CONSENT_UNANSWERED' && !doc) onUnanswered(String(form.get('id')).trim());
+    // The saving before this one got no answer, and now the database has something else than expected: most likely that one.
+    if (next.status === 'error' && (next.code === 'CN_CONSENT_ID_TAKEN' || next.code === 'CN_CONSENT_STALE') && previous.status === 'error' && previous.code === 'CN_CONSENT_UNANSWERED') return { status: 'error', code: 'CN_CONSENT_WAS_SAVED' };
+    if (next.status === 'saved') { setLoaded(false); setTouched(false); }
     if (next.status === 'saved') onSaved(next.id, !doc ? `초안 ${next.id}을(를) 저장했습니다. 고객에게는 보이지 않습니다. 활성화는 아래에서 따로 합니다.`
       : next.changed ? `초안 ${next.id}을(를) 저장했습니다. 고객에게는 보이지 않습니다.` : '저장된 초안과 같아 바뀐 내용이 없습니다.');
     return next;
   }, { status: 'idle' });
   const [deleteState, deleteAction] = useActionState<NoticeDraftState, FormData>(async (previous, form) => {
-    const next = actions ? await actions.remove(previous, form) : previous;
+    const next = actions ? await answered(() => actions.remove(previous, form)) : previous;
     if (next.status === 'saved') onSaved(null, `초안 ${next.id}을(를) 삭제했습니다.`);
     return next;
   }, { status: 'idle' });
@@ -172,7 +186,7 @@ function DraftEditor({ kind, doc, seed, taken, active, impact, actions, onClose,
 
 
   const disabled = !actions;
-  const draft = { id: id.trim(), kind, title: cleanNoticeTitle(title), body: cleanNoticeBody(body) };
+  const draft = { id: doc?.id ?? id.trim(), kind, title: cleanNoticeTitle(title), body: cleanNoticeBody(body) };
   const local = noticeDraftErrors(draft);
   // The server applies the same rules (noticeDraftErrors), so after a submit the live local check is shown: an error
   // clears as soon as the field is corrected.
@@ -193,10 +207,10 @@ function DraftEditor({ kind, doc, seed, taken, active, impact, actions, onClose,
       </div>
     </div>}
     <div className={s.noticeLayout}>
-      <form action={saveAction} className={s.stack} noValidate onSubmit={() => setTouched(true)}>
+      <form action={saveAction} className={s.stack} noValidate onSubmit={(event) => { setTouched(true); keepTyping(saveAction)(event); }}>
         <input type="hidden" name="kind" value={kind} />
         <input type="hidden" name="expected" value={doc?.body_sha256 ?? ''} />
-        <TextInput name="id" label="버전 ID" value={id} onChange={(event) => setId(event.currentTarget.value)} readOnly={!!doc} disabled={disabled}
+        <TextInput name="id" label="버전 ID" value={doc?.id ?? id} onChange={(event) => setId(event.currentTarget.value)} readOnly={!!doc} disabled={disabled}
           description={doc ? '저장된 초안의 ID는 바꿀 수 없습니다. 다른 ID가 필요하면 새 초안을 만들어 주세요.' : `영문 소문자·숫자·하이픈. 한 번 쓴 ID는 다시 쓸 수 없습니다. 예: ${noticeKindInfo[kind].idHint}`}
           error={shown('id')} className={s.noticeId} autoComplete="off" spellCheck={false} />
         <TextInput name="title" label="제목" value={title} onChange={(event) => setTitle(event.currentTarget.value)} disabled={disabled}
@@ -231,7 +245,7 @@ function ActivatePanel({ doc, active, impact, dirty, action, onDone }: {
 }) {
   // Once active, the version is shown read-only (this panel unmounts), so the confirmation goes to the page.
   const [state, formAction] = useActionState<NoticeActivateState, FormData>(async (previous, form) => {
-    const next = action ? await action(previous, form) : previous;
+    const next = action ? await answered(() => action(previous, form)) : previous;
     if (next.status === 'activated') onDone(`버전 ${next.id}을(를) 활성화했습니다${next.retired ? ` (이전 버전 ${next.retired}은(는) 보관됨)` : ''}. 지금부터 고객에게 표시됩니다.`);
     return next;
   }, { status: 'idle' });
@@ -254,7 +268,7 @@ function ActivatePanel({ doc, active, impact, dirty, action, onDone }: {
       <dt>적용 범위</dt><dd>{effect} 상품 공개, 가격, 입금 계좌, 판매자 정보는 바뀌지 않습니다.</dd>
     </dl>
     {dirty ? <p className={s.meta} data-activate-blocked>저장하지 않은 변경이 있어 활성화할 수 없습니다. 먼저 초안을 저장해 주세요. 활성화는 저장된 문구(위 지문)에만 적용됩니다.</p>
-      : <form action={formAction} className={s.stack}>
+      : <form action={formAction} className={s.stack} onSubmit={keepTyping(formAction)}>
         <input type="hidden" name="id" value={doc.id} />
         <input type="hidden" name="sha" value={doc.body_sha256} />
         <input type="hidden" name="active" value={active?.id ?? ''} />

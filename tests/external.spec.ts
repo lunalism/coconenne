@@ -2,6 +2,7 @@
 // 3283 none (an open hosting test). Own-shop behaviour is tested in the other files, as COCONENNE_SALES_MODE=commerce.
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { seedDiaries } from './support/diary-fixture.mjs';
 import { mockOffer } from './support/mock-sales.mjs';
 import { totp } from './support/totp.mjs';
@@ -384,7 +385,6 @@ test('EXT-WEB-LAYOUT: button labels sit in the middle; a sentence that quotes a 
 
 // The English edition's pictures are not in the repository (DEC-125): this runs where the build has them.
 test('EXT-WEB-EDITIONS: the inside pages follow the chosen edition in every language; colour, page and scroll position stay', async ({ page }) => {
-  test.skip(!existsSync('public/previews/diary-en'), 'no English pictures in this checkout');
   await control({ locales: { en: true, ja: true } });
   const choice = page.locator('[data-edition-choice]'), one = (code: string) => page.locator(`[data-edition-option=${code}]`), figures = page.locator('[data-figures] img');
   // A made picture is named after its content (lib/shop/pictures.json); the list says which file it was made from.
@@ -488,7 +488,7 @@ test('EXT-WEB-21: the large picture has its place before its file arrives, so no
     const context = await browser.newContext({ baseURL: app, viewport: { width, height: 900 } }), page = await context.newPage(), first = page.locator('[data-shop-gallery] img').first();
     const size = async () => { const box = (await first.boundingBox())!; return [Math.round(box.width), Math.round(box.height)]; };
     let go = () => {}; const held = new Promise<void>((resolve) => { go = resolve; });
-    await page.route((url) => /\/(_next\/image|shop-pictures\/)/.test(url.href), async (route) => { await held; await route.continue(); });
+    await page.route((url) => /\/(_next\/image|shop-pictures\/)/.test(url.href), async (route) => { await held; await route.continue().catch(() => undefined); });
     await page.goto(paidWorkbook, { waitUntil: 'domcontentloaded' });
     await expect(first).toBeVisible(); const before = await size();
     expect(before[0]).toBeGreaterThan(250); expect(await first.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(0);
@@ -498,20 +498,19 @@ test('EXT-WEB-21: the large picture has its place before its file arrives, so no
   }
 });
 
-test('EXT-WEB-20: product pictures come from the storage, and from this site when the storage has none; every one is shown, also enlarged', async ({ browser }) => {
-  test.skip(!existsSync('public/shop-pictures'), 'the made pictures are not in the repository (scripts/shop-pictures.mjs)');
-  // 3282: a storage that answers “not found”. 3283: no database, so this site's own copies from the start.
-  for (const [base, asksStorage] of [[app, true], [bare, false]] as const) {
+// The made pictures are on the owner's computer only; the mock storage sends them from there.
+const madeHere = existsSync('pictures/made'), storagePicture = /\/storage\/v1\/object\/public\/shop-pictures\/p\//, lookAtAll = async (images: import('@playwright/test').Locator) => images.evaluateAll(async (list) => { for (const img of list as HTMLImageElement[]) { img.scrollIntoView({ block: 'center', inline: 'center' }); for (let n = 0; n < 80 && !(img.complete && img.naturalWidth); n += 1) await new Promise((done) => setTimeout(done, 50)); } });
+test('EXT-WEB-20: product pictures come straight from the storage; without a database the originals are used; every one is shown, also enlarged', async ({ browser }) => {
+  test.skip(!madeHere, 'the made pictures are not in the repository (scripts/shop-pictures.mjs)');
+  for (const [base, fromStorage] of [[app, true], [bare, false]] as const) {
     const context = await browser.newContext({ baseURL: base, viewport: { width: 1200, height: 900 } }), page = await context.newPage(), asked: string[] = [];
     page.on('request', (request) => { if (request.resourceType() === 'image') asked.push(request.url()); });
     await page.goto(paidWorkbook); await page.waitForLoadState('networkidle');
     const gallery = page.locator('[data-shop-gallery] img');
-    await expect(gallery.first()).toBeVisible();
-    await gallery.evaluateAll(async (list) => { for (const img of list as HTMLImageElement[]) { img.scrollIntoView({ block: 'center', inline: 'center' }); for (let n = 0; n < 60 && !img.naturalWidth; n += 1) await new Promise((done) => setTimeout(done, 50)); } });
-    const shown = await gallery.evaluateAll((list) => (list as HTMLImageElement[]).map((img) => [img.naturalWidth > 0, new URL(img.currentSrc).pathname.startsWith('/shop-pictures/')]));
-    expect(shown.length).toBeGreaterThan(5); expect(shown.every(([seen, own]) => seen && own)).toBe(true);
-    expect(asked.some((url) => url.includes('/storage/v1/object/public/shop-pictures/p/'))).toBe(asksStorage);
-    expect(asked.filter((url) => url.includes('/_next/image'))).toEqual([]);
+    await expect(gallery.first()).toBeVisible(); await lookAtAll(gallery);
+    const shown = await gallery.evaluateAll((list) => (list as HTMLImageElement[]).map((img) => [img.naturalWidth > 0, img.currentSrc]));
+    expect(shown.length).toBeGreaterThan(5); for (const [seen, from] of shown) { expect(seen).toBe(true); expect(storagePicture.test(String(from))).toBe(fromStorage); }
+    expect(asked.some((url) => url.includes('/_next/image'))).toBe(!fromStorage); expect(asked.filter((url) => url.includes('/api/shop-picture'))).toEqual([]);
     await page.locator('[data-shop-gallery] a').first().click();
     await expect.poll(() => page.locator('[data-shop-viewer] img').evaluate((img: HTMLImageElement) => img.naturalWidth > 0)).toBe(true);
     await expect(page.locator('[data-shop-viewer] [role=alert]')).toHaveCount(0);
@@ -519,10 +518,8 @@ test('EXT-WEB-20: product pictures come from the storage, and from this site whe
   }
 });
 
-test('EXT-WEB-22: whatever goes wrong with the storage, the same pictures are shown from this site; when neither has one its place is kept', async ({ browser }) => {
-  test.skip(!existsSync('public/shop-pictures'), 'the made pictures are not in the repository (scripts/shop-pictures.mjs)');
-  test.setTimeout(90_000);
-  const storage = /\/storage\/v1\/object\/public\/shop-pictures\//, own = /\/shop-pictures\/[0-9a-f]{16}-\d+\.(avif|webp)$/;
+test('EXT-WEB-22: whatever goes wrong with the storage: asked twice at most, then the original of this site, else a card of the same size; nothing moves and the button stays', async ({ browser }) => {
+  test.setTimeout(120_000);
   type Answer = (route: import('@playwright/test').Route) => Promise<void>;
   const faults: Record<string, Answer> = {
     'connection refused': (route) => route.abort('connectionrefused'), 'network changed': (route) => route.abort('internetdisconnected'), 'file missing': (route) => route.fulfill({ status: 400, json: { statusCode: '404' } }),
@@ -530,38 +527,81 @@ test('EXT-WEB-22: whatever goes wrong with the storage, the same pictures are sh
     'no answer': () => new Promise(() => undefined),
   };
   await Promise.all(Object.entries(faults).map(async ([name, answer]) => {
-    const context = await browser.newContext({ baseURL: app, viewport: { width: 1200, height: 900 } }), page = await context.newPage(), first = page.locator('[data-shop-gallery] img').first();
-    await page.route(storage, answer);
+    const context = await browser.newContext({ baseURL: app, viewport: { width: 1200, height: 900 } }), page = await context.newPage(), first = page.locator('[data-shop-gallery] img').first(), asked = new Map<string, number>(), again = new Map<string, number>();
+    let gone = true;
+    await page.route(storagePicture, async (route) => { const at = new URL(route.request().url()).pathname; asked.set(at, (asked.get(at) ?? 0) + 1); if (new URL(route.request().url()).searchParams.has('again')) again.set(at, (again.get(at) ?? 0) + 1); if (gone) await answer(route); else await route.fulfill({ status: 200, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="900" height="1273"/>' }); });
     await page.goto(paidWorkbook, { waitUntil: 'domcontentloaded' });
-    await expect.poll(() => first.evaluate((img: HTMLImageElement) => (img.naturalWidth > 0 ? img.currentSrc : '')), { message: name, timeout: 20_000 }).toMatch(own);
-    expect(await page.locator('img[data-missing]').count(), name).toBe(0);
+    const buy = page.locator('[data-offer]').first(), sizes = () => page.locator('[data-shop-gallery] img').evaluateAll((list) => list.map((img) => [Math.round(img.getBoundingClientRect().width), Math.round(img.getBoundingClientRect().height)])), before = await sizes(), top = (await buy.boundingBox())!.y;
+    await expect.poll(() => first.evaluate((img: HTMLImageElement) => (img.naturalWidth > 0 ? img.currentSrc : '')), { message: name, timeout: 25_000 }).toMatch(/\/covers\/bimoji-monthly-\d{2}\.jpg$/);
+    await page.waitForTimeout(2500);
+    (await sizes()).forEach(([w, h], at) => { expect(Math.abs(w - before[at][0]), name).toBeLessThanOrEqual(1); expect(Math.abs(h - before[at][1]), name).toBeLessThanOrEqual(1); });
+    await page.evaluate(() => scrollTo(0, 0)); expect(Math.abs((await buy.boundingBox())!.y - top), name).toBeLessThanOrEqual(1); await expect(buy).toHaveAttribute('href', /^https:\/\//);
+    const sum = [...asked.values()].reduce((a, b) => a + b, 0); await page.waitForTimeout(4000); expect([...asked.values()].reduce((a, b) => a + b, 0), `${name}: it does not go on asking`).toBe(sum);
+    for (const [path, times] of asked) expect(times, `${name} ${path}`).toBeLessThanOrEqual(4); // twice for the large picture, twice for its thumbnail where both are the same file
+    for (const [path, times] of again) expect(times, `${name} ${path}: one repeat for a file, however many places show it`).toBe(1);
+    if (name !== 'no answer') expect(again.size, `${name}: it is asked again`).toBeGreaterThan(0);
     await context.close();
   }));
-  const context = await browser.newContext({ baseURL: bare, viewport: { width: 390, height: 844 } }), page = await context.newPage(), first = page.locator('[data-shop-gallery] img').first();
-  // Neither the storage nor this site: a place of the same size with the description, and back when the line is.
-  let gone = true;
-  await page.route((url) => own.test(url.pathname), (route) => (gone ? route.abort('internetdisconnected') : route.continue()));
-  await page.goto(paidWorkbook, { waitUntil: 'domcontentloaded' });
-  await expect(first).toHaveAttribute('data-missing', ''); const box = (await first.boundingBox())!;
-  expect(box.width).toBeGreaterThan(200); expect(box.height / box.width).toBeGreaterThan(1.3); expect(await first.getAttribute('alt')).toBeTruthy();
-  await page.locator('[data-shop-gallery] a').first().click();
-  await expect(page.locator('[data-shop-viewer] [role=alert]')).toBeVisible(); await page.keyboard.press('Escape');
-  gone = false; await page.evaluate(() => window.dispatchEvent(new Event('online')));
-  await expect.poll(() => first.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0); await expect(first).not.toHaveAttribute('data-missing', '');
-  await context.close();
+});
+
+// The storage itself fails here, not a rule in the browser: such a rule switches the browser's cache off, and with it what this is about.
+test('EXT-WEB-26: the one repeat of a file reaches the storage once, comes late too, and when it is never answered the original comes; a viewer opened later asks for nothing twice', async ({ browser }) => {
+  test.skip(!madeHere, 'the made pictures are not in the repository (scripts/shop-pictures.mjs)'); test.setTimeout(90_000);
+  try {
+    for (const [name, wait] of [['at once', 0], ['late', 3000], ['never', null]] as const) {
+      await control({ pictures: { wait, asked: {} } });
+      const context = await browser.newContext({ baseURL: app, viewport: { width: 1200, height: 900 } }), page = await context.newPage(), first = page.locator('[data-shop-gallery] img').first();
+      const asked = async () => Object.entries((await (await fetch(`${mock}/__state`)).json()).pictures.asked as Record<string, number>).filter(([url]) => url.includes('again='));
+      await page.goto(paidWorkbook, { waitUntil: 'domcontentloaded' }); const before = (await first.boundingBox())!;
+      await expect.poll(() => first.evaluate((img: HTMLImageElement) => (img.naturalWidth > 0 ? img.currentSrc : '')), { message: name, timeout: 20_000 }).toMatch(wait === null ? /\/covers\/bimoji-monthly-\d{2}\.jpg$/ : /again=\d+$/);
+      expect(Math.abs((await first.boundingBox())!.height - before.height), name).toBeLessThanOrEqual(1); await expect(first).not.toHaveAttribute('data-missing', '');
+      await page.locator('[data-shop-gallery] a').first().click();
+      await expect.poll(() => page.locator('[data-shop-viewer] img').evaluate((img: HTMLImageElement) => img.naturalWidth > 0 && !img.currentSrc.startsWith('data:')), { message: `${name}, enlarged`, timeout: 20_000 }).toBe(true);
+      await page.waitForTimeout(1500);
+      const repeats = await asked(), files = repeats.map(([url]) => url.split('?')[0]);
+      expect(files.length, name).toBeGreaterThan(0); expect(new Set(files).size, `${name}: one new address for a file`).toBe(files.length);
+      for (const [url, times] of repeats) expect(times, `${name} ${url}`).toBe(1);
+      await context.close();
+    }
+  } finally { await control({ pictures: null }); }
+});
+
+test('EXT-WEB-24: with neither the storage nor the original a card says so in the page’s language, is as large as the picture, and gives way when the connection is back', async ({ browser }) => {
+  for (const [prefix, words] of [['', '그림을 불러오지 못했습니다'], ['/en', 'This picture did not load'], ['/ja', '画像を読み込めませんでした']] as const) {
+    await control({ locales: { en: true, ja: true } });
+    const context = await browser.newContext({ baseURL: app, viewport: { width: 390, height: 844 } }), page = await context.newPage(), first = page.locator('[data-shop-gallery] img').first();
+    let gone = true;
+    await page.route((url) => storagePicture.test(url.pathname) || url.pathname.startsWith('/api/shop-picture'), (route) => (gone ? route.abort('internetdisconnected') : route.fulfill({ status: 200, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="900" height="1273"/>' })));
+    await page.goto(prefix ? `${prefix}/books/${prefix === '/en' ? 'korean-handwriting-05' : 'korean-handwriting-ja-05'}` : paidWorkbook, { waitUntil: 'domcontentloaded' });
+    const before = (await first.boundingBox())!;
+    await expect(first).toHaveAttribute('data-missing', '', { timeout: 15_000 }); const box = (await first.boundingBox())!;
+    expect(Math.abs(box.width - before.width)).toBeLessThanOrEqual(1); expect(Math.abs(box.height - before.height)).toBeLessThanOrEqual(1); expect(await first.getAttribute('alt')).toBeTruthy();
+    expect(decodeURIComponent((await first.getAttribute('src'))!)).toContain(words); await expect(page.locator('[data-pictures-lost]')).toContainText(words);
+    if (process.env.COCONENNE_SHOTS) { await first.scrollIntoViewIfNeeded(); await page.screenshot({ path: join(process.env.COCONENNE_SHOTS, `picture-lost${prefix.replace('/', '-') || '-ko'}.png`) }); }
+    await page.locator('[data-shop-gallery] a').first().click();
+    await expect(page.locator('[data-shop-viewer] [role=alert]')).toBeVisible({ timeout: 10_000 }); await page.keyboard.press('Escape');
+    gone = false; await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await expect(first).not.toHaveAttribute('data-missing', ''); await expect.poll(() => first.evaluate((img: HTMLImageElement) => (img.naturalWidth > 0 ? img.currentSrc : ''))).toMatch(storagePicture); await expect(page.locator('[data-pictures-lost]')).toHaveCount(0);
+    await context.close();
+  }
+  await control({ locales: 'reset' }); await control({ locales: { en: true } });
+});
+
+test('EXT-WEB-25: this site gives an original only for a product that is public, and only one of the approved ones', async ({ request }) => {
+  const ask = async (path: string) => { const answer = await request.get(`${app}/api/shop-picture${path}`, { maxRedirects: 0 }); return [answer.status(), answer.headers().location ?? '']; };
+  for (const path of ['/covers/bimoji-monthly-01.jpg', '/previews/bimoji-monthly-01-p03.jpg', '/covers/bimoji-free-workbook.jpg', '/covers/korean-handwriting-en-05.jpg', '/previews/korean-handwriting/ja-05.jpg']) expect(await ask(path), path).toEqual([307, path]);
+  for (const path of ['/previews/workbook-en/en-01-p002.jpg', '/previews/workbook-ja/ja-01-p002.jpg', '/previews/diary-en-covers/x.jpg', '/covers/nothing.jpg', '/covers/%2e%2e/og/x.png', '/portfolio/x.webp']) expect((await ask(path))[0], path).toBe(404);
 });
 
 test('EXT-WEB-23: a slow picture that is coming is not thrown away, also when this site cannot send it either', async ({ browser }) => {
-  test.skip(!existsSync('public/shop-pictures'), 'the made pictures are not in the repository (scripts/shop-pictures.mjs)');
   test.setTimeout(60_000);
-  const storage = /\/storage\/v1\/object\/public\/shop-pictures\/p\//;
   await Promise.all([[3000, true], [9000, false]].map(async ([delay, ownWorks]) => {
     const context = await browser.newContext({ baseURL: app, viewport: { width: 1200, height: 900 } }), page = await context.newPage(), first = page.locator('[data-shop-gallery] img').first();
-    await page.route(storage, async (route) => { await new Promise((done) => setTimeout(done, delay as number)); await route.fulfill({ path: `public/shop-pictures/${new URL(route.request().url()).pathname.split('/').at(-1)}` }).catch(() => undefined); });
-    if (!ownWorks) await page.route((url) => url.pathname.startsWith('/shop-pictures/'), (route) => route.abort('failed'));
+    await page.route(storagePicture, async (route) => { await new Promise((done) => setTimeout(done, delay as number)); await route.fulfill({ status: 200, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="900" height="1273"/>' }).catch(() => undefined); });
+    if (!ownWorks) await page.route((url) => url.pathname.startsWith('/api/shop-picture'), (route) => route.abort('failed'));
     await page.goto(paidWorkbook, { waitUntil: 'domcontentloaded' });
-    await expect.poll(() => first.evaluate((img: HTMLImageElement) => (img.naturalWidth > 0 ? img.currentSrc : '')), { timeout: 20_000 }).toMatch(storage);
-    expect(await page.locator('img[data-missing]').count()).toBe(0);
+    await expect.poll(() => first.evaluate((img: HTMLImageElement) => (img.naturalWidth > 0 ? img.currentSrc : '')), { timeout: 20_000 }).toMatch(storagePicture);
+    expect(await page.locator('[data-shop-gallery] img').first().getAttribute('data-missing')).toBeNull();
     await context.close();
   }));
 });

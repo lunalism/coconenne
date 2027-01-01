@@ -40,8 +40,8 @@ export function ShopGallery({ sets, first, labels, korean = false, children }: {
 function Page({ shot, sizes, eager = false, alt = shot.alt, onError }: { shot: Shot; sizes: string; eager?: boolean; alt?: string; onError?: () => void }) {
   const size = { width: shot.width, height: shot.height, style: { '--shape': shot.width / shot.height } as React.CSSProperties };
   return shot.srcSet !== undefined
-    ? <picture>{shot.avif && <source type="image/avif" srcSet={shot.avif} sizes={sizes} />}<img src={shot.src} srcSet={shot.srcSet || undefined} sizes={sizes} alt={alt} {...size} loading={eager ? 'eager' : 'lazy'} fetchPriority={eager ? 'high' : undefined} decoding="async" onError={onError} /></picture>
-    : <Image src={shot.src} alt={alt} {...size} sizes={sizes} loading={eager ? 'eager' : 'lazy'} fetchPriority={eager ? 'high' : undefined} unoptimized={shot.unoptimized} onError={onError} />;
+    ? <picture style={size.style}>{shot.avif && <source type="image/avif" srcSet={shot.avif} sizes={sizes} />}<img src={shot.src} srcSet={shot.srcSet || undefined} sizes={sizes} alt={alt} data-original={shot.original} {...size} loading={eager ? 'eager' : 'lazy'} fetchPriority={eager ? 'high' : undefined} decoding="async" onError={onError} /></picture>
+    : <Image src={shot.src} alt={alt} data-original={shot.original} {...size} sizes={sizes} loading={eager ? 'eager' : 'lazy'} fetchPriority={eager ? 'high' : undefined} unoptimized={shot.unoptimized} onError={onError} />;
 }
 const Words = ({ text, korean }: { text: string; korean: boolean }) => (korean ? <Ko text={text} /> : <MarkKorean text={text} />);
 const follow = (event: React.MouseEvent) => event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0;

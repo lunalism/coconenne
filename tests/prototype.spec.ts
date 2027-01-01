@@ -2204,6 +2204,32 @@ test('CHECKOUT-01: bank-transfer order to verified download; snapshots survive a
 const runCounts = (done: number, active: number, failed: number, waiting: number, total: number, unresolved = 0) =>
   new RegExp(`완료 ${done}\\D*진행 중 ${active}\\D*실패 ${failed}\\D*결과 확인 필요 ${unresolved}\\D*대기 ${waiting}\\D*모두 ${total}개`);
 
+test('PRODUCT-P0-02: every file of a bulk registration fails after the products were made: the result says that the drafts exist, and a retry makes none twice (local mock)', async ({ browser }, info) => {
+  test.setTimeout(90_000);
+  const app = 'http://127.0.0.1:3277', mock = 'http://127.0.0.1:54329';
+  const control = (body: object) => fetch(`${mock}/__control`, { method: 'POST', body: JSON.stringify(body) }), slugs = async () => (await (await fetch(`${mock}/__state`)).json()).shop.shopProducts.map((p: { slug: string }) => p.slug).sort();
+  await control({ provider: 'google', resetMfa: true, grant: null, withOrder: false, consent: true, products: [], rpc: [], shop: 'reset' }); await control({ shop: { seed: 'two', product: false } });
+  try {
+    const { context, page } = await operatorPage(browser, app, '/studio/products/bulk'); await page.goto('/studio/products/bulk');
+    await page.getByLabel('PDF 여러 개').setInputFiles(['a', 'b'].map((name, n) => ({ name: `synthetic-${name}.pdf`, mimeType: 'application/pdf', buffer: Buffer.concat([Buffer.from('%PDF-1.4\n% TEST ONLY synthetic\n'), Buffer.alloc(1024 + n, 7)]) })));
+    await page.getByRole('button', { name: '검토하기' }).click();
+    for (const n of [1, 2]) {
+      await page.getByRole('button', { name: '행 추가' }).click(); const item = page.getByRole('listitem', { name: `상품 ${n}` });
+      await item.getByLabel('분류').selectOption('handwriting'); await item.getByLabel('제목').fill(`합성 교재 ${n}`); await item.getByLabel('PDF', { exact: true }).click(); await page.getByRole('option', { name: n === 1 ? /synthetic-a\.pdf/ : /synthetic-b\.pdf/ }).click();
+    }
+    await page.getByLabel(/표의 최종 값과 파일 연결을 모두 확인했습니다/).check(); await control({ shop: { failPut: 99 } });
+    await page.getByRole('button', { name: '준비 중 상태로 저장' }).click();
+    const run = page.getByRole('region', { name: /C\. 등록 진행·결과/ }), summary = run.getByLabel('등록 결과 요약');
+    await expect(run.getByRole('heading', { name: /초안만 만들어짐/ })).toBeVisible({ timeout: 20_000 });
+    await expect(summary).toContainText('상품 초안 2개가 만들어졌지만, 끝까지 등록된 상품은 없습니다.'); await expect(summary).not.toContainText('등록된 상품이 없습니다'); await expect(run.locator('[data-created]')).toHaveText('만들어진 초안 2개');
+    await expect(run.getByRole('list', { name: '실패한 상품' }).getByText('일부 저장 · 초안 있음')).toHaveCount(2); expect(await slugs()).toEqual(['handwriting-000001', 'handwriting-000002']);
+    await page.screenshot({ path: info.outputPath('studio-bulk-drafts-1440.png'), fullPage: true });
+    await control({ shop: { failPut: 0 } }); await run.getByRole('button', { name: '끝나지 않은 단계 다시 시도' }).click();
+    await expect(run.getByRole('heading', { name: /모두 등록됨/ })).toBeVisible({ timeout: 20_000 }); expect(await slugs()).toEqual(['handwriting-000001', 'handwriting-000002']);
+    await context.close();
+  } finally { await control({ shop: 'reset' }); }
+});
+
 test('PRODUCT-01: Studio registers products singly and in bulk by category with allocated URLs, explicit file mapping, review, per-item results and idempotent retry (local mock)', async ({ browser }, info) => {
   test.setTimeout(150_000);
   const app = 'http://127.0.0.1:3277';
@@ -4860,6 +4886,133 @@ test('NOTICE-01: Studio 구매·다운로드 안내 — operator-only drafts wit
 });
 const activeId = (state: { shop: { notices: { kind: string; status: string; id: string }[]; builtinPurchaseRetired: unknown } }) =>
   state.shop.notices.find((d) => d.kind === 'purchase' && d.status === 'active')?.id ?? (state.shop.builtinPurchaseRetired ? null : 'mock-purchase-v1');
+
+test('NOTICE-03: Studio 구매·다운로드 안내 — text, selection and composition stay while the server answers late, refuses or never answers; more typing during a save is kept; a retry makes no second draft (local mock)', async ({ browser, browserName }) => {
+  test.setTimeout(120_000);
+  const app = 'http://127.0.0.1:3277';
+  const mock = 'http://127.0.0.1:54329';
+  const control = (body: object) => fetch(`${mock}/__control`, { method: 'POST', body: JSON.stringify(body) });
+  const mockState = async () => (await fetch(`${mock}/__state`)).json();
+  const stored = async (id: string) => (await mockState()).shop.notices.filter((d: { id: string }) => d.id === id);
+  await control({ provider: 'google', resetMfa: true, grant: null, withOrder: false, consent: true, products: [], rpc: [], shop: 'reset' });
+  await control({ shop: { seed: 'two' } });
+  try {
+    const { context, page } = await operatorPage(browser, app, '/studio/settings/notices');
+    page.setDefaultTimeout(10_000);
+    const crashes: string[] = [];
+    page.on('pageerror', (error) => crashes.push(String(error)));
+    const purchase = page.locator('[data-notice-kind="purchase"]');
+    const editor = purchase.locator('[data-notice-editor]');
+    const id = editor.getByLabel('버전 ID', { exact: true }), title = editor.locator('input[name="title"]'), body = editor.locator('textarea[name="body"]');
+    const save = editor.getByRole('button', { name: /초안 저장|저장 중/ });
+    const range = (field: typeof id) => field.evaluate((e) => [(e as HTMLInputElement).selectionStart, (e as HTMLInputElement).selectionEnd]);
+    const values = async () => [await id.inputValue(), await title.inputValue(), await body.inputValue()];
+    // How the server answers the next saving: late, not at all although it was done, or not reached.
+    let how: 'late' | 'lost' | 'unreached' = 'late', gate: { open: () => void; wait: Promise<void> }, answers = 0;
+    const shut = () => { let open = () => {}; const wait = new Promise<void>((done) => { open = done; }); gate = { open, wait }; };
+    await page.route('**/studio/settings/notices', async (route) => {
+      if (route.request().method() !== 'POST') return route.continue();
+      const answer = how === 'unreached' ? null : await route.fetch();
+      await gate.wait;
+      if (how === 'late') await route.fulfill({ response: answer! }); else await route.abort('connectionreset');
+      answers += 1;
+    });
+    const send = async (next: typeof how) => { how = next; shut(); answers = 0; await save.click(); await expect(save).toHaveAttribute('aria-busy', 'true'); };
+    const arrive = async () => { gate.open(); await expect.poll(() => answers).toBe(1); await expect(save).not.toHaveAttribute('aria-busy', 'true'); };
+    const fresh = async () => { await page.goto('/studio/settings/notices'); await purchase.getByRole('button', { name: '새 초안', exact: true }).click(); await page.evaluate(() => { (window as unknown as { resets: number }).resets = 0; document.addEventListener('reset', () => { (window as unknown as { resets: number }).resets += 1; }, true); }); };
+    const resets = () => page.evaluate(() => (window as unknown as { resets: number }).resets);
+
+    // Refused, late. Everything selected before the answer and replaced after it, in three scripts.
+    await fresh();
+    await id.fill('Bad ID'); await title.fill('제목'); await body.fill('본문');
+    for (const [field, text] of [[title, '새 제목 한글'], [title, '新しい題名かな'], [title, 'New title'], [body, '한국어 本文 text\n둘째 줄'], [id, 'syn-typing-1']] as const) {
+      if (await id.inputValue() !== 'Bad ID') await id.fill('Bad ID');
+      await send('late');
+      await field.click(); await field.selectText();
+      const before = await range(field);
+      await arrive();
+      expect(await range(field)).toEqual(before);
+      await expect(field).toBeFocused();
+      await page.keyboard.insertText(text);
+      await expect(field).toHaveValue(text);
+    }
+    // A caret in the middle and a part that is selected stay where they are as well.
+    await id.fill('Bad ID'); await title.fill('abcdef');
+    for (const [from, to] of [[3, 3], [1, 4]]) {
+      await send('late'); await title.focus(); await title.evaluate((e, [a, b]) => (e as HTMLInputElement).setSelectionRange(a, b), [from, to]);
+      await arrive(); expect(await range(title)).toEqual([from, to]);
+    }
+    await page.keyboard.insertText('X'); await expect(title).toHaveValue('aXef');
+    // Typed letter by letter across the answer, several corrections in a row.
+    await send('late'); await title.click(); await title.selectText();
+    for (const letter of '연속') await page.keyboard.insertText(letter);
+    await arrive(); for (const letter of ' 수정 1') await page.keyboard.insertText(letter);
+    await expect(title).toHaveValue('연속 수정 1');
+    // Pasted over everything: a paste event, then the text as the browser puts it in.
+    await send('late'); await body.click(); await body.selectText(); await arrive();
+    await body.evaluate((e) => { e.dispatchEvent(new Event('paste', { bubbles: true })); document.execCommand('insertText', false, '붙여 넣은 글 貼り付け pasted'); });
+    await expect(body).toHaveValue('붙여 넣은 글 貼り付け pasted');
+    // A composition that is still open when the answer comes. Only Chromium lets a test drive a real one.
+    if (browserName === 'chromium') {
+      const keys = await context.newCDPSession(page);
+      for (const [steps, done] of [[['ㅎ', '하', '한'], '한'], [['k', 'か', 'かな'], '仮名']] as const) {
+        await send('late'); await title.click(); await title.selectText();
+        for (const text of steps) await keys.send('Input.imeSetComposition', { text, selectionStart: text.length, selectionEnd: text.length });
+        await arrive(); await expect(title).toHaveValue(steps.at(-1)!);
+        await keys.send('Input.insertText', { text: done }); await expect(title).toHaveValue(done);
+      }
+    }
+    expect(await resets()).toBe(0); // the cause: no answer may empty the form, in any browser
+    expect(await stored('syn-typing-1')).toHaveLength(0);
+
+    // Never reached: nothing is claimed, the page and its text stay, and trying again saves it once.
+    await id.fill('syn-typing-1'); await title.fill('첫 제목'); await body.fill('첫 본문');
+    await send('unreached'); await arrive();
+    await expect(editor.getByRole('alert')).toContainText('처리됐는지 알 수 없습니다');
+    expect(await values()).toEqual(['syn-typing-1', '첫 제목', '첫 본문']);
+    // A new draft is saved while the operator goes on: the same fields stay, with what was typed last.
+    await send('late'); await body.click(); await body.press('End'); await page.keyboard.insertText(' 그리고 더 쓴 글'); await arrive();
+    await expect(purchase.locator('[data-notice-row="syn-typing-1"]')).toBeVisible();
+    await expect(body).toBeFocused(); await page.keyboard.insertText('!');
+    expect(await values()).toEqual(['syn-typing-1', '첫 제목', '첫 본문 그리고 더 쓴 글!']);
+    await expect(editor).toContainText('저장하지 않은 변경이 있습니다');
+    await expect(purchase.locator('[data-activate-blocked]')).toBeVisible();
+    expect((await stored('syn-typing-1')).map((d: { body: string }) => d.body)).toEqual(['첫 본문']);
+    await send('late'); await arrive(); await expect(editor).toContainText('저장된 초안과 같습니다');
+    expect((await stored('syn-typing-1')).map((d: { body: string }) => d.body)).toEqual(['첫 본문 그리고 더 쓴 글!']);
+
+    // Saved, but the answer got lost: a new draft and one that was there. One more try shows it, the next one saves the newest text.
+    await fresh(); await id.fill('syn-typing-2'); await title.fill('둘째'); await body.fill('하나');
+    for (const text of ['하나', '둘']) {
+      await body.fill(text); await send('lost'); await arrive(); await expect(editor.getByRole('alert')).toContainText('처리됐는지 알 수 없습니다');
+      await body.fill(`${text} 고침`); await send('late'); await arrive(); await expect(editor.getByRole('alert')).toContainText('서버의 초안이 바뀌어 있었습니다');
+      expect(await values()).toEqual(['syn-typing-2', '둘째', `${text} 고침`]);
+      await send('late'); await arrive(); await expect(editor.getByRole('alert')).toHaveCount(0);
+      expect((await stored('syn-typing-2')).map((d: { body: string }) => d.body)).toEqual([`${text} 고침`]);
+    }
+    // Somebody else's change is still not written over: after an ordinary conflict the same text is refused again.
+    const other = await context.newPage(); await other.goto('/studio/settings/notices');
+    await other.locator('[data-notice-row="syn-typing-2"]').getByRole('button', { name: '편집·활성화' }).click();
+    await other.locator('[data-notice-editor="syn-typing-2"] textarea[name="body"]').fill('다른 화면에서 고침'); await other.locator('[data-notice-editor="syn-typing-2"]').getByRole('button', { name: '초안 저장' }).click();
+    await expect.poll(async () => (await stored('syn-typing-2'))[0].body).toBe('다른 화면에서 고침'); await other.close();
+    await body.fill('이 화면의 글');
+    for (let n = 0; n < 2; n += 1) { await send('late'); await arrive(); await expect(editor.getByRole('alert')).toContainText('그 사이 이 안내가 바뀌었습니다'); }
+    await expect(body).toHaveValue('이 화면의 글'); expect((await stored('syn-typing-2'))[0].body).toBe('다른 화면에서 고침');
+
+    // The approval note of an activation that is refused.
+    const panel = purchase.locator('[data-activate="syn-typing-1"]');
+    await page.goto('/studio/settings/notices'); await purchase.locator('[data-notice-row="syn-typing-1"]').getByRole('button', { name: '편집·활성화' }).click();
+    const note = panel.locator('textarea[name="note"]'), activate = panel.getByRole('button', { name: /이 버전 활성화|활성화 중/ });
+    await note.fill('검토함'); how = 'late'; shut(); answers = 0; await activate.click(); await note.click(); await note.selectText(); gate!.open(); await expect.poll(() => answers).toBe(1);
+    await expect(panel.getByRole('alert')).toBeVisible(); expect(await range(note)).toEqual([0, 3]);
+    await page.keyboard.insertText('다시 적음'); await expect(note).toHaveValue('다시 적음');
+    expect((await stored('syn-typing-1'))[0].status).toBe('draft');
+    expect(crashes).toEqual([]);
+    await context.close();
+  } finally {
+    await control({ shop: 'reset', consent: false, grant: null, resetMfa: true });
+  }
+});
 
 test('EXPIRY-01: 24-hour payment deadline shown in KST; scheduled cancellation without visits; held notices, notice at the deadline, confirmation after it, no-deposit cancel, deposits after cancellation (refund and reopen); 360 px (local mock)', async ({ browser }, info) => {
   test.setTimeout(180_000);

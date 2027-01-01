@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   approvedPricePlan, counts, csvCell, csvText, failureKind, filterRows, importSentence, importTally, itemDone, PRICE_WARNING, rangeText, remaining,
-  runOutcome, runStateLabel, sameFile, statusLabel, uploadFailure,
+  rowLabel, runOutcome, runStateLabel, sameFile, statusLabel, uploadFailure,
 } from '../lib/admin/batch.ts';
 
 const base = { slug: null as string | null, cover_name: 'c.jpg' as string | null, cover_set: false, pdf_name: 'p.pdf' as string | null, asset_matches: false, asset_verified: false };
@@ -112,6 +112,13 @@ test('BATCH-UNIT-S47-02: run outcomes: full success, partial, stopped, nothing r
   assert.equal(runOutcome('done', counts(['done', 'unresolved'])), 'partial'); // unresolved is not success
   assert.equal(runOutcome('stopped', counts(['done', 'waiting'])), 'stopped');
   assert.equal(runOutcome('done', counts(['failed', 'failed'])), 'none');
+});
+
+test('BATCH-UNIT-P0-02: every file failed, but the drafts are there: never “nothing was registered”; unread is not “nothing” either', () => {
+  const failed = counts(['failed', 'failed']);
+  assert.equal(runOutcome('finished', failed, 2), 'drafts'); assert.equal(runOutcome('finished', failed, 1), 'drafts'); assert.equal(runOutcome('finished', failed, 0), 'none');
+  assert.equal(runOutcome('finished', failed, 0, false), 'unread'); assert.equal(runOutcome('finished', counts(['unresolved', 'failed']), 0), 'unread'); assert.equal(runOutcome('finished', counts(['done', 'failed']), 2), 'partial');
+  assert.equal(rowLabel({ state: 'failed', slug: 'diary-000001' }), '일부 저장 · 초안 있음'); assert.equal(rowLabel({ state: 'failed', slug: null }), '실패 · 초안 없음'); assert.equal(rowLabel({ state: 'done', slug: 'x' }), '완료');
 });
 
 test('BATCH-UNIT-S47-03: a partial CSV import accounts for every line: read = accepted + excluded', () => {

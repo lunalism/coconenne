@@ -16,11 +16,6 @@
     Cache-Control = "public, max-age=31536000, immutable"
 
 [[headers]]
-  for = "/shop-pictures/*"
-  [headers.values]
-    Cache-Control = "public, max-age=31536000, immutable"
-
-[[headers]]
   for = "/webfonts/*"
   [headers.values]
     Cache-Control = "public, max-age=31536000, immutable"

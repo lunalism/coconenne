@@ -188,17 +188,9 @@ review-shots/
 # Netlify CLI output and link to a project
 .netlify
 
-# English diary previews: shown in the private test site only until the owner approves putting them in this public repository.
-public/previews/diary-en/
-public/previews/diary-en-covers/
-
-# Inside pages of the workbooks (P4.12): candidates for the storefront, shown locally only until the owner approves them for this public repository and the site.
-public/previews/workbook-ko/
-public/previews/workbook-en/
-public/previews/workbook-ja/
-
-# Product pictures in the sizes they are shown in (scripts/shop-pictures.mjs): made on this computer, sent to the storage, never committed.
-public/shop-pictures/
+# Product pictures that are only on the owner's computer (docs/IMAGES.md): sources that may not be in this public repository, and the sizes made
+# from them. Outside public/, so that no build can send them to visitors.
+/pictures/
 
 # Vercel CLI output and link to a project
 .vercel

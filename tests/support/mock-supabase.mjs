@@ -10,8 +10,9 @@ import { freshSales, handleSalesPublic, handleSalesSession } from './mock-sales.
 import { closureOf, freshCompliance, handleClosureService, handleCompliance } from './mock-compliance.mjs';
 import { seedRefundOrders } from './mock-refunds.mjs';
 import { createHash, generateKeyPairSync, randomUUID, sign } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { join } from 'node:path';
 import { base32Secret, verifyTotp } from './totp.mjs';
 import { testCoverFile, testCoverSvg } from './diary-fixture.mjs';
 import { freshShop, handlePublic, handleSession, activePurchaseDoc, noticeDocs, runExpiry, seedShop, storedObject } from './mock-shop.mjs';
@@ -424,6 +425,25 @@ createServer(async (request, response) => {
       if (!product) return send(response, 400, { statusCode: '404', error: 'not_found', message: 'Object not found' });
       response.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-cache', 'Access-Control-Allow-Origin': '*' });
       return response.end(request.method === 'HEAD' ? undefined : testCoverSvg(product));
+    }
+  }
+
+  // Made product pictures, on a computer that has them (scripts/shop-pictures.mjs); elsewhere the storage has none.
+  {
+    const made = /^\/storage\/v1\/object\/public\/shop-pictures\/p\/([0-9a-f]{16}-\d+\.(avif|webp))$/.exec(path);
+    if (made && request.method === 'GET') {
+      // TEST ONLY: { pictures: { wait, asked: {} } } through /__control: every first request fails, a repeat comes after `wait` ms or never (null).
+      if (state.pictures) {
+        const { wait, asked } = state.pictures;
+        asked[request.url] = (asked[request.url] ?? 0) + 1;
+        if (!request.url.includes('again=')) return send(response, 503, { error: 'unavailable' });
+        if (wait === null) return undefined;
+        await new Promise((done) => setTimeout(done, wait));
+      }
+      const file = join(import.meta.dirname, '../../pictures/made', made[1]);
+      if (!existsSync(file)) return send(response, 400, { statusCode: '404', error: 'not_found', message: 'Object not found' });
+      response.writeHead(200, { 'Content-Type': `image/${made[2]}`, 'Cache-Control': 'max-age=31536000' });
+      return response.end(readFileSync(file));
     }
   }
 

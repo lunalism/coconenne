@@ -29,6 +29,8 @@ end and deletes nothing. The path is printed; remove it by hand when the logs ar
 
 ## Goods registered in Studio
 
+- `STACK_BROWSER=webkit` runs the goods and safety suites as Safari.
+- `studio-safety.stack.mjs`: publication of exactly what was agreed to, import results as stored, and removal of public pictures, with cut connections.
 - `goods.stack.mjs`: scenarios A–H with synthetic PDFs. `COCONENNE_SHOTS=<folder>` also takes the pictures of the owner's manual.
 - `originals.stack.mjs`: the same with real PDFs, read only. Skipped unless `COCONENNE_ORIGINALS` (folder) and `COCONENNE_ORIGINALS_LIST` (JSON) are set; `COCONENNE_ORIGINALS_ONLY=ko|en|ja` picks one series.
 - Give every run its own copy of the build: pages stored by one run would be seen by the next.

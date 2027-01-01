@@ -24,3 +24,12 @@ The live code works on a database after all three: they only add, and replaced f
 - 37 archives everything registered in Studio. After applying it again each is shown again by hand. Between the two, new products are not on the site.
 - 36 applied again starts closed, without the earlier settings; they are in `private.search_settings_put_aside`. A second rollback of 36 needs that table renamed first.
 - **Rows destroyed: none.** GOODS-DB-06, 07 and 08 run this on a throwaway database: all three back and forward again, the same rows before and after.
+
+## Migration 39: speed only (written 2027-01-01; on the test database since that day, not on production)
+
+`20270118000000_goods_speed.sql` gives the same answers faster: `public.content_public`, `private.media_used`, `public.media_public`, `public.media_share_plan`, `public.studio_media`, and two private helpers. No table, row, policy, bucket, file or permission changes.
+
+- **Why before many products:** the old functions grow with products times products. On PostgreSQL 17 with invented books of 7 pictures: 210 pictures 12 s for Studio's look at the public pictures, 700 pictures 4 s for the pictures of one visitor page. New: under 0.1 s for 10,000 pictures.
+- **Order:** any time after 38; before or after a deploy, as old code works with it and new code works without it. In one transaction.
+- **Way back:** `supabase/rollback/20270118000000_goods_speed.sql`. Nothing to restore, as no row was touched. When 37 or 38 is undone as well, undo 39 first.
+- **Check after it:** `media_public` and `content_public` answer for a visitor, `media_share_plan` only for the server's key, and the two helpers for nobody.

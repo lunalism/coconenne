@@ -57,7 +57,7 @@ for (const [code, series] of Object.entries(list).filter(([one]) => !process.env
     await rows(`update private.content_versions set content = jsonb_set(content, array[$2, 'page_text'], $3::jsonb) where kind = 'pdf' and content #>> '{shared,source_name}' = $1`, [book.file, code, JSON.stringify(book.captions)]);
   }
   await page.goto('/studio/goods'); await shot(page, `studio-drafts-${code}`);
-  await desk.publishAll(1 + 2 * files.length); await shot(page, `studio-published-${code}`);
+  await desk.publishNew(1 + 2 * files.length); await shot(page, `studio-published-${code}`);
   for (const [size, width] of [['pc', 1440], ['phone', 390]]) {
     await visitor.setViewportSize({ width, height: 900 });
     await visitor.goto(`${prefix}/books`);

@@ -1,5 +1,29 @@
 # Documentation validation
 2026-12-06. Initial package only.
+## 2027-01-01 · One repeat for a picture that failed (EXT-WEB-22, local)
+
+- **Cause:** Safari's engine starts a picture anew at each change of its `<picture>`, which made two requests of the one repeat; a file shown in two places was repeated for each. The repeat is now one request for a file, and every place takes its result.
+- **Also found and mended:** with the storage taken to be down, a repeat that had just come was replaced by the original.
+- **Tests:** EXT-WEB-22 also counts repeats now (exactly one), its old limits stay. EXT-WEB-26 is new and lets the storage itself fail, with the browser's cache on; it fails on the code before. EXT-WEB-22 15 of 15 in WebKit, 5 of 5 in Chromium.
+- **Everything:** unit and database 603 of 603; Chromium and WebKit 196 passed and 2 skipped each; stack suite goods 10 of 10.
+- **Migration 39 on the test database:** 72 tables, 440 rights and RLS entries, files, accounts and products unchanged; 33 pages of two codes the same; the owner looked at the Preview.
+
+## 2027-01-01 · Typing during a save of the notices (NOTICE-01, local)
+
+- **Cause:** React empties a form with an `action` when the answer comes; Safari's engine then drops the selection, so text typed next was added to the old text. The form now calls the action itself (`components/keep-typing.ts`). A new draft keeps its fields when it is saved, and a lost answer is said instead of losing the page.
+- **Tests:** NOTICE-03 is new: late, refused and lost answers, three scripts, paste, replacing everything, retries; an open composition in Chromium only. It fails on the code before. NOTICE-01 is unchanged; with NOTICE-03 20 of 20 in WebKit.
+- **Everything:** unit and database 603 of 603; stack suites payments-policies, creative-studio and goods passed; Chromium 195 passed; WebKit 194 passed, 1 failed: EXT-WEB-22 (one request too many in an outage, as often on the code before).
+- **EXT-WEB-22** was mended in the next commit, see above.
+- **Not checked:** a composition in Safari itself, a real phone.
+
+## 2027-01-01 · Product pictures apart from the build (F-1, DEC-174, local)
+
+- **Unit and database** 585 of 585. **Browser, whole suite:** Chromium 193 passed, 2 skipped; WebKit 192 passed, 2 skipped, 1 failed: NOTICE-01 (Studio purchase notices, untouched by this change), then 5 of 5 when repeated alone. **Stack:** goods 10, creative-studio 12, payments-policies 12, app-documents 5, account-closure 18, originals 1; goods again as Vercel production, Vercel preview and Netlify, 10 each.
+- **Builds** from the files Git would have, ports 80 and 443 shut: Vercel and Netlify, each first, repeated and without a cache. All six passed with 0 requests; 12.0 to 12.6 s, repeated 2.7 to 2.9 s. Before: 130 s here, 119 s of it for 4,337 downloads. Not measured on Vercel yet.
+- **Outage** (EXT-WEB-22 to 25, both engines): refused, missing, slow, broken; nothing moves, the buy button stays, at most two requests for each picture and its thumbnail. Found and fixed: Safari gave a lost picture another height.
+- **Looks:** 36 pages and widths against the last pushed version: 18 the same to the pixel, home page in three languages among them. The other 18 are shop pages; on the one measured in detail (a diary), pictures of inside pages are about 0.3 px taller.
+- **Phone speed** (Lighthouse, this computer): the same but for one page, measured nine times more each way: LCP 3,605 ms before, 3,604 ms after; CLS 0.
+- **Not checked:** a real phone, the real storage from a new build.
 ## 2026-12-31 · Migrations 36 to 38 in production (P4.13)
 
 Run by the owner with a one-project token; 18:38 KST. Before: nothing differed from backup `20261231-165324`, no temporary login. Applied in one transaction, exit 0. After, over a new connection: 64 tables and 401 rights and RLS entries unchanged; 8 of 8 state checks true (search shut, no new product, empty picture store, RLS on). Temporary login removed, token refused afterwards. The live product page checked answered 200. The tool's rehearsal: 31 of 31.

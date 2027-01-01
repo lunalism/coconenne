@@ -39,9 +39,9 @@ test('DPREV-EN-03: captions of the English edition quote English labels only, in
   }
 });
 
-test('DPREV-EN-04: the pictures are kept out of Git; a build that has them has all of them, whole and without metadata', () => {
-  assert.match(readFileSync(join(root, '.gitignore'), 'utf8'), /^public\/previews\/diary-en\/$/m);
-  const dir = join(root, 'public/previews/diary-en');
+test('DPREV-EN-04: the pictures are kept out of Git; a computer that has them has all of them, whole and without metadata', () => {
+  assert.match(readFileSync(join(root, '.gitignore'), 'utf8'), /^\/pictures\/$/m); assert.ok(!existsSync(join(root, 'public/previews/diary-en')), 'not where a build would send it out');
+  const dir = join(root, 'pictures/previews/diary-en');
   if (!existsSync(dir)) return;
   assert.deepEqual(readdirSync(dir).filter((n) => !n.startsWith('.')).sort(), englishPreviewAssets().map((a) => a.src.split('/').at(-1)).sort());
   for (const file of readdirSync(dir)) {

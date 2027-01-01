@@ -1,13 +1,12 @@
 import type { NextConfig } from 'next';
-import { builtPictures } from './lib/shop/built.ts';
 import { buildMarks } from './lib/site/environment.ts';
 
 const config: NextConfig = {
   devIndicators: false,
   // Which host built this, for a running function that is not told (lib/site/environment.ts).
-  // Inside pages and made picture sizes are not in the repository: the pages offer what this build has (lib/shop/built.ts).
+  // No build looks for product pictures: which may be shown is a list in the code (lib/shop/approved.ts), and visitors get them from the storage.
   // Pages whose files are not confirmed as the ones on sale need the second switch, which only the owner's local review sets.
-  env: { ...buildMarks(process.env), ...builtPictures(process.cwd()), PENDING_PREVIEWS: process.env.COCONENNE_PENDING_PREVIEWS === '1' ? '1' : '' },
+  env: { ...buildMarks(process.env), PENDING_PREVIEWS: process.env.COCONENNE_PENDING_PREVIEWS === '1' ? '1' : '' },
   experimental: { authInterrupts: true },
   images: {
     // Only workbook covers and interior previews are optimized; no remote sources.
@@ -28,8 +27,6 @@ const config: NextConfig = {
       { source: '/og/:card*', headers: cache },
       // Portfolio pictures and footage carry a content hash in their names (lib/portfolio/assets.ts): never changed in place.
       { source: '/portfolio/:file*', headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }] },
-      // Product pictures are named after their content (scripts/shop-pictures.mjs).
-      { source: '/shop-pictures/:file*', headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }] },
       // Fonts live in a folder named after their version (lib/i18n/fonts.ts).
       { source: '/webfonts/:file*', headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }] },
     ];

@@ -73,10 +73,13 @@
 .stage::-webkit-scrollbar { display: none; }
 .stage:focus-visible { outline-offset: -3px; }
 .slide { flex: 0 0 100%; box-sizing: border-box; scroll-snap-align: center; scroll-snap-stop: always; padding: 24px; height: min(72vh, 690px); display: grid; place-items: center; cursor: zoom-in; }
-/* Neither the storage nor this site has it (components/picture-guard.tsx). */
-.page img[data-missing] { background: var(--color-surface); color: var(--color-muted); font-size: 0.8125rem; line-height: 1.5; box-shadow: none; }
+/* No picture came (components/picture-guard.tsx). */
+.page img[data-missing] { box-shadow: none; }
 /* Its place is kept before the file arrives: as wide as `sizes` in shop-gallery.tsx says, or as its height allows. */
-.page .slide img { width: min(100%, 470px, calc((min(72vh, 690px) - 48px) * var(--shape))); height: auto; }
+/* Held by the element around it: Safari gives a picture that did not come the size of its description. */
+.page :is(.slide, .sheet, .thumbs) picture { display: block; aspect-ratio: var(--shape); }
+.page :is(.slide, .sheet, .thumbs) picture > img { width: 100%; height: 100%; }
+.page .slide picture, .page .slide > img { width: min(100%, 470px, calc((min(72vh, 690px) - 48px) * var(--shape))); height: auto; }
 .slide:focus-visible { outline-offset: -4px; }
 .bar { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
 .bar p { flex: 1; text-align: center; font-size: 0.92rem; line-height: 1.45; }
@@ -212,7 +215,7 @@
   .dayBox .day { margin-inline: -20px !important; padding-inline: 20px !important; scroll-padding-inline: 20px; }
   .pages:not(:has(> :nth-child(3))), .pages:has(> :nth-child(4)):not(:has(> :nth-child(5))) { gap: 16px; max-width: none; }
   .slide { padding: 14px; height: min(62vh, 520px); }
-  .page .slide img { width: min(100%, 84vw, calc((min(62vh, 520px) - 28px) * var(--shape))); }
+  .page .slide picture, .page .slide > img { width: min(100%, 84vw, calc((min(62vh, 520px) - 28px) * var(--shape))); }
   /* One readable page at a time, the edge of the next one always in sight. */
   .hint { display: block; margin-top: 12px; font-size: 0.875rem; color: var(--color-muted); }
   .day, .pages, .same ol { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; gap: 16px; margin-inline: calc(-1 * var(--page-gutter)) !important; padding: 0 var(--page-gutter) 12px !important; scroll-padding-inline: var(--page-gutter); }

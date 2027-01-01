@@ -5,13 +5,14 @@ import { koreanMonthName, koreanSeriesText, type KoreanSeriesEntry } from '../i1
 import type { Locale } from '../i18n/config.ts';
 import { freePreviews, issuePreviews, type Preview } from '../previews.ts';
 import { shopCopy } from './copy.ts';
+import { pagesShown } from './pictures.ts';
 
-export type Shot = { src: string; width: number; height: number; /** Given for pictures managed in Studio, which come in their own sizes. */ srcSet?: string; /** The same sizes as AVIF. */ avif?: string; unoptimized?: boolean;
+export type Shot = { src: string; width: number; height: number; /** Given for pictures managed in Studio, which come in their own sizes. */ srcSet?: string; /** The same sizes as AVIF. */ avif?: string; unoptimized?: boolean; /** This site's own file of the same page, for when the storage does not send it. */ original?: string;
   /** “PDF page 3 of 95”. */ where: string; title: string; caption: string; alt: string; /** Which colour it shows, when not the chosen one. */ note?: string; /** Said only in the review copy. */ pending?: string };
 
-/** What this build has (next.config.ts): inside pages that are not in the public repository yet. */
+/** Inside pages that are not in the public repository: which of them may be shown here (lib/shop/approved.ts). */
 export type Extra = { ko: boolean; en: boolean; ja: boolean; pending: boolean };
-export const extraPages = (): Extra => { const have = (process.env.WORKBOOK_PREVIEWS ?? '').split(','); return { ko: have.includes('ko'), en: have.includes('en'), ja: have.includes('ja'), pending: process.env.PENDING_PREVIEWS === '1' }; };
+export const extraPages = (): Extra => ({ ko: pagesShown('workbook-ko'), en: pagesShown('workbook-en'), ja: pagesShown('workbook-ja'), pending: process.env.PENDING_PREVIEWS === '1' });
 
 const a4 = { width: 1241, height: 1754 } as const;
 const coverShot = (locale: Locale, src: string, alt: string, total: number): Shot => ({ src, width: 900, height: 1273, where: shopCopy[locale].page(1, total), title: shopCopy[locale].cover, caption: alt, alt });
@@ -22,7 +23,7 @@ const lastWords: Record<Locale, (days: number) => [string, string]> = {
   en: (days) => [`Day ${days}, page 3 of 3 · The last page`, 'The month ends on the same layout it began with, so you can compare your handwriting with day 1.'],
   ja: (days) => [`${days}日目 3/3・最後のページ`, '1日目と同じ構成で1か月を終えます。1日目に書いた文字と並べて、変化を比べられます。'],
 };
-/** 365일 일본어 바른 글씨 습관: cover, guide, the three pages of day 1, and the last page where this build has it. */
+/** 365일 일본어 바른 글씨 습관: cover, guide, the three pages of day 1, and the last page where it may be shown. */
 export function issueShots(locale: Locale, issue: Issue, have = extraPages()): Shot[] {
   const pages = (locale === 'ko' ? issuePreviews(issue) : bimojiCopy[locale].previews(issue)).map((item) => shotOf(locale, item)), short = locale === 'ko' ? issue.shortTitle : bimojiCopy[locale].issueShort(issue), [title, caption] = lastWords[locale](issue.days);
   return [coverShot(locale, issue.cover, locale === 'ko' ? issue.coverAlt : bimojiCopy[locale].coverAlt(issue), issue.pages), ...pages,

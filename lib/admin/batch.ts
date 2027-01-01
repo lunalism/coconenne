@@ -82,6 +82,8 @@ export function uploadFailure(status: number, body = ''): { code: string; detail
 export type RunState = 'waiting' | 'active' | 'done' | 'failed' | 'unresolved';
 export const runStateLabel: Record<RunState, string> = { waiting: '대기', active: '진행 중', done: '완료', failed: '실패', unresolved: '결과 확인 필요' };
 export type Counts = { total: number; done: number; active: number; failed: number; unresolved: number; waiting: number; percent: number };
+/** What a row is called: a failed one that exists as a draft is not “nothing”. */
+export const rowLabel = (row: { state: RunState; slug: string | null }) => (row.state === 'failed' && row.slug ? '일부 저장 · 초안 있음' : row.state === 'failed' ? '실패 · 초안 없음' : runStateLabel[row.state]);
 /** Counts that always add up to the total; the percentage counts only fully completed products. */
 export function counts(states: readonly RunState[]): Counts {
   const total = states.length;
@@ -91,13 +93,20 @@ export function counts(states: readonly RunState[]): Counts {
 }
 
 /** Which result summary a finished, stopped or paused run gets. */
-export type Outcome = 'running' | 'success' | 'partial' | 'stopped' | 'paused' | 'none';
-export function runOutcome(phase: string, c: Counts): Outcome {
+export type Outcome = 'running' | 'success' | 'partial' | 'drafts' | 'stopped' | 'paused' | 'none' | 'unread';
+/**
+ * `created`: products that exist as drafts, finished or not. A product is made before its files are sent, so a run in which every file failed
+ * still leaves drafts, and must not say that nothing was registered. `read`: whether the server's state was read at the end; without it
+ * nobody can say “nothing”.
+ */
+export function runOutcome(phase: string, c: Counts, created = c.done, read = true): Outcome {
   if (phase === 'opening' || phase === 'running') return 'running';
   if (phase === 'paused') return 'paused';
   if (phase === 'stopped') return 'stopped';
   if (c.total > 0 && c.done === c.total) return 'success';
-  return c.done > 0 ? 'partial' : 'none';
+  if (c.done > 0) return 'partial';
+  if (created > 0) return 'drafts';
+  return read && c.unresolved === 0 ? 'none' : 'unread';
 }
 
 /** A local file still matches what the batch recorded (name, size and SHA-256), e.g. after it was chosen again. */

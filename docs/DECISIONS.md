@@ -420,3 +420,17 @@ Trial until 2027-01-14, then US$20 a month. Settles DEC-171. Netlify's projects,
 
 ## DEC-173 · 2026-12-31 · Owner; a lasting test environment, and what it may show
 `coconenne-staging` with the Preview scope of one branch, for P4.14 and later too. No production key, customer, order or sign-in goes there. The owner approved 133 pictures that were never public (1,041 files) for the test storage only; the 66 pages of the workbooks explained in Japanese wait, and production is approved separately.
+
+## DEC-174 · 2027-01-01 · Owner; product pictures are no part of a build (F-1)
+Replaces the downloads of DEC-169 and the two folder lists of DEC-173, not the approvals in them. Which pictures may be shown is one list in the code and the place the site runs in; files on a computer decide nothing, and what no line names stays away. A picture that does not come is asked for once more, then the public original stands in while its product is public, then a card. F-2 (approval in the database) and F-3 (one stored copy) are designs only. Known limit: files of this public repository open at their exact address whatever Studio says.
+
+## DEC-175 · 2027-01-01 · Implementation; what visitors may know of is found once (migration 39)
+Written and tested; on the test database since 2027-01-01, not on production. Same answers and permissions as migrations 37 and 38, without asking every product again for every product and picture. The visitor functions had the same shape as Studio's slow one, so they are in the same migration. [RELEASE_36_38](RELEASE_36_38.md) has the way back.
+
+## DEC-176 · 2027-01-01 · Owner; three defects of Studio are mended
+1. Only what was just registered is chosen for publication. The operator sees each name, volume, edition, price and the number, and the server publishes exactly that list or nothing. A series or product that visitors never saw goes along and is listed; an open change to one that is public stays a draft.
+2. A registration says what the database holds: saved, part of it, nothing, or not known. The database is asked at the end, after a lost answer and before a retry.
+3. Pictures of goods taken back are told as gone only after the storage was looked at. Waiting, failed and not known are said, with a retry; the private originals stay. Not solved by this: a copy in a browser or in the network in front of the storage, and files of this public repository at their exact address.
+
+## DEC-177 · 2027-01-01 · Owner; plans stay out of this public repository
+What is planned but not built (the next Studio, sales plans, calculations, names of unreleased goods) is kept in the owner's private notes, not here. This repository says what the code does. Only a checked final state is pushed, as one new commit; working branches are not.

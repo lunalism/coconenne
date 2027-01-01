@@ -2,7 +2,7 @@
 
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
-import type { Failed, Moved, Saved, VersionRow } from '@/lib/admin/content';
+import type { Failed, Moved, Saved, StudioItem, VersionRow } from '@/lib/admin/content';
 import { studioPath, studioPreviewPath, studioProjectPath } from '@/lib/admin/paths';
 import { adminForAction, requireAdmin } from '@/lib/auth/session';
 import { publicFetch } from '@/lib/cache/read';
@@ -15,6 +15,7 @@ import { blankContent, isContentKind, isGoodsKind, mark, parseContent, problems,
 import { bookKeys, defaultContent, isBuiltIn, productBase, takenSlugs } from '@/lib/content/defaults';
 import { fieldsOf } from '@/lib/content/fields';
 import { sharePictures } from '@/lib/goods/share';
+import type { Shared } from '@/lib/goods/share-state';
 
 // Every call passes the operator gate here and again in SQL (private.require_admin). Saving answers instead of redirecting,
 // so an ended session never throws away what is being written. Visitors see nothing until a version is published.
@@ -35,10 +36,20 @@ async function currentMark(kind: ContentKind): Promise<string | null> {
   const answer = await publicFetch('content_public', { p_kind: kind }, { cache: 'no-store' }).catch(() => null);
   return Array.isArray(answer?.data) ? `${kind}-${mark(answer.data)}` : null;
 }
-async function changedFor(kind: ContentKind): Promise<Moved> {
+async function changedFor(kind: ContentKind, pictures?: Shared): Promise<Moved> {
   refreshPublic(kind);
   (await cookies()).delete(draftCookie); // the check that follows must see what visitors see
-  return { ok: true, mark: await currentMark(kind) };
+  return { ok: true, mark: await currentMark(kind), pictures };
+}
+/** After a lost connection to the database: whether the change is there. Null when that cannot be read either. */
+async function landed(supabase: Db, kind: ContentKind, done: (item: StudioItem) => boolean): Promise<boolean | null> {
+  const { data, error } = await supabase.rpc('studio_content', { p_kind: kind });
+  return error || !Array.isArray(data) ? null : (data as StudioItem[]).some(done);
+}
+/** Null: it was done after all, so the rest of the work follows as usual. */
+async function failedOr(supabase: Db, kind: ContentKind, error: unknown, done: (item: StudioItem) => boolean): Promise<Failed | null> {
+  const code = errorCode(error), found = code === 'CN_UNKNOWN' ? await landed(supabase, kind, done).catch(() => null) : false;
+  return found ? null : fail(found === null ? 'CN_UNCERTAIN' : code);
 }
 async function checked(supabase: Db, kind: ContentKind, key: string, raw: unknown): Promise<Content | null> {
   const fields = fieldsOf(kind), content = parseContent(fields, raw), base = await baseOf(supabase, kind, key);
@@ -89,8 +100,8 @@ export async function publishContent(kind: unknown, id: unknown, revision: unkno
   if (!isContentKind(kind) || typeof id !== 'string' || !isUuid(id) || !Number.isInteger(revision)) return fail('CN_CONTENT_INVALID');
   if (at !== null && Number.isNaN(Date.parse(at))) return fail('CN_CONTENT_TIME');
   const { error } = await gate.supabase.rpc('studio_content_publish', { p_id: id, p_revision: revision, p_at: at });
-  if (error) return fail(errorCode(error));
-  if (at === null) { if (isGoodsKind(kind)) await sharePictures(); return changedFor(kind); }
+  if (error) { const failed = await failedOr(gate.supabase, kind, error, (item) => (at === null ? item.current : item.open)?.id === id && (at === null || item.open?.state === 'scheduled')); if (failed) return failed; }
+  if (at === null) return changedFor(kind, isGoodsKind(kind) ? await sharePictures() : undefined);
   refreshPublic(kind);
   return { ok: true, mark: null };
 }
@@ -100,9 +111,8 @@ export async function showContent(kind: unknown, key: unknown, revision: unknown
   if (!gate.ok) return fail(gate.code);
   if (!isContentKind(kind) || (kind !== 'project' && kind !== 'product' && !isGoodsKind(kind)) || !keyOk(key) || !Number.isInteger(revision) || !(await baseOf(gate.supabase, kind, key))) return fail('CN_CONTENT_INVALID');
   const { error } = await gate.supabase.rpc('studio_content_show', { p_kind: kind, p_key: key, p_builtin: builtinOf(kind, key), p_revision: revision, p_shown: shown });
-  if (error) return fail(errorCode(error));
-  if (isGoodsKind(kind)) await sharePictures();
-  return changedFor(kind);
+  if (error) { const failed = await failedOr(gate.supabase, kind, error, (item) => item.key === key && item.shown === shown); if (failed) return failed; }
+  return changedFor(kind, isGoodsKind(kind) ? await sharePictures() : undefined);
 }
 
 /** The order of all projects, and which are on the home page and the list. */

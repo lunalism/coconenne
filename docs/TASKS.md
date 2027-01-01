@@ -1,4 +1,12 @@
 # Work queue
+## 2027-01-01 · Pictures apart from the build (F-1)
+
+| ID | State | Next |
+|---|---|---|
+| PIC-F1 | Built and tested locally (DEC-174) | Push after approval; fill production's bucket before a production deploy |
+| PIC-F2, PIC-F3 | Designs only | Owner's decision |
+| STUDIO-SLOW | Migration 39 on the test database, data, rights and pages unchanged (DEC-175) | Production needs its own approval |
+
 ## 2026-12-31 · Two hosts (P4.13)
 
 | ID | State | Next |

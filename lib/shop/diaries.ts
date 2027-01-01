@@ -10,17 +10,18 @@ import { diaryCopy } from '@/lib/i18n/catalog/diary-copy';
 import { localePath, type Locale } from '@/lib/i18n/config';
 import { supabaseConfig } from '@/lib/supabase/config';
 import { shopCopy } from './copy';
+import { pagesShown, siteCover } from './pictures';
 import type { Shot } from './shots';
 
-/** This build has the English edition's own pictures (next.config.ts). */
-export const englishPages = () => process.env.DIARY_EN_PREVIEWS === '1';
+/** The English edition is shown with its own pictures: covers and inside pages are approved here (lib/shop/approved.ts). */
+export const englishPages = () => pagesShown('diary-en') && pagesShown('diary-en-covers');
 /** The edition whose pages a language's lists show: its own where there is one. */
 export const shownEdition = (locale: Locale): 'ko' | 'en' => (locale !== 'en' || !englishPages() ? 'ko' : 'en');
 const englishCover = (group: DiaryPreviewGroup, colour: string) => `/previews/diary-en-covers/${group.key}-${colour.replace('_', '-')}-p001.jpg`;
 export const dayPicture = (group: DiaryPreviewGroup, colour: DiaryPreviewColour, edition: 'ko' | 'en') => { const src = previewSrc(group, colour, 5); return { src: edition === 'en' && englishPages() ? englishPreviewSrc(src) : src, width: 1200, height: 1600 }; };
 export function coverPicture(group: DiaryPreviewGroup, item: SaleItem, edition: 'ko' | 'en') {
   const src = edition === 'en' && englishPages() ? englishCover(group, choiceOf(item)!.colour) : coverUrl(item.coverPath, supabaseConfig()?.url);
-  return src ? { src, width: 900, height: 1200, unoptimized: /^https?:/.test(src) || undefined } : null;
+  return src ? { src, width: 900, height: 1200, unoptimized: /^https?:/.test(src) || undefined, original: siteCover(src, item.slug) } : null;
 }
 
 export type Diary = { group: DiaryPreviewGroup; members: SaleItem[]; /** The colour its card opens. */ shown: SaleItem; view: OfferView };

@@ -264,7 +264,7 @@ test('EXT-HOST: netlify.toml repeats the cache rules of next.config.ts for the f
   const [day, year] = [...config.matchAll(/'Cache-Control', value: '([^']+)'/g)].map((match) => match[1]);
   const icons = /:icon\(([^)]+)\)/.exec(config)![1].replaceAll('\\\\', '').split('|');
   assert.ok(icons.length > 5);
-  assert.deepEqual(rules, { '/portfolio/*': year, '/shop-pictures/*': year, '/webfonts/*': year, '/og/*': day, ...Object.fromEntries(icons.map((icon) => [`/${icon}`, day])) });
+  assert.deepEqual(rules, { '/portfolio/*': year, '/webfonts/*': year, '/og/*': day, ...Object.fromEntries(icons.map((icon) => [`/${icon}`, day])) });
 });
 
 test('EXT-HOST-07 on Netlify, which copies the query to a redirect without one, no page redirects to itself and no sign-in code is copied', () => {

@@ -25,10 +25,10 @@ import s from '@/app/site.module.css';
 // Server pieces shared by the lists and the product pages.
 export const T = ({ locale, text }: { locale: Locale; text: string }) => (locale === 'ko' ? <Ko text={text} /> : <>{text}</>);
 export const galleryLabels = (locale: Locale): GalleryLabels => { const t = shopCopy[locale]; return { gallery: t.gallery, enlarge: t.enlarge, close: t.close, prev: t.prev, next: t.next, zoomIn: t.zoomIn, zoomOut: t.zoomOut, position: t.position, loadError: t.loadError }; };
-export const ShopPage = ({ locale, children, ...rest }: { locale: Locale; children: React.ReactNode } & Record<`data-${string}`, string | undefined>) => <div className={`${locale === 'ko' ? s.koProse : s.localeProse} ${g.page}`} lang={locale} {...rest}>{children}<PictureGuard /></div>;
+export const ShopPage = ({ locale, children, ...rest }: { locale: Locale; children: React.ReactNode } & Record<`data-${string}`, string | undefined>) => <div className={`${locale === 'ko' ? s.koProse : s.localeProse} ${g.page}`} lang={locale} {...rest}>{children}<PictureGuard lost={shopCopy[locale].pictureLost} /></div>;
 
 export function Pic({ picture, alt, sizes, eager = false }: { picture: Picture; alt: string; sizes: string; eager?: boolean }) {
-  const { src, width, height, srcSet, avif, unoptimized } = withSources(picture, eager), load = { loading: eager ? 'eager' as const : 'lazy' as const, fetchPriority: eager ? 'high' as const : undefined };
+  const { src, width, height, srcSet, avif, unoptimized, original } = withSources(picture), load = { 'data-original': original, loading: eager ? 'eager' as const : 'lazy' as const, fetchPriority: eager ? 'high' as const : undefined };
   return srcSet !== undefined ? <picture>{avif && <source type="image/avif" srcSet={avif} sizes={sizes} />}<img src={src} srcSet={srcSet || undefined} sizes={sizes} width={width} height={height} alt={alt} decoding="async" {...load} /></picture>
     : <Image src={src} width={width} height={height} alt={alt} sizes={sizes} unoptimized={unoptimized} {...load} />;
 }

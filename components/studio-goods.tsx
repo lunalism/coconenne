@@ -4,50 +4,58 @@ import { Button, NativeSelect, TextInput } from '@mantine/core';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
-import { addGoods, publishGoods, shareNext } from '@/app/[locale]/studio/goods-actions';
+import { addGoods, publishedGoods, publishGoods } from '@/app/[locale]/studio/goods-actions';
+import { agreedOf, goingPublic, justMade, lineName, type Agreed, type BoardGroup, type BoardLine } from '@/lib/goods/board';
 import g from '@/app/studio-goods.module.css';
 import s from '@/app/site.module.css';
 
-export type BoardLine = { kind: string; key: string; name: string; note: string; href: string; status: string; open: { id: string; revision: number } | null; missing: string; /** Drafts that must go public with it. */ needs: readonly string[]; indent?: boolean };
-export type BoardGroup = { title: string; lines: BoardLine[] };
+/** How many of what, in the words of the list. */
+const amount = (lines: readonly BoardLine[]) => ([['item', '상품'], ['pdf', 'PDF 판본'], ['collection', '시리즈 정보'], ['category', '상품 분류']] as const).map(([kind, name]) => [name, lines.filter((line) => line.kind === kind).length] as const).filter(([, n]) => n).map(([name, n]) => `${name} ${n}개`).join(', ');
 
-/** Everything registered here, with what is still to do, and drafts published together. */
+/**
+ * Everything registered here, with what is still to do. What was registered last in this window is chosen by itself; every other draft only when
+ * the operator chooses it. Before anything goes public the exact list is shown, and the server compares it with what it finds.
+ */
 export function GoodsBoard({ groups }: { groups: BoardGroup[] }) {
-  const router = useRouter(), all = groups.flatMap((group) => group.lines), ready = all.filter((line) => line.open && !line.missing), of = (key: string) => all.find((line) => `${line.kind}/${line.key}` === key);
-  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set()), [asked, setAsked] = useState(false), [busy, setBusy] = useState(false), [said, setSaid] = useState('');
-  const name = (line: BoardLine) => `${line.kind}/${line.key}`, going = new Set<string>();
-  const include = (key: string) => { const line = of(key); if (!line?.open || going.has(key)) return; going.add(key); line.needs.forEach(include); };
-  picked.forEach(include);
-  const rows = [...going].map((key) => of(key)!), stuck = rows.filter((line) => line.missing);
-  const send = async () => { setBusy(true); const done = await publishGoods(rows.map((line) => line.open!)).catch(() => null); setBusy(false); setSaid(done?.ok ? `${done.count}개를 공개했습니다. 홈페이지에 바로 반영됩니다.` : done?.message ?? '공개하지 못했습니다. 인터넷 연결을 확인해 주세요. 아무것도 공개되지 않았습니다.'); if (done?.ok) { setPicked(new Set()); setAsked(false); router.refresh(); } };
-  return <div className={s.stack} data-goods-board>
-    {ready.length > 0 && <div className={g.strip}><Button size="xs" variant="default" onClick={() => setPicked(new Set(ready.map(name)))}>공개할 수 있는 초안 {ready.length}개 모두 고르기</Button>{picked.size > 0 && <Button size="xs" variant="default" onClick={() => setPicked(new Set())}>고르기 취소</Button>}<Button size="xs" disabled={!rows.length} onClick={() => setAsked(true)}>고른 {rows.length}개 공개…</Button></div>}
-    {asked && rows.length > 0 && <section className={s.note} data-goods-publish><p>방문자에게 공개합니다. 하나라도 문제가 있으면 아무것도 공개하지 않습니다.</p><ul>{rows.map((line) => <li key={name(line)}>{line.name}{line.missing ? ` — 남은 일: ${line.missing}` : ''}</li>)}</ul><div className={g.strip}><Button loading={busy} disabled={stuck.length > 0} onClick={() => void send()}>{rows.length}개 지금 공개</Button><Button variant="default" onClick={() => setAsked(false)}>취소</Button></div></section>}
-    {said && <p role="status" className={s.note}>{said}</p>}
-    {groups.map((group) => <section key={group.title} className={s.card}><h2>{group.title}</h2>{group.lines.length === 0 ? <p>아직 없습니다.</p> : <ul className={g.board}>{group.lines.map((line) => <li key={name(line)} data-goods={name(line)} style={line.indent ? { paddingLeft: 18 } : undefined}>
-      <input type="checkbox" aria-label={`${line.name} 고르기`} disabled={!line.open || !!line.missing} checked={going.has(name(line))} onChange={(event) => { const next = new Set(picked); if (event.currentTarget.checked) next.add(name(line)); else next.delete(name(line)); setPicked(next); }} />
-      <div><p><Link href={line.href} prefetch={false}>{line.name}</Link></p>{line.note && <p className={s.meta}>{line.note}</p>}{line.missing && <p className={s.meta}>남은 일: {line.missing}</p>}</div><span className={s.meta}>{line.status}</span></li>)}</ul>}</section>)}
-  </div>;
-}
-
-/** Copies the pictures of what is public to the storage that sends them to visitors, and takes away the others. Goes on by itself. */
-export function PictureShare({ waiting }: { waiting: number }) {
-  const [said, setSaid] = useState(''), [busy, setBusy] = useState(false), running = useRef(false), router = useRouter();
-  const run = async () => {
-    if (running.current) return;
-    running.current = true; setBusy(true); let left = waiting, moved = 0;
-    while (left > 0) {
-      setSaid(`공개 그림을 정리하고 있습니다. ${left}개 남았습니다.`);
-      const answer = await shareNext().catch(() => null), now = answer?.ok ? answer.shared : null;
-      if (!now || now.done === 0) { setSaid('공개 그림을 다 정리하지 못했습니다. 홈페이지에는 그림이 그대로 보입니다. 잠시 뒤 다시 눌러 주세요.'); break; }
-      moved += now.done; left = now.left;
-      if (left <= 0) setSaid(`공개 그림 ${moved}개를 정리했습니다.`);
-    }
-    running.current = false; setBusy(false); if (moved) router.refresh();
+  const router = useRouter(), all = groups.flatMap((group) => group.lines), ready = (line: BoardLine) => !!line.open && !line.missing;
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set()), [asked, setAsked] = useState<Agreed[] | null>(null), [busy, setBusy] = useState(false), [said, setSaid] = useState(''), [lost, setLost] = useState<Agreed[] | null>(null), [fresh, setFresh] = useState({ chosen: 0, waiting: 0 }), sending = useRef(false);
+  const going = goingPublic(all, picked), rows = [...going.picked, ...going.along], names = new Set(rows.map(lineName)), chosen = new Set(going.picked.map(lineName)), stuck = rows.filter((line) => line.missing);
+  useEffect(() => {
+    let made: string[] = [];
+    try { const kept: unknown = JSON.parse(sessionStorage.getItem(justMade) ?? '[]'); if (Array.isArray(kept)) made = kept.filter((name): name is string => typeof name === 'string'); } catch { /* nothing is chosen then */ }
+    const drafts = all.filter((line) => made.includes(lineName(line)) && line.open);
+    if (drafts.length) { setPicked(new Set(drafts.filter(ready).map(lineName))); setFresh({ chosen: drafts.filter(ready).length, waiting: drafts.filter((line) => !ready(line)).length }); }
+  }, []); // once, when the list opens
+  const forget = () => { try { sessionStorage.removeItem(justMade); } catch { /* it ends with the window */ } setFresh({ chosen: 0, waiting: 0 }); };
+  const pick = (next: Set<string>) => { setPicked(next); setAsked(null); };
+  const now = JSON.stringify(agreedOf(going)), moved = asked !== null && JSON.stringify(asked) !== now;
+  const finish = (count: number) => { setSaid(`${count}개를 공개했습니다. 홈페이지에 바로 반영됩니다.`); setPicked(new Set()); setAsked(null); setLost(null); forget(); router.refresh(); };
+  const look = async (list: Agreed[]) => {
+    const found = await publishedGoods(list).catch(() => null);
+    if (!found?.ok) { setLost(list); setSaid('서버의 답을 받지 못했고, 공개되었는지도 확인하지 못했습니다. 인터넷 연결을 확인한 뒤 ‘결과 확인하기’를 눌러 주세요.'); } else if (found.done) finish(list.length); else { setLost(null); setAsked(null); setSaid('서버에서 확인했습니다. 아무것도 공개되지 않았습니다. 목록을 확인한 뒤 다시 공개해 주세요.'); router.refresh(); }
   };
-  const start = useRef(run); start.current = run;
-  useEffect(() => { if (waiting > 0) void start.current(); }, [waiting]);
-  return waiting > 0 || said ? <div className={g.strip} data-picture-share={busy ? 'busy' : waiting > 0 ? 'waiting' : 'done'}><p role="status">{said}</p>{waiting > 0 && !busy && <Button size="xs" variant="default" onClick={() => void run()}>다시 정리하기</Button>}</div> : null;
+  const send = async () => {
+    if (sending.current || !asked) return; // a second press in the same moment
+    sending.current = true; setBusy(true); setSaid('');
+    const done = await publishGoods(asked).catch(() => null);
+    if (done?.ok) finish(done.count); else if (done && done.code !== 'CN_UNCERTAIN') { setSaid(done.message); setAsked(null); router.refresh(); } else await look(asked);
+    sending.current = false; setBusy(false);
+  };
+  const row = (line: BoardLine) => <tr key={lineName(line)} data-publish-row={lineName(line)}><td>{line.name}{line.missing ? <em> 남은 일: {line.missing}</em> : ''}</td><td>{line.volume ? `${line.volume}권` : '–'}</td><td>{line.edition || (line.kind === 'item' ? '상품 정보' : line.kind === 'collection' ? '시리즈 정보' : '상품 분류')}</td><td>{line.price || '–'}</td></tr>;
+  const table = (title: string, lines: readonly BoardLine[]) => lines.length > 0 && <div className={g.table}><table><caption>{title} · {amount(lines)}</caption><thead><tr><th scope="col">이름</th><th scope="col">권 번호</th><th scope="col">판본</th><th scope="col">가격</th></tr></thead><tbody>{lines.map(row)}</tbody></table></div>;
+  return <div className={`${s.stack} ${g.fit}`} data-goods-board>
+    {fresh.chosen + fresh.waiting > 0 && <p className={s.note} data-just-made>{fresh.chosen > 0 ? `방금 저장한 초안 ${fresh.chosen}개만 골라 두었습니다. 전부터 있던 다른 초안은 고르지 않았습니다.` : ''}{fresh.waiting > 0 ? ` 방금 저장한 초안 가운데 ${fresh.waiting}개는 남은 일이 있어 고르지 않았습니다.` : ''}</p>}
+    {all.some(ready) && <div className={g.strip}>{picked.size > 0 && <Button size="xs" variant="default" disabled={busy} onClick={() => { pick(new Set()); forget(); }}>고르기 취소</Button>}<Button size="xs" disabled={!rows.length || rows.length > 200 || busy} onClick={() => { setSaid(''); setAsked(agreedOf(going)); }}>고른 {rows.length}개 공개…</Button>{rows.length > 200 && <p className={s.meta}>한 번에 200개까지 공개할 수 있습니다.</p>}</div>}
+    {asked && <section className={s.note} data-goods-publish aria-label="공개 확인"><p><b>모두 {rows.length}개를 방문자에게 공개합니다.</b> 아래에 없는 초안은 공개하지 않습니다. 하나라도 문제가 있거나 그 사이 내용이 바뀌었으면 아무것도 공개하지 않습니다.</p>
+      {table('고른 것', going.picked)}{table('함께 공개되는 것 (처음 공개하는 상품·시리즈 정보)', going.along)}
+      {moved && <p role="alert">확인하는 동안 목록이 바뀌었습니다. ‘고른 {rows.length}개 공개…’를 다시 눌러 확인해 주세요.</p>}
+      <div className={g.strip}><Button loading={busy} disabled={stuck.length > 0 || moved} onClick={() => void send()}>{rows.length}개 지금 공개</Button><Button variant="default" disabled={busy} onClick={() => setAsked(null)}>취소</Button></div></section>}
+    {said && <p role="status" className={s.note}>{said}{lost && <> <Button size="xs" variant="default" loading={busy} onClick={async () => { setBusy(true); await look(lost); setBusy(false); }}>결과 확인하기</Button></>}</p>}
+    {groups.map((group) => { const can = group.lines.filter(ready); return <section key={group.title} className={s.card}><div className={g.head}><h2>{group.title}</h2>{can.length > 1 && <Button size="xs" variant="default" disabled={busy} aria-label={`${group.title}: 준비된 초안 ${can.length}개 고르기`} onClick={() => pick(new Set([...chosen, ...can.map(lineName)]))}>준비된 초안 {can.length}개 고르기</Button>}</div>
+      <ul className={g.board}>{group.lines.map((line) => { const name = lineName(line), along = names.has(name) && !chosen.has(name); return <li key={name} data-goods={name} style={line.indent ? { paddingLeft: 18 } : undefined}>
+        <input type="checkbox" aria-label={`${line.name} 고르기`} disabled={!ready(line) || along || busy} checked={names.has(name)} onChange={(event) => { const next = new Set(chosen); if (event.currentTarget.checked) next.add(name); else next.delete(name); pick(next); }} />
+        <div><p><Link href={line.href} prefetch={false}>{line.name}</Link></p>{line.note && <p className={s.meta}>{line.note}</p>}{line.missing && <p className={s.meta}>남은 일: {line.missing}</p>}{along && <p className={s.meta}>고른 상품과 함께 공개됩니다.</p>}</div><span className={s.meta}>{line.status}</span></li>; })}</ul></section>; })}
+  </div>;
 }
 
 type Choice = { value: string; label: string };

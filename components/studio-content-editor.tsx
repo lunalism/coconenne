@@ -7,11 +7,13 @@ import { moveContent, publishContent, refreshAll, restoreContent, saveContent, s
 import { ContentCheck } from '@/components/content-check';
 import { CoverFromPdf, PagesField } from '@/components/studio-pages';
 import { MediaPicker } from '@/components/studio-media';
+import { PictureShare } from '@/components/studio-share';
 import { exactKst } from '@/lib/admin/list';
-import { checkPath, filled, itemStatus, type StudioItem, type StudioMedia, type VersionRow } from '@/lib/admin/content';
+import { checkPath, filled, itemStatus, type Moved, type StudioItem, type StudioMedia, type VersionRow } from '@/lib/admin/content';
 import { koreaInstant } from '@/lib/admin/policies';
 import { compare, isGoodsKind, list, needsReview, pair, problems, reviewed, sparse, str, type Content, type ContentKind, type Field, type Value } from '@/lib/content/content';
 import { fieldsOf } from '@/lib/content/fields';
+import type { Shared } from '@/lib/goods/share-state';
 import e from '@/app/content-editor.module.css';
 import s from '@/app/site.module.css';
 
@@ -36,12 +38,13 @@ export const shownValue = (field: Field, value: Value | undefined): string => {
 type EditorProps = { kind: ContentKind; itemKey: string; item: StudioItem | null; base: Content; history: VersionRow[]; media: StudioMedia[]; previewPath: string; publicPath: string; choices?: Choices };
 export type Choices = Readonly<Record<string, readonly { value: string; label: string }[]>>;
 export function ContentEditor(props: EditorProps) {
-  const { item, kind, publicPath } = props, [mark, setMark] = useState<string | null>(null);
+  const { item, kind, publicPath } = props, [mark, setMark] = useState<string | null>(null), [pictures, setPictures] = useState<{ first: Shared; at: number } | null>(null);
   // Publishing draws this page again from the database, so the editor starts anew; the check of the visitors' page stays.
   return <>{mark && <ContentCheck mark={mark} path={publicPath || checkPath[kind]} refresh={() => refreshAll(kind)} />}
-    <Editor key={[item?.revision, item?.current?.id, item?.open?.id, item?.open?.state, item?.open?.revision].join('.')} {...props} onMark={setMark} /></>;
+    {pictures && <PictureShare key={pictures.at} first={pictures.first} />}
+    <Editor key={[item?.revision, item?.current?.id, item?.open?.id, item?.open?.state, item?.open?.revision].join('.')} {...props} onMark={setMark} onPictures={(first) => setPictures({ first, at: Date.now() })} /></>;
 }
-function Editor({ kind, itemKey, item, base, history, media, previewPath, onMark, choices }: EditorProps & { onMark: (mark: string | null) => void }) {
+function Editor({ kind, itemKey, item, base, history, media, previewPath, onMark, onPictures, choices }: EditorProps & { onMark: (mark: string | null) => void; onPictures: (first: Shared) => void }) {
   const router = useRouter(), fields = fieldsOf(kind);
   const [full, setFull] = useState(() => filled(fields, base, item?.open_content ?? item?.content)), [past, setPast] = useState<Content[]>([]);
   const [draft, setDraft] = useState(item?.open ? { id: item.open.id, revision: item.open.revision } : null), [note, setNote] = useState(item?.open?.note ?? '');
@@ -75,14 +78,16 @@ function Editor({ kind, itemKey, item, base, history, media, previewPath, onMark
   const set = (part: Part, key: string, value: Value) => change({ ...full, [part]: { ...full[part], [key]: value } });
   const undo = () => { const before = past.at(-1); if (before) { setPast(past.slice(0, -1)); change(before, false); } };
   /** After the database moved: the page is read again and this editor starts from it (its key holds the revision). */
-  const settled = (done: { ok: true; mark: string | null } | { ok: false; message: string }) => { setBusy(false); if (!done.ok) { setSaid(done.message); setState('failed'); return; } setPanel(''); if (done.mark) onMark(done.mark); router.refresh(); };
+  const settled = (done: Moved) => { setBusy(false); if (!done.ok) { setSaid(done.message); setState('failed'); return; } setPanel(''); if (done.mark) onMark(done.mark); if (done.pictures) onPictures(done.pictures); router.refresh(); };
+  /** No answer: it may have happened all the same, so the page is read again instead of calling it a failure. */
+  const lost = (): Moved => { router.refresh(); return { ok: false, code: 'CN_UNCERTAIN', message: '서버의 답을 받지 못했습니다. 이미 처리되었을 수 있어 현재 상태를 다시 읽습니다. 위의 공개 상태를 확인해 주세요.' }; };
   const publish = async (at: string | null) => {
     setBusy(true);
     if (!(await save()) || !latest.current.draft) { setBusy(false); return; }
-    settled(await publishContent(kind, latest.current.draft.id, latest.current.draft.revision, at));
+    settled(await publishContent(kind, latest.current.draft.id, latest.current.draft.revision, at).catch(lost));
   };
-  const move = async (to: 'draft' | 'discarded') => { if (!draft) return; setBusy(true); dirty.current = false; await queue.current; settled(await moveContent(kind, latest.current.draft!.id, latest.current.draft!.revision, to)); };
-  const show = async (shown: 'shown' | 'hidden' | 'archived') => { setBusy(true); settled(await showContent(kind, itemKey, item?.revision ?? 0, shown)); };
+  const move = async (to: 'draft' | 'discarded') => { if (!draft) return; setBusy(true); dirty.current = false; await queue.current; settled(await moveContent(kind, latest.current.draft!.id, latest.current.draft!.revision, to).catch(lost)); };
+  const show = async (shown: 'shown' | 'hidden' | 'archived') => { setBusy(true); settled(await showContent(kind, itemKey, item?.revision ?? 0, shown).catch(lost)); };
   const status = itemStatus(item), groups = [...new Set(fields.map((field) => field.group))], at = when ? koreaInstant(when) : null;
 
   return <div className={e.editor} data-content-editor={kind}>
@@ -113,6 +118,7 @@ function Editor({ kind, itemKey, item, base, history, media, previewPath, onMark
       {kind === 'project' && item?.shown !== 'archived' && <Button variant="default" loading={busy} onClick={() => void show('archived')}>보관</Button>}
       {draft && !planned && <Button variant="default" onClick={() => setPanel(panel === 'discard' ? '' : 'discard')}>초안 버리기…</Button>}
       <Button variant="default" aria-expanded={panel === 'history'} onClick={() => setPanel(panel === 'history' ? '' : 'history')}>이전 버전 ({history.length})</Button></div>
+      {kind === 'product' && <p className={s.meta}>비공개로 바꾸면 상품 화면과 목록에서 바로 사라집니다. 이 상품의 표지와 내지 그림은 홈페이지에 함께 들어 있는 파일이라, 정확한 그림 주소를 아는 사람은 계속 열 수 있습니다.</p>}
       {panel === 'discard' && <div className={s.note}><p>이 초안을 버리고 공개된 내용으로 돌아갑니다. 버린 초안은 이전 버전 목록에 남습니다.</p><Button size="xs" loading={busy} onClick={() => void move('discarded')}>초안 버리기</Button></div>}
       {panel === 'history' && <History rows={history} kind={kind} itemKey={itemKey} base={base} full={full} open={!!draft} say={setSaid} />}</section>
   </div>;

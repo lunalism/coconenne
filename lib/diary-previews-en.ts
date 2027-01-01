@@ -4,7 +4,7 @@
 // only the printed words and the captions that quote them differ. Pure module (relative imports only).
 //
 // The pictures themselves stay out of the public repository until the owner approves that (.gitignore). A build without
-// them shows the Korean edition only, as before (next.config.ts sets DIARY_EN_PREVIEWS).
+// them shows the Korean edition only, as before (englishPages in lib/shop/diaries.ts).
 import { diaryPreviewAssets, previewSrc, sourceStem, type DiaryPreviewColour, type DiaryPreviewGroup, type DiaryPreviewPage } from './diary-previews.ts';
 
 export type DiaryEdition = 'ko' | 'en';

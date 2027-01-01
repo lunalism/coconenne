@@ -378,7 +378,7 @@ const sha256Pattern = /^[0-9a-f]{64}$/;
  * with). Full Studio authorization here and in SQL (public.studio_consent_draft_save). Drafts are never shown to
  * customers or accepted; nothing is activated, published or priced here.
  */
-export async function saveNoticeDraft(_previous: NoticeDraftState, form: FormData): Promise<NoticeDraftState> {
+export async function saveNoticeDraft(previous: NoticeDraftState, form: FormData): Promise<NoticeDraftState> {
   const { supabase } = await requireAdmin(studioNoticesPath);
   const kind = form.get('kind');
   const expected = String(form.get('expected') ?? '');
@@ -389,7 +389,11 @@ export async function saveNoticeDraft(_previous: NoticeDraftState, form: FormDat
   const { data, error } = await supabase.rpc('studio_consent_draft_save', {
     p_id: draft.id, p_kind: draft.kind, p_title: draft.title, p_body: draft.body, p_expected_sha256: expected || null,
   });
-  if (error) return { status: 'error', code: errorCode(error) };
+  if (error) {
+    // The saving before this one got no answer: show the operator what is stored now. Any other conflict keeps the page as it was read.
+    if (previous?.status === 'error' && previous.code === 'CN_CONSENT_UNANSWERED') revalidatePath(studioNoticesPath);
+    return { status: 'error', code: errorCode(error) };
+  }
   const result = data as { id: string; body_sha256: string; changed: boolean };
   revalidatePath(studioNoticesPath);
   return { status: 'saved', id: result.id, sha: result.body_sha256, changed: result.changed };

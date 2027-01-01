@@ -9,7 +9,7 @@ import { testPdf } from '../support/pdf.mjs';
 import { openDesk } from './goods-desk.mjs';
 import { appUrl, gatewayUrl, repo, test as shut } from './stack.mjs';
 
-let desk, build, stack, page, visitor, rows, newSeries, openImport, put, states, csvOf, publishAll;
+let desk, build, stack, page, visitor, rows, newSeries, openImport, put, states, csvOf, publishNew;
 const nn = (n) => String(n).padStart(2, '0'), shopUrl = (name) => `https://example-shop.gumroad.com/l/${name}`;
 const pdf = (name, pages, size) => ({ name, mimeType: 'application/pdf', buffer: testPdf(name, pages, size) });
 // Pictures for the owner's manual, only when a folder is named.
@@ -21,7 +21,7 @@ const sitemaps = async () => { const index = await (await fetch(`${appUrl}/sitem
 
 before(async () => {
   desk = await openDesk();
-  ({ stack, page, visitor, rows, newSeries, openImport, put, states, csvOf, publishAll } = desk);
+  ({ stack, page, visitor, rows, newSeries, openImport, put, states, csvOf, publishNew } = desk);
   build = readFileSync(join(repo, '.next', 'BUILD_ID'), 'utf8');
 }, { timeout: 120_000 });
 after(() => desk?.close());
@@ -53,7 +53,7 @@ test('GOODS-A ten volumes explained in English: one import, one publication, onl
   assert.equal(await visit('/en/products/talk-en-01'), 404, 'a draft is not public');
   const [{ content }] = await rows(`select content from private.content_versions where kind = 'item' and key = 'talk-en-01'`);
   assert.equal(await media(content.shared.cover_media), 404, 'nor are its pictures');
-  await publishAll(21);
+  await publishNew(21);
   await visit('/en/books');
   assert.equal(await visitor.locator('a[href="/en/products/talk-en-10"]').count() > 0, true);
   assert.equal(await visitor.locator('a[href^="/en/products/talk-en-"]:has(img)').count(), 10);
@@ -72,7 +72,7 @@ test('GOODS-B ten volumes explained in Japanese: only on the Japanese shelf', as
   await states('ready', 10);
   await page.getByRole('button', { name: '10개를 초안으로 저장' }).click();
   await states('done', 10);
-  await publishAll(21);
+  await publishNew(21);
   await visit('/ja/books'); assert.equal(await visitor.locator('a[href^="/ja/products/talk-ja-"]:has(img)').count(), 10);
   for (const path of ['/books', '/en/books']) { await visit(path); assert.equal(await visitor.locator('a[href*="talk-ja"]').count(), 0, path); }
 });
@@ -104,7 +104,7 @@ test('GOODS-C a new category and a new series in Korean, dropped file by file; t
   await states('done', 2);
   await put([{ ...files[0], name: '이름만 바꾼 파일.pdf' }]);
   await states('known', 1);
-  await publishAll(6);
+  await publishNew(6);
   await visit('/books');
   assert.match(await visitor.locator('main').innerText(), /합성 새 분류[\s\S]*합성 일본어 회화[\s\S]*\$4\.50/);
   assert.equal(await visitor.locator('a[href^="/products/talk-ko-"]:has(img)').count(), 2);
@@ -127,7 +127,7 @@ test('GOODS-D a Japanese PDF beside the Korean and English ones of a diary: no p
   await states('done', 1);
   await visit(diary);
   assert.equal(await visitor.locator('[data-edition-option="ja"]').count(), 0, 'still a draft');
-  await publishAll(1);
+  await publishNew(1);
   await visit(diary);
   assert.equal(await visitor.locator('[data-edition-option]').count(), 3); await shot('diary-site', visitor);
   assert.doesNotMatch(await visitor.locator('main').innerText(), /日本語版はありません/);
@@ -205,13 +205,13 @@ test('GOODS-I a new category and a series in it: five volumes, three sets, then 
   await set(0, 1, 3, '4.80'); await set(1, 4, 3, '4.80'); await set(2, 1, 6, '7.20');
   await page.locator('[data-save-state="saved"]').waitFor();
   const volumes = async (from, count) => { await openImport({ series: 'extra-ko', price: '2.00' }); const files = Array.from({ length: count }, (_, n) => pdf(`Synthetic_Extra_JA_Vol${from + n}.pdf`, 30 + n)); await put([...files, csvOf(files.map((file, n) => [file.name, from + n, `합성 새 시리즈 ${from + n}권`, '시험용 소개.', '', shopUrl(`extra?variant=${from + n}`), '3 4 5']))]); await states('ready', count); await page.getByRole('button', { name: `${count}개를 초안으로 저장` }).click(); await states('done', count); };
-  await volumes(1, 5); await publishAll(13); // with the draft that GOODS-F left
+  await volumes(1, 5); await publishNew(12); // without the draft that GOODS-F left
   await visit('/books');
   const series = visitor.locator('[data-series="extra-ko"]');
   assert.equal(await series.locator('[data-covers] li').count(), 5); assert.equal(await series.locator('[data-offer-sets] li').count(), 1, 'only the set whose volumes are all on sale');
   assert.match(await series.locator('[data-offer-sets]').innerText(), /1~3권 세트[\s\S]*\$6\.00[\s\S]*\$1\.20 절약 \(20%\)[\s\S]*\$4\.80/);
   assert.match(await visitor.locator('main').innerText(), /합성 새 분류/);
-  await volumes(6, 1); await publishAll(2);
+  await volumes(6, 1); await publishNew(2);
   await visit('/books');
   assert.equal(await series.locator('[data-covers] li').count(), 6); assert.equal(await series.locator('[data-offer-sets] li').count(), 3);
   assert.match(await series.locator('[data-offer-sets]').innerText(), /1~6권 세트[\s\S]*\$12\.00[\s\S]*\$4\.80 절약 \(40%\)[\s\S]*\$7\.20/); await series.locator('[data-offer-sets]').scrollIntoViewIfNeeded(); await shot('sets', visitor);
@@ -220,7 +220,7 @@ test('GOODS-I a new category and a series in it: five volumes, three sets, then 
 });
 
 test('GOODS-J pictures go straight from the public storage to the visitor; drafts and hidden goods are not there; without the storage the page still shows them', async () => {
-  const share = async () => { await page.goto('/studio/goods'); await page.waitForFunction(() => !document.querySelector('[data-picture-share="busy"], [data-picture-share="waiting"]')); };
+  const share = async () => { await page.goto('/studio/goods'); await page.waitForFunction(() => !document.querySelector('[data-picture-share="busy"], [data-picture-share="waiting"]') && document.querySelector('[data-goods-board]')); };
   await share();
   const content = JSON.stringify([await publicRows('collection'), await publicRows('item'), await publicRows('pdf')]), used = new Set(content.match(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/g)), ids = () => new Set([...stack.gateway.shared.keys()].filter((name) => name.startsWith('media/')).map((name) => name.split('/')[1]));
   assert.deepEqual([...ids()].sort(), [...used].sort(), 'exactly what is public');
@@ -228,7 +228,7 @@ test('GOODS-J pictures go straight from the public storage to the visitor; draft
   assert.equal(await visit('/en/products/talk-en-06'), 200); await visitor.waitForLoadState('networkidle');
   assert.ok(asked.some((url) => url.startsWith(`${gatewayUrl}/storage/v1/object/public/shop-pictures/media/`))); assert.ok(!asked.some((url) => url.includes('/api/media/') || url.includes('/_next/image')), asked.join('\n'));
   // Taken back: gone from its public address as well.
-  const cover = (await rows(`select content from private.content_versions where kind = 'item' and key = 'talk-en-06' and state = 'published'`))[0].content.shared.cover_media, open = async () => (await fetch(`${gatewayUrl}/storage/v1/object/public/shop-pictures/media/${cover}/original.webp`)).status;
+  const cover = (await rows(`select content from private.content_versions where kind = 'item' and key = 'talk-en-06' and state = 'published'`))[0].content.shared.cover_media, original = [...stack.gateway.files.keys()].find((name) => name.includes(`${cover}/original.`)).split('/').at(-1), open = async () => (await fetch(`${gatewayUrl}/storage/v1/object/public/shop-pictures/media/${cover}/${original}`)).status; // JPEG from Safari's engine, WebP from the others
   assert.equal(await open(), 200);
   await page.goto('/studio/goods/item/talk-en-06'); await page.getByRole('button', { name: '비공개로 바꾸기' }).click(); await page.getByRole('button', { name: '다시 보이기' }).waitFor();
   assert.notEqual(await open(), 200);
@@ -236,8 +236,8 @@ test('GOODS-J pictures go straight from the public storage to the visitor; draft
   // A page someone still has open after the product was taken back: the other address asks whether it is public, and does not show it either.
   const stale = await visitor.context().browser().newContext({ baseURL: appUrl }), old = await stale.newPage(); await old.goto('/en/products/talk-en-06'); await old.waitForLoadState('networkidle');
   await page.getByRole('button', { name: '비공개로 바꾸기' }).click(); await page.getByRole('button', { name: '다시 보이기' }).waitFor();
-  const again = await old.evaluate(async (id) => { const img = document.querySelector('[data-shop-gallery] img'); for (const source of img.parentElement.querySelectorAll('source')) source.remove(); img.srcset = ''; img.src = `${img.src.replace(/\/media\/.*$/, '')}/media/${id}/original.webp?`.replace('?', ''); await new Promise((done) => setTimeout(done, 1500)); return { missing: 'missing' in img.dataset, shown: img.naturalWidth, src: new URL(img.src).pathname }; }, cover);
-  assert.deepEqual(again, { missing: true, shown: 0, src: `/api/media/${cover}/original` }); assert.equal((await fetch(`${appUrl}/api/media/${cover}/original`)).status, 404); await stale.close();
+  const again = await old.evaluate(async ([id, name]) => { const img = document.querySelector('[data-shop-gallery] img'); for (const source of img.parentElement.querySelectorAll('source')) source.remove(); img.srcset = ''; img.src = `${img.src.replace(/\/media\/.*$/, '')}/media/${id}/${name}?`.replace('?', ''); for (let n = 0; n < 100 && !('missing' in img.dataset); n += 1) await new Promise((done) => setTimeout(done, 100)); return { missing: 'missing' in img.dataset, card: img.src.startsWith('data:image/svg+xml'), asked: performance.getEntriesByType('resource').some((one) => new URL(one.name).pathname === `/api/media/${id}/original`) }; }, [cover, original]);
+  assert.deepEqual(again, { missing: true, card: true, asked: true }); assert.equal((await fetch(`${appUrl}/api/media/${cover}/original`)).status, 404); await stale.close();
   assert.equal(await visit('/en/products/talk-en-06'), 404);
   await page.getByRole('button', { name: '다시 보이기' }).click(); await page.getByRole('button', { name: '비공개로 바꾸기' }).waitFor(); assert.equal(await open(), 200);
   // The storage does not take a copy away: it is counted as waiting, not as done, and goes with the next round.
@@ -250,7 +250,7 @@ test('GOODS-J pictures go straight from the public storage to the visitor; draft
   // The storage does not answer: the same pictures from this site.
   stack.gateway.hooks.before = (method, path) => (path.includes('/public/shop-pictures/') ? 'drop' : null);
   const other = await visitor.context().browser().newContext({ baseURL: appUrl }), tab = await other.newPage(); await tab.goto('/en/products/talk-en-07'); await tab.waitForLoadState('networkidle');
-  await tab.locator('[data-shop-gallery] img').evaluateAll(async (list) => { for (const img of list) { img.scrollIntoView({ block: 'center', inline: 'center' }); for (let n = 0; n < 40 && !img.naturalWidth; n += 1) await new Promise((done) => setTimeout(done, 50)); } });
+  await tab.locator('[data-shop-gallery] img').evaluateAll(async (list) => { for (const img of list) { img.scrollIntoView({ block: 'center', inline: 'center' }); for (let n = 0; n < 100 && !(img.currentSrc.includes('/api/media/') && img.naturalWidth); n += 1) await new Promise((done) => setTimeout(done, 50)); } });
   const shown = await tab.locator('[data-shop-gallery] img').evaluateAll((list) => list.map((img) => [img.naturalWidth > 0, new URL(img.currentSrc).pathname.startsWith('/api/media/')]));
   assert.ok(shown.length > 3 && shown.every(([seen, twin]) => seen && twin), JSON.stringify(shown));
   stack.gateway.hooks.before = null; await other.close();

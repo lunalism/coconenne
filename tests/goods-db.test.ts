@@ -135,7 +135,7 @@ test('GOODS-DB-06: the way back keeps every row, hides all of it, and gives the 
   await s.publish(await s.add('item', 'talk-en-01', book(cover)));
   await s.publish(await s.add('pdf', 'talk-en-01--ko', file(page)));
   const versions = async () => (await s.db.query<{ n: number }>(`select count(*)::integer as n from private.content_versions`)).rows[0].n, before = await versions();
-  await s.db.exec(readFileSync(join(root, 'supabase/rollback/20270116000000_studio_goods.sql'), 'utf8'));
+  for (const name of ['20270118000000_goods_speed', '20270116000000_studio_goods']) await s.db.exec(readFileSync(join(root, `supabase/rollback/${name}.sql`), 'utf8')); // the later one first
   assert.deepEqual([await versions(), await s.media(cover), await s.media(page)], [before, 0, 0]);
   const kinds = (await s.db.query<{ kinds: string[] }>(`select private.content_kinds() as kinds`)).rows[0].kinds;
   assert.deepEqual(kinds, ['home', 'site', 'project', 'product', 'series', 'edition', 'colour']);
@@ -176,8 +176,8 @@ test('GOODS-DB-07 (migration 38): the storage gets exactly the pictures of what 
   assert.equal((await plan()).left, 2, 'applied again: copied again');
 });
 
-test('GOODS-DB-08 (migrations 36 to 38): taken back one after another nothing of the shop changes and no row is lost; applied again in order they work, closed', async () => {
-  const s = await studio(), names = ['20270115000000_search_settings', '20270116000000_studio_goods', '20270117000000_shop_pictures'];
+test('GOODS-DB-08 (migrations 36 to 39): taken back one after another nothing of the shop changes and no row is lost; applied again in order they work, closed', async () => {
+  const s = await studio(), names = ['20270115000000_search_settings', '20270116000000_studio_goods', '20270117000000_shop_pictures', '20270118000000_goods_speed'];
   const sql = (folder: string, name: string) => s.db.exec(readFileSync(join(root, `supabase/${folder}/${name}.sql`), 'utf8'));
   const kept = async () => { const out: Record<string, string> = {}; for (const table of ['public.products', 'public.orders', 'public.profiles', 'private.content_items', 'private.content_versions', 'private.media_files']) out[table] = (await s.db.query<{ h: string }>(`select count(*) || ':' || coalesce(md5(string_agg((to_jsonb(t) - 'shared_at' - 'shown' - 'revision' - 'updated_at')::text, ',' order by t::text)), '') as h from ${table} t`)).rows[0].h; return out; };
   const data = { indexing: false, ai_search: true, ai_training: false, google_extended: false, faq: true, verify_google: null, verify_naver: null, verify_bing: null };

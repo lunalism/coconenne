@@ -1,12 +1,25 @@
 # Handoff
+## 2027-01-01 · Studio's three worst defects and the slow goods functions (DEC-175, DEC-176) — local commits, not pushed or released
+
+- **Publication:** `lib/goods/board.ts` works out the list for the screen and again for the server. `CN_GOODS_CHANGED` means nothing was published.
+- **Registration:** `lib/goods/import-state.ts` (new PDFs), `runOutcome` in `lib/admin/batch.ts` (the older bulk page).
+- **Pictures of goods taken back:** `lib/goods/share.ts`, `components/studio-share.tsx`.
+- **Migration 39** (functions only) is on the test database since 2027-01-01, with a rollback; production needs its own approval; code and database work in either order.
+- **Tests:** `tests/stack/studio-safety.stack.mjs` cuts connections at each step.
+## 2027-01-01 · Product pictures apart from the build (F-1, DEC-174) — local commit, not pushed or released
+
+- **Builds ask for no picture** on Vercel and Netlify; `lib/shop/approved.ts` decides what is shown where, `components/picture-guard.tsx` what happens in an outage: [IMAGES](IMAGES.md). No migration, no new setting.
+- **Order that must hold:** production's bucket is empty. Send the approved pictures (the owner's third stop) before a production deploy of this code, or every product page shows originals and cards.
+- **Local files moved:** `pictures/` (Git-ignored) has the made sizes and the pages that are not in the repository. `public/` holds only what Git has.
+- **Next:** the owner's approval to push to the release branch, which builds a preview.
 ## 2026-12-31 · Return to Vercel Pro, prepared (P4.13, DEC-172) — migrations 36 to 38 applied to production, code not released
 
 The owner moved the Vercel project to a Pro trial team (ends 2027-01-14) and chose Vercel for the public site. Owner's four stops: before migrations 36–38, before merge and production deploy, before product pictures become public, before DNS.
 - **Migrations 36–38 are applied in production** (2026-12-31 18:38 KST, one transaction, run by the owner); never run them again. Read back over a new connection: 64 tables and 401 rights and RLS entries unchanged, search settings empty, no new products, `shop-pictures` empty. The live site still runs the earlier code.
 - **Backup** after the move: restored in isolation, all 64 tables and 290 files the same as production. Migrations 36–38 forward, back and forward again on that copy; the live code and this code both work ([VALIDATION](VALIDATION.md)).
 - **The published privacy policy promises notice 7 days before a change takes effect** (30 if it matters to rights). It names the present host, and says product photos come from this site's own address, which direct pictures make untrue. New versions of six documents (privacy, app privacy; three languages) are published right after the migrations, not before (a saved text makes the backup differ and the tool stops); DNS and direct pictures on or after their effective date.
-- **Preview:** branch `release/storefront-2027-01`, behind the Vercel login. It uses the test database `coconenne-staging`, with values in the Preview scope of this one branch; the production values are production only. The test database has migrations 36–38, the pictures that are already public and the free workbooks. A build without `COCONENNE_PICTURES_FROM` has no made pictures.
-- **Pictures that were never public** (1,503 files) are held back in `scripts/shop-pictures.mjs`: 462 everywhere (`waitingFolders`), 1,041 everywhere but the test site (`testFolders`, DEC-173). Production needs its own approval.
+- **Preview:** branch `release/storefront-2027-01`, behind the Vercel login. It uses the test database `coconenne-staging`, with values in the Preview scope of this one branch; the production values are production only. The test database has migrations 36–38, the pictures that are already public and the free workbooks.
+- **Pictures that were never public** (1,503 files) are held back by `lib/shop/approved.ts`: 462 everywhere, 1,041 everywhere but the test site (DEC-173). Production needs its own approval.
 - **Merge does not deploy:** `vercel.json` keeps `main` from building by itself. The production deploy is started by hand, once.
 ## 2026-12-31 · Ready for either host (P4.13, DEC-169 to DEC-171) — local, not pushed or released
 

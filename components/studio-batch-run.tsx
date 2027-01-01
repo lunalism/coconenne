@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { batchState, closeBatch, noteBatch, openBatch, verifyRegisteredFile, type BatchItemInput } from '@/app/[locale]/studio/products/batch-actions';
 import { createProductRow, finishUpload, prepareUpload } from '@/app/[locale]/studio/products/actions';
 import {
-  counts, csvText, failureAdvice, failureKind, itemDone, remaining, runOutcome, runStateLabel, stepLabel, uploadFailure,
+  counts, csvText, failureAdvice, failureKind, itemDone, remaining, rowLabel, runOutcome, runStateLabel, stepLabel, uploadFailure,
   type BatchStep, type FailureKind, type ItemState, type RunState,
 } from '@/lib/admin/batch';
 import { errorMessage } from '@/lib/commerce/errors';
@@ -121,9 +121,12 @@ export function useBatchRunner() {
     const byNo = new Map(state.items.map((item) => [item.item_no, item]));
     const next = latest.current.map((row): RunRow => {
       const item = byNo.get(row.position);
+      // What the server has is what is shown, whatever this tab believed: a product that exists, and one that is not finished.
+      if (item && row.state === 'done' && !itemDone(item)) return { ...row, state: 'failed', slug: item.slug, failure: { step: remaining(item)[0] ?? 'done', code: 'CN_NOT_FINISHED', kind: 'refused', message: '서버에서 확인한 결과 끝나지 않았습니다.' } };
+      if (item && row.state === 'waiting') return { ...row, slug: item.slug };
       if (!item || (row.state !== 'unresolved' && row.state !== 'failed')) return row;
       if (itemDone(item)) return { ...row, state: 'done', step: null, failure: null, slug: item.slug ?? row.slug };
-      if (row.state === 'failed') return { ...row, slug: item.slug ?? row.slug };
+      if (row.state === 'failed') return { ...row, slug: item.slug };
       const left = remaining(item);
       return { ...row, state: 'failed', slug: item.slug ?? row.slug,
         failure: { step: left[0] ?? 'done', code: 'CN_NOT_FINISHED', kind: 'refused', message: `서버에서 확인한 결과 끝나지 않음 · 남은 단계: ${left.map((step) => stepLabel[step]).join(', ')}`,
@@ -232,8 +235,8 @@ export function useBatchRunner() {
     const end: Phase = halted ? 'paused' : stop.current && left ? 'stopped' : 'finished';
     setPhase(end);
     setStopping(false);
-    // One more look at the server for products whose outcome is unknown (never a retry).
-    if (current.some((row) => row.state === 'unresolved')) await reconcile(batch);
+    // One more look at the server, so that the result tells what is stored and not what this tab believes (never a retry).
+    await reconcile(batch);
     return end;
   }, [reconcile]);
 
@@ -245,7 +248,7 @@ export function useBatchRunner() {
 function downloadReport(rows: readonly RunRow[], label: string) {
   const lines: unknown[][] = [['순서', '제목', '상태', '단계', '오류 코드', '내용', '진단', 'PDF', '표지', '상품 주소']];
   for (const row of rows.filter((item) => item.state !== 'done')) {
-    lines.push([row.position, row.title, row.state === 'waiting' ? '시작 안 함' : runStateLabel[row.state], row.failure ? stepLabel[row.failure.step] : '',
+    lines.push([row.position, row.title, row.state === 'waiting' ? '시작 안 함' : rowLabel(row), row.failure ? stepLabel[row.failure.step] : '',
       row.failure?.code ?? '', row.failure?.message ?? '', row.failure?.detail ?? '', row.pdfName ?? '', row.coverName ?? '', row.slug ? `/products/${row.slug}` : '']);
   }
   const url = URL.createObjectURL(new Blob([csvText(lines)], { type: 'text/csv;charset=utf-8' }));
@@ -292,18 +295,19 @@ export function RunPanel({ runner, batch, label, retry, canRetry, retryNote }: {
 }) {
   const { phase, rows, bytes, stopping, problem, announce, running, checking } = runner;
   const total = counts(rows.map((row) => row.state));
-  const outcome = runOutcome(phase, total);
+  const created = rows.filter((row) => row.slug).length, read = checking !== 'failed';
+  const outcome = runOutcome(phase, total, created, read);
   const active = rows.find((row) => row.state === 'active');
   const failed = rows.filter((row) => row.state === 'failed');
   const unresolved = rows.filter((row) => row.state === 'unresolved');
   const heading = running ? (stopping ? '중단 요청됨' : '등록 진행 중')
-    : { paused: '일시 중지됨', stopped: '중단됨', success: '모두 등록됨', partial: '일부 등록됨', none: '등록되지 않음', running: '' }[outcome];
+    : { paused: '일시 중지됨', stopped: '중단됨', success: '모두 등록됨', partial: '일부 등록됨', drafts: '초안만 만들어짐', none: '등록되지 않음', unread: '결과 확인 필요', running: '' }[outcome];
   const headingRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => { if (!running && phase !== 'idle') headingRef.current?.focus(); }, [running, phase]);
   const manage = <Link className={outcome === 'success' ? s.studioAction : s.studioActionQuiet} href={`/studio/products/bulk/${batch}`}>등록 묶음 관리 (가격·시리즈·공개)</Link>;
   const retryButton = canRetry && rows.some((row) => row.state !== 'done')
     ? <Button size="sm" onClick={retry} disabled={checking === 'busy'}>{outcome === 'stopped' ? '이어서 등록' : '끝나지 않은 단계 다시 시도'}</Button> : null;
-  const checkButton = unresolved.length > 0 ? <Button size="sm" variant={retryButton ? 'default' : 'filled'} loading={checking === 'busy'} onClick={() => void runner.reconcile(batch)}>서버에서 결과 확인</Button> : null;
+  const checkButton = unresolved.length > 0 || (!running && !read) ? <Button size="sm" variant={retryButton ? 'default' : 'filled'} loading={checking === 'busy'} onClick={() => void runner.reconcile(batch)}>서버에서 결과 확인</Button> : null;
   // Partial success is a warning (amber); red is kept for a run where nothing was registered and something failed.
   const tone = outcome === 'success' ? 'ok' : outcome === 'none' && failed.length ? 'error' : outcome === 'running' ? 'info' : 'warn';
   const stoppedCount = rows.filter((row) => row.state === 'waiting').length;
@@ -321,6 +325,7 @@ export function RunPanel({ runner, batch, label, retry, canRetry, retryNote }: {
       <StateBadge state="done" label={`완료 ${total.done}`} /><StateBadge state="active" label={`진행 중 ${total.active}`} />
       <StateBadge state="failed" label={`실패 ${total.failed}`} /><StateBadge state="unresolved" label={`결과 확인 필요 ${total.unresolved}`} />
       <StateBadge state="waiting" label={`대기 ${total.waiting}`} /><span className={s.meta}>모두 {total.total}개</span>
+      <span className={s.meta} data-created={created}>{read ? `만들어진 초안 ${created}개` : `만들어진 초안 ${created}개 이상 (서버 확인 전)`}</span>
     </div>
     <label className={s.runBar}><span>상품 완료 <strong>{total.percent}%</strong> <span className={s.meta}>(서버 검증까지 끝난 상품만 셈)</span></span>
       <progress max={total.total || 1} value={total.done} aria-label={`완료된 상품 ${total.done}개 / ${total.total}개`} /></label>
@@ -341,10 +346,12 @@ export function RunPanel({ runner, batch, label, retry, canRetry, retryNote }: {
     {!running && phase !== 'idle' && <div className={s.callout} data-tone={tone} role="status" aria-label="등록 결과 요약">
       {outcome === 'success' && <p><strong>{total.total}개 상품을 모두 ‘준비 중’ 초안으로 등록했습니다.</strong> 공개되지 않았고 고객에게 보이지 않습니다. 가격·시리즈·공개는 묶음 관리에서 각각 확인한 뒤 합니다.</p>}
       {outcome === 'partial' && <p><strong>{total.total}개 중 {total.done}개를 등록했습니다.</strong>{total.failed > 0 && ` 실패 ${total.failed}개.`}{total.unresolved > 0 && ` 결과 확인 필요 ${total.unresolved}개(완료로 세지 않음).`}{stoppedCount > 0 && ` 시작하지 않음 ${stoppedCount}개.`} 끝난 상품은 그대로이며, 다시 시도하면 서버 상태를 먼저 확인하고 끝나지 않은 단계만 실행합니다.</p>}
-      {outcome === 'none' && <p><strong>등록된 상품이 없습니다.</strong> 아래 원인을 확인한 뒤 다시 시도하세요. 같은 요청 번호를 쓰므로 상품이 두 번 만들어지지 않습니다.</p>}
+      {outcome === 'drafts' && <p><strong>상품 초안 {created}개가 만들어졌지만, 끝까지 등록된 상품은 없습니다.</strong> 파일을 올리거나 확인하는 단계에서 멈췄습니다. 만들어진 초안은 그대로 있습니다. 다시 시도하면 같은 초안에 남은 단계만 이어서 하고, 상품을 새로 만들지 않습니다.</p>}
+      {outcome === 'unread' && <p><strong>결과를 아직 확인하지 못했습니다.</strong> 상품이 만들어졌을 수도 있습니다. ‘서버에서 결과 확인’을 눌러 실제 상태를 읽어 주세요.</p>}
+      {outcome === 'none' && <p><strong>등록된 상품이 없습니다.</strong> 서버에도 만들어진 초안이 없습니다. 아래 원인을 확인한 뒤 다시 시도하세요. 같은 요청 번호를 쓰므로 상품이 두 번 만들어지지 않습니다.</p>}
       {outcome === 'stopped' && <p><strong>요청대로 멈췄습니다.</strong> {total.done}개는 등록된 채로 남고, {stoppedCount}개는 시작하지 않았습니다{total.failed + total.unresolved > 0 ? `(실패·확인 필요 ${total.failed + total.unresolved}개 별도)` : ''}. 중단은 되돌리기가 아닙니다. 끝난 상품은 지우거나 되돌리지 않습니다.</p>}
       {outcome === 'paused' && <p><strong>일시 중지했습니다.</strong> 위 안내대로 해결한 뒤 다시 시도하세요. 끝난 단계는 반복하지 않습니다.</p>}
-      <p className={s.meta}>등록한 상품은 모두 ‘준비 중’이며 공개되지 않았습니다.{checking === 'failed' ? ' 서버 상태를 아직 읽지 못했습니다. 잠시 뒤 다시 확인하세요.' : ''}</p>
+      <p className={s.meta}>{created > 0 ? '만들어진 상품은 모두 ‘준비 중’이며 공개되지 않았습니다.' : '공개된 상품은 없습니다.'}{checking === 'failed' ? ' 서버 상태를 아직 읽지 못했습니다. 잠시 뒤 다시 확인하세요.' : ''}</p>
       <div className={s.runActions}>
         {outcome === 'success' ? manage : <>{checkButton}{retryButton}{manage}</>}
         {rows.some((row) => row.state !== 'done') && <Button size="sm" variant="subtle" color="gray" onClick={() => downloadReport(rows, label)}>오류 보고서 내려받기 (CSV)</Button>}
@@ -362,7 +369,7 @@ export function RunPanel({ runner, batch, label, retry, canRetry, retryNote }: {
     {failed.length > 0 && <div className={s.stack}>
       <h3 className={s.subTitle}>실패한 상품 {failed.length}개</h3>
       <ul className={s.resultList} aria-label="실패한 상품">{failed.map((row) => <li key={row.position}>
-        <StateBadge state="failed" /><span className={s.resultTitle}>{row.position}. {row.title}</span>
+        <StateBadge state="failed" label={rowLabel(row)} /><span className={s.resultTitle}>{row.position}. {row.title}</span>
         <span>{row.failure ? `${stepLabel[row.failure.step]} 단계: ` : ''}{row.failure?.message}</span>
         {row.failure && <span className={s.meta}>{failureAdvice[row.failure.kind]}</span>}
         {row.failure && <Diagnostic failure={row.failure} />}</li>)}</ul>
@@ -370,7 +377,7 @@ export function RunPanel({ runner, batch, label, retry, canRetry, retryNote }: {
     {rows.length > 0 && <details className={s.fileDetails} open={!running && rows.length <= 12}>
       <summary>상품별 결과 {rows.length}개</summary>
       <ul className={s.runList}>{rows.map((row) => <li key={row.position} data-state={row.state}>
-        <StateBadge state={row.state} />
+        <StateBadge state={row.state} label={rowLabel(row)} />
         <span className={s.resultTitle}>{row.position}. {row.title}</span>
         <span className={s.cellNote}>{row.state === 'active' && row.step ? stepLabel[row.step] : ''}
           {row.slug ? <Link href={`/studio/products?q=${row.slug}`}>{row.slug}</Link> : ''}</span>

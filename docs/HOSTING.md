@@ -24,18 +24,17 @@ The real database's address is refused on every test deployment even with `confi
 | `COCONENNE_PAGE_CACHE` | `on` | `on` |
 | `COCONENNE_PUBLIC_LOCALES` | as on Netlify now | the same |
 | `COCONENNE_FREE_WORKBOOK_URL`, `COCONENNE_KOREAN_FREE_URL`, `COCONENNE_KOREAN_FREE_PAGES_URL` | the same on both | the same |
-| `COCONENNE_PICTURES_FROM` | address of the project with the bucket `shop-pictures`; read by a build from Git only | the same |
 
 ## What differs
 | | Vercel | Netlify |
 |---|---|---|
 | Settings file | `vercel.json` (Seoul, no build of `main`) | `netlify.toml` |
-| Build | `vercel-build`: fetches the made pictures, then `next build` | `pnpm build` on the owner's computer, which has the pictures |
+| Build | `pnpm build` from Git | `pnpm build` on the owner's computer; the same files come out |
 | Pictures kept at the edge | `Vercel-CDN-Cache-Control`, `Vercel-Cache-Tag` | `Netlify-CDN-Cache-Control`, `Netlify-Cache-Tag` |
 | Longest function | 300 s | 60 s |
 | Host named in the footer | Vercel Inc., unless Studio has a name saved | Netlify, Inc., likewise |
 
-A build from Git has no inside pages and no made sizes. With `COCONENNE_PICTURES_FROM` it takes them from the public bucket and stops if one is missing; without it, it offers what the repository has and Next.js resizes (Vercel Hobby: 5,000 a month).
+No build downloads a product picture (DEC-174, [IMAGES](IMAGES.md)). The bucket `shop-pictures` of the site's own database must hold them before a deploy; `COCONENNE_PICTURES_FROM`, where it is still set, is read by nothing.
 
 ## Moving the public site
 Before any move to Vercel: its Hobby plan is for personal or non-commercial use (Terms §4), and this site leads to paid products. Pro, or Vercel's written answer, comes first. The published privacy policy and app documents name the host; a new version has to be in force on the day.

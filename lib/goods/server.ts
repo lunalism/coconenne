@@ -41,11 +41,11 @@ export async function pdfView(pdf: GoodsPdf, locale: Locale): Promise<OfferView>
 }
 
 export const filesOf = (ids: readonly (string | null)[]) => mediaFiles([...new Set(ids.filter((id): id is string => !!id))].sort().join(','));
-export type Picture = Pick<Shot, 'src' | 'width' | 'height' | 'srcSet' | 'avif' | 'unoptimized'>;
+export type Picture = Pick<Shot, 'src' | 'width' | 'height' | 'srcSet' | 'avif' | 'unoptimized' | 'original'>;
 export function pictureOf(file: Media | undefined): Picture | null {
   if (!file) return null;
   // Straight from the public bucket once Studio has put it there (lib/goods/share.ts); until then through this site.
-  const base = file.shared && ['storage', 'hybrid'].includes(pictureMode()) ? storageBase() : null, ending = file.mime === 'image/webp' ? 'webp' : file.mime === 'image/png' ? 'png' : 'jpg';
+  const base = file.shared && pictureMode() === 'storage' ? storageBase() : null, ending = file.mime === 'image/webp' ? 'webp' : file.mime === 'image/png' ? 'png' : 'jpg';
   const at = (size: number | 'original') => (base ? `${base}/media/${file.id}/${size}.${ending}` : mediaPath(file.id, size));
   return { src: at(file.sizes.at(-1) ?? 'original'), srcSet: file.sizes.map((size) => `${at(size)} ${size}w`).join(', '), width: file.width, height: file.height };
 }

@@ -1,44 +1,46 @@
 // Product pictures: which address each place asks for, in the four ways of sending them, and the way back when one does not answer.
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { builtPictures } from '../lib/shop/built.ts';
-import { localSet, localTwin } from '../lib/shop/picture-twin.ts';
-import { pictureMode, sourcesOf, storageBase, withSources } from '../lib/shop/pictures.ts';
+import { approvedFor, onSite, placeOf } from '../lib/shop/approved.ts';
+import { ownersOf } from '../lib/shop/picture-owners.ts';
+import { standIn } from '../lib/shop/picture-twin.ts';
+import { pagesShown, pictureMode, siteCover, sourcesOf, storageBase, withSources } from '../lib/shop/pictures.ts';
 
 const url = 'https://project.example.test', env = { SUPABASE_URL: `${url}/` }, base = storageBase(env)!, cover = '/covers/bimoji-monthly-01.jpg';
-test('PIC-01: the way is chosen by one setting, and falls back to what this build can do', () => {
-  assert.equal(pictureMode(env, false), 'host', 'a build without the made files');
-  assert.equal(pictureMode({}, true), 'static', 'no database, no storage');
-  for (const mode of ['host', 'static', 'hybrid', 'storage'] as const) assert.equal(pictureMode({ ...env, COCONENNE_PICTURES: mode }, true), mode);
-  assert.equal(pictureMode({ ...env, COCONENNE_PICTURES: 'nonsense' }, true), pictureMode(env, true));
+const local: Record<string, string> = { SUPABASE_URL: url }, onVercel = { ...local, VERCEL: '1' }, trial = { ...onVercel, VERCEL_ENV: 'preview', COCONENNE_ISOLATED_DATABASE: 'confirmed' };
+test('PIC-01: from the storage where there is one, else from this repository; one setting goes back', () => {
+  assert.equal(pictureMode(env), 'storage'); assert.equal(pictureMode({}), 'host', 'no database, no storage');
+  assert.equal(pictureMode({ ...env, COCONENNE_PICTURES: 'host' }), 'host'); assert.equal(pictureMode({ ...env, COCONENNE_PICTURES: 'nonsense' }), 'storage');
 });
 test('PIC-02: every address is direct, in both types, and named after the content', () => {
-  const direct = sourcesOf(cover, true, 'storage', base)!, near = sourcesOf(cover, true, 'hybrid', base)!, far = sourcesOf(cover, false, 'hybrid', base)!;
+  const direct = sourcesOf(cover, 'storage', base)!;
   assert.match(direct.avif, new RegExp(`^${url}/storage/v1/object/public/shop-pictures/p/[0-9a-f]{16}-160\\.avif 160w, `)); assert.match(direct.srcSet, /\.webp 320w, /);
-  assert.match(near.avif, /^\/shop-pictures\/[0-9a-f]{16}-160\.avif/); assert.deepEqual(far, direct);
-  for (const set of [direct, near, far]) assert.ok(!JSON.stringify(set).includes('_next/image') && !JSON.stringify(set).includes('/api/'));
-  assert.equal(sourcesOf(cover, true, 'host', base), null); assert.equal(sourcesOf('/covers/not-there.jpg', true, 'storage', base), null);
+  assert.ok(!JSON.stringify(direct).includes('_next/image') && !JSON.stringify(direct).includes('/api/'));
+  assert.equal(sourcesOf(cover, 'host', base), null); assert.equal(sourcesOf('/covers/not-there.jpg', 'storage', base), null);
   const studio = { src: '/x', width: 1, height: 1, srcSet: 'a 1w' }; assert.equal(withSources(studio), studio, 'a picture from Studio has its own sizes');
 });
-test('PIC-03: a picture that did not come has the same file on this site', () => {
-  const direct = sourcesOf(cover, false, 'storage', base)!, near = sourcesOf(cover, false, 'static', base)!;
-  assert.equal(localTwin(direct.src), near.src); assert.equal(localSet(direct.avif), near.avif); assert.equal(localSet(direct.srcSet), near.srcSet);
-  const id = '01234567-89ab-cdef-0123-456789abcdef';
-  assert.equal(localTwin(`${base}/media/${id}/640.webp`), `/api/media/${id}/640`); assert.equal(localTwin(`${base}/media/${id}/original.jpg`), `/api/media/${id}/original`);
-  for (const other of ['https://elsewhere.example/p/x.avif', `${base}/../product-covers/x.jpg`, near.src]) assert.equal(localTwin(other), null);
+test('PIC-03: what stands in for a picture that did not come: the original of this repository, or the address that asks Studio', () => {
+  const id = '01234567-89ab-cdef-0123-456789abcdef', address = sourcesOf(cover, 'storage', base)!.src;
+  assert.equal(standIn(address, cover), `/api/shop-picture${cover}`); assert.equal(standIn(address), null, 'nothing is made up');
+  assert.equal(standIn(`${base}/media/${id}/640.webp`), `/api/media/${id}/640`); assert.equal(standIn(`${base}/media/${id}/original.jpg?again=1`, cover), `/api/media/${id}/original`);
+  assert.equal(standIn(address, 'https://elsewhere.example/x.jpg'), null);
+  const list = JSON.parse(readFileSync('lib/shop/pictures.json', 'utf8')) as Record<string, unknown>, kept = Object.keys(list).find((key) => key.startsWith('products/'))!;
+  assert.equal(siteCover(`${url}/storage/v1/object/public/product-covers/${kept}`, 'diary-000001'), '/covers/diary-000001.jpg');
+  assert.equal(siteCover(`${url}/storage/v1/object/public/product-covers/products/${id}/${id}.jpg`, 'diary-000001'), undefined, 'a cover changed later has no old one standing in');
+  for (const key of Object.keys(list).filter(onSite)) { assert.ok(existsSync(join('public', key)), key); assert.ok(ownersOf(key) || /^\/covers\/diary-\dyear|^\/covers\/diary-6month/.test(key), `${key}: whose is it?`); }
+  for (const other of ['/covers/x.jpg', '/covers/../x.jpg', '/previews/workbook-en/en-01-p002.jpg', '/previews/diary/diary-x-sage-p005.jpg']) assert.equal(ownersOf(other), null, other);
 });
 test('PIC-04: the list has every built-in cover and inside page this computer has, and names nothing private', () => {
   const list = JSON.parse(readFileSync('lib/shop/pictures.json', 'utf8')) as Record<string, { id: string; avif: number[]; webp: number[] }>;
   for (const [key, entry] of Object.entries(list)) { assert.match(key, /^(\/(covers|previews)\/[\w./-]+|products\/[0-9a-f-]{36}\/[0-9a-f-]{36})\.(jpg|png|webp)$/); assert.match(entry.id, /^[0-9a-f]{16}$/); assert.ok(entry.avif.length && entry.webp.length); }
-  if (existsSync('public/shop-pictures')) for (const { id, webp } of Object.values(list)) assert.ok(existsSync(`public/shop-pictures/${id}-${webp.at(-1)}.webp`), id);
+  if (existsSync('pictures/made')) for (const { id, webp } of Object.values(list)) assert.ok(existsSync(`pictures/made/${id}-${webp.at(-1)}.webp`), id);
 });
-test('PIC-05: the upload stops when the storage fails, goes on where it was, reads every file back, and never sends what waits for the owner', { skip: !existsSync('public/shop-pictures') }, async () => {
+test('PIC-05: the upload stops when the storage fails, goes on where it was, reads every file back, and never sends what waits for the owner', { skip: !existsSync('pictures/made') }, async () => {
   const held = new Map<string, Buffer>(), seen: string[] = []; let failAfter = 300;
   const server = createServer(async (request, response) => {
     const name = request.url!.split('/').at(-1)!, parts: Buffer[] = []; for await (const part of request) parts.push(part as Buffer);
@@ -61,29 +63,35 @@ test('PIC-05: the upload stops when the storage fails, goes on where it was, rea
   } finally { server.close(); server.closeAllConnections(); }
 });
 
-test('PIC-TEST: pictures approved for the test database reach nothing else', async () => {
-  const { testBuild, waitingFolders, testFolders } = await import('../scripts/shop-pictures.mjs' as string) as { testBuild: (env: Record<string, string>, from: string) => boolean; waitingFolders: string[]; testFolders: string[] };
-  const from = 'https://aaaaaaaaaaaaaaaaaaaa.supabase.co', good = { COCONENNE_ISOLATED_DATABASE: 'confirmed', VERCEL_ENV: 'preview' };
-  assert.equal(testBuild(good, from), true);
-  for (const env of [{}, { VERCEL_ENV: 'preview' }, { COCONENNE_ISOLATED_DATABASE: 'confirmed' }, { ...good, VERCEL_ENV: 'production' }, { ...good, COCONENNE_SERVICE: 'production' }]) assert.equal(testBuild(env as Record<string, string>, from), false, JSON.stringify(env));
+test('PIC-APPROVED: what may be shown depends on the approval and on where the site runs, never on files; whatever is not named stays away', () => {
+  for (const [place, given] of [
+    ['review', { ...local }], ['public', { ...onVercel, VERCEL_ENV: 'production', COCONENNE_SERVICE: 'production' }], ['public', { ...onVercel, VERCEL_ENV: 'production' }], ['public', { ...onVercel, VERCEL_ENV: 'preview' }],
+    ['test', trial], ['public', { ...trial, SUPABASE_URL: '' }], ['public', { ...trial, SUPABASE_URL: 'nonsense' }], ['public', { ...trial, VERCEL_ENV: 'production' }],
+    ['public', { ...local, NETLIFY: 'true', CONTEXT: 'production', COCONENNE_SERVICE: 'production' }], ['public', { ...local, SITE_ID: 'x', COCONENNE_ISOLATED_DATABASE: 'confirmed' }], ['public', { ...local, K_SERVICE: 'x', COCONENNE_ISOLATED_DATABASE: 'confirmed' }],
+  ] as const) assert.equal(placeOf(given), place === 'review' ? 'test' : place, JSON.stringify(given));
+  const seen = (place: 'public' | 'test' | 'review') => ['/previews/diary-en/', '/previews/diary-en-covers/', '/previews/workbook-en/', '/previews/workbook-ko/', '/previews/workbook-ja/'].map((path) => approvedFor(`${path}a.jpg`, place));
+  assert.deepEqual(seen('public'), [true, false, false, false, false]); assert.deepEqual(seen('test'), [true, true, true, true, false]); assert.deepEqual(seen('review'), [true, true, true, true, true]);
+  for (const key of ['/previews/new-series/a.jpg', '/covers/../previews/workbook-en/a.jpg', 'https://x.example/covers/a.jpg', '']) assert.equal(approvedFor(key, 'review'), false, key);
+  assert.equal(pagesShown('workbook-en', trial), true); assert.equal(pagesShown('workbook-en', { ...trial, COCONENNE_PICTURES: 'host' }), false, 'not in the repository, so only the storage has them');
+  assert.equal(pagesShown('workbook-en', { ...onVercel, VERCEL_ENV: 'production', COCONENNE_SERVICE: 'production' }), false); assert.equal(pagesShown('workbook-ja', trial), false);
+  const list = Object.keys(JSON.parse(readFileSync('lib/shop/pictures.json', 'utf8')) as object); for (const key of list) assert.ok(approvedFor(key, 'review'), `${key} is on no line`);
+  const page = list.find((key) => key.startsWith('/previews/workbook-en/'))!; assert.equal(sourcesOf(page, 'storage', base, 'public'), null, 'not even its address'); assert.ok(sourcesOf(page, 'storage', base, 'test'));
+});
+test('PIC-SEND: what the tool sends is what the list approves', async () => {
   const hash = (path: string) => /realDatabase = '([0-9a-f]{64})'/.exec(readFileSync(path, 'utf8'))?.[1]; assert.ok(hash('lib/site/database-guard.ts')); assert.equal(hash('scripts/shop-pictures.mjs'), hash('lib/site/database-guard.ts'));
-  assert.deepEqual(waitingFolders, ['/previews/workbook-ja/'], 'these wait everywhere'); assert.equal(testFolders.length, 3);
   const plan = (...args: string[]) => new Promise<{ files: number; waiting: number }>((done) => execFile(process.execPath, ['scripts/shop-pictures.mjs', 'plan', ...args], (_, out) => done(JSON.parse(out))));
-  const [real, trial] = await Promise.all([plan(), plan('--test')]); assert.equal(trial.files - real.files, 1041); assert.equal(trial.waiting, 462); assert.equal(real.waiting, 1503);
+  const [real, other] = await Promise.all([plan(), plan('--test')]); assert.equal(other.files - real.files, 1041); assert.equal(other.waiting, 462); assert.equal(real.waiting, 1503);
 });
-
-test('PIC-GIT: a build from GitHub offers a set of inside pages only when all of its made pictures were fetched', () => {
-  const root = mkdtempSync(join(tmpdir(), 'built-')), one = (id: string) => ({ id, avif: [160, 640], webp: [400] });
-  const entries = { '/previews/workbook-ko/a.jpg': one('aa'), '/previews/workbook-ko/b.jpg': one('bb'), '/previews/workbook-ja/c.jpg': one('cc'), '/previews/diary-en/d.jpg': one('dd'), '/previews/diary-en-covers/e.jpg': one('ee') };
-  const put = (id: string) => { for (const name of [`${id}-400.webp`, `${id}-640.avif`]) writeFileSync(join(root, 'public/shop-pictures', name), 'x'); };
-  assert.deepEqual(builtPictures(root, entries), { DIARY_EN_PREVIEWS: '', WORKBOOK_PREVIEWS: '', SHOP_PICTURES: '' });
-  mkdirSync(join(root, 'public/shop-pictures'), { recursive: true }); put('aa'); put('dd');
-  assert.deepEqual(builtPictures(root, entries), { DIARY_EN_PREVIEWS: '', WORKBOOK_PREVIEWS: '', SHOP_PICTURES: '1' }, 'half of a set is none');
-  put('bb'); put('ee'); assert.deepEqual(builtPictures(root, entries), { DIARY_EN_PREVIEWS: '1', WORKBOOK_PREVIEWS: 'ko', SHOP_PICTURES: '1' }, 'pages that wait for the owner stay out');
-  mkdirSync(join(root, 'public/previews/workbook-en'), { recursive: true }); assert.equal(builtPictures(root, entries).WORKBOOK_PREVIEWS, 'ko,en', 'a folder on the owner\'s computer is enough');
+test('PIC-ZERO: a build asks nobody for a product picture, does not look for any, and sends out none that is not in the repository', () => {
+  const scripts = JSON.parse(readFileSync('package.json', 'utf8')).scripts as Record<string, string>;
+  assert.equal(scripts['vercel-build'], undefined, 'Vercel and Netlify build the same way'); assert.doesNotMatch(scripts.build, /picture|fetch/);
+  for (const file of ['next.config.ts', 'vercel.json', 'netlify.toml']) if (existsSync(file)) assert.doesNotMatch(readFileSync(file, 'utf8'), /shop-pictures|builtPictures|SHOP_PICTURES|PICTURES_FROM/, file);
+  for (const name of readdirSync('lib/shop')) if (name.endsWith('.ts')) assert.doesNotMatch(readFileSync(`lib/shop/${name}`, 'utf8'), /node:fs/, name);
+  assert.doesNotMatch(readFileSync('scripts/shop-pictures.mjs', 'utf8'), /fetchAll|PICTURES_FROM/); assert.match(readFileSync('.gitignore', 'utf8'), /^\/pictures\/$/m);
+  assert.ok(!existsSync('public/shop-pictures')); for (const name of readdirSync('public/previews', { withFileTypes: true })) assert.ok(!name.isDirectory() || onSite(`/previews/${name.name}/`), `${name.name} would be sent out`);
 });
-test('HOST-01: Vercel does not build main by itself, runs beside the database, and fetches the pictures before a build', () => {
-  const vercel = JSON.parse(readFileSync(new URL('../vercel.json', import.meta.url), 'utf8')), scripts = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).scripts;
-  assert.deepEqual([vercel.regions, vercel.git.deploymentEnabled.main], [['icn1'], false]); assert.equal(scripts['vercel-build'], `node scripts/shop-pictures.mjs fetch && ${scripts.build}`);
+test('HOST-01: Vercel does not build main by itself and runs beside the database', () => {
+  const vercel = JSON.parse(readFileSync(new URL('../vercel.json', import.meta.url), 'utf8'));
+  assert.deepEqual([vercel.regions, vercel.git.deploymentEnabled.main], [['icn1'], false]);
   const route = readFileSync(new URL('../app/api/media/[id]/[size]/route.ts', import.meta.url), 'utf8'); for (const host of ['Netlify', 'Vercel']) { assert.match(route, new RegExp(`'${host}-CDN-Cache-Control', 'public, s-maxage=`)); assert.match(route, new RegExp(`'${host}-Cache-Tag', mediaTag`)); }
 });

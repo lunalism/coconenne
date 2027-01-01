@@ -59,6 +59,7 @@ import { pageMetadata } from '@/lib/seo/metadata';
 import { faqPage, product as productNode, webPage, workbook } from '@/lib/seo/jsonld';
 import { ShopBook } from '@/components/shop-book';
 import { ShopDiary, shopDiary } from '@/components/shop-diaries';
+import { englishPages } from '@/lib/shop/diaries';
 import { goodsPage } from '@/lib/shop/pages';
 import { filesOf, goodsNow, goodsView, itemTexts, pictureOf } from '@/lib/goods/server';
 import { goodsLocales, type GoodsItem } from '@/lib/goods/goods';
@@ -231,7 +232,7 @@ export default async function ProductPage({ params, searchParams }: Params & { s
 }
 
 /** This build has the English edition's pages (next.config.ts), and the site sells that edition. */
-const englishPreviews = process.env.DIARY_EN_PREVIEWS === '1' && salesMode() === 'external';
+const englishPreviews = englishPages() && salesMode() === 'external';
 /** The previews of both editions: the same pages and colours; the English ones quote what the English file prints. */
 function previewEditions(locale: 'ko' | OtherLocale, set: DiaryPreviewSet, items: readonly DiaryPreviewItem[], words: Awaited<ReturnType<typeof diaryWordsNow>>): { ko: EditionPreview; en?: EditionPreview } {
   const c = catalogMessages[locale].product;

@@ -1,5 +1,6 @@
 // Shapes of public.studio_content and its companions, and what the Studio pages derive from them. Pure module.
 import type { Content, ContentKind, Field, Value } from '../content/content.ts';
+import type { Shared } from '../goods/share-state.ts';
 import { contentLocales } from '../content/content.ts';
 
 export type VersionState = 'draft' | 'scheduled' | 'published' | 'discarded';
@@ -11,8 +12,8 @@ export type StudioMedia = { id: string; kind: 'image' | 'video'; name: string; m
 
 export type Failed = { ok: false; code: string; message: string };
 export type Saved = { ok: true; id: string; revision: number; updated_at: string } | Failed;
-/** `mark`: what visitors' pages must carry once they are current; null when nothing changes for visitors now. */
-export type Moved = { ok: true; mark: string | null } | Failed;
+/** `mark`: what visitors' pages must carry once they are current; null when nothing changes for visitors now. `pictures`: their public copies, for goods. */
+export type Moved = { ok: true; mark: string | null; pictures?: Shared } | Failed;
 
 /** Every field with the text that applies: the stored one, or the one the site was built with. */
 export function filled(fields: readonly Field[], base: Content, own: Content | null | undefined): Content {
