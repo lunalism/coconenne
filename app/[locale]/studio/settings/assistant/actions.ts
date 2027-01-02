@@ -2,7 +2,7 @@
 
 import { redirect } from 'next/navigation';
 import type { OfferSaveState } from '@/app/[locale]/studio/offer-actions';
-import { listingViews, storePrices, type ListingRow, type StorePrice } from '@/lib/admin/listings';
+import { compareStore, type ListingRow } from '@/lib/admin/listings';
 import { studioAssistantPath } from '@/lib/admin/paths';
 import { adminForAction, requireAdmin } from '@/lib/auth/session';
 import { errorCode, errorMessage } from '@/lib/commerce/errors';
@@ -42,8 +42,7 @@ export async function checkMcpPrices() {
   const { supabase } = await requireAdmin(studioAssistantPath);
   const { data, error } = await supabase.rpc('studio_external_listings');
   if (error) return back(error, '');
-  const views = listingViews(data as ListingRow[]), off = process.env.COCONENNE_OFFER_CHECK?.trim() === 'off';
-  const rows = (await Promise.all(views.map(({ listing }) => storePrices(listing, off ? async () => { throw new Error('off'); } : fetch)))).flat() satisfies StorePrice[];
+  const rows = await compareStore(data as ListingRow[], process.env.COCONENNE_OFFER_CHECK?.trim() === 'off');
   const { error: failed } = await supabase.rpc('studio_mcp_check_save', { p_rows: rows });
   back(failed, 'checked');
 }

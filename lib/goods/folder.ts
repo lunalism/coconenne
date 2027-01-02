@@ -3,33 +3,57 @@
 import { volumeOf } from './import.ts';
 
 export type Code = 'ko' | 'en' | 'ja';
-export type Info = { file: string | null; series: string | null; volume: number | null; type: string | null; title: string | null; titles: Partial<Record<Code, string>>; learning: string | null; explanation: string | null; pages: number[] };
+export type Info = { file: string | null; series: string | null; volume: number | null; type: string | null; title: string | null; titles: Partial<Record<Code, string>>; learning: string | null; explanation: string | null; pages: number[];
+  /** Address of the product, its shelf section, and words by language: all optional, all only a draft. */ slug: string | null; category: string | null; subtitles: Partial<Record<Code, string>>; metaTitle: Partial<Record<Code, string>>; metaDescription: Partial<Record<Code, string>>; lists: Partial<Record<ListName, Partial<Record<Code, string[]>>>>; notes: Record<number, Partial<Record<Code, string>>>;
+  /** What the maker counted. The file itself is right; a difference is said. */ cover: number | null; total: number | null; paper: string | null; revision: string | null };
+export const listNames = ['learners', 'goals', 'features', 'contents', 'steps', 'faq'] as const;
+export type ListName = (typeof listNames)[number];
+export const blankInfo: Info = { file: null, series: null, volume: null, type: null, title: null, titles: {}, learning: null, explanation: null, pages: [], slug: null, category: null, subtitles: {}, metaTitle: {}, metaDescription: {}, lists: {}, notes: {}, cover: null, total: null, paper: null, revision: null };
+/** What schemaVersion 1 knows. */
+const fields = ['$schema', 'schemaVersion', 'file', 'productType', 'series', 'volume', 'slug', 'category', 'learningLanguage', 'explanationLanguage', 'title', 'titles', 'subtitles', 'previewPages', 'pageNotes', 'coverPage', 'pageCount', 'paper', 'revision', 'searchTitles', 'searchDescriptions', ...listNames];
+/** Decisions of the operator: a file never takes one, whatever it says. */
+const operators = /^(price.*|.*price|currency|sale.*|gumroad.*|booth.*|.*url|status|state|publish.*|public|visible|visibility|shown|free|original.*|final.*|licen[cs]e.*|approved|planned.*|schedule.*)$/i;
 export type Found<F> = { file: F; path: string };
 export type Book<F> = Found<F> & { info: Info | null; texts: Partial<Record<Code, F>>; cover: Found<F> | null; /** More than one could belong to it: nothing is chosen. */ unclear: string[] };
 export type Folder<F> = { books: Book<F>[]; sheets: Found<F>[]; skipped: { path: string; why: string }[]; problems: string[] };
 
 const base = (path: string) => path.split('/').at(-1)!, folder = (path: string) => path.split('/').slice(0, -1).join('/'), codes = { KO: 'ko', KR: 'ko', EN: 'en', JA: 'ja', JP: 'ja' } as const;
 const languages = ['ko', 'en', 'ja', 'zh', 'es', 'fr', 'de', 'it', 'pt', 'vi', 'th', 'id'];
-const source = (path: string) => path.split('/').slice(0, -1).some((part) => /^(source|sources|src|원본|제작\s*원본|작업\s*파일|work)$/i.test(part.normalize('NFC')));
+const source = (path: string) => path.split('/').slice(0, -1).some((part, depth) => /^(source|sources|src|원본|제작\s*원본|작업\s*파일|work)$/i.test(part.normalize('NFC')) || (depth > 0 && /^(production|qa|review|archive|backup|old|drafts?|제작|제작용|검수|검토|검토용|백업|이전|보관)$/i.test(part.normalize('NFC'))));
 
-/** A field that is wrong is left out and named; the others are used. */
-export function readInfo(text: string, path: string): { infos: Info[]; problems: string[] } {
+/** A field that is wrong is left out and named; the others are used. `notes`: what was read and is not used here. */
+export function readInfo(text: string, path: string): { infos: Info[]; problems: string[]; notes: string[] } {
   let raw: unknown;
-  try { raw = JSON.parse(text.replace(/^\ufeff/, '')); } catch { return { infos: [], problems: [`${path}: JSON 형식이 아니어서 읽지 않았습니다. PDF는 그대로 등록할 수 있습니다.`] }; }
-  const problems: string[] = [], infos: Info[] = [];
+  try { raw = JSON.parse(text.replace(/^\ufeff/, '')); } catch { return { infos: [], notes: [], problems: [`${path}: JSON 형식이 아니어서 읽지 않았습니다. PDF는 그대로 등록할 수 있습니다.`] }; }
+  const problems: string[] = [], notes: string[] = [], infos: Info[] = [];
   for (const one of Array.isArray(raw) ? raw.slice(0, 100) : [raw]) {
-    if (typeof one !== 'object' || one === null) { problems.push(`${path}: 상품 정보가 아닙니다.`); continue; }
+    if (typeof one !== 'object' || one === null || Array.isArray(one)) { problems.push(`${path}: 상품 정보가 아닙니다.`); continue; }
     const data = one as Record<string, unknown>, bad = (name: string) => { problems.push(`${path}: ${name} 값을 읽지 못해 비워 두었습니다.`); return null; };
     if (data.schemaVersion !== undefined && data.schemaVersion !== 1) problems.push(`${path}: 모르는 형식 버전(${String(data.schemaVersion).slice(0, 12)})입니다. 아는 항목만 읽었습니다.`);
     const word = (name: string, test: (value: string) => boolean = (value) => value.length <= 120 && !/[\u0000-\u001f\u007f]/.test(value)) => { const value = data[name]; return value === undefined || value === null || value === '' ? null : typeof value === 'string' && test(value.trim()) ? value.trim() : bad(name); };
-    const number = data.volume, pages = data.previewPages, titles: Info['titles'] = {};
-    if (typeof data.titles === 'object' && data.titles !== null) for (const code of ['ko', 'en', 'ja'] as const) { const value = (data.titles as Record<string, unknown>)[code]; if (typeof value === 'string' && value.trim() && value.length <= 120) titles[code] = value.trim(); }
-    infos.push({ file: word('file'), series: word('series', (value) => /^[a-z0-9]+(-[a-z0-9]+)*$/.test(value) && value.length <= 60), type: word('productType'), title: word('title'), titles,
-      volume: number === undefined || number === null ? null : Number.isInteger(number) && (number as number) > 0 && (number as number) < 1000 ? number as number : bad('volume'),
+    const count = (name: string, most: number) => { const value = data[name]; return value === undefined || value === null ? null : Number.isInteger(value) && (value as number) > 0 && (value as number) < most ? value as number : bad(name); };
+    /** { "ja": … }: one that is wrong is named with its language. */
+    const byLanguage = <T,>(value: unknown, name: string, read: (value: unknown) => T | null): Partial<Record<Code, T>> => {
+      const out: Partial<Record<Code, T>> = {};
+      if (value === undefined || value === null) return out;
+      if (typeof value !== 'object' || Array.isArray(value)) { bad(name); return out; }
+      for (const [code, each] of Object.entries(value)) { if (each === null || each === '') continue; const good = code === 'ko' || code === 'en' || code === 'ja' ? read(each) : null; if (good === null) bad(`${name}.${code.slice(0, 12)}`); else out[code as Code] = good; }
+      return out;
+    };
+    const line = (most: number) => (value: unknown) => (typeof value === 'string' && value.trim() && value.trim().length <= most && !/[\u0000-\u001f\u007f]/.test(value) ? value.trim() : null), lines = (value: unknown) => (Array.isArray(value) && value.length <= 40 && value.every((each) => line(500)(each)) ? value.map((each) => String(each).trim()) : null);
+    const pages = data.previewPages, lists: Info['lists'] = {}, captions: Info['notes'] = {};
+    for (const name of listNames) { const found = byLanguage(data[name], name, lines); if (Object.keys(found).length) lists[name] = found; }
+    if (typeof data.pageNotes === 'object' && data.pageNotes !== null && !Array.isArray(data.pageNotes)) { for (const [page, said] of Object.entries(data.pageNotes)) if (/^[1-9]\d{0,3}$/.test(page)) captions[Number(page)] = byLanguage(said, `pageNotes.${page}`, line(500)); else bad(`pageNotes.${page.slice(0, 12)}`); } else if (data.pageNotes !== undefined && data.pageNotes !== null) bad('pageNotes');
+    const own = Object.keys(data).filter((name) => operators.test(name)), strange = Object.keys(data).filter((name) => !fields.includes(name) && !own.includes(name)).map((name) => name.slice(0, 40));
+    if (own.length) notes.push(`${path}: ${own.join(', ')}은(는) 파일에서 가져오지 않습니다. 가격, 판매, 공개와 확인 표시는 직접 정합니다.`);
+    if (strange.length) notes.push(`${path}: 쓰지 않는 항목입니다 (${strange.slice(0, 8).join(', ')}).`);
+    infos.push({ file: word('file'), series: word('series', (value) => /^[a-z0-9]+(-[a-z0-9]+)*$/.test(value) && value.length <= 60), type: word('productType', (value) => ['workbook', 'diary'].includes(value)), title: word('title'), titles: byLanguage(data.titles, 'titles', line(120)), volume: count('volume', 1000),
+      slug: word('slug', (value) => /^[a-z0-9]+(-[a-z0-9]+)*$/.test(value) && value.length <= 60), category: word('category', (value) => value.length <= 60), subtitles: byLanguage(data.subtitles, 'subtitles', line(120)), metaTitle: byLanguage(data.searchTitles, 'searchTitles', line(90)), metaDescription: byLanguage(data.searchDescriptions, 'searchDescriptions', line(200)), lists, notes: captions,
+      cover: count('coverPage', 10_000), total: count('pageCount', 10_000), paper: word('paper', (value) => value.length <= 40), revision: word('revision'),
       learning: word('learningLanguage', (value) => languages.includes(value)), explanation: word('explanationLanguage', (value) => ['ko', 'en', 'ja'].includes(value)),
       pages: pages === undefined || pages === null ? [] : Array.isArray(pages) && pages.length <= 60 && pages.every((page) => Number.isInteger(page) && page > 0 && page < 10_000) ? [...new Set(pages as number[])] : bad('previewPages') ?? [] });
   }
-  return { infos, problems };
+  return { infos, problems, notes };
 }
 
 /** `infos`: the product.json files already read, by path. */
@@ -48,6 +72,7 @@ export function sortFolder<F>(files: readonly Found<F>[], infos: ReadonlyMap<str
     else if (/^(.*[_-])?cover\.(png|jpe?g|webp)$/i.test(name)) covers.push(found);
     else skip(path, /\.(zip|7z|rar)$/i.test(name) ? '압축 파일' : /\/preview\//i.test(`/${path}`) ? '홍보용 내지 그림 (내지는 PDF에서 고릅니다)' : '등록에 쓰지 않는 파일');
   }
+  out.books.sort((a, b) => a.path.localeCompare(b.path, 'en', { numeric: true })); // volume 2 before volume 10, whatever order the browser gives
   const near = <T extends { path: string }>(list: readonly T[], path: string) => list.filter((one) => folder(one.path) === folder(path));
   for (const [path, list] of infos) for (const info of list) {
     const beside = near(out.books, path), named = info.file ? beside.filter((book) => base(book.path) === info.file!.normalize('NFC')) : [], chosen = named.length === 1 ? named : info.file ? [] : beside.length === 1 ? beside : [];

@@ -32,13 +32,13 @@ import { PolicyEditor } from '@/components/studio-policy-editor';
 import { CardOrderPanel, PaymentSettingsView, PaymentsView, SalesView } from '@/components/studio-payments';
 import { paymentFilters, type PaymentFilter } from '@/lib/admin/payments';
 import { policySlots } from '@/lib/admin/policies';
-import { demoCardPayments, demoCardRows, demoCardSettings, demoPolicyRows, demoSales } from '@/lib/demo/payment-fixtures';
+import { demoCardPayments, demoCardRows, demoCardSettings, demoPolicyDesk, demoPolicyRows, demoSales } from '@/lib/demo/payment-fixtures';
 import { paymentSettings } from '@/lib/payments/config';
 import { policies as builtIn } from '@/lib/policies';
 import { demoClosures, demoFeatures, demoReadiness, demoRetention } from '@/lib/demo/compliance-fixtures';
 import { OffersView, SiteView, StudioHome } from '@/components/studio-offers';
 import { policyFacts } from '@/lib/admin/policy-facts';
-import { missingSeller, sellerFields } from '@/lib/commerce/seller';
+import { sellerGaps, sellerFields } from '@/lib/commerce/seller';
 import { demoOffers, demoSite } from '@/lib/demo/offer-fixtures';
 import { salesMode, switchesFrom } from '@/lib/site/switches';
 import s from '@/app/site.module.css';
@@ -53,7 +53,7 @@ export const metadata = { title: '운영 화면 검토 (합성 데이터)', robo
  */
 export default async function DemoStudio({ params, searchParams }: {
   params: Promise<{ scenario: string; section?: string[] }>;
-  searchParams: Promise<{ edition?: string; range?: string; from?: string; to?: string; product?: string; status?: string; open?: string; kind?: string; page?: string; sort?: string; replace?: string; analytics?: string; category?: string; format?: string; year?: string; colour?: string; edit?: string; tab?: string; env?: string; state?: string }>;
+  searchParams: Promise<{ edition?: string; range?: string; from?: string; to?: string; product?: string; status?: string; open?: string; kind?: string; page?: string; sort?: string; replace?: string; analytics?: string; category?: string; format?: string; year?: string; colour?: string; edit?: string; tab?: string; env?: string; state?: string; with?: string }>;
 }) {
   if (!await localHost()) notFound();
   const { scenario, section = [] } = await params;
@@ -90,7 +90,7 @@ export default async function DemoStudio({ params, searchParams }: {
   const site = scenario === 'error' ? { ok: false as const, code: 'PGRST202' } : { ok: true as const, data: demoSite(scenario === 'populated', now) };
   if (active.key === 'links') body = <OffersView result={offers} base={base} edit={query.edit} edition={query.edition} />;
   if (active.key === 'settings/site') body = <SiteView result={site} switches={switchesFrom()} hosting="Vercel Inc." />;
-  if (active.key === '' && outside) body = <StudioHome base={base} offers={offers} site={site} seller={fixture.seller.ok ? missingSeller(fixture.seller.values).map((key) => sellerFields[key].label) : null} policies={scenario === 'error' ? null : policyFacts().map(({ title, published }) => ({ title, published }))} />;
+  if (active.key === '' && outside) body = <StudioHome base={base} offers={offers} site={site} seller={fixture.seller.ok ? sellerGaps(fixture.seller.values).map((key) => sellerFields[key].label) : null} policies={scenario === 'error' ? null : policyFacts().map(({ title, published }) => ({ title, published }))} />;
   if (active.key === '' && !outside) body = <SummaryView base={base} range={range} result={fixture.metrics(range)}
     refunds={<RefundStats base={base} now={now} result={demoRefundMetrics(scenario as Scenario, range, now)} />}
     visitors={apiMode ? <VisitorCountries result={visitors} href={href(`${base}/analytics`, { ...rangeQuery(range), analytics: 'api' })} /> : undefined} />;
@@ -131,8 +131,8 @@ export default async function DemoStudio({ params, searchParams }: {
   }
   if (active.key === 'sales') body = <SalesView base={base} range={range} environment={environment} result={scenario === 'error' ? missing : { ok: true, data: demoSales(populated, environment, range) }} />;
   if (active.key === 'settings/payments') body = <PaymentSettingsView result={scenario === 'error' ? missing : { ok: true, data: demoCardSettings(populated) }} deployment={{ on: populated, text: populated ? null : '합성 예시: 키가 없습니다.' }} settings={paymentSettings({})} webhookUrl="https://example.test/api/webhooks/paddle" />;
-  if (active.key === 'settings/policies') body = <PoliciesView base={base} now={now} result={scenario === 'error' ? missing : { ok: true, slots: policySlots(demoPolicyRows(populated, now), now), changed: populated ? ['representative'] : [] }} />;
-  if (active.key === 'settings/policies/compare') body = <PolicyCompare slug="refund" base={base} locale="en" ko={{ text: builtIn.refund[0].text.ko, label: '합성 예시' }} other={{ text: { ...builtIn.refund[0].text.en, clauses: builtIn.refund[0].text.en.clauses.slice(0, -1) }, label: '합성 예시, 마지막 조항을 뺌' }} />;
+  if (active.key === 'settings/policies') body = <PoliciesView base={base} now={now} result={scenario === 'error' ? missing : { ok: true, slots: policySlots(demoPolicyRows(populated, now), now), changed: populated ? ['representative'] : [] }} desk={demoPolicyDesk(populated, now)} />;
+  if (active.key === 'settings/policies/compare') body = <PolicyCompare slug="refund" base={base} locale="en" ko={{ text: builtIn.refund[0].text.ko, label: '합성 예시' }} other={{ text: { ...builtIn.refund[0].text.en, clauses: builtIn.refund[0].text.en.clauses.slice(0, -1) }, label: '합성 예시, 마지막 조항을 뺌' }} {...(query.with === 'ko' && { same: 'ko' as const, other: { text: { ...builtIn.refund[0].text.ko, clauses: builtIn.refund[0].text.ko.clauses.slice(0, -1).map((clause, n) => (n ? clause : { ...clause, body: [...clause.body, '합성 예시로 더한 문장입니다.'] })) }, label: '합성 예시, 고친 글' } })} />;
   if (active.key === 'settings/policies/edit') body = <PolicyEditor doc={{ ...demoPolicyRows(true, now).find((row) => row.slug === 'refund' && row.locale === 'ko')!, state: 'draft', content: builtIn.refund[0].text.ko }} before={null} seller={null} sources={[]} listHref={`${base}/settings/policies`} previewHref="/refund" compareHref={`${base}/settings/policies/compare`} />;
   // Storefront languages (migration 17): populated = English public, changed by a synthetic operator; empty = Korean only.
   if (active.key === 'settings/languages') body = <LanguagesView result={scenario === 'error' ? { ok: false, code: 'PGRST202' } : { ok: true, rows: languageRows([

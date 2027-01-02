@@ -1,6 +1,6 @@
 // Support page, privacy policy and terms of Mellow (lib/apps) as visitors read them. 3279 shows the built-in texts as drafts,
 // because the mock has no app functions; publishing is tested in apps-db.test.ts and stack/app-documents.stack.mjs.
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './support/browser-test';
 import { watchPageErrors } from './support/browser.ts';
 
 const app = 'http://127.0.0.1:3279', mock = 'http://127.0.0.1:54329';

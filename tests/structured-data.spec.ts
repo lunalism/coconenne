@@ -1,7 +1,7 @@
 // SEO Phase 3 (DEC-088): structured data (JSON-LD) and the free-workbook guide and questions, in raw server HTML and
 // in the browser. 3277: production-like (indexing off, both free workbooks offered from the mock's Storage addresses).
 // Pure builders: tests/jsonld.test.ts.
-import { expect, test, type APIRequestContext } from '@playwright/test';
+import { expect, test, type APIRequestContext } from './support/browser-test';
 
 const app = 'http://127.0.0.1:3277';
 const mock = 'http://127.0.0.1:54329';

@@ -1,7 +1,7 @@
 // Cover images and narrow-screen layout found in the SEO Phase 3 review (session 60): the English homepage has no
 // <img> without an address; all 12 English monthly covers load with the right month; Korean diary cards
 // fit 320 px. 3277: production-like, against the mock.
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './support/browser-test';
 
 const app = 'http://127.0.0.1:3277';
 const mock = 'http://127.0.0.1:54329';

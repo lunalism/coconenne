@@ -8,7 +8,8 @@ import { exactKst } from '@/lib/admin/list';
 import type { SellerValues } from '@/lib/commerce/seller';
 import { appProblems, appTokens } from '@/lib/apps/content';
 import { blockKind, blockKinds, contentChanges, contentProblems, freeClauseId, policyTexts, policyTokens, unsettled, type BlockKind, type PolicyToken } from '@/lib/policies/content';
-import type { Block, Clause, PolicyText, SellerPart } from '@/lib/policies/types';
+import { policyLanguage, type Block, type Clause, type PolicyText, type SellerPart } from '@/lib/policies/types';
+import { noteWords, textWords } from '@/lib/admin/policy-words';
 import s from '@/app/site.module.css';
 import e from '@/app/policy-editor.module.css';
 
@@ -22,7 +23,7 @@ type Props = { doc: Pick<PolicyDocument, 'id' | 'locale' | 'content' | 'change_n
   /** What applies now, for the list of changes; null for the first version. */
   before: PolicyText | null; seller: SellerValues | null;
   /** Published Korean versions a translation can be checked against, newest first. */
-  sources: { id: string; label: string }[]; actions?: PolicyActions };
+  sources: { id: string; label: string; /** A Korean draft: when it was saved, as this window read it. */ seen?: string }[]; /** It was compared with a Korean draft that changed afterwards. */ compareAgain?: boolean; actions?: PolicyActions };
 type Draft = { content: PolicyText; meta: PolicyMeta };
 
 const blank: Record<BlockKind, () => Block> = { paragraph: () => '', heading: () => ({ heading: '' }), list: () => ({ list: [''] }), steps: () => ({ steps: [''] }), note: () => ({ note: '' }),
@@ -33,7 +34,7 @@ const swap = <T,>(list: readonly T[], at: number, value: T) => list.map((item, n
 const without = <T,>(list: readonly T[], at: number) => list.filter((_, n) => n !== at);
 
 /** Writing one version. Saves by itself; customers see nothing of it until 공개. */
-export function PolicyEditor({ doc, listHref, previewHref, compareHref, before, seller, sources, actions, app = false }: Props) {
+export function PolicyEditor({ doc, listHref, previewHref, compareHref, before, seller, sources, compareAgain = false, actions, app = false }: Props) {
   const router = useRouter();
   const [draft, setDraft] = useState<Draft>({ content: doc.content, meta: { change_note: doc.change_note ?? '', notice: doc.notice, effective_on: doc.effective_on ?? '', source_id: doc.source_id } });
   const [revision, setRevision] = useState(doc.revision);
@@ -86,7 +87,9 @@ export function PolicyEditor({ doc, listHref, previewHref, compareHref, before, 
     if (!actions || running.current) return false;
     running.current = true; setBusy(true);
     try {
-      const result = await actions.save(doc.id, revision, draft.content, draft.meta);
+      const seen = sources.find(({ id }) => id === draft.meta.source_id)?.seen, result = await actions.save(doc.id, revision, draft.content, seen ? { ...draft.meta, source_seen: seen } : draft.meta);
+      // The Korean draft changed while this text was being written: only the mark is taken back; the text stays and is saved.
+      if (!result.ok && result.code === 'CN_POLICY_SOURCE_CHANGED') { setError(result); setDraft({ ...draft, meta: { ...draft.meta, source_id: null } }); return false; }
       if (!result.ok) { setError(result); return false; }
       setError(null); setRevision(result.revision); setSavedAt(result.updated_at); setSaved(JSON.stringify(draft));
       return true;
@@ -94,7 +97,7 @@ export function PolicyEditor({ doc, listHref, previewHref, compareHref, before, 
       setError({ code: 'CN_NETWORK', message: '연결이 끊겨 저장하지 못했습니다. 작성한 내용은 이 화면에 그대로 있습니다. 연결되면 ‘지금 저장’을 눌러 주세요.' });
       return false;
     } finally { running.current = false; setBusy(false); }
-  }, [actions, doc.id, revision, draft]);
+  }, [actions, doc.id, revision, draft, sources]);
 
   // Saves two seconds after the last change. After a failure it waits for the operator (or the next change).
   useEffect(() => {
@@ -221,10 +224,11 @@ export function PolicyEditor({ doc, listHref, previewHref, compareHref, before, 
     </div>
     <section className={s.card} aria-labelledby="policy-meta">
       <h2 id="policy-meta" className={s.sectionTitle}>이 버전의 정보</h2>
-      <Textarea label="바뀐 내용" description="고객이 변경 이력에서 읽습니다. 300자까지" autosize minRows={2} maxLength={300} value={meta.change_note} disabled={locked} onChange={(event) => setMeta({ change_note: event.currentTarget.value.replace(/\n/g, ' ') })} />
+      <Textarea label="바뀐 내용" description={`방문자가 변경 이력에서 읽습니다. 내부 메모는 적지 마세요. ${doc.locale === 'ko' ? '' : `${policyLanguage[doc.locale]}로 적어 주세요. `}300자까지`} autosize minRows={2} maxLength={300} value={meta.change_note} disabled={locked} onChange={(event) => setMeta({ change_note: event.currentTarget.value.replace(/\n/g, ' ') })} />
       <Select label="개정 종류" data={Object.entries(noticeLabel).map(([value, label]) => ({ value, label }))} value={meta.notice} disabled={locked} allowDeselect={false} onChange={(value) => value && setMeta({ notice: value as PolicyNotice })} />
       <TextInput type="date" label="시행일" description={`지금 공개하면 ${earliestEffective(meta.notice, !before)}부터 고를 수 있습니다`} value={meta.effective_on} disabled={locked} onChange={(event) => setMeta({ effective_on: event.currentTarget.value })} />
-      {doc.locale !== 'ko' && compareHref && <Select label="대조한 한국어 버전" description="번역이 이 한국어 버전과 같은 뜻인지 직접 확인한 뒤 고르세요" placeholder="아직 대조하지 않음" clearable data={sources.map(({ id, label }) => ({ value: id, label }))}
+      {compareAgain && !meta.source_id && <p className={s.note} data-compare-again>대조한 뒤 한국어 초안이 다시 저장되었습니다. 바뀐 내용을 읽고 아래에서 다시 골라 주세요.</p>}
+      {doc.locale !== 'ko' && compareHref && <Select label="대조한 한국어 버전" description={`번역이 이 한국어 글과 같은 뜻인지 직접 확인한 뒤 고르세요.${app ? '' : ' 따로 공개할 때는 한국어를 먼저 공개하고 그 버전을 고르세요.'}`} placeholder="아직 대조하지 않음" clearable data={sources.map(({ id, label }) => ({ value: id, label }))}
         value={meta.source_id} disabled={locked || !sources.length} onChange={(value) => setMeta({ source_id: value })} />}
       <div className={e.buttons}>
         {state === 'draft' ? <Button size="xs" variant="default" disabled={locked || busy || !!problems.length} onClick={() => void go('review')}>검토 중으로 바꾸기</Button>
@@ -232,7 +236,7 @@ export function PolicyEditor({ doc, listHref, previewHref, compareHref, before, 
         <Button size="xs" variant="default" disabled={locked || busy} onClick={() => void go('archived')}>이 버전 보관</Button>
       </div>
     </section>
-    {publishing && <Publish draft={draft} before={before} seller={seller} english={doc.locale !== 'ko'} busy={busy} close={() => setPublishing(false)} submit={async (at) => {
+    {publishing && <Publish draft={draft} before={before} seller={seller} locale={doc.locale} app={app} busy={busy} close={() => setPublishing(false)} submit={async (at) => {
       if (!actions || (dirty && !await save())) return;
       setBusy(true);
       const result = await actions.publish(doc.id, revision + (dirty ? 1 : 0), at, true).catch(() => null);
@@ -272,7 +276,7 @@ function BlockFields({ block, name, disabled, set, split, track }: { block: Bloc
 }
 
 /** The last look before customers see it: what changed, what is empty, when it applies. */
-function Publish({ draft, before, seller, english, busy, close, submit }: { draft: Draft; before: PolicyText | null; seller: SellerValues | null; english: boolean; busy: boolean; close: () => void; submit: (at: string | null) => Promise<void> }) {
+function Publish({ draft, before, seller, locale, app, busy, close, submit }: { draft: Draft; before: PolicyText | null; seller: SellerValues | null; locale: PolicyDocument['locale']; app: boolean; busy: boolean; close: () => void; submit: (at: string | null) => Promise<void> }) {
   const [when, setWhen] = useState<'now' | 'later'>('now');
   const [time, setTime] = useState('');
   const [agreed, setAgreed] = useState(false);
@@ -285,8 +289,9 @@ function Publish({ draft, before, seller, english, busy, close, submit }: { draf
   const used = new Set(policyTexts(content).flatMap((text) => [...text.matchAll(/\{\{([a-z_.]+)\}\}/g)].map(([, token]) => token as PolicyToken).filter((token) => Object.hasOwn(policyTokens, token))));
   const empty = seller ? [...used].filter((token) => { const { key } = policyTokens[token]; return key && !seller[key]; }) : [];
   const changes = before && contentChanges(before, content);
+  const words = textWords(content, app ? (token) => Object.hasOwn(appTokens, token) : undefined), note = noteWords(meta.change_note, locale, false), told = [...words.warnings, ...note.warnings], stopping = words.problems.filter((item) => !item.startsWith('확정하지'));
   const blockers = [meta.change_note.trim() ? null : '‘바뀐 내용’을 적어 주세요.', !meta.effective_on ? '시행일을 골라 주세요.' : meta.effective_on < earliest ? `시행일은 ${earliest} 이후여야 합니다${before && noticeDays[meta.notice] ? ` (${noticeDays[meta.notice]}일 전에 알려야 하는 개정)` : ''}.` : null,
-    open ? `‘확인 중’으로 적은 내용이 ${open}곳 남아 있습니다.` : null, when === 'later' && !at ? '예약 시각을 골라 주세요.' : null].filter((item) => item !== null);
+    open ? `‘확인 중’으로 적은 내용이 ${open}곳 남아 있습니다.` : null, when === 'later' && !at ? '예약 시각을 골라 주세요.' : null, ...stopping].filter((item) => item !== null);
   return <section className={s.card} aria-labelledby="publish-title" data-publish>
     <h2 id="publish-title" tabIndex={-1} ref={title} className={s.sectionTitle}>공개하기 전에 확인해 주세요</h2>
     {changes ? <ul className={s.plainList} data-changes>
@@ -295,7 +300,8 @@ function Publish({ draft, before, seller, english, busy, close, submit }: { draf
       {!changes.heading && !changes.added.length && !changes.changed.length && !changes.removed.length && <li>지금 시행 중인 내용과 같습니다 (순서만 바뀌었을 수 있습니다).</li>}</ul>
       : <p>이 정책의 첫 버전입니다. 공개하면 사이트에서 바로 읽을 수 있습니다.</p>}
     {empty.length > 0 && <p className={s.note}>아직 입력하지 않아 “(준비중)”으로 나오는 정보: {empty.map((token) => policyTokens[token].label).join(', ')}</p>}
-    {english && !meta.source_id && <p className={s.note}>한국어 버전과 대조했다는 표시가 없습니다. 뜻이 같은지 확인한 뒤 공개해 주세요.</p>}
+    {locale !== 'ko' && !meta.source_id && <p className={s.note}>한국어 버전과 대조했다는 표시가 없습니다. 뜻이 같은지 확인한 뒤 공개해 주세요.</p>}
+    {told.length > 0 && <div className={s.note} data-publish-told><p>한 번 더 읽어 보세요.</p><ul className={s.plainList}>{told.map((item) => <li key={item}>{item}</li>)}</ul></div>}
     <fieldset className={e.when}><legend>공개 시점 (한국 시각)</legend>
       <label><input type="radio" name="when" checked={when === 'now'} onChange={() => setWhen('now')} /> 지금 공개</label>
       <label><input type="radio" name="when" checked={when === 'later'} onChange={() => setWhen('later')} /> 예약 공개</label>

@@ -7,6 +7,8 @@ import { refreshPublic } from '@/lib/cache/refresh';
 import { errorCode, errorMessage } from '@/lib/commerce/errors';
 import { isUuid } from '@/lib/commerce/labels';
 import { goodsWidths, imageWidths, maxImageBytes, maxVideoBytes, sniff } from '@/lib/content/media-path';
+import { roomOf, type Room, type Stored } from '@/lib/admin/media';
+import { pictureBucket } from '@/lib/shop/picture-twin';
 import { createServiceClient } from '@/lib/supabase/service';
 
 // Pictures and videos for the site. The browser sends the bytes straight to the private bucket content-media, with addresses
@@ -50,6 +52,36 @@ export async function finishUpload(input: { id: string; mime: string; sizes: str
   const { data, error } = await gate.supabase.rpc('studio_media_add', { p_id: id, p_kind: mime === 'video/mp4' ? 'video' : 'image', p_name: String(input.name).slice(0, 120), p_mime: mime, p_bytes: bytes,
     p_width: Math.round(input.width), p_height: Math.round(input.height), p_paths: Object.fromEntries(sizes.map((size) => [size, pathOf(id, size, mime)])), p_alt: { ko: String(input.alt?.ko ?? ''), en: String(input.alt?.en ?? '') } });
   return error ? fail(errorCode(error)) : { ok: true, media: { ...(data as StudioMedia), used: [] } };
+}
+
+export type Measured = { ok: true; room: Room; /** Every bucket of this project together; null when one could not be read. */ whole: number | null; at: string; /** More objects than are read at once. */ partly: boolean } | Failed;
+const pages = 12; // of a thousand objects each, for one bucket
+type Bucket = { rows: Stored[]; partly: boolean } | null;
+/** Names and sizes as the storage lists them. No file is opened. */
+async function listed(service: NonNullable<ReturnType<typeof createServiceClient>>, name: string): Promise<Bucket> {
+  const rows: Stored[] = []; let cursor: string | undefined;
+  for (let page = 0; page < pages; page += 1) {
+    const { data, error } = await service.storage.from(name).listV2({ limit: 1000, with_delimiter: false, ...(cursor ? { cursor } : {}) });
+    if (error || !data || !Array.isArray(data.objects)) return null;
+    for (const one of data.objects) { const about = one.metadata as { size?: unknown; eTag?: unknown } | null; rows.push({ name: one.key ?? one.name, size: typeof about?.size === 'number' ? about.size : null, tag: typeof about?.eTag === 'string' ? about.eTag.replaceAll('"', '') : '', at: one.created_at }); }
+    if (!data.hasNext || !data.nextCursor) return { rows, partly: false };
+    cursor = data.nextCursor;
+  }
+  return { rows, partly: true };
+}
+/** How much room the files really take, when the operator asks. Reads lists only; nothing is written or changed. */
+export async function measureStorage(): Promise<Measured> {
+  const gate = await adminForAction();
+  if (!gate.ok) return fail(gate.code);
+  const service = createServiceClient(), unread: Failed = { ok: false, code: 'CN_STORAGE_UNREAD', message: '저장소가 파일 목록을 주지 않아 실제 용량을 확인하지 못했습니다. 잠시 뒤 다시 눌러 주세요.' };
+  if (!service) return unread;
+  try {
+    const [{ data: media, error }, { data: buckets, error: shut }, own, shop] = await Promise.all([gate.supabase.rpc('studio_media'), service.storage.listBuckets(), listed(service, bucket), listed(service, pictureBucket)]);
+    if (error || !own) return unread;
+    const others = shut || !buckets ? null : await Promise.all(buckets.filter((one) => one.name !== bucket && one.name !== pictureBucket).map((one) => listed(service, one.name)));
+    const every = others && (shop || !buckets!.some((one) => one.name === pictureBucket)) ? [own, shop ?? { rows: [], partly: false }, ...others] : null, sure = every?.every((one) => one && !one.partly && one.rows.every((row) => row.size !== null));
+    return { ok: true, room: roomOf(media as StudioMedia[], own.rows, shop?.rows ?? []), whole: sure ? every!.flatMap((one) => one!.rows).reduce((all, row) => all + row.size!, 0) : null, at: new Date().toISOString(), partly: own.partly || !shop || shop.partly };
+  } catch { return unread; }
 }
 
 export async function changeMedia(id: string, name: string, alt: { ko: string; en: string }, archived: boolean): Promise<{ ok: true } | Failed> {

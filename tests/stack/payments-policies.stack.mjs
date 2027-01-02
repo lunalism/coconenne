@@ -1,6 +1,7 @@
 // Card payments (migration 23) and policies written in Studio (migration 22) through the app's own pages, server actions
 // and route handlers, against real Auth, PostgREST and PostgreSQL 17. The payment provider is a local stand-in
 // (fake-paddle.mjs): this proves the site's side, not the provider's sandbox. Synthetic data only. See README.md.
+import { nobody } from '../support/no-outside.mjs';
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { chromium } from '@playwright/test';
@@ -73,7 +74,7 @@ const issue = async (device, order) => { const response = await device.context.r
 before(async () => {
   stack = await startStack({ appEnv: settings(port) });
   paddle = await startFakePaddle({ port, appUrl });
-  browser = await chromium.launch();
+  browser = await chromium.launch({ proxy: nobody });
   await rows(`insert into public.consent_documents (id, kind, title, body, status, approval_note) values ('stack-buy', 'purchase', 'Synthetic purchase', 'TEST ONLY', 'active', 'test'), ('stack-get', 'download', 'Synthetic download', 'TEST ONLY', 'active', 'test')`);
   admin = await signIn(person('operator'));
   await rows(`insert into public.admin_grants (user_id, granted_by, enroll_until) values ($1, 'stack test', now() + interval '30 minutes')`, [admin.user]);

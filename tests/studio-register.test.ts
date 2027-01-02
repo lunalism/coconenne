@@ -1,5 +1,6 @@
 // The new Studio: the menu, the one list, the registration draft, folders and the calculator, without a browser or a database.
 import assert from 'node:assert/strict';
+import { restText, type StudioItem } from '../lib/admin/content.ts';
 import { test } from 'node:test';
 import { howMany, filterQuery, noFilter, onSale, pick, readFilter, type CatalogRow } from '../lib/admin/catalog.ts';
 import { safeStudioPath } from '../lib/admin/paths.ts';
@@ -105,7 +106,7 @@ test('REG-13: cells of a sheet: known choices only', () => {
   const options = { series: [], categories: [] }, entry = newEntry('r');
   assert.equal(paste(entry, fieldOf('row.language'), '일본어', 'ko', options).language, 'ja'); assert.equal(paste(entry, fieldOf('row.language'), '화성어', 'ko', options), entry); assert.equal(paste(entry, fieldOf('pdf.price_minor'), '$4.50', 'ko', options).pdf.content.shared.price_minor, 450);
 });
-const row = (more: Partial<CatalogRow>): CatalogRow => ({ id: 'goods/a', key: 'a', name: '가', also: '', series: '', type: 'book', language: 'ko', state: 'live', status: '공개', draft: false, sale: 'on_sale', store: 'Gumroad', price: '$1', cover: null, updated: '2027-01-01', edit: '/studio', missing: '', ...more });
+const row = (more: Partial<CatalogRow>): CatalogRow => ({ id: 'goods/a', key: 'a', name: '가', also: '', series: '', type: 'book', language: 'ko', state: 'live', status: '공개', draft: false, sale: 'on_sale', link: true, store: 'Gumroad', price: '$1', cover: null, updated: '2027-01-01', edit: '/studio', missing: '', ...more });
 test('REG-14: the list and its figures follow one rule; an address takes only known filters', () => {
   const rows = [row({}), row({ id: 'product/b', key: 'b', name: '나', also: 'Korean 会話', type: 'diary', sale: 'none' }), row({ id: 'goods/c', key: 'c', state: 'draft', draft: true })];
   assert.equal(onSale(rows).length, howMany(rows, { state: 'live', sale: 'on_sale' })); assert.deepEqual(pick(rows, { ...noFilter, q: 'KOREAN 会話' }).map((one) => one.key), ['b']); assert.equal(howMany(rows, { state: 'waiting' }), 0, 'a first draft is no change beside something public'); assert.equal(howMany([...rows, row({ id: 'goods/d', draft: true })], { state: 'waiting' }), 1);
@@ -135,4 +136,18 @@ test('REG-17: records for the operator alone are stored only where no visitor ca
   // The registration screen sees a change of such a record alone.
   const held: Held = { kind: 'pdf', key: 'sample-01--ko', content: stored, draft: null, planned: false, live: true, shown: 'shown' }, again = heldEntry('x', null, held, 'sample-01', 'ko');
   assert.equal(changed(again).pdf, false); assert.equal(changed(set(again, 'pdf.booth_price', '700')).pdf, true); assert.equal(changed(set(again, 'pdf.booth_price', '')).pdf, true);
+});
+
+test('the sale and the address to buy at are two things: an ended sale is told as ended with and without an address', () => {
+  const rows = [row({}), row({ id: 'goods/e', key: 'e', sale: 'ended', link: false }), row({ id: 'goods/f', key: 'f', sale: 'ended' }), row({ id: 'goods/g', key: 'g', sale: 'none', link: false }), row({ id: 'product/h', key: 'h', sale: 'stopped', link: null })];
+  const keys = (sale: string) => pick(rows, { ...noFilter, sale }).map((one) => one.key).sort();
+  assert.deepEqual([keys('ended'), keys('nolink'), keys('none'), keys('stopped'), keys('on_sale')], [['e', 'f'], ['e', 'g'], ['g'], ['h'], ['a']]); assert.equal(readFilter({ sale: 'nolink' }).sale, 'nolink');
+});
+
+test('beside the state: never “as published” for what is hidden or was never published', () => {
+  const item = (more: object) => ({ kind: 'item', key: 'a', builtin: false, shown: 'shown', current: { id: 'v' }, open: null, ...more }) as unknown as StudioItem;
+  assert.equal(restText(item({})), '공개된 내용과 같습니다.'); assert.equal(restText(null), '공개된 내용과 같습니다.');
+  assert.equal(restText(item({}), '상품이 비공개라 방문자에게 보이지 않습니다.'), '공개된 내용과 같습니다. 상품이 비공개라 방문자에게 보이지 않습니다.');
+  for (const shown of ['hidden', 'archived']) { assert.match(restText(item({ shown })), /^방문자에게 보이지 않습니다\. 다시 보이면/); assert.match(restText(item({ shown, current: null })), /아직 공개한 내용이 없습니다/); assert.match(restText(item({ shown, builtin: true, current: null })), /다시 보이면/); }
+  assert.equal(restText(item({ current: null })), '아직 공개한 내용이 없습니다.');
 });

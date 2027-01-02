@@ -184,6 +184,32 @@ export const pendingText = (locale: string) => (locale === 'en' ? '(Coming soon)
 
 /** Required fields that are still unset, in form order. */
 export const missingSeller = (values: SellerValues): SellerKey[] => sellerKeys.filter((key) => sellerFields[key].required && values[key] === null);
+/**
+ * What a shop needs before it opens, in form order: the one list for 판매자·고객지원, 판매 준비 and the dashboard. Besides the seller's
+ * own details the privacy officer and one way to reach them, which the privacy policy prints.
+ */
+export const launchKeys = [...sellerKeys.filter((key) => sellerFields[key].required), 'privacy_officer', 'privacy_email'] as const satisfies readonly SellerKey[];
+export const sellerGaps = (values: SellerValues): SellerKey[] => launchKeys.filter((key) => (key === 'privacy_email' ? values.privacy_email === null && values.privacy_phone === null : values[key] === null));
+
+const checkDigit = (digits: string) => { const d = [...digits].map(Number), sum = [1, 3, 7, 1, 3, 7, 1, 3, 5].reduce((total, weight, n) => total + d[n] * weight, 0) + Math.floor((d[8] * 5) / 10); return (10 - (sum % 10)) % 10 === d[9]; };
+/** A value made for a test, or one that cannot be real: a test word, a reserved mail domain, zeros, a business number whose check digit is wrong. */
+export function looksMade(key: SellerKey, value: string | null): boolean {
+  if (value === null) return false;
+  if (/TEST ONLY|테스트|시험용|합성|가상|예시|\bsample\b|\bdummy\b/iu.test(value)) return true;
+  if (key === 'business_number') return /^000/.test(value) || !checkDigit(value.replace(/-/g, ''));
+  if (emailKeys.includes(key)) return /@(.+\.)?(example\.(com|net|org)|[a-z0-9-]+\.(test|invalid|example))$/i.test(value);
+  if (phoneKeys.includes(key)) return /^0[0-9]{1,3}-0{3,4}-/.test(value);
+  return key === 'mail_order_number' && /^(TEST|제?0000)/i.test(value);
+}
+
+export type NameKey = 'business_name' | 'representative' | 'address';
+export const nameKeys: readonly NameKey[] = ['business_name', 'representative', 'address'];
+type Shown = 'ko' | 'en' | 'ja' | null;
+/** Whose text the English and the Japanese pages print, in the order of sellerFor: Japanese, then English, then Korean. Null: nothing is printed. */
+export function languageSources(values: SellerValues): { key: NameKey | LanguageKey; en: Shown; ja: Shown }[] {
+  const pick = (ko: string | null, en: string | null, ja: string | null) => ({ en: en ? 'en' as const : ko ? 'ko' as const : null, ja: ja ? 'ja' as const : en ? 'en' as const : ko ? 'ko' as const : null });
+  return [...nameKeys.map((key) => ({ key, ...pick(values[key], values[`${key}_en`], values[`${key}_ja`]) })), ...languageKeys.map((key) => { const [ko, en, ja] = languageParts(values[key]); return { key, ...pick(ko, en, ja) }; })];
+}
 export const hasAnySeller = (values: SellerValues) => sellerKeys.some((key) => values[key] !== null);
 export const changedSeller = (a: SellerValues, b: SellerValues): SellerKey[] => sellerKeys.filter((key) => a[key] !== b[key]);
 
@@ -208,7 +234,7 @@ export function sellerFor(locale: string, values: SellerValues): SellerValues {
 
 /** What still keeps the seller details from being complete. Shown to the operator only. */
 export type SellerReadiness = { ready: boolean; missing: SellerKey[] };
-export const sellerReadiness = (values: SellerValues): SellerReadiness => { const missing = missingSeller(values); return { ready: missing.length === 0, missing }; };
+export const sellerReadiness = (values: SellerValues): SellerReadiness => { const missing = sellerGaps(values); return { ready: missing.length === 0, missing }; };
 
 /** One save in the change history (public.studio_seller_history; operators only). */
 export type SellerHistoryRow = { revision: number; saved_at: string; changed: SellerKey[]; before: Partial<SellerValues>; after: Partial<SellerValues> };

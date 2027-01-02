@@ -6,7 +6,7 @@ import { list, str, type Content, type GoodsKind } from '../content/content.ts';
 import { languageName, pdfRef } from './keys.ts';
 
 export type BoardLine = { kind: GoodsKind; key: string; name: string; note: string; href: string; status: string; open: { id: string; revision: number } | null; missing: string; /** Drafts that must go public with it. */ needs: readonly string[];
-  /** For the confirmation: the volume, the language of the file and the price that visitors will see. */ volume: string; edition: string; price: string; /** The version visitors see now. */ live: string | null; indent?: boolean };
+  /** For the confirmation: the volume, the language of the file and the price that visitors will see. */ volume: string; edition: string; price: string; /** The version visitors see now. */ live: string | null; /** Not taken back. */ shown: boolean; indent?: boolean };
 export type BoardGroup = { title: string; lines: BoardLine[] };
 export type GoodsRows = Record<GoodsKind, StudioItem[]>;
 
@@ -18,7 +18,7 @@ const priceOf = (row: StudioItem) => { const price = latestOf(row).shared.price_
 export function boardOf(rows: GoodsRows, missingText: (row: StudioItem) => string, diaries: readonly { key: string; name: string }[]): BoardGroup[] {
   const live = (row: StudioItem) => row.shown !== 'archived', volumeOf = (row?: StudioItem) => (row && typeof latestOf(row).shared.volume === 'number' ? String(latestOf(row).shared.volume) : '');
   const line = (kind: GoodsKind, row: StudioItem, name: string, needs: string[] = [], more: Partial<BoardLine> = {}): BoardLine => ({ kind, key: row.key, name, needs, href: studioGoodsPath(kind, row.key), status: itemStatus(row).label,
-    open: row.open?.state === 'draft' ? { id: row.open.id, revision: row.open.revision } : null, missing: row.open ? missingText(row) : '', live: row.current?.id ?? null, volume: '', edition: '', price: '', note: kind === 'pdf' ? pdfNote(row) : row.key, ...more });
+    open: row.open?.state === 'draft' ? { id: row.open.id, revision: row.open.revision } : null, missing: row.open ? missingText(row) : '', live: row.current?.id ?? null, shown: row.shown === 'shown', volume: '', edition: '', price: '', note: kind === 'pdf' ? pdfNote(row) : row.key, ...more });
   const pdfNote = (row: StudioItem) => { const { shared } = latestOf(row); return [`${str(shared.pages) || '?'}쪽`, `내지 ${list(shared.page_media).length}장`, priceOf(row)].join(' · '); };
   // Grouped once: searching all editions for every product takes products times editions.
   const by = <T,>(list: readonly T[], name: (one: T) => string | undefined) => { const groups = new Map<string, T[]>(); for (const one of list) { const key = name(one); if (key === undefined) continue; const group = groups.get(key); if (group) group.push(one); else groups.set(key, [one]); } return groups; };
@@ -44,6 +44,29 @@ export function goingPublic(lines: readonly BoardLine[], picked: Iterable<string
   chosen.forEach((name) => include(name, true));
   const rows = lines.filter((line) => going.has(lineName(line)));
   return { picked: rows.filter((line) => chosen.has(lineName(line))), along: rows.filter((line) => !chosen.has(lineName(line))) };
+}
+
+/** How many of what, in the words of the list: a product and its files are counted apart. */
+export const amountOf = (names: readonly string[]) => ([['item', '상품'], ['pdf', 'PDF 판본'], ['collection', '시리즈 정보'], ['category', '상품 분류']] as const).map(([kind, word]) => [word, names.filter((name) => name.startsWith(`${kind}/`)).length] as const).filter(([, n]) => n).map(([word, n]) => `${word} ${n}개`).join(' · ');
+
+/**
+ * Why visitors do not see an entry that is public by itself, as the database decides it (private.goods_open_items): a product needs a public
+ * edition and its series, an edition needs its product. Empty when they see it, or when it is not public. `going`: as if those were published.
+ */
+export function unseenBy(lines: readonly BoardLine[]) {
+  const by = new Map(lines.map((line) => [lineName(line), line])), files = new Map<string, BoardLine[]>();
+  for (const line of lines) if (line.kind === 'pdf') for (const name of line.needs) files.set(name, [...(files.get(name) ?? []), line]);
+  return (line: BoardLine, going: ReadonlySet<string> = new Set()): string => {
+    const out = (one: BoardLine) => !one.live && !going.has(lineName(one)), product = (item: BoardLine) => { const name = item.needs.find((one) => one.startsWith('collection/')), series = name ? by.get(name) : undefined; return !series ? '' : !series.shown ? '시리즈가 비공개라' : out(series) ? '시리즈 정보가 아직 공개되지 않아' : ''; };
+    const why = () => {
+      if (out(line)) return '';
+      if (!line.shown) return going.has(lineName(line)) ? '비공개로 바꾼 상태라' : '';
+      if (line.kind === 'item') return product(line) || ((files.get(lineName(line)) ?? []).some((file) => file.shown && !out(file)) ? '' : '공개된 PDF 판본이 없어');
+      const name = line.kind === 'pdf' ? line.needs.find((one) => one.startsWith('item/')) : undefined, item = name ? by.get(name) : undefined;
+      return !name ? '' : !item || !item.shown ? '상품이 비공개라' : out(item) ? '상품 정보가 아직 공개되지 않아' : product(item);
+    }, found = why();
+    return found && `${found} 방문자에게 보이지 않습니다.`;
+  };
 }
 
 /** One entry of what the operator saw and agreed to. */

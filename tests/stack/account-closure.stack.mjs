@@ -1,5 +1,6 @@
 // Account closure (DEC-102, migration 19) against a real Supabase Auth server, PostgREST and PostgreSQL 17, through the
 // app's own pages, server actions and route handlers in Chromium. Synthetic accounts only. How to run: README.md.
+import { nobody } from '../support/no-outside.mjs';
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { chromium } from '@playwright/test';
@@ -121,7 +122,7 @@ const traces = async (person) => ({ email: await whereIs(person.email), name: aw
 
 before(async () => {
   stack = await startStack();
-  browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL || undefined });
+  browser = await chromium.launch({ proxy: nobody, channel: process.env.PLAYWRIGHT_CHANNEL || undefined });
   await stack.asPostgres.query(`update private.feature_switches set enabled = true, changed_at = now() where name = 'account_closure'`);
   for (const [index, slug] of products.entries()) {
     const { rows: [{ id }] } = await stack.asPostgres.query(`insert into public.products (slug, title, price_krw, description, cover_path) values ($1, $2, 1500, 'TEST ONLY', '/covers/test.jpg') returning id`, [slug, `Synthetic workbook ${index + 1}`]);

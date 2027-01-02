@@ -24,7 +24,7 @@ export type BookPage = {
   faq: readonly Question[]; others: { title: string; cards: readonly Card[] } | null; related: readonly Card[]; starter: { href: string; title: string; cover: string } | null; same: string | null; own?: Fields; known: boolean; data: React.ReactNode;
 };
 const rowsFor = (page: BookPage, view: OfferView): BuyRow[] => {
-  const { locale } = page, t = shopCopy[locale], row = (key: string, name: string, note: string, offer: Offer): BuyRow => ({ key, name, note, price: offerPrice(offer, locale) ?? '', url: offer.url!, label: page.free ? t.getFree : buttonLabel(offer, locale) });
+  const { locale } = page, t = shopCopy[locale], row = (key: string, name: string, note: string, offer: Offer): BuyRow => ({ key, name, note, price: offerPrice(offer, locale) ?? '', url: offer.url!, label: offer.free ? t.getFree : buttonLabel(offer, locale) });
   return view.state !== 'on_sale' ? [] : [...view.offers.map((offer, index) => row(index ? `one-${index}` : 'one', page.one, offer.option && !offer.direct ? offerCopy(locale).choose(offer.option) : '', offer)), ...page.sets.map((set) => row(set.key, set.name, set.note, set.offer))];
 };
 
@@ -51,7 +51,7 @@ export function ShopBook({ page }: { page: BookPage }) {
     </ShopGallery>
     {pairs('contents', t.contents, page.contents)}
     {page.topics.length > 0 && <section className={g.topics} aria-labelledby="topics"><h2 id="topics">{page.day ? t.topics(page.topics.length) : t.topicsFree}</h2><ol lang={page.topicsLang}>{page.topics.map((topic, index) => <li key={`${index}-${topic}`}>{topic}</li>)}</ol></section>}
-    {page.own && <ProductExtras own={page.own} locale={locale} shown={['pages']} />}
+    {page.own && <ProductExtras own={page.own} locale={locale} shown={['pages']} name={page.name} cover={galleryShots(first.shots)[0]?.src} />}
     {!away && !page.free && <FreeStrip locale={locale} free={page.starter} />}
     {page.others && page.others.cards.length > 0 && <section aria-labelledby="others"><div className={g.related}><h2 id="others">{page.others.title}</h2><Link href={locale === 'ko' ? page.shelf : `/${locale}${page.shelf}`} prefetch={false}>{t.allVolumes}</Link></div><Covers locale={locale} cards={page.others.cards} six /></section>}
     {page.related.length > 0 && <section aria-labelledby="related"><h2 id="related" className={g.sub}>{t.related}</h2><Covers locale={locale} cards={page.related} six /></section>}

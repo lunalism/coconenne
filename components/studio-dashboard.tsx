@@ -3,7 +3,7 @@
 import { Button } from '@mantine/core';
 import Link from 'next/link';
 import { useEffect, useState, type ReactNode } from 'react';
-import { howMany, filterQuery, noFilter, onSale, pick, catalogStates, type CatalogRow } from '@/lib/admin/catalog';
+import { howMany, filterQuery, noFilter, onSale, productCount, pick, catalogStates, type CatalogRow } from '@/lib/admin/catalog';
 import { studioCatalogPath, studioRegisterPath } from '@/lib/admin/paths';
 import { firstLayout, moveWidget, readLayout, turnWidget, widgetNames, type Layout, type Widget } from '@/lib/admin/widgets';
 import { savedFilters, type SavedFilter } from '@/components/studio-saved';
@@ -22,7 +22,7 @@ export function Dashboard({ rows, failed, visits, tasks, works, today }: { rows:
   const none = visits.state === 'off' ? '미수집' : '읽지 못함', most = Math.max(1, ...daily.map((one) => one.pageviews)), todo = [...tasks, ...([['store', '구매 주소 확인', { state: 'live', sale: 'check' }], ['doc', '작성 중인 초안', { state: 'draft' }], ['doc', '고치는 중인 상품', { state: 'waiting' }]] as const).flatMap(([icon, title, filter]) => { const n = howMany(rows, filter); return n ? [{ icon, title, note: `상품 ${n}개`, href: list(filter) }] : []; })];
   const stat = (icon: string, title: string, value: string | null, unit: string, note: string, href: string, empty = '확인 안 됨') => <Link className={r.stat} href={href} prefetch={false} data-stat={title}><span className={r.row}><StudioIcon name={icon} />{title}</span>{value === null ? <strong data-empty>{empty}</strong> : <strong>{value}{unit}</strong>}<small>{note}</small></Link>;
   const parts: Record<Widget, ReactNode> = {
-    stats: <div className={r.stats}>{stat('box', '판매 중인 상품', whole ? String(selling.length) : null, '개', whole ? `교재 ${selling.filter((row) => row.type === 'book').length} · 다이어리 ${selling.filter((row) => row.type === 'diary').length}` : `${failed.join(', ')}을(를) 읽지 못했습니다`, list({ state: 'live', sale: 'on_sale' }))}
+    stats: <div className={r.stats}>{stat('box', '판매 중인 상품', whole ? String(productCount(selling)) : null, '개', whole ? `교재 ${productCount(selling.filter((row) => row.type === 'book'))} · 다이어리 ${productCount(selling.filter((row) => row.type === 'diary'))}` : `${failed.join(', ')}을(를) 읽지 못했습니다`, list({ state: 'live', sale: 'on_sale' }))}
       {stat('globe', '방문자', visits.state === 'ok' ? visits.total.toLocaleString('ko-KR') : null, '명', visits.state === 'ok' ? '최근 14일 추정' : visits.state === 'off' ? '분석 대시보드에서 직접 볼 수 있습니다' : '분석 서비스가 답하지 않았습니다', '/studio/analytics', none)}
       {stat('chart', '구매 링크 클릭', null, '', '아직 기록하지 않는 항목입니다', '/studio/analytics', '미수집')}{stat('store', '연결된 판매처', whole ? String(stores.length) : null, '곳', stores.join(' · ') || '판매 중인 주소 없음', '/studio/links')}</div>,
     visits: <section className={`${r.box} ${r.widget}`}><div className={r.boxHead}><h2>방문과 구매 관심</h2><div className={r.tabs} role="group" aria-label="기간">{([7, 14] as const).map((n) => <button key={n} type="button" aria-pressed={days === n} onClick={() => setDays(n)}>{n}일</button>)}</div></div>

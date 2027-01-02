@@ -5,9 +5,10 @@ import { useActionState, useEffect, useRef, useState } from 'react';
 import { PendingButton } from '@/components/pending-button';
 import { SellerDetails, SellerFooterLines, SupportContact } from '@/components/seller-info';
 import { exactKst } from '@/lib/admin/list';
+import { aiContact, type AiSupport } from '@/lib/commerce/ai-support';
 import { errorMessage } from '@/lib/commerce/errors';
 import {
-  changedSeller, hasAnySeller, isLanguageKey, joinLanguages, missingSeller, parseSeller, pendingKeys, pendingLabel, sellerFieldError, sellerFields, sellerKeys,
+  changedSeller, hasAnySeller, isLanguageKey, joinLanguages, languageSources, looksMade, sellerGaps, parseSeller, pendingKeys, pendingLabel, sellerFieldError, sellerFields, sellerKeys,
   type SellerHistoryRow, type SellerKey, type SellerSaveState, type SellerValues,
 } from '@/lib/commerce/seller';
 import s from '@/app/site.module.css';
@@ -46,7 +47,8 @@ const groups: { title: string; keys: SellerKey[] }[] = [
  * see it, but nothing typed here is public until “공개 정보 저장” succeeds. The local review copy passes
  * synthetic values and no action (everything disabled).
  */
-export function SellerSettingsView({ result, action, pending: announced, savePending }: { result: SellerSettingsResult; action?: SaveAction;
+export function SellerSettingsView({ result, action, pending: announced, savePending, hosting = null, ai = null, live = false }: { result: SellerSettingsResult; action?: SaveAction;
+  /** What else the footer prints, as saved in its own place. */ hosting?: string | null; ai?: AiSupport | null; /** This is the real site, not a test copy. */ live?: boolean;
   /** Empty details shown as “(준비중)” (migration 22); absent before it. */
   pending?: readonly string[]; savePending?: (form: FormData) => Promise<void> }) {
   const [state, formAction, pending] = useActionState<SellerSaveState, FormData>(action ?? (async (current) => current), { status: 'idle' });
@@ -57,7 +59,7 @@ export function SellerSettingsView({ result, action, pending: announced, savePen
   const [savedAt, setSavedAt] = useState(result.ok ? result.updated_at : null);
   const [touched, setTouched] = useState<Partial<Record<SellerKey, boolean>>>({});
   const [reviewing, setReviewing] = useState(false);
-  const [language, setLanguage] = useState<'ko' | 'en' | 'ja'>('ko');
+  const [language, setLanguage] = useState<'ko' | 'en' | 'ja'>('ko'), [narrow, setNarrow] = useState(false);
   const reviewTitle = useRef<HTMLHeadingElement>(null);
   useEffect(() => { if (reviewing) reviewTitle.current?.focus(); }, [reviewing]);
 
@@ -84,7 +86,7 @@ export function SellerSettingsView({ result, action, pending: announced, savePen
   const invalid = sellerKeys.filter((key) => sellerFieldError(key, preview[key]));
   const previewValid = { ...preview, ...Object.fromEntries(invalid.map((key) => [key, null])) } as SellerValues;
   const pendingChanges = changedSeller(preview, saved);
-  const missing = missingSeller(saved);
+  const missing = sellerGaps(saved), made = sellerKeys.filter((key) => looksMade(key, saved[key]));
   const serverErrors = state.status === 'invalid' ? state.errors : {};
   // The preview is the draft. Say whether that equals what customers see now (saved) or not yet (unsaved edits).
   const previewState = pendingChanges.length > 0 ? 'draft' : hasAnySeller(saved) ? 'public' : 'empty';
@@ -114,6 +116,8 @@ export function SellerSettingsView({ result, action, pending: announced, savePen
     {missing.length > 0
       ? <p className={s.meta} data-missing>아직 입력하지 않은 필수 공개 항목: <span className={s.missingValue}>{names(missing)}</span></p>
       : <p className={s.meta}>필수 공개 항목을 모두 입력했습니다.</p>}
+    {made.length > 0 && <p className={s.note} role="note" data-seller-made>시험용으로 보이는 값이 있습니다: {names(made)}. {live ? '운영 사이트에는 실제 정보를 입력해 주세요.' : '시험 사이트에서는 그대로 두어도 됩니다.'} 판매 준비에서는 완료로 세지 않습니다.</p>}
+    {!live && <p className={s.meta} data-seller-place>여기는 시험용 화면입니다. 여기에 저장한 내용은 운영 사이트의 정보가 아닙니다.</p>}
     <div className={s.sellerLayout}>
       <form action={formAction} className={s.stack} aria-busy={pending || undefined} noValidate>
         <input type="hidden" name="revision" value={revision} />
@@ -167,7 +171,16 @@ export function SellerSettingsView({ result, action, pending: announced, savePen
           <h3 className={s.drawerSub}>사이트 하단</h3>
           <div className={s.refundTabs} role="group" aria-label="미리보기 언어">{(['ko', 'en', 'ja'] as const).map((item) => <Button key={item} type="button" size="compact-sm"
             variant={language === item ? 'light' : 'default'} aria-pressed={language === item} onClick={() => setLanguage(item)}>{{ ko: '한국어 화면', en: '영어 화면', ja: '일본어 화면' }[item]}</Button>)}</div>
-          <div lang={language} data-footer-preview={language}><SellerFooterLines values={previewValid} pending={announced} locale={language} /></div>
+          <div className={s.refundTabs} role="group" aria-label="미리보기 너비">{[false, true].map((item) => <Button key={String(item)} type="button" size="compact-sm" variant={narrow === item ? 'light' : 'default'} aria-pressed={narrow === item}
+            onClick={() => setNarrow(item)}>{item ? '휴대전화 너비' : '넓은 화면'}</Button>)}</div>
+          <div lang={language} data-footer-preview={language} data-width={narrow ? 'phone' : 'wide'} style={narrow ? { maxWidth: 320 } : undefined}><SellerFooterLines values={previewValid} pending={announced} locale={language} hosting={hosting} ai={aiContact(ai, language)} /></div>
+          <p className={s.meta}>AI 상담과 호스팅 업체는 각 화면에 저장된 값입니다. {ai?.visible ? 'AI 상담 번호는 공개 중입니다.' : 'AI 상담 번호는 공개하지 않아 나오지 않습니다.'}{!hosting && ' 호스팅 업체는 저장된 값이 없습니다.'}</p>
+        </div>
+        <div className={s.previewFrame} data-language-sources>
+          <h3 className={s.drawerSub}>언어별로 나오는 값</h3>
+          <div className={s.scroll}><table className={s.table}><thead><tr><th scope="col">항목</th><th scope="col">영어 화면</th><th scope="col">일본어 화면</th></tr></thead>
+            <tbody>{languageSources(previewValid).map((row) => <tr key={row.key} data-language-source={row.key}><th scope="row">{names([row.key])}</th>{(['en', 'ja'] as const).map((code) => <td key={code} data-from={row[code] ?? 'none'}>{sourceText(code, row[code])}</td>)}</tr>)}</tbody></table></div>
+          <p className={s.meta}>비어 있으면 영어 화면은 한국어를, 일본어 화면은 영어와 한국어 차례로 씁니다. 자동으로 번역하거나 저장하지 않습니다.</p>
         </div>
       </section>
     </div>
@@ -188,6 +201,8 @@ export function SellerSettingsView({ result, action, pending: announced, savePen
     </p>
   </div>;
 }
+
+const sourceText = (page: 'en' | 'ja', from: 'ko' | 'en' | 'ja' | null) => from === null ? '나오지 않음' : from === page ? '입력한 값' : `${from === 'ko' ? '한국어' : '영어'}로 대신`;
 
 /** Field by field, what was there and what replaces it. */
 function SellerDiff({ changed, before, after }: { changed: readonly SellerKey[]; before: Partial<SellerValues>; after: Partial<SellerValues> }) {

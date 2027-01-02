@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { StudioFrame } from '@/components/studio-frame';
+import { StudioDevice } from '@/components/studio-visit-device';
 import { SignOut } from '@/components/sign-out';
 import { settingsNavFor, studioNavFor, studioBase } from '@/lib/admin/paths';
 import { studioMenu } from '@/lib/admin/studio-menu';
@@ -35,6 +36,7 @@ export async function StudioShell({ title, description, path, access, problem, b
   const links = <>{list(nav)}{showEarlier && <div className={s.studioNavGroup} role="group" aria-label="기존 구매 관리"><p className={s.studioSideLabel}>기존 구매 관리</p>{list(earlier)}</div>}</>;
   const signOut = access ? <SignOut size="xs" /> : null;
   const main = <div className={s.studioMain}>
+      {access && <StudioDevice />}
       {!bare && <header className={s.studioHead}>
         <h1>{title}{badge && <span className={s.badge}>{badge}</span>}</h1>
         {description && <p className={s.studioLede}>{description}</p>}

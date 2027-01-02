@@ -9,7 +9,8 @@ import {
   AuditView, DownloadsView, href, OrdersView, ProductsView, SummaryView, type ProductDetail,
   type ActivityList, type AttemptListRow, type AuditListRow, type List, type Metrics, type OrderListRow,
 } from '@/components/studio-views';
-import { auditKinds } from '@/lib/admin/audit';
+import { auditKey, auditKinds, auditResultQuery, isAuditGroup, isAuditResult, kindsOf } from '@/lib/admin/audit';
+import { pdfRef } from '@/lib/goods/keys';
 import { expiryStatus } from '@/lib/admin/expiry';
 import type { StudioMetrics } from '@/lib/admin/metrics';
 import { studioBase, studioOrderPath, studioPath, studioSections } from '@/lib/admin/paths';
@@ -20,7 +21,7 @@ import { offerSummary, type OffersData } from '@/lib/admin/offers';
 import type { PolicyRow } from '@/lib/admin/policies';
 import { policyFacts, storedPolicyFacts } from '@/lib/admin/policy-facts';
 import { siteFacts } from '@/lib/admin/site-server';
-import { missingSeller, sellerFields } from '@/lib/commerce/seller';
+import { sellerGaps, sellerFields } from '@/lib/commerce/seller';
 import { sellerInfo } from '@/lib/commerce/seller-server';
 import { redirectSettles } from '@/lib/site/environment';
 import { salesMode, switchedOn } from '@/lib/site/switches';
@@ -30,7 +31,8 @@ import { lastPage, PAGE_SIZE, pageRows, parsePage, parseSort } from '@/lib/admin
 import { parseDownloadFilter, type Activity, type AttemptRpcRow, type CustomerTotals } from '@/lib/admin/downloads';
 import { addDays, parseRange, rangeQuery, seoulStart, seoulToday } from '@/lib/admin/range';
 import { analyticsStatus, visitorAnalytics } from '@/lib/analytics/server';
-import { AnalyticsStatusView, VisitorCountries, VisitorsView } from '@/components/studio-visitors';
+import { sitemapPages } from '@/lib/seo/sitemap-data';
+import { AnalyticsCollection, AnalyticsStatusView, VisitorCountries, VisitorsView } from '@/components/studio-visitors';
 import { requireAdmin } from '@/lib/auth/session';
 import { studioCategories } from '@/lib/admin/categories';
 import { siteOrigin, supabaseConfig } from '@/lib/supabase/config';
@@ -62,7 +64,7 @@ const descriptions: Record<string, string> = {
   refunds: '고객의 환불 요청을 검토·승인·거절하고, 은행에서 직접 송금한 뒤 송금 완료를 기록합니다. 이 화면은 돈을 보내지 않으며, 승인은 송금 완료가 아닙니다.',
 };
 
-type Query = { error?: string; saved?: string; edit?: string; tab?: string; created?: string; category?: string; format?: string; year?: string; colour?: string; kind?: string; range?: string; from?: string; to?: string; product?: string; status?: string; open?: string; page?: string; sort?: string;
+type Query = { group?: string; error?: string; saved?: string; edit?: string; tab?: string; created?: string; category?: string; format?: string; year?: string; colour?: string; kind?: string; range?: string; from?: string; to?: string; product?: string; status?: string; open?: string; page?: string; sort?: string;
   price?: string; ready?: string; duration?: string; series?: string; target?: string; explain?: string; month?: string;
   q?: string; result?: string; customer?: string; cpage?: string; state?: string; env?: string };
 type Tone = AttemptListRow['tone'];
@@ -111,6 +113,9 @@ function canonicalProducts(query: Record<string, string | string[] | undefined>,
 const attemptTone = (state: string, expiresAt: string, now = Date.now()): Tone =>
   state === 'receipt_verified' ? 'ok' : state === 'failed' || state === 'ambiguous' || Date.parse(expiresAt) <= now ? 'danger' : 'info';
 
+/** Public pages that may be counted, by language; null when that cannot be read. */
+const countedPages = async () => { const pages = await sitemapPages(); return pages.status === 'ok' ? [...pages.counted] : null; };
+
 export default async function Studio({ params, searchParams }: { params: Promise<{ section?: string[] }>; searchParams: Promise<Query> }) {
   const { section = [] } = await params;
   const active = studioSections.find((tab) => tab.key === (section[0] ?? ''));
@@ -120,7 +125,7 @@ export default async function Studio({ params, searchParams }: { params: Promise
   // Server-side gate: grant + aal2 session registered by this app (public.is_admin, in SQL). It runs before anything
   // else, so the URL (a slug, a filter) reveals nothing to a caller who is not a verified operator.
   // Every query below runs as the operator, under row-level security, and studio_metrics re-checks is_admin().
-  const { supabase, access } = await requireAdmin(slug ? `${studioPath('products')}/${slug}` : studioPath(active.key));
+  const { supabase, access, viewer } = await requireAdmin(slug ? `${studioPath('products')}/${slug}` : studioPath(active.key));
   // Sold elsewhere: the front page is about products, links and texts, not about this site's own payments.
   if (!active.key && salesMode() === 'external') return <StudioShell title="대시보드" path={studioBase} access={access}>
     <Suspense fallback={<StudioSkeleton section="" />}><ExternalHome supabase={supabase} /></Suspense></StudioShell>;
@@ -138,7 +143,7 @@ export default async function Studio({ params, searchParams }: { params: Promise
   // streams. The data below streams behind a layout-matched skeleton; the sidebar and heading stay put.
   // Not for 상품: opening or closing the edit drawer is a navigation, and a skeleton would take the list away meanwhile
   // (its scroll position and the link that focus returns to are lost). The old page stays until the new one is ready.
-  const data = { section: active.key, supabase, query, products: productContext };
+  const data = { section: active.key, supabase, query, products: productContext, me: viewer.id };
   return <StudioShell title={active.name} path={studioPath(active.key)} access={access} problem={active.key === 'products' && slug ? undefined : errorMessage(query.error)} description={descriptions[active.key]}>
     {active.key === 'products' ? await StudioData(data) : <Suspense fallback={<StudioSkeleton section={active.key} />}><StudioData {...data} /></Suspense>}
   </StudioShell>;
@@ -149,7 +154,7 @@ async function ExternalHome({ supabase }: { supabase: Awaited<ReturnType<typeof 
   const [offers, site, seller, stored, sale, { rows, failed }, visitors] = await Promise.all([supabase.rpc('studio_external_offers'), siteFacts(), sellerInfo(), supabase.rpc('studio_policies'), saleState(), studioCatalog(supabase), analytics ? visitorAnalytics(from, today, seoulStart(from), seoulStart(addDays(today, 1))) : null]);
   // Products with a sales record whose button is not open on the Korean pages.
   const shut = [...sale.outside].filter(([, { view }]) => view.state !== 'on_sale').length;
-  const policies = stored.error ? policyFacts() : storedPolicyFacts(stored.data as PolicyRow[], studioBase), blank = seller.known ? missingSeller(seller.values).map((key) => sellerFields[key].label) : null, sum = offers.error ? null : offerSummary(offers.data as OffersData);
+  const policies = stored.error ? policyFacts() : storedPolicyFacts(stored.data as PolicyRow[], studioBase), blank = seller.known ? sellerGaps(seller.values).map((key) => sellerFields[key].label) : null, sum = offers.error ? null : offerSummary(offers.data as OffersData);
   const closed = policies.filter((policy) => !policy.published), unknown = [...(offers.error ? ['판매 링크'] : []), ...(sale.known ? [] : ['판매 상태']), ...(seller.known ? [] : ['사업자 정보']), ...(stored.error ? ['정책'] : [])];
   const tasks: Task[] = [...(sum?.problem ? [{ icon: 'store', title: '열리지 않는 판매 링크', note: `${sum.problem}개`, href: studioPath('links') }] : []), ...(sum?.unchecked ? [{ icon: 'store', title: '확인 전 판매 링크', note: `${sum.unchecked}개`, href: studioPath('links') }] : []), ...(blank?.length ? [{ icon: 'case', title: '비어 있는 사업자 정보', note: blank.join(', '), href: `${studioBase}/settings/seller` }] : []),
     ...(shut && sale.known ? [{ icon: 'store', title: '구매 버튼이 닫힌 기존 상품', note: `${sale.outside.size}개 가운데 ${shut}개`, href: studioPath('links') }] : []), ...(closed.length ? [{ icon: 'doc', title: '공개 전 정책', note: `${policies.length}개 가운데 ${closed.length}개`, href: `${studioBase}/settings/policies` }] : []), ...(unknown.length ? [{ icon: 'doc', title: '확인하지 못한 항목', note: unknown.join(', '), href: studioBase }] : [])];
@@ -158,7 +163,7 @@ async function ExternalHome({ supabase }: { supabase: Awaited<ReturnType<typeof 
 }
 
 /** Everything that reads data for a Studio section; runs as the operator under row-level security. */
-async function StudioData({ section: key, supabase, query, products: productContext }: { section: string; supabase: Awaited<ReturnType<typeof requireAdmin>>['supabase']; query: Query;
+async function StudioData({ section: key, supabase, query, products: productContext, me }: { section: string; me: string; supabase: Awaited<ReturnType<typeof requireAdmin>>['supabase']; query: Query;
   products?: { categories: Awaited<ReturnType<typeof studioCategories>>; filter: ProductFilter; slug: string } }) {
   const active = { key };
   const range = parseRange(query);
@@ -195,8 +200,8 @@ async function StudioData({ section: key, supabase, query, products: productCont
   }
   if (active.key === 'analytics') {
     body = analytics.mode === 'api'
-      ? <VisitorsView path={studioPath('analytics')} range={range} result={await visitorAnalytics(range.from, range.to, range.start, range.end)} />
-      : <AnalyticsStatusView status={analytics} />;
+      ? <><VisitorsView path={studioPath('analytics')} range={range} result={await visitorAnalytics(range.from, range.to, range.start, range.end)} /><AnalyticsCollection status={analytics} pages={await countedPages()} checkedAt={new Date()} /></>
+      : <AnalyticsStatusView status={analytics} pages={await countedPages()} checkedAt={new Date()} />;
   }
 
   if (active.key === 'orders') {
@@ -344,12 +349,20 @@ async function StudioData({ section: key, supabase, query, products: productCont
   }
 
   if (active.key === 'audit') {
-    const kind = auditKinds.includes(query.kind ?? '') ? query.kind! : '';
+    const kind = auditKinds.includes(query.kind ?? '') ? query.kind! : '', group = isAuditGroup(query.group) ? query.group : '', result = isAuditResult(query.result) ? query.result : '', q = typeof query.q === 'string' ? query.q.trim().slice(0, 80) : '';
     const sort = parseSort('audit', query.sort);
-    const { data, error, count, page: shown } = await paged(page, (from, to) => {
+    // The names of the goods: for the column 대상, and to look for an entry by the name of what it was about.
+    const shelf = await studioCatalog(supabase, false).catch(() => null), names = new Map<string, string>();
+    for (const row of shelf?.rows ?? []) { names.set(row.key, row.name); const parent = pdfRef(row.key)?.parent; if (parent && !names.has(parent)) names.set(parent, row.name); }
+    const plain = (text: string) => text.normalize('NFKC').toLowerCase(), key = /^[\w -]+$/.test(q) ? auditKey(q) : '', called = q ? [...names].filter(([, name]) => plain(name).includes(plain(q))).map(([one]) => one).filter((one) => /^[a-z0-9_-]+$/.test(one)).slice(0, 80) : [];
+    const about = [...(key ? [`detail->>slug.ilike.*${key}*`, `detail->>key.ilike.*${key}*`] : []), ...(called.length ? [`detail->>slug.in.(${called.join(',')})`, `detail->>key.in.(${called.join(',')})`] : [])].join(',');
+    const { data, error, count, page: shown } = q && !about ? { data: [], error: null, count: 0, page: 1 } : await paged(page, (from, to) => {
       let request = supabase.from('audit_events').select('id, occurred_at, kind, actor, order_id, detail, orders(order_number)', { count: 'exact' })
         .gte('occurred_at', range.start).lt('occurred_at', range.end);
       if (kind) request = request.eq('kind', kind);
+      if (group) request = request.in('kind', kindsOf(group));
+      if (result) request = request.or(auditResultQuery(result));
+      if (about) request = request.or(about);
       return request.order(sort.column, { ascending: sort.ascending }).range(from, to)
         .overrideTypes<{ id: number; occurred_at: string; kind: string; actor: string | null; order_id: string | null; detail: Record<string, unknown>; orders: { order_number: string } | null }[], { merge: false }>();
     });
@@ -358,7 +371,7 @@ async function StudioData({ section: key, supabase, query, products: productCont
       rows: (data ?? []).map((row) => ({ id: row.id, occurred_at: row.occurred_at, kind: row.kind, actor: row.actor,
         order: row.orders?.order_number ?? (row.order_id ? `${row.order_id.slice(0, 8)}…` : null), detail: row.detail })),
     };
-    body = <AuditView base={base} range={range} kind={kind} sort={sort.key} list={list} />;
+    body = <AuditView base={base} range={range} kind={kind} group={group} result={result} q={q} sort={sort.key} list={list} names={names} me={me} unnamed={!shelf || shelf.failed.length > 0} />;
   }
 
   return body;

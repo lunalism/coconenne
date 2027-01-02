@@ -1,7 +1,7 @@
 // TEST ONLY. Stands in for the hosted API gateway: /auth/v1 -> Auth server, /rest/v1 -> PostgREST, with the API key check.
 // Storage has no server here. The bucket content-media is kept in memory behind signed addresses, as the hosted service does it (one-use
 // upload address, no reading without a signature); for every other bucket "create signed URL" answers with a URL that serves nothing.
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { createServer, request as httpRequest } from 'node:http';
 
 // Endpoints a browser or another server opens without an API key.
@@ -24,6 +24,14 @@ export async function startGateway({ port, authPort, restPort, keys }) {
       const wanted = decodeURIComponent(url.pathname.slice(open_.length)), file = shared.get(wanted) ?? edge.get(wanted);
       if (!file) return send(400, { statusCode: '404', error: 'not_found', message: 'Object not found' });
       response.writeHead(200, { 'content-type': file.type, 'content-length': file.body.length, 'cache-control': file.cache ?? 'no-cache', 'access-control-allow-origin': '*' }); return response.end(request.method === 'HEAD' ? undefined : file.body);
+    }
+    // Lists as the hosted service gives them: names, sizes and marks, a page at a time, for the secret key.
+    if (url.pathname === '/storage/v1/bucket' || url.pathname.startsWith('/storage/v1/object/list-v2/')) {
+      if (request.headers.apikey !== keys.service) return send(403, { message: 'secret key only' });
+      if (await hooks.before?.(request.method, url.pathname) === 'drop') return response.destroy();
+      if (url.pathname === '/storage/v1/bucket') return send(200, ['content-media', 'shop-pictures', 'paid-workbooks'].map((name) => ({ id: name, name, public: name === 'shop-pictures' })));
+      const bucket = url.pathname.split('/').at(-1), { cursor = '0', limit } = JSON.parse(body), at = Number(cursor), all = [...({ 'content-media': files, 'shop-pictures': shared }[bucket] ?? new Map([['test/42.pdf', { body: Buffer.alloc(1000) }]]))];
+      return send(200, { hasNext: at + limit < all.length, ...(at + limit < all.length ? { nextCursor: String(at + limit) } : {}), folders: [], objects: all.slice(at, at + limit).map(([name, file]) => ({ id: name, name, key: name, created_at: new Date().toISOString(), updated_at: new Date().toISOString(), metadata: { size: file.body.length, mimetype: file.type, eTag: `"${createHash('md5').update(file.body).digest('hex')}"` } })) });
     }
     if (url.pathname === '/storage/v1/object/list/shop-pictures') {
       if (request.headers.apikey !== keys.service) return send(403, { message: 'secret key only' });
@@ -58,7 +66,7 @@ export async function startGateway({ port, authPort, restPort, keys }) {
       if (await hooks.before?.(request.method, url.pathname) === 'drop') return response.destroy();
       if (tickets.get(token) !== `${request.method === 'PUT' ? 'put' : 'get'} ${path}`) return send(400, { message: 'bad signature' });
       if (request.method === 'PUT') { tickets.delete(token); files.set(path, { body, type: request.headers['content-type'], cache: request.headers['cache-control'] }); response.writeHead(200, { ...origin, 'content-type': 'application/json' }); return response.end('{}'); }
-      const file = files.get(path), range = /^bytes=(\d+)-(\d+)$/.exec(request.headers.range ?? ''), piece = range ? file.body.subarray(Number(range[1]), Number(range[2]) + 1) : file.body;
+      const file = files.get(path), range = /^bytes=(\d+)-(\d*)$/.exec(request.headers.range ?? ''), piece = range ? file.body.subarray(Number(range[1]), range[2] ? Number(range[2]) + 1 : undefined) : file.body;
       response.writeHead(range ? 206 : 200, { ...origin, 'content-type': file.type, 'content-length': piece.length, ...(range ? { 'content-range': `bytes ${range[1]}-${Number(range[1]) + piece.length - 1}/${file.body.length}` } : {}) });
       return response.end(piece);
     }
@@ -69,7 +77,9 @@ export async function startGateway({ port, authPort, restPort, keys }) {
     }
     const target = url.pathname.startsWith('/auth/v1') ? [authPort, '/auth/v1'] : url.pathname.startsWith('/rest/v1') ? [restPort, '/rest/v1'] : null;
     if (!target) return send(404, { message: 'no route' });
-    if (await hooks.before?.(request.method, url.pathname) === 'drop') return response.destroy();
+    const wish = await hooks.before?.(request.method, url.pathname);
+    if (wish === 'drop') return response.destroy();
+    if (wish?.status) { response.writeHead(wish.status, { 'content-type': wish.type ?? 'application/json' }); return response.end(wish.body); } // an answer of its own, in place of PostgREST's
     const headers = { ...request.headers, host: `127.0.0.1:${target[0]}` };
     if (key && !headers.authorization) headers.authorization = `Bearer ${key}`;
     if (target[0] === authPort) Object.assign(headers, { 'x-forwarded-host': `127.0.0.1:${port}`, 'x-forwarded-proto': 'http' });

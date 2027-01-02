@@ -1,6 +1,6 @@
 // The site as it runs by default: products are sold on outside platforms and visitors never sign in. 3282 has the mock database,
 // 3283 none (an open hosting test). Own-shop behaviour is tested in the other files, as COCONENNE_SALES_MODE=commerce.
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Page } from './support/browser-test';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { seedDiaries } from './support/diary-fixture.mjs';

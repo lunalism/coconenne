@@ -9,7 +9,7 @@ import { ProductFileUpload } from '@/components/studio-upload';
 import { isValidElement, type ReactNode } from 'react';
 import { statFit } from '@/lib/admin/stat-fit';
 import { DayColumns, DownloadColumns, RankBars } from '@/components/studio-charts';
-import { auditKinds, auditLabel } from '@/lib/admin/audit';
+import { auditBundles, auditGroup, auditGroups, auditLabel, auditLines, auditResult, auditResults, auditTarget, auditWho, kindsOf, notRecorded, type AuditGroup, type AuditNames, type AuditResult } from '@/lib/admin/audit';
 import { LABEL_MAX } from '@/lib/admin/labels';
 import { exactKst, issueTitle, lastPage, PAGE_SIZE, shortKst, sorts, type ListName } from '@/lib/admin/list';
 import {
@@ -1029,30 +1029,46 @@ export function DownloadsView({ base, range, result, products, product, sort, li
 
 // ---------------------------------------------------------------------------------------------
 // 감사 기록
-export function AuditView({ base, range, kind, sort, list }: { base: string; range: StudioRange; kind: string; sort: string; list: List<AuditListRow> }) {
-  const path = `${base}/audit`;
-  const filters = { ...rangeQuery(range), kind };
+const resultTone: Record<AuditResult, Tone> = { ok: 'ok', fail: 'danger', part: 'warn', unknown: 'muted' };
+export type AuditFilter = { kind: string; group: string; result: string; q: string };
+export function AuditView({ base, range, kind, group = '', result = '', q = '', sort, list, names, me, unnamed = false }: { base: string; range: StudioRange; sort: string; list: List<AuditListRow>; kind: string; names?: AuditNames; /** The operator who is looking. */ me?: string; /** The names of the goods could not be read. */ unnamed?: boolean } & Partial<AuditFilter>) {
+  const path = `${base}/audit`, chosen = { group, kind, result, q }, filters = { ...rangeQuery(range), ...chosen }, live = base === studioBase;
+  const detail = (row: AuditListRow) => { const { change, lines } = auditLines(row.detail), target = auditTarget(row.kind, row.detail, names); return <dl className={s.detailList}>
+    <div><dt>시각</dt><dd>{exactKst(row.occurred_at)}</dd></div>
+    {change && <div data-audit-change><dt>변경 전 → 후</dt><dd>{change.before} → {change.after}</dd></div>}
+    {lines.map(({ name, value }) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}
+    {!change && <div><dt>변경 전후</dt><dd>미수집 (이 기록에는 전후 값이 없습니다)</dd></div>}
+    {row.order && <div><dt>주문</dt><dd>{row.order}</dd></div>}
+    {live && target.href && <div><dt>관련 화면</dt><dd><Link href={target.href} prefetch={false}>열기</Link></dd></div>}</dl>; };
+  const pill = (row: AuditListRow) => { const how = auditResult(row.kind, row.detail); return <Pill tone={resultTone[how]}>{auditResults[how]}</Pill>; };
   return <div className={s.studioBody}>
-    <Toolbar path={path} range={range} keep={{ kind }} filters={<Select label="종류" name="kind" value={kind} options={auditKinds.map((value) => [value, auditLabel(value)])} />} />
-    <p className={s.footnote}>읽기 전용 · 발생 시각 기준 · 사용자와 주문은 내부 ID 앞부분만 표시합니다. 기록은 수정하거나 삭제할 수 없습니다.</p>
+    <Toolbar path={path} range={range} keep={chosen} filters={<>
+      <input type="hidden" name="sort" value={sort} />
+      <Select label="작업 종류" name="group" value={group} all="작업 종류 전체" options={Object.entries(auditGroups).map(([key, one]) => [key, one.label])} />
+      <label className={s.toolbarSelect}><span>세부 작업</span><select name="kind" defaultValue={kind}><option value="">세부 작업 전체</option>
+        {(Object.keys(auditGroups) as AuditGroup[]).filter((key) => !group || key === group || key === (kind && auditGroup(kind))).map((key) => <optgroup key={key} label={auditGroups[key].label}>{kindsOf(key).map((value) => <option key={value} value={value}>{auditLabel(value)}</option>)}</optgroup>)}</select></label>
+      <Select label="처리 결과" name="result" value={result} all="결과 전체" options={Object.entries(auditResults)} />
+      <label className={s.toolbarSelect}><span>대상 상품</span><input type="search" name="q" defaultValue={q} placeholder="상품 이름이나 주소 이름" maxLength={80} /></label></>} />
+    <p className={s.footnote}>읽기 전용입니다. 기록은 고치거나 지울 수 없습니다. 계정은 번호 앞부분만, 이메일과 전화번호는 가려서 표시합니다.{(group || kind || result || q) && <> <Link href={href(path, rangeQuery(range))}>조건 지우기</Link></>}</p>
+    {unnamed && <p className={s.note} role="status">상품 이름을 읽지 못해 주소 이름으로 표시합니다.</p>}
     {!list.ok ? <LoadError what="감사 기록" code={list.code} /> : list.total === 0 ? <Empty>조건에 맞는 기록이 없습니다.</Empty> : <>
       <div className={s.scroll}><table className={`${s.table} ${s.auditTable}`}>
         <thead><tr><SortHeader label="시각" list="audit" asc="occurred_asc" desc="occurred_desc" current={sort} path={path} params={filters} />
-          <th scope="col">종류</th><th scope="col">실행자</th><th scope="col">주문</th><th scope="col">내용</th></tr></thead>
-        <tbody>{list.rows.map((row) => {
-          const entries = Object.entries(row.detail ?? {});
-          return <tr key={row.id}>
-            <td><Time at={row.occurred_at} /></td><td>{auditLabel(row.kind)}</td><td className={s.mono}>{short(row.actor)}</td><td className={s.mono}>{row.order ?? '—'}</td>
-            <td>{entries.length ? <details className={s.rowAction}><summary>내용 {entries.length}개</summary><dl className={s.detailList}>
-              <div><dt>시각</dt><dd>{exactKst(row.occurred_at)}</dd></div>
-              {entries.map(([key, value]) =>
-                <div key={key}><dt>{key}</dt><dd>{typeof value === 'string' && /^[0-9a-f-]{36}$/.test(value) ? short(value) : typeof value === 'object' ? JSON.stringify(value) : String(value)}</dd></div>)}
-            </dl></details> : '—'}</td>
+          <th scope="col">작업</th><th scope="col">대상</th><th scope="col">결과</th><th scope="col">작업자</th><th scope="col">내용</th></tr></thead>
+        <tbody>{auditBundles(list.rows).map((run) => {
+          const [row] = run, many = run.length > 1, target = auditTarget(row.kind, row.detail, names).text, results = new Set(run.map((one) => auditResult(one.kind, one.detail)));
+          return <tr key={row.id} data-audit-kind={row.kind} data-audit-bundle={many ? run.length : undefined}>
+            <td><Time at={row.occurred_at} /></td><td>{auditLabel(row.kind)}{many && ` ${run.length}건`}</td>
+            <td className={s.auditTarget}>{many ? '여러 대상' : target || '—'}</td><td>{results.size > 1 ? '아래 내용 참고' : pill(row)}</td><td>{auditWho(row.actor, me)}</td>
+            <td>{many ? <details className={s.rowAction}><summary>{run.length}건 보기</summary>{run.map((one) => <div key={one.id}><strong>{auditTarget(one.kind, one.detail, names).text || auditLabel(one.kind)}</strong> {results.size > 1 && pill(one)}{detail(one)}</div>)}</details>
+              : <details className={s.rowAction}><summary>자세히</summary>{detail(row)}</details>}</td>
           </tr>;
         })}</tbody>
       </table></div>
       <Pager path={path} params={{ ...filters, sort }} page={list.page} total={list.total} />
     </>}
+    <details data-audit-missing><summary>기록하지 않는 일 (미수집)</summary><ul className={s.plainList}>{notRecorded.map((line) => <li key={line}>{line}</li>)}</ul>
+      <p className={s.meta}>목록에 없다고 해서 일어나지 않은 것은 아닙니다. 대부분의 기록은 작업이 끝날 때 함께 저장되므로 ‘성공’입니다. 같은 사람이 같은 작업을 몇 초 사이에 세 번 이상 하면 한 줄로 묶습니다.</p></details>
   </div>;
 }
 
@@ -1061,12 +1077,13 @@ export function AuditView({ base, range, kind, sort, list }: { base: string; ran
 type Factor = { id: string; label: string; approved_at: string };
 export type Replacement = { id: string; stage: 'verified' | 'revoked' | 'removed'; retained: string; target: string; expires_at: string; this_session: boolean; can_enroll: boolean };
 
-export function SecurityView({ factors, enrollOpen, enrollUntil, renamed, rename, addHref, replacement, revoked = [], replace, retry, cancel, removeRevoked, replaceHref, replaceTarget, spare, spareDone, beginSpare, cancelSpare }: {
+export function SecurityView({ factors, enrollOpen, enrollUntil, renamed, rename, addHref, replacement, revoked = [], replace, retry, cancel, removeRevoked, replaceHref, replaceTarget, spare, spareDone, beginSpare, cancelSpare, session }: {
   factors: Factor[]; enrollOpen: boolean; enrollUntil?: string | null; renamed: boolean; rename?: (id: string) => Action; addHref: string;
   replacement?: Replacement | null; revoked?: { id: string; label: string; revoked_at: string }[];
   replace?: (id: string) => Action; retry?: (id: string) => Action; cancel?: (id: string) => Action; removeRevoked?: (id: string) => Action;
   replaceHref: string; replaceTarget?: string;
   spare?: { id: string; expires_at: string; can_enroll: boolean } | null; spareDone?: string; beginSpare?: Action; cancelSpare?: (id: string) => Action;
+  /** What is known of this sign-in, and the last entries of the log about signing in. */ session?: ReactNode;
 }) {
   const canAdd = enrollOpen && factors.length < 2;
   const label = (id: string) => factors.find((factor) => factor.id === id)?.label ?? `인증 앱 ${short(id)}`;
@@ -1128,6 +1145,7 @@ export function SecurityView({ factors, enrollOpen, enrollUntil, renamed, rename
         <form action={removeRevoked?.(factor.id)}><PendingButton size="xs" variant="default" disabled={!removeRevoked}>인증 서버에서 제거</PendingButton></form>
       </article>)}
     </section>}
+    {session}
     <aside className={s.notice} aria-labelledby="phone-note">
       <h2 id="phone-note" className={s.sectionTitle}>휴대폰 앱에서 지우면?</h2>
       <p>인증 앱(휴대폰)에서 항목을 지워도 이 계정의 인증 서버 등록은 그대로 남습니다. 교체하거나 정리할 때는 이 화면의 <strong>이 인증 앱 교체</strong>를 쓰세요.

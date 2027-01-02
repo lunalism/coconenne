@@ -2,7 +2,7 @@
 // Studio's preview passes the drafts over them. Which storefront a product is on follows from its data, never from a list in the code:
 // a learning book stands only where the site's language is the language that explains it; anything else in every language.
 import { list, pair, str, type Content, type Fields, type PublicRow } from '../content/content.ts';
-import { checkOfferUrl, offerView, type Currency, type Offer, type OfferView } from '../commerce/offers.ts';
+import { checkOfferUrl, isFree, offerView, type Currency, type Offer, type OfferView } from '../commerce/offers.ts';
 import { locales, type Locale } from '../i18n/config.ts';
 import { builtInCategories, isDiaryEdition, pdfRef } from './keys.ts';
 
@@ -16,7 +16,7 @@ export type GoodsSeries = { key: string; category: string; shelf: 'books' | 'dia
   steps: { title: string; text: string }[]; volumes: number | null; sort: number; cover: string | null; sets: GoodsSet[]; metaTitle: string; metaDescription: string };
 export type GoodsItem = { key: string; series: GoodsSeries | null; category: string; shelf: 'books' | 'diaries'; learning: string | null; explanation: Locale | null; free: boolean; volume: number | null; sort: number;
   title: string; /** The language the texts are in, when this page's language has none. */ textLocale: Locale; subtitle: string; coverTitle: string; summary: string; learners: readonly string[]; goals: readonly string[];
-  features: Pair[]; contents: Pair[]; steps: Pair[]; faq: Pair[]; related: readonly string[]; cover: string; metaTitle: string; metaDescription: string; pdfs: GoodsPdf[] };
+  features: Pair[]; contents: Pair[]; steps: Pair[]; faq: Pair[]; related: readonly string[]; cover: string; /** Its video and the picture before it, as fields; empty without one. */ video: Fields; metaTitle: string; metaDescription: string; pdfs: GoodsPdf[] };
 export type Pair = { title: string; text: string };
 export type GoodsCategory = { key: string; title: string; text: string; shelf: 'books' | 'diaries'; sort: number };
 export type Goods = { categories: GoodsCategory[]; series: GoodsSeries[]; items: GoodsItem[]; /** Editions of the diaries that are product rows, by diary edition. */ diaries: ReadonlyMap<string, GoodsPdf[]> };
@@ -78,8 +78,8 @@ export function goodsFrom(rows: GoodsRows, locale: Locale, strict = true): Goods
     const title = str(fields.title) || row.key;
     items.push({ key: row.key, series: parent, category: group.key, shelf: group.shelf, learning: str(shared.learning) || parent?.learning || null, explanation, free: shared.free === true, volume: num(shared.volume), sort: num(shared.sort) ?? num(shared.volume) ?? 1000,
       title, textLocale, subtitle: str(fields.subtitle), coverTitle: str(shared.cover_title), summary: str(fields.summary), learners: list(fields.learners), goals: list(fields.goals), features: pairs(fields.features), contents: pairs(fields.contents),
-      steps: pairs(fields.steps).length ? pairs(fields.steps) : parent?.steps ?? [], faq: pairs(fields.faq), related: list(shared.related), cover: str(shared.cover_media), metaTitle: str(fields.meta_title), metaDescription: str(fields.meta_description),
-      pdfs: own.sort((a, b) => Number(b.language === locale) - Number(a.language === locale) || a.language.localeCompare(b.language)).map((entry) => ({ ...entry, offer: entry.offer && { ...entry.offer, title } })) });
+      steps: pairs(fields.steps).length ? pairs(fields.steps) : parent?.steps ?? [], faq: pairs(fields.faq), related: list(shared.related), cover: str(shared.cover_media), video: str(shared.video_media) ? { video_media: str(shared.video_media), video_poster_media: str(shared.video_poster_media) } : {}, metaTitle: str(fields.meta_title), metaDescription: str(fields.meta_description),
+      pdfs: own.sort((a, b) => Number(b.language === locale) - Number(a.language === locale) || a.language.localeCompare(b.language)).map((entry) => ({ ...entry, offer: entry.offer && { ...entry.offer, title, ...(isFree(shared.free, entry.offer.priceMinor) && { free: true as const }) } })) });
   }
   items.sort((a, b) => a.sort - b.sort || a.key.localeCompare(b.key, 'en', { numeric: true }));
   return { categories: [...categories.values()].sort((a, b) => a.sort - b.sort || a.key.localeCompare(b.key)), series: [...series.values()].sort((a, b) => a.sort - b.sort || a.key.localeCompare(b.key)), items, diaries };
@@ -90,6 +90,8 @@ export const standsIn = (goods: { explanation: Locale | null }, locale: Locale) 
 /** Languages whose searchers a product is for: where it stands and has words of its own. */
 export const goodsLocales = (item: GoodsItem, textsIn: readonly Locale[]): Locale[] => locales.filter((code) => standsIn(item, code) && textsIn.includes(code));
 export const itemView = (item: GoodsItem): OfferView => offerView(item.pdfs.flatMap((entry) => (entry.offer ? [entry.offer] : [])));
+/** The same for search engines: a product whose sale has ended keeps its page but is no longer offered to them, as a workbook is not. */
+export const searchLocales = (item: GoodsItem, textsIn: readonly Locale[]): Locale[] => (itemView(item).state === 'ended' ? [] : goodsLocales(item, textsIn));
 /** Volumes on a shelf, sections with nothing in them left out. */
 export function shelfSections(goods: Goods, locale: Locale, shelf: 'books' | 'diaries') {
   const items = goods.items.filter((item) => item.shelf === shelf && standsIn(item, locale));

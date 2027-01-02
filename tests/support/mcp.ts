@@ -13,9 +13,9 @@ export const testKey = `coco_${'T'.repeat(43)}`;
 export const site: Site = { origin: 'https://site.example', linksOn: true, freeHere: ['bimoji-free-ko'] };
 export const allOn = { enabled: true, products: true, prices: true, sale: true, policies: true, support: true };
 export const listingRow = (id: ListingId, change: (values: ListingValues) => ListingValues, link = 'ok') => ({ id, data: storedShape(change(builtInListing(id))), link_state: link });
-export type Change = { controls?: Partial<SaleControls>; listings?: unknown[]; held?: unknown[]; offers?: unknown[]; hidden?: string[]; languages?: string[]; check?: unknown; flags?: Partial<typeof allOn>; catalog?: unknown };
+export type Change = { controls?: Partial<SaleControls>; listings?: unknown[]; held?: unknown[]; offers?: unknown[]; hidden?: string[]; languages?: string[]; check?: unknown; flags?: Partial<typeof allOn>; catalog?: unknown; goods?: unknown };
 export const details = (change: Change = {}): Opened => ({ state: 'ok', at: '2027-01-15T03:00:00Z', flags: { ...allOn, ...change.flags }, controls: { ...allOpen, ...change.controls }, offers: change.offers ?? [], listings: { listings: change.listings ?? [], held: change.held ?? [] },
-  hidden: change.hidden ?? [], languages: change.languages ?? ['en', 'ja'], catalog: change.catalog ?? staticCatalogue, check: change.check ?? null });
+  hidden: change.hidden ?? [], languages: change.languages ?? ['en', 'ja'], catalog: change.catalog ?? staticCatalogue, check: change.check ?? null, ...('goods' in change && { goods: change.goods }) });
 export function ask(tool: ToolName, args: Record<string, unknown>, change: Change | Opened = {}): Answer {
   const parsed = argsFor(tool, args);
   if (!parsed) throw new Error('arguments refused');

@@ -307,6 +307,8 @@ body:has([data-portfolio]) .footer { margin-top: 0; }
 
 /* Studio audit log: one line per cell; the table scrolls sideways inside .scroll on narrow screens. */
 .auditTable th, .auditTable td { white-space: nowrap; }
+.auditTable .auditTarget { white-space: normal; min-width: 9rem; max-width: 20rem; overflow-wrap: anywhere; }
+.toolbarSelect input[type='search'] { font: inherit; font-size: 0.8125rem; color: var(--color-text); padding: 4px 8px; border: 1px solid #cfd3c4; border-radius: 4px; background: #fffefb; min-height: 32px; width: 13rem; max-width: 100%; }
 
 /* /studio/mfa: the login page's centred frame (.loginPage/.loginBlock), slightly wider for the QR code
    and factor choices. Heading and description centred; form content, choices and errors left-aligned. */
@@ -1478,6 +1480,7 @@ a.swatchOption:hover .swatchDot { box-shadow: 0 0 0 2px #fffefb, 0 0 0 3px #9aa4
 .diffList { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .readinessList > li { padding: 10px 0; border-bottom: 1px solid #e2e4dc; }
 .readinessHead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+@media (max-width: 560px) { .saleStops button { min-height: 44px; } .readinessHead a { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; } }
 
 /* How to pay: two choices with the consequence of each. */
 .payOptions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 0; padding: 0; border: 0; }
@@ -1504,5 +1507,6 @@ a.swatchOption:hover .swatchDot { box-shadow: 0 0 0 2px #fffefb, 0 0 0 3px #9aa4
 .draftBar p { margin: 0; }
 .draftBar button { min-height: 44px; padding: 0 16px; font: inherit; color: inherit; background: transparent; border: 1px solid currentColor; border-radius: 6px; cursor: pointer; }
 .subtitle { display: block; margin-bottom: 4px; font-weight: 600; }
+.ownVideo { display: block; height: auto; margin: 0 auto; object-fit: contain; background: var(--color-surface); } /* its measure is given before anything of it is loaded */
 .ownPreviews { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(44vw, 200px), 1fr)); gap: 16px; margin: 0; padding: 0; list-style: none; }
 .ownPreviews img { display: block; width: 100%; height: auto; }

@@ -1,6 +1,10 @@
 // SYNTHETIC card payments, sales and policies for the review copy of Studio (/demo/studio) and the browser tests' mock.
 import type { CardAdjustmentRow, CardPaymentRow, CardPayments, CardSettings, PaymentEnvironment, PaymentFilter, Sales } from '../admin/payments.ts';
-import type { PolicyRow } from '../admin/policies.ts';
+import type { PolicyDesk } from '../../components/studio-policies.tsx';
+import { policySlots, type PolicyRow } from '../admin/policies.ts';
+import { releaseChecks, type Candidate } from '../admin/policy-release.ts';
+import { privacyPart, type SellerNotice } from '../admin/seller-notices.ts';
+import { withAiCalls } from '../policies/ai-calls.ts';
 import { addDays, type StudioRange } from '../admin/range.ts';
 import { builtInPolicy } from '../policies/index.ts';
 import { policyLocales, policySlugs, type PolicySlug } from '../policies/types.ts';
@@ -51,4 +55,14 @@ export function demoPolicyRows(populated: boolean, now: Date): PolicyRow[] {
   return [make('terms', 'ko', live), make('terms', 'en', live), make('privacy', 'ko', live), make('privacy', 'ko', { version: 2, state: 'published', effective_on: day(9), publish_at: at, published_at: at }),
     make('privacy', 'en', { state: 'scheduled', effective_on: day(9), publish_at: new Date(now.getTime() + 2 * 86_400_000).toISOString() }), make('refund', 'ko', { state: 'review' }), make('refund', 'en', {})]
     .filter((item) => (policySlugs as readonly string[]).includes(item.slug) && (policyLocales as readonly string[]).includes(item.locale));
+}
+
+/** What the policies list tells beside the rows: checks of the synthetic drafts, and a privacy policy that fits neither the host nor the assistant. */
+export function demoPolicyDesk(populated: boolean, now: Date): PolicyDesk {
+  const rows = demoPolicyRows(populated, now), of = (slug: PolicySlug, locale: PolicyRow['locale'], open: boolean) => rows.find((row) => row.slug === slug && row.locale === locale && ['draft', 'review', 'scheduled'].includes(row.state) === open);
+  const candidates = policySlugs.flatMap((slug) => policyLocales.map((locale): Candidate => { const row = of(slug, locale, true); return { slug, locale, document: row?.id ?? null, state: row?.state ?? null, revision: row?.revision ?? null, first: !of(slug, locale, false), change_note: row?.change_note ?? null, sha256: row ? 'x' : null, content: row ? builtInPolicy(slug).text[locale] : null }; }));
+  const draft = privacyPart(withAiCalls(builtInPolicy('privacy').text.ko, 'ko')) ?? null, notice: SellerNotice = { key: 'ai-policy', text: 'AI 상담 번호는 공개되어 있지만, 지금 시행 중인 개인정보 처리방침(한국어, 영어)에는 확정된 AI 전화상담 안내가 없습니다.', page: 'policies', link: '정책 확인' };
+  const live = { hosts: ['Netlify'], clause: 'none' as const, unsettled: 0 };
+  return { checks: releaseChecks(candidates, { slots: policySlots(rows, now) }), changes: {}, privacy: { ai: populated, hosting: 'Example Hosting', notices: populated ? [notice] : [],
+    languages: { ko: { live: populated ? live : null, draft: populated ? draft : null, document: null, saved: null }, en: { live: populated ? live : null, draft: null, document: null, saved: null }, ja: { live: null, draft: null, document: null, saved: null } } } };
 }

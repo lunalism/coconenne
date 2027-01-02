@@ -1,7 +1,7 @@
 import 'server-only';
 import { beforeMigration, publicFetch } from '@/lib/cache/read';
 import { ages, contentTag, tags } from '@/lib/cache/tags';
-import { goodsFrom, goodsLocales } from '@/lib/goods/goods';
+import { goodsFrom, searchLocales } from '@/lib/goods/goods';
 import { resolve, str, type ContentKind, type PublicRow } from '@/lib/content/content';
 import { builtInProjects, defaultContent, isBuiltInProject } from '@/lib/content/defaults';
 import { fieldsOf } from '@/lib/content/fields';
@@ -17,7 +17,7 @@ export async function publishedContent() {
   const [projects, products, category, collection, item, pdf] = await Promise.all([read('project'), read('product'), read('category'), read('collection'), read('item'), read('pdf')]);
   return {
     // By the same rule as the shelves: only where a product stands, and only in languages it has a text for.
-    goods: goodsFrom({ category, collection, item, pdf }, 'ko').items.map((entry) => { const content = item.find((row) => row.key === entry.key)?.content; return { slug: entry.key, locales: goodsLocales(entry, locales.filter((code) => str(content?.[code]?.title))) }; }).filter((entry) => entry.locales.length > 0),
+    goods: goodsFrom({ category, collection, item, pdf }, 'ko').items.map((entry) => { const content = item.find((row) => row.key === entry.key)?.content; return { slug: entry.key, locales: searchLocales(entry, locales.filter((code) => str(content?.[code]?.title))) }; }).filter((entry) => entry.locales.length > 0),
     hidden: new Set(products.filter((row) => !row.shown).map((row) => row.key)),
     projects: projects.filter((row) => row.shown && row.content?.shared.page_on === true && !(isBuiltInProject(row.key) && builtInProjects[row.key].page)).map((row) => ({
       slug: isBuiltInProject(row.key) ? builtInProjects[row.key].slug : row.key,

@@ -45,21 +45,29 @@ const empty = (known: boolean): SaleState => ({ known, items: new Map(), prices:
  * language (public.external_sale, migration 24, or the product page records of migration 26), and there is no price to
  * order at here. Without a database the built-in list of published diaries stands in, sold as the built-in records say.
  */
-export const saleState = cache(async (): Promise<SaleState> => {
+type Source = { known: false } | { known: true; bare: boolean; items: Map<string, SaleItem>; stored: ReadonlyMap<string, Offer[]>; pages: { listings: Listings; held: Held } | null };
+const saleSource = cache(async (): Promise<Source> => {
   const outside = salesMode() === 'external';
   const linked = outside && switchedOn('external_links');
   const [products, offers, pages] = await Promise.all([publicRead('catalog_sale', { tag: tags.catalog }), linked ? publicRead('external_sale', { tag: tags.offers }) : null, linked ? publicRead('external_listings', { tag: tags.offers }) : null]);
-  if (!products) return outside ? external(saleItems(staticCatalogue), new Map(), linked ? publicListings(null) : null) : empty(true);
+  if (!products) return { known: true, bare: true, items: outside ? saleItems(staticCatalogue) : new Map(), stored: new Map(), pages: linked ? publicListings(null) : null };
   const { data, error } = products;
   if (error) {
     console.error(`Sale readiness query failed: ${error.message}`);
-    return empty(false);
+    return { known: false };
   }
   const items = await withTexts(saleItems((data ?? []) as SaleRow[]));
   // Before migrations 24 and 26 the built-in records answer; when a read fails nothing is offered: “판매 준비 중”, never an unchecked address.
   const failed = [offers, pages].map((read) => read?.error).find((read) => read && !beforeMigration(read));
   if (failed) console.error(`Outside offers query failed: ${failed.code ?? 'unknown'}`);
-  if (outside) return external(items, publicOffers(offers?.data), linked && !failed ? publicListings(pages?.data) : null);
+  return { known: true, bare: false, items, stored: publicOffers(offers?.data), pages: linked && !failed ? publicListings(pages?.data) : null };
+});
+export const saleState = cache(async (): Promise<SaleState> => {
+  const source = await saleSource();
+  if (!source.known) return empty(false);
+  const { items, stored, pages } = source;
+  if (salesMode() === 'external') return external(items, stored, pages);
+  if (source.bare) return empty(true);
   const prices = new Map([...items].filter(([, item]) => item.orderable).map(([slug, item]) => [slug, item.price as number]));
   return { known: true, items, prices, outside: new Map(), listings: new Map() };
 });
@@ -91,9 +99,20 @@ export const checkoutAccounts = cache(async (): Promise<CheckoutAccount[] | null
 /** The free workbook of this site, unless the deployment or the operator (migration 31) switched it off. */
 export const freeWorkbookUrl = async () => (switchedOn('free_downloads') && (await saleControls()).free ? freeWorkbookUrlFrom(process.env) : null);
 
+const viewsIn = async (items: Map<string, SaleItem>, stored: ReadonlyMap<string, Offer[]>, pages: { listings: Listings; held: Held } | null, locale: Locale) => {
+  const [hidden, controls] = await Promise.all([hiddenProducts(), saleControls()]);
+  return withEditions(outsideViews({ items, stored, pages, hidden, controls, locale }), items, controls, locale);
+};
+/** What the buttons of every language do right now, for Studio → 판매 링크: made by the same steps as the pages. Null when it cannot be told. */
+export async function saleEverywhere(): Promise<Record<Locale, ReadonlyMap<string, OfferView>> | null> {
+  const source = await saleSource();
+  if (!source.known || salesMode() !== 'external') return null;
+  const [ko, en, ja] = await Promise.all((['ko', 'en', 'ja'] as const).map((locale) => viewsIn(source.items, source.stored, source.pages, locale)));
+  return { ko, en, ja };
+}
+
 async function external(items: Map<string, SaleItem>, stored: ReadonlyMap<string, Offer[]>, pages: { listings: Listings; held: Held } | null): Promise<SaleState> {
-  const locale = await currentLocale(), hidden = await hiddenProducts(), controls = await saleControls();
-  const views = await withEditions(outsideViews({ items, stored, pages, hidden, controls, locale }), items, controls, locale);
+  const locale = await currentLocale(), controls = await saleControls(), views = await viewsIn(items, stored, pages, locale);
   const outside = new Map([...views].map(([slug, view]) => [slug, { view, text: cardOffer([view], locale) }] as const));
   return { known: true, prices: new Map(), outside, listings: pages ? controlledListings(pages.listings, controls, locale) : new Map(), items: new Map([...items].map(([slug, item]) => {
     const own = outside.get(slug)!;

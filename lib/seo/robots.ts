@@ -8,6 +8,7 @@
 // No sitemap is advertised until indexing is on (sitemaps answer 404 until then).
 import { locales, defaultLocale } from '../i18n/config.ts';
 import { indexingOn, type IndexingMode } from './indexing.ts';
+import { publicMedia } from './image-path.ts';
 import { canonicalOrigin } from './policy.ts';
 
 /**
@@ -74,9 +75,10 @@ export const robotsText = ({ rules, sitemap }: RobotsFile): string => [...rules.
  * nobody is named who should follow the common rules: an allowed crawler is one that is not mentioned.
  */
 export function robotsFile(mode: IndexingMode, policy: CrawlerPolicy): RobotsFile {
-  const rules: RobotsRule[] = [{ userAgent: '*', allow: '/', disallow: privatePaths() }], refused = refusedAgents(policy);
+  // While search is open, the pictures of public pages are too; everything else under /api/ stays shut (the longer rule counts).
+  const allow = indexingOn(mode) ? ['/', publicMedia] : '/', rules: RobotsRule[] = [{ userAgent: '*', allow, disallow: privatePaths() }], refused = refusedAgents(policy);
   // Google reads the shared training mark as a refusal of Google-Extended unless that is named itself, so an allowed one is named.
-  if (policy.google_extended && !policy.ai_training) rules.push({ userAgent: 'Google-Extended', allow: '/', disallow: privatePaths() });
+  if (policy.google_extended && !policy.ai_training) rules.push({ userAgent: 'Google-Extended', allow, disallow: privatePaths() });
   if (refused.length) rules.push({ userAgent: refused, disallow: '/' });
   return indexingOn(mode) ? { rules, sitemap: `${canonicalOrigin}/sitemap.xml` } : { rules };
 }

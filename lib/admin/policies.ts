@@ -27,11 +27,34 @@ export function policyStatus(row: Pick<PolicyRow, 'state' | 'publish_at' | 'in_f
   return row.in_force ? 'live' : row.effective_on && row.effective_on > seoulToday(now) ? 'waiting' : 'earlier';
 }
 
+/**
+ * How a translation stands to its Korean text, from the version the operator said it was compared with (source_id). Equal clauses never
+ * count as compared. none: there is no Korean text. never: nobody said so. behind: compared with another Korean text. changed: the
+ * Korean draft was saved again afterwards.
+ */
+export type Review = { state: 'korean' | 'none' | 'ok' | 'never' | 'behind' | 'changed'; source: PolicyRow | null; ko: PolicyRow | null };
+export const reviewLabel: Record<Review['state'], string> = { korean: '원본', none: '한국어 글 없음', ok: '대조함', never: '대조 기록 없음', behind: '한국어가 바뀜', changed: '대조 뒤 한국어 초안이 바뀜' };
+export const reviewNeeded = (review: Review | null | undefined) => !!review && ['never', 'behind', 'changed'].includes(review.state);
+/** Whether two stored Korean versions have the same words (a version brought back is a new one). Unknown counts as different. */
+export type SameText = (a: string, b: string) => boolean;
+export function translationReview(row: PolicyRow, ko: PolicyRow | null, rows: readonly PolicyRow[], same: SameText = () => false): Review {
+  const source = rows.find(({ id }) => id === row.source_id) ?? null;
+  if (row.locale === 'ko') return { state: 'korean', source: null, ko };
+  if (!ko) return { state: 'none', source, ko };
+  if (!source) return { state: 'never', source, ko };
+  if (source.id !== ko.id) return { state: same(source.id, ko.id) ? 'ok' : 'behind', source, ko };
+  return { state: savedLater(ko, row) ? 'changed' : 'ok', source, ko };
+}
+/** The Korean text was saved (or published by itself) after this translation: nobody has compared these words. */
+export const savedLater = (ko: Pick<PolicyRow, 'updated_at'>, row: Pick<PolicyRow, 'updated_at'>) => Date.parse(ko.updated_at) > Date.parse(row.updated_at);
+
 export type PolicySlot = { slug: PolicySlug; locale: PolicyLocale; live: PolicyRow | null; open: PolicyRow | null; waiting: PolicyRow | null; rows: PolicyRow[]; status: PolicyStatus;
-  /** A translation whose Korean text has a newer published version than the one it was checked against. */
+  /** What applies is held against the Korean text that applies, a draft against the Korean draft where there is one. */
+  reviews: Record<'live' | 'waiting' | 'open', Review | null>;
+  /** One of them still has to be compared. */
   outdated: boolean };
 /** The twelve texts (four policies, three languages) with what applies now and what is being written. */
-export function policySlots(rows: readonly PolicyRow[], now = new Date()): PolicySlot[] {
+export function policySlots(rows: readonly PolicyRow[], now = new Date(), same?: SameText): PolicySlot[] {
   const slot = (slug: PolicySlug, locale: PolicyLocale) => {
     const mine = rows.filter((row) => row.slug === slug && row.locale === locale).sort((a, b) => b.created_at.localeCompare(a.created_at));
     const of = (...wanted: PolicyStatus[]) => mine.find((row) => wanted.includes(policyStatus(row, now))) ?? null;
@@ -39,9 +62,9 @@ export function policySlots(rows: readonly PolicyRow[], now = new Date()): Polic
   };
   return policySlugs.flatMap((slug) => policyLocales.map((locale): PolicySlot => {
     const { mine, live, waiting, open } = slot(slug, locale), ko = slot(slug, 'ko');
-    const source = ko.waiting ?? ko.live, shown = open ?? waiting ?? live;
-    return { slug, locale, live, open, waiting, rows: mine, status: live ? 'live' : waiting ? 'waiting' : open ? policyStatus(open, now) : 'missing',
-      outdated: locale !== 'ko' && !!source && !!shown && shown.source_id !== source.id };
+    const review = (row: PolicyRow | null, against: PolicyRow | null) => row && translationReview(row, against, rows, same);
+    const reviews = { live: review(live, ko.live ?? ko.waiting), waiting: review(waiting, ko.waiting ?? ko.live), open: review(open, ko.open ?? ko.waiting ?? ko.live) };
+    return { slug, locale, live, open, waiting, rows: mine, status: live ? 'live' : waiting ? 'waiting' : open ? policyStatus(open, now) : 'missing', reviews, outdated: Object.values(reviews).some(reviewNeeded) };
   }));
 }
 
@@ -54,6 +77,6 @@ export function koreaInstant(value: string): string | null {
   return Number.isNaN(at.getTime()) || new Date(at.getTime() + 9 * 3600_000).toISOString().slice(0, 16) !== value ? null : at.toISOString();
 }
 
-export type PolicyMeta = { change_note: string; notice: PolicyNotice; effective_on: string; source_id: string | null };
+export type PolicyMeta = { change_note: string; notice: PolicyNotice; effective_on: string; source_id: string | null; /** When the chosen Korean draft was saved, as this window read it. */ source_seen?: string | null };
 export type SaveResult = { ok: true; revision: number; updated_at: string } | { ok: false; code: string; message: string };
 export type MoveResult = { ok: true; state: string } | { ok: false; code: string; message: string };

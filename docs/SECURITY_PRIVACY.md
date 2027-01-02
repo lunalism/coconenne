@@ -72,7 +72,7 @@ Sources:
 - `sb-<ref>-auth-token` (possibly chunked, `.0`, `.1`, …): the Supabase session JSON. It holds the access token (with the metadata above, photo URL included), the refresh token and the user object. HttpOnly means page scripts cannot read it, but it is stored in the browser and sent with every request to coconenne.net [code + provider source].
 - `sb-<ref>-auth-token-code-verifier` and the flow variants: the PKCE verifier while a sign-in is in progress.
 - `cn_auth_next`: the return path (`/auth/callback` only, 10 minutes) [code].
-- No advertising scripts, and no cookies, localStorage or sessionStorage written by the app [code]. **Visitor analytics (Umami, DEC-050) exists in code but is off by default**; see “Visitor analytics” below. When on, the tracker sets no cookie and only reads a `umami.disabled` localStorage flag.
+- No advertising scripts, and no cookies, localStorage or sessionStorage written by the app [code]. **Visitor analytics (Umami, DEC-050) exists in code but is off by default**; see “Visitor analytics” below. When on, the tracker sets no cookie and only reads two localStorage flags that take a browser out (`umami.disabled`, and `cn-visit-count`, which only Studio writes, in the operator's browser).
 
 ### Received and used by the app (R, server side) [code]
 - `getSession()` verifies the token and calls `getUser()`, so the server receives the full user record, photo fields included, on every signed-in request.

@@ -71,7 +71,7 @@ export const cacheSegment = 'site-cache';
  * payload, which would print section names such as the Studio's on every 404 (AUTH-01). Add new sections here.
  */
 export const koreanSections: readonly string[] = [
-  'about', 'account', 'apps', 'books', 'checkout', 'demo', 'diaries', 'faq', 'fonts', 'free-workbook', 'legal', 'library', 'license', 'login', 'orders', 'privacy', 'products', 'projects', 'refund', 'studio', 'terms',
+  'about', 'account', 'apps', 'books', 'checkout', 'demo', 'diaries', 'faq', 'fonts', 'free-workbook', 'legal', 'library', 'license', 'login', 'orders', 'privacy', 'products', 'projects', 'refund', 'studio', 'terms', 'visit-settings',
 ];
 
 /** Explicit language choice (set only by the language switcher). Not security relevant. */

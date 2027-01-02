@@ -14,6 +14,8 @@ export type ListingOption = { key: string; name: string; priceMinor: number | nu
 export type ListingValues = { title: string; url: string; /** Of the file (explanations or printed text), never of the page that links to it. */ language: Language; state: OfferState; currency: Currency; priceMinor: number | null; allColours: boolean; options: ListingOption[] };
 export type Listing = ListingValues & { id: ListingId; kind: ListingKind; link: 'ok' | 'unchecked' | 'problem' };
 
+/** The day the records below were compared with the store. */
+export const builtInCheckedOn = '2026-12-28';
 const store = 'https://chrisholic.gumroad.com/l/';
 const enMonths = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const two = (n: number) => String(n).padStart(2, '0');
@@ -114,14 +116,17 @@ export function workbookRef(slug: string): { id: 'bimoji-ko' | 'korean-handwriti
   const month = issueMonths.get(slug), korean = /^korean-handwriting-(ja-)?(0[1-9]|1[0-2])$/.exec(slug);
   return month ? { id: 'bimoji-ko', key: two(month) } : korean ? { id: korean[1] ? 'korean-handwriting-ja' : 'korean-handwriting-en', key: korean[2] } : null;
 }
-/** What the listings offer for a product on a page in this language, best match first. */
-export function listedOffers(listings: Listings, slug: string, locale: Locale, diary?: { series: string | null; diary: Diary } | null): Offer[] {
+/** The records and versions that stand behind a product on a page in this language, best match first. */
+export function listingRefs(slug: string, locale: Locale, diary?: { series: string | null; diary: Diary } | null): { id: ListingId; key: string }[] {
   const book = workbookRef(slug);
-  if (book) return [listingOffer(listings.get(book.id), book.key)].filter((offer) => offer !== null);
+  if (book) return [book];
   if (diary?.series !== 'coconenne-diary' || !diary.diary.durationMonths || diary.diary.dated === null) return [];
   const key = diaryOptionKey({ months: diary.diary.durationMonths, dated: diary.diary.dated, yearFrom: diary.diary.yearFrom, yearTo: diary.diary.yearTo });
-  return diaryLanguages[locale].map((language) => listingOffer(listings.get(`diary-${language}`), key)).filter((offer) => offer !== null);
+  return diaryLanguages[locale].map((language) => ({ id: `diary-${language}` as const, key }));
 }
+/** What the listings offer for a product on a page in this language, best match first. */
+export const listedOffers = (listings: Listings, slug: string, locale: Locale, diary?: { series: string | null; diary: Diary } | null): Offer[] =>
+  listingRefs(slug, locale, diary).map(({ id, key }) => listingOffer(listings.get(id), key)).filter((offer) => offer !== null);
 /** Six and twelve volumes at once, for a workbook page. */
 export function setOffers(listings: Listings, slug: string): { key: 'half' | 'full'; offer: Offer }[] {
   const book = workbookRef(slug), listing = book && listings.get(book.id);

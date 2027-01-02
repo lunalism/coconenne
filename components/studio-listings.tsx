@@ -1,10 +1,11 @@
 import Link from 'next/link';
 import { ListingForm } from '@/components/studio-listing-form';
+import { CatalogReturn } from '@/components/studio-return';
 import { PendingButton } from '@/components/pending-button';
 import { exactKst, shortKst } from '@/lib/admin/list';
 import { listingStatus, listingTone, listingUse, listingViews, optionStatus, type ListingRow } from '@/lib/admin/listings';
 import type { OffersData } from '@/lib/admin/offers';
-import { listingNames, type ListingId } from '@/lib/commerce/listings';
+import { builtInCheckedOn, listingNames, type ListingId } from '@/lib/commerce/listings';
 import type { OfferSaveState } from '@/app/[locale]/studio/offer-actions';
 import s from '@/app/site.module.css';
 
@@ -18,13 +19,13 @@ const savedText: Record<string, string> = { listing_ok: '상품 페이지가 열
 export function ListingsView({ rows, offers, base, open = '', saved, actions }: { rows: readonly ListingRow[] | null; offers: OffersData | null; base: string; open?: string; saved?: string; actions?: ListingActions }) {
   const path = `${base}/links`, views = listingViews(rows ?? []), one = views.find((view) => view.listing.id === open), can = rows === null ? undefined : actions;
   return <section className={s.studioSection} aria-labelledby="listings" data-listings>
-    <div className={s.noticeHead}><h2 id="listings" className={s.sectionTitle}>판매처 상품 페이지</h2>{one && <Link href={path}>목록으로</Link>}</div>
+    <div className={s.noticeHead}><h2 id="listings" className={s.sectionTitle}>판매처 상품 페이지</h2>{one && <CatalogReturn list="links">목록으로</CatalogReturn>}</div>
     {saved && savedText[saved] && <p className={s.note} role="status" data-listing-saved={saved}>{savedText[saved]}</p>}
     <p className={s.meta}>교재 열두 달이나 다이어리 옵션처럼 한 상품 페이지를 함께 쓰는 것들의 주소, 옵션 이름과 가격입니다. 여기서 한 번 바꾸면 연결된 화면이 모두 바뀝니다. 아래 상품별 판매 링크를 따로 저장했다면 그 링크가 먼저입니다.</p>
     {rows === null && <p className={s.note} role="status">아직 데이터베이스에 저장할 자리가 없어 보기만 할 수 있습니다 (마이그레이션 26 적용 전).</p>}
     {one ? <article className={s.card} data-listing-edit={one.listing.id}>
       <p><strong>{listingNames[one.listing.id]}</strong> <Status view={one} /></p>
-      <p className={s.meta}>파일 언어: {languages[one.listing.language]} · {one.stored ? (one.checkedAt ? <time dateTime={one.checkedAt} title={exactKst(one.checkedAt)}>{shortKst(one.checkedAt)} 확인{one.note ? `: ${one.note}` : ''}</time> : '저장한 뒤 아직 확인하지 않았습니다') : '처음 값 (2026-12-28에 판매처에서 확인)'}</p>
+      <p className={s.meta}>파일 언어: {languages[one.listing.language]} · {one.stored ? (one.checkedAt ? <time dateTime={one.checkedAt} title={exactKst(one.checkedAt)}>{shortKst(one.checkedAt)} 확인{one.note ? `: ${one.note}` : ''}</time> : '저장한 뒤 아직 확인하지 않았습니다') : `처음 값 (${builtInCheckedOn}에 판매처에서 확인)`}</p>
       <Own id={one.listing.id} offers={offers} path={path} />
       <ListingForm key={one.revision} listing={one.listing} action={can?.save.bind(null, one.listing.id, one.revision)} />
       <div className={s.inline}><a href={one.listing.url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">상품 페이지 열어 보기 ↗</a>

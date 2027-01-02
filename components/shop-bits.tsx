@@ -38,7 +38,7 @@ export const Facts = ({ rows }: { rows: readonly (readonly [string, React.ReactN
 /** The price line of a card: what it costs, or why it cannot be bought now. */
 export function cardPrice(card: Card, locale: Locale): string {
   const c = offerCopy(locale);
-  if (card.view.state === 'on_sale') return card.free ? c.free : offerPrice(card.view.offers[0], locale) ?? '';
+  if (card.view.state === 'on_sale') return offerPrice(card.view.offers[0], locale) ?? '';
   return card.view.state === 'preparing' ? c.soon : c[card.view.state];
 }
 export function Covers({ locale, cards, six = false }: { locale: Locale; cards: readonly Card[]; six?: boolean }) {

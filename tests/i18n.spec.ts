@@ -1,8 +1,9 @@
 // i18n Phase 1–2 browser checks: locale routing, the Option B language links, persistence, html lang, sessions across
 // languages, unavailable editions, fonts and the unchanged Korean storefront. Servers: 3279 (English and Japanese
 // previews on, mock Supabase), 3277 (previews off: production-like Korean), 3276 (no Supabase).
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from './support/browser-test';
 import { pressTab, watchPageErrors } from './support/browser.ts';
+import { signedIn } from './support/signed-in';
 
 const preview = 'http://127.0.0.1:3279';
 const korean = 'http://127.0.0.1:3277';
@@ -619,6 +620,7 @@ async function operator(browser: import('@playwright/test').Browser, app: string
   const page = await context.newPage();
   await page.goto('/login?next=%2Fstudio');
   await page.getByRole('button', { name: 'Google로 계속하기' }).click();
+  await page.waitForURL(signedIn);
   await page.waitForLoadState('networkidle');
   await control({ grant: { enroll_until: new Date(Date.now() + 30 * 60_000).toISOString(), revoked: false } });
   await page.goto('/studio');

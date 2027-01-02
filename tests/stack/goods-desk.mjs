@@ -1,10 +1,11 @@
 // An operator signed in to Studio with the product screens, and a visitor beside it; shared by goods.stack.mjs and originals.stack.mjs.
+import { nobody } from '../support/no-outside.mjs';
 import { chromium, webkit } from '@playwright/test';
 import { totp } from '../support/totp.mjs';
 import { appUrl, real, startStack } from './stack.mjs';
 
 /** `seed`: more SQL before the app starts, so that nothing it keeps is older. */
-export async function openDesk({ seed = '' } = {}) {
+export async function openDesk({ seed = '', appEnv = {} } = {}) {
   let stack, browser, page, visitor;
   const rows = async (sql, params) => (await stack.db.query(sql, params)).rows;
   async function newSeries({ key, name, learning, explanation, own }) {
@@ -29,14 +30,14 @@ export async function openDesk({ seed = '' } = {}) {
   /** What was registered just now is chosen already, and nothing else is. */
   async function publishNew(expected) {
     await page.goto('/studio/goods');
-    await page.getByRole('button', { name: `고른 ${expected}개 공개…` }).click();
-    await page.getByRole('button', { name: `${expected}개 지금 공개` }).click();
-    await page.getByRole('status').filter({ hasText: `${expected}개를 공개했습니다` }).waitFor();
+    await page.locator(`[data-publish-ask="${expected}"]`).click();
+    await page.locator(`[data-publish-go="${expected}"]`).click();
+    await page.locator(`[data-published="${expected}"]`).filter({ hasText: '공개했습니다' }).waitFor();
   }
 
   stack = await startStack({ // A real site is opened to search by the setting in its database, as the owner would; a computer simulates it. A test deployment stays shut whatever is saved.
-    seed: `update private.storefront_locales set published = true; insert into private.search_settings (data) values ('{"indexing":true,"ai_search":true,"ai_training":false,"google_extended":false,"faq":true,"verify_google":null,"verify_naver":null,"verify_bing":null}'); ${seed}`, appEnv: { COCONENNE_SALES_MODE: 'external', COCONENNE_OFFER_CHECK: 'off', COCONENNE_PAGE_CACHE: 'on', COCONENNE_SEO_SIMULATE_INDEXING: '1' } });
-  browser = await (process.env.STACK_BROWSER === 'webkit' ? webkit : chromium).launch(); // STACK_BROWSER=webkit: as Safari
+    seed: `update private.storefront_locales set published = true; insert into private.search_settings (data) values ('{"indexing":true,"ai_search":true,"ai_training":false,"google_extended":false,"faq":true,"verify_google":null,"verify_naver":null,"verify_bing":null}'); ${seed}`, appEnv: { COCONENNE_SALES_MODE: 'external', COCONENNE_OFFER_CHECK: 'off', COCONENNE_PAGE_CACHE: 'on', COCONENNE_SEO_SIMULATE_INDEXING: '1', ...appEnv } });
+  browser = await (process.env.STACK_BROWSER === 'webkit' ? webkit : chromium).launch({ proxy: nobody }); // STACK_BROWSER=webkit: as Safari
   // One diary in two colours, as product rows that exist (their pages and records are in the code).
   for (const [n, colour] of [[43, 'oatmeal'], [42, 'sage']]) {
     const [{ id }] = await rows(`insert into public.products (slug, title, price_krw, description, cover_path, category_id, status, duration_months, dated, year_from, month_from, year_to, month_to, colour, series) select $1, 'Synthetic diary', 1000, 'TEST ONLY', $2, id, 'draft', 60, true, 2027, 1, 2031, 12, $3, 'coconenne-diary' from public.product_categories where kind = 'diary' limit 1 returning id`, [`diary-0000${n}`, `/covers/diary-0000${n}.jpg`, colour]);
@@ -57,5 +58,7 @@ export async function openDesk({ seed = '' } = {}) {
   await page.getByRole('button', { name: '등록 확인' }).click();
   await page.waitForURL(`${appUrl}/studio`);
   visitor = await (await browser.newContext({ baseURL: appUrl })).newPage();
+  // A screen that is still moving on after the step before can cut off the next address in WebKit: let it arrive, then ask once more.
+  const go = page.goto.bind(page); page.goto = async (...to) => { try { return await go(...to); } catch (error) { if (!/interrupted by another navigation/.test(String(error))) throw error; await page.waitForLoadState('load'); return go(...to); } };
   return { stack, browser, page, visitor, rows, newSeries, openImport, put, states, csvOf, publishNew, close: async () => { await browser.close(); await stack.stop(); console.log(`Logs and data directory: ${stack.work}`); } };
 }

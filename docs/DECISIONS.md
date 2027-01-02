@@ -446,3 +446,85 @@ All four ways of editing write the same draft through the same fields. After eve
 
 ## DEC-181 · 2027-01-01 · Owner; what the homepage does not show is not in the public data either
 A field marked `inner` in `lib/content/fields.ts` is stored in the part `checked` of a version. The public function has left that part out since migration 25, so no migration is needed. New records for the operator alone must be marked the same way; REG-17 and REG-S-02 check it.
+
+## DEC-182 · 2027-01-01 · Implementation; the sales links show what the buttons do, and only what was compared counts as checked
+The screen read the links saved for single products and called the 55 diaries on the shared pages “not ready”. It now asks the same functions as the customer pages. Products, product × edition, store pages and versions are four numbers. The address, the version and the price of a link are three facts, each with its day; “정상” needs all that can be compared, and what nobody compared stays “미검증”. That the store selects a version by itself when a visitor opens it is not tested by Studio. The comparison with the store is the one of the assistant's settings; when the store does not answer at all, the last one is kept. The 24 Korean workbooks have no record in the database, so a link for one of them alone cannot be stored; they sell through their shared pages.
+
+## DEC-183 · 2027-01-01 · Implementation; the state of a file is what visitors get, and its weight is what the storage lists
+`public.studio_media` tells which version names a file, not whether anybody sees it. Studio asks the functions of visitors for that, and says “unknown” when they do not answer. Putting away stays barred by every current, drafted or planned version, seen or not. The same file is found by its SHA-256, and only files of the same kind, length and measure are read for it; a name never counts, nothing is removed, and the operator may send a second file for other words. Sizes come from the storage's lists, on request; what they do not say is an estimate or unknown, and room used by other projects cannot be read here. Nothing is deleted for good. A project's video with a picture loads nothing before it is played.
+
+## DEC-184 · 2027-01-01 · Implementation; one optional video on a product page
+Two fields in the texts of a product, without a migration: the check, the protection against putting away and the public answer already read any field whose name ends in `_media`. It is never asked for before publishing. Nothing of it is loaded before it is played, and the cover stands in where no picture was chosen. The database does not look at the status of a product row when it says whether a file is public, so the address of a video asks that as well; when it cannot be told, the video is not sent. A video is no longer cut off after twenty seconds of sending.
+
+## DEC-185 · 2027-01-01 · Implementation; whose visits are counted, and which pages
+Visits are counted on the real site alone, by the address in the browser as well as by the deployment, because one deployment answers under several names and its stored pages are the same for all. A product page counts when it says itself that it is public; a pattern would either miss a new product or name one that nobody should hear of. The operator is taken out by a mark in that browser, set by opening Studio: no session is looked up on a public page, and stored pages stay stored. A collector on a computer must be named, since the tracker otherwise reports to Umami itself. Clicks on a link to a shop and campaign marks stay uncollected until the privacy notice covers them.
+
+## DEC-186 · 2027-01-01 · Implementation; a picture has one address for search, and the pages are checked as they are sent
+A picture is named to search engines and shared links by `publicImage` alone: a path of this site, or an address of this site's own public storage folders; anything else is left out. Pictures registered in Studio are named by their address on this site, because the storage answers with `X-Robots-Tag: none` and Google asks that pictures in structured data may be indexed. robots.txt therefore allows `/api/media/`, and nothing else under `/api/`, while search is open; the route itself refuses what is not public. A product registered in Studio whose sale has ended leaves the sitemaps, as a workbook does. The same rules read every page of the sitemaps in the tests and, on request, in Studio. Whether Google has indexed anything stays “unknown” until Search Console is connected. A code that proves ownership never opens search.
+
+## DEC-187 · 2027-01-01 · Implementation; a device is taken out without a sign-in, and no test browser reaches outside
+The choice to be left out of the visitor figures was only in Studio. `/visit-settings` offers the same switch to a browser that does not sign in; it changes that browser alone and reads no account. Both places say whether the browser is taken out, why, and that the choice belongs to one address. A test once reported to a real analytics service because one suite had no rule against it; the barrier is now given when a browser is launched, so that a new suite has it without asking, and a unit test reads every launch.
+
+## DEC-188 · 2027-01-01 · Implementation; one list of required seller details, and contradictions are told, never mended
+`launchKeys` and `sellerGaps` in `lib/commerce/seller.ts` are the one list for 판매자·고객지원, 판매 준비 and the dashboard. It now holds the authority that took the report, the privacy officer and one way to reach them. `sellerFields[key].required` keeps its meaning for the texts that print the seller.
+The state of the report is what was saved and nothing else: without a record it is 미확인, and the form asks for a choice. Whether the site has the number is shown beside it; neither changes the other. The date kept there is the day a change was filed, not the day of the first report.
+`lib/admin/seller-notices.ts` compares the saved details with the report, the telephone assistant, the hosting company in the footer and the privacy policy in force. It says what differs on both screens and changes nothing. A value made for a test never counts as complete, and a test deployment says that it is one.
+
+## DEC-189 · 2027-01-01 · Implementation; a lookup says what is published, by the switches, from the same rows as the pages
+- **Kind:** `types` in `lib/mcp/products.ts` says what each store page sells. Products of Studio are described with the category, title and summary published there. Nothing is derived from the language.
+- **Switches:** each answer leaves out the fields of a switch that is off, whichever lookup was asked. With the sale state off, a price that is not given does not say why. With contact details off, they are also blanked in quoted policies. A free product is called free even with prices off: that is its kind. The name of the product is always said, because an answer without it means nothing.
+- **Privacy:** hidden, unpublished and unfinished are one answer, `not_available_here` or `not_found`. Counts hold public products only. `not_ready` replaces the internal reasons for a product that is public but cannot be bought yet.
+- **Products of Studio:** the route reads `public.content_public` after the key was let in, and `goodsFrom`, the function of the pages, decides what is public. No list in the code and no migration. When those rows cannot be read, the answer is “cannot say now”, never “not found”.
+- **The connection:** address, sign-in, the seven names and their arguments are unchanged. `productId` is checked by its form instead of a fixed list of eleven, because new products have new ids.
+- **Counts** are requests, made before the answer. The screen says so, and shows outcomes as not collected.
+- The lookup-only test host still answers for the store pages alone.
+
+## DEC-190 · 2027-01-02 · Implementation; a translation counts as compared when the operator says so, and no new draft is not an error
+- **Comparison:** `translationReview` in `lib/admin/policies.ts` reads the Korean version named by `source_id`. Equal clauses never count. What applies, what is announced and what is being written are judged apart. A Korean draft can be named too, because the twelve go public together and keep their ids; if that draft is saved again afterwards, the mark no longer holds, and neither the editor, a single publication nor the approval accepts it. A version brought back counts as the words it repeats.
+- **Published versions stay untouched,** so one published without a comparison keeps saying so until the next version. Marking it later needs a table of its own; that is designed and not built.
+- **Release of the twelve:** each text has a state (`slotStates`). Nothing new being written is no mistake, but the release still needs twelve drafts. Problems stop it; warnings are told.
+- **Leftovers of a test:** `lib/admin/policy-words.ts` looks for whole phrases, unfilled places, test addresses and notes. Invented details and rehearsal words in the public history stop publication on the real site only. Ordinary sentences with the same words pass.
+- **Going back:** the database keeps one line of reason for all twelve, so the operator writes it in three languages and every history shows it in all three.
+- **Host and telephone assistant:** the policies screen and the assistant's settings show what the privacy policy in force and its draft say of both. Nothing is switched off or filled in; no insert for the host exists, so an earlier version keeps the host it named.
+- **Comparing:** any two versions, across languages or within one (`lib/admin/policy-compare.ts`). Without a choice, what applies in both.
+
+## DEC-191 · 2027-01-02 · Implementation; one rule for what is sold and what is free, a stop that no failed reading undoes, and a list that tells a stop from work to do
+- **Free or sold:** an edition is free when its product is registered as free **and** it costs nothing (`isFree`, `lib/commerce/offers.ts`). Either alone counts as sold, and 판매 준비 names the product. Each edition is judged by itself.
+- **One question for every button:** `offeredIn` (`lib/commerce/controls.ts`). What is sold follows the sale and the language; what is given away on an outside page follows `outside_free`, as the free products of the records already did; files of this site follow `free`. Lists, pages, sets, structured data, the footer and the telephone assistant all go through it. Ended, paused and hidden come first and are not reopened by any switch.
+- **Seen before the change:** a free product registered in Studio disappeared with the paid ones, and stayed when the free links were switched off.
+- **Two stops:** buttons that only set the form (`stops`). Nothing is saved before the changes were read and confirmed; they are one saved row, and the languages keep their settings. Putting an earlier setting back says first what it changes now. No database change.
+- **Readings that fail:** “nothing was saved” is an answer of the database. No database, or PostgREST's “no such function”, means that only away from the real site; there it is a failure, because PostgREST says the same while it loads its functions. A 200 that is not JSON is a failure too. A kept page then stays as it was, a page made for one request offers nothing.
+- **Languages:** 판매 준비 and 언어 관리 read the same rows through `languageStates`: public, private or not known. The fixed line for Japanese is gone.
+- **판매 준비** begins with what visitors can buy now (`lib/admin/open-status.ts`): six kinds, and only what shuts a button is a stop. Legal rows are unchanged; none is set or removed by this.
+- **Search:** a free product whose distribution ended is no longer a candidate, like a sold one.
+
+## DEC-192 · 2027-01-02 · A book fills its own draft; nothing it says sells or publishes it
+
+- **Three languages, kept apart:** what is learnt, what it is explained in (the edition of the PDF), and the language of the page. A name ending in a language code names the explanation. A language nobody tells is asked for; it is never taken for Korean.
+- **Order of trust:** the operator and stored values, `product.json`, the series, the file name, cover and headings. A weaker source never replaces a stronger one (`lib/goods/fill.ts`). Two that differ are shown with both values and their origin.
+- **Names:** only what is printed on the cover or given, in the languages it is there. Nothing is translated, counted or praised. Introductions are one sentence of facts.
+- **Address:** series, language and volume, without words of the workshop. Stored addresses never change; one that is taken is said and another offered.
+- **Inside pages:** three different ways of learning, read from the headings (`lib/goods/book.ts`) until each kind was seen, never from the last fifth. A book that is only pictures gets none recommended and says so.
+- **Answers:** five outcomes: answers, mention, none, undecided, unreadable. The last two are never called safe.
+- **Pictures:** a row without all its pictures is “그림 빠짐”, not ready. Words can be stored without them and the row says so. Only missing pictures are made again. Making and sending fail with different words.
+- **`product.json`** (schemaVersion 1) takes more fields. Price, sale, address of a shop, publication, free and every confirmation are named and never read.
+- **The local tool** (`scripts/product-info.mjs`) uses the same rules, writes only into a folder of its own, leaves what was edited by hand, and gives the same files for the same books.
+- **No database change, no new package, no outside service.** Undo: revert the commits of this decision; drafts stored with it are ordinary drafts.
+
+## DEC-193 · 2027-01-02 · The log says what was done, to what and how it ended, and what it does not know
+
+- **No database change.** Groups, targets and results are read from what an entry holds (`lib/admin/audit.ts`). An entry is written with its change, so most are “성공”; refused, failed, stopped and merely begun work is told apart. An unknown kind is “확인 불가”.
+- **Before and after** stand only where both were kept. Nothing is worked out from other tables.
+- **Not recorded** is listed on the screen: sign-in and sign-out at Google, saving drafts, failed actions, devices. A missing line is not read as “it did not happen”.
+- **Kept back:** mail addresses, telephone numbers, tokens, tails of addresses, and any value under a name that sounds like a secret. Accounts are named by the start of their id, the reader as “나”.
+- **Runs:** three or more of one kind by one person, each within five seconds of the next, are one line that opens.
+- **보안** shows this sign-in: when the second step was done, the twelve hours, that signing out ends this browser only, and that other devices are not known. Unsaved texts kept in the browser survive signing out on purpose and can be removed there.
+- Undo: revert the commit. Nothing stored depends on it.
+
+## DEC-194 · 2027-01-02 · The Japanese disclosure is held against a list, not called lawful
+
+- **One list** (`lib/policies/japan-check.ts`): always, conditional, advised, and for an expert to answer. Whether the law applies to this shop, and who the seller is at each store, stay open questions on the screen.
+- **Details come from the seller settings alone.** A row typed by hand is told, and so is a mail address or telephone number that differs; the value is not repeated. Missing Japanese spellings are named and never translated.
+- **On the same page:** rows done and lacking, the page as visitors read it, the draft beside the published version, dates, the log, and whether the Japanese pages are public. 판매 준비 counts empty details as well.
+- **“Last checked” is not stored**, and the page says so; the note of a version can carry it.
+- **The prepared text** now says outright that returns for a change of mind are not accepted in principle, except where the law or the store's policy allows them, and that prices are in US dollars. Drafts made earlier keep their words.

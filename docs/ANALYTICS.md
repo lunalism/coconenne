@@ -106,10 +106,18 @@ Sources: umami.is/pricing and docs.umami.is (read 2026-12-11), the docs' `openap
 - **API mode (kept for a later paid or self-hosted setup):** only when `UMAMI_API_URL`, `UMAMI_API_KEY` and `UMAMI_WEBSITE_ID` are all valid. Then 방문 분석 shows the figures below and the summary shows the top-five countries. Tested against a local stand-in; not used in production.
 
 ### What is collected (enforced in code, `lib/analytics/policy.ts`, tested)
-- **Pages (deny by default):** `/`, `/books`, `/books/bimoji-monthly-01…12`, `/diaries`, generated product pages `/products/<code>-<digits>` (DEC-053; path only), `/free-workbook`, `/fonts/fumiune`. Never: `/studio/*`, `/demo/*`, `/login`, `/auth/*`, `/library/*`, `/orders/*`, `/api/*`, redirects, 404s. The tracker script is not even loaded until a countable page is shown.
+- **Where (DEC-185):** only on the real site (`COCONENNE_SERVICE=production` in a production deployment) and only when the address in the browser is `coconenne.net`. Not on a computer, a preview, a test deployment or the host's own address, whatever the settings say. Not for an automated browser, a page with drafts, or a browser that is taken out (below).
+- **Pages (deny by default):** the home page, `/books`, `/diaries`, the product pages under `/books/` and `/products/`, the three free workbooks, `/fonts/fumiune`, `/apps/mellow`, `/projects`, `/about`, in every language under its own address. A page counts only when it was sent as public and says so itself (`data-countable`, from `lib/seo/structured-data.tsx`, present only while collection is on), so a hidden, unpublished or missing product never names itself. Never: `/studio/*`, `/demo/*`, `/login`, `/auth/*`, `/library/*`, `/orders/*`, `/api/*`, redirects, 404s. The tracker script is not even loaded until a countable page is shown.
 - **Payload (rebuilt from an allowlist before sending, via the tracker's `data-before-send`):** website id, hostname, page URL as origin + path (no query string, no hash), screen size, browser language, and for the first pageview of a visit an external referrer reduced to its origin (e.g. `https://www.google.com`). Dropped: page title, tags, distinct/user ids, query strings and hashes, same-site referrers, event data other than below. `identify`, performance and error payloads are cancelled.
 - **Events:** only `free_pdf_click` with `placement` `top`|`bottom` — a **button click**, never a completed download (completion of the free PDF is not observable; paid downloads are measured in the database).
-- **Not used:** cookies, localStorage writes, user identification (`umami.identify`), cross-device linking, session replay, heatmaps, performance or error capture. `data-do-not-track="true"` is set (honoured where browsers still send DNT; Umami notes DNT is deprecated).
+- **The operator's own browser:** opening Studio writes `cn-visit-count=off` into that browser's localStorage, and the tracker is not loaded there. Studio → 방문 분석 and `/visit-settings`, which needs no sign-in, show and change it (`deviceState`). Nothing is asked of the database or the session, and a visitor's browser gets nothing.
+- **Devices that do not sign in, and checks by a program (DEC-187):** open `/visit-settings` in that browser once. No customer page links to it, and it is out of search.
+  - Never counted without doing anything: computers, previews, requests without a browser, and browsers that say they are driven by a program (`navigator.webdriver`).
+  - Not recognised by itself: an assistant that works in a person's own browser, or in a browser of its own in the cloud. It has to be taken out on that page first, a cloud browser again whenever its data is gone.
+  - The mark belongs to one address and one browser. Clearing site data removes it, and Safari may after 7 days without a tap or a key on the site. Nobody is recognised by IP address or fingerprint, so a browser without the mark is a visitor.
+- **Tests never reach a real service (DEC-187):** every automated browser starts with a proxy on this computer that refuses all other addresses (`tests/support/no-outside.mjs`), and analytics settings found in the environment are emptied. VISITS-09 and VISITS-11 fail when a suite goes around it.
+- **One view, one record:** a reload, the way back and a change of language each count once. The language of a view is that of its address (`/books`, `/en/books`, `/ja/books`); the browser's language and the country are different things. Pageviews of the languages add up; visitors do not.
+- **Not used:** cookies, localStorage writes in a visitor's browser, user identification (`umami.identify`), cross-device linking, session replay, heatmaps, performance or error capture. `data-do-not-track="true"` is set (honoured where browsers still send DNT; Umami notes DNT is deprecated).
 - The tracker runs with `data-auto-track="false"`; the site sends each pageview itself (the real tracker otherwise keeps a stale URL after client navigation — found by the browser test).
 
 ### Definitions (API mode; the same meanings apply when reading the Umami dashboard)
@@ -129,7 +137,7 @@ Country is IP-based (VPN, proxy, corporate network and carrier routing can misle
 | `COCONENNE_ANALYTICS_TRACKING` | `1` turns collection on; anything else = off | Leave unset until the privacy policy is ready |
 | `UMAMI_WEBSITE_ID` | Website UUID from the Umami tracking snippet | Yes |
 | `UMAMI_SCRIPT_URL` | The `src` of the official tracking snippet (https) | Yes |
-| `UMAMI_HOST_URL` | Only if the snippet has `data-host-url` | Usually no |
+| `UMAMI_HOST_URL` | Only if the snippet has `data-host-url`. On a computer it is required and must be that computer: without it the tracker reports to Umami itself | Usually no |
 | `UMAMI_DASHBOARD_URL` | Your website's page in the Umami dashboard (https; not a `/share/` link) | Yes |
 | `UMAMI_API_URL`, `UMAMI_API_KEY` | API mode only (secret key, server-only) | **No: not set on Hobby** |
 
@@ -140,7 +148,7 @@ Country is IP-based (VPN, proxy, corporate network and carrier routing can misle
 4. Open the website's dashboard page and copy its address → `UMAMI_DASHBOARD_URL`. Do not create or use a share link.
 5. Vercel → Production: set those variables, **not** `COCONENNE_ANALYTICS_TRACKING`, no API key. Redeploy. Studio → 방문 분석 should show 사이트 ID / 스크립트 / 대시보드 “설정됨”, 수집 꺼짐, and the dashboard button.
 6. Publish the privacy-policy update (analytics item, Umami as provider, region, 6-month retention) after legal review.
-7. Set `COCONENNE_ANALYTICS_TRACKING=1`, redeploy. In your own browsers run `localStorage.setItem('umami.disabled', 1)` on coconenne.net to exclude your visits. Studio should show 수집 중.
+7. Set `COCONENNE_ANALYTICS_TRACKING=1`, redeploy. Open Studio once in each of your own browsers; that takes them out. Studio should show 수집 중.
 8. Check in Umami realtime: `/` and `/free-workbook` appear without `?…`; `/login`, `/library`, `/studio` never appear.
 9. Watch the monthly event count in Umami; at 100,000 Hobby stops collecting until the next month. To stop at any time: remove `COCONENNE_ANALYTICS_TRACKING` and redeploy.
 

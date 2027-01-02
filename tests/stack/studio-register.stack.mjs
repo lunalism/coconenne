@@ -1,11 +1,11 @@
-// The new Studio (REG-S-01 to 15) with real Auth, PostgREST and PostgreSQL 17: one screen registers one book or many, a draft can be taken up
+// The new Studio (REG-S-01 to 18) with real Auth, PostgREST and PostgreSQL 17: one screen registers one book or many, a draft can be taken up
 // again, only what was chosen goes public, a failure says what is stored, and nothing stands crooked. Synthetic PDFs and addresses only.
 import assert from 'node:assert/strict';
 import { after, afterEach, before, test } from 'node:test';
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { testPdf } from '../support/pdf.mjs';
+import { bookPdf, testPdf } from '../support/pdf.mjs';
 import { openDesk } from './goods-desk.mjs';
 import { appUrl, gatewayUrl } from './stack.mjs';
 
@@ -59,14 +59,14 @@ test('REG-S-02 published from there alone, beside five other drafts that stay dr
   await page.goto('/studio/register?edit=sample-one--en'); await page.locator('[data-register]').waitFor(); await mode('단계별'); await step(7); await shot('register-review');
   await page.getByRole('button', { name: '이 상품 공개 확인하기' }).click(); await page.waitForURL('**/studio/goods'); await page.locator('[data-just-made]').waitFor();
   assert.deepEqual((await page.locator('[data-goods]:has(input:checked)').evaluateAll((list) => list.map((one) => one.dataset.goods))).sort(), ['item/sample-one', 'pdf/sample-one--en']);
-  await page.getByRole('button', { name: '고른 2개 공개…' }).click(); await page.waitForLoadState('networkidle'); await page.getByRole('button', { name: '2개 지금 공개' }).click(); await page.getByRole('status').filter({ hasText: '2개를 공개했습니다' }).waitFor();
+  await page.locator(`[data-publish-ask="2"]`).click(); await page.waitForLoadState('networkidle'); await page.locator(`[data-publish-go="2"]`).click(); await page.locator(`[data-published="2"]`).filter({ hasText: '공개했습니다' }).waitFor();
   assert.deepEqual(await publicKeys('sample-one%'), ['item/sample-one', 'pdf/sample-one--en']); assert.deepEqual(await publicKeys('other%'), []);
   const visitor = desk.visitor; assert.equal((await visitor.goto('/en/products/sample-one')).status(), 200); assert.match(await visitor.locator('main').innerText(), /Test book[\s\S]*3\.99/); assert.equal(await visitor.locator(`a[href^="${shopUrl('sample-one')}"]`).first().isVisible(), true);
   assert.equal(await status('/en/products/other-01'), 404);
   // What the operator noted for himself is stored, and is in nothing that is sent to a visitor.
   const [{ checked }] = await rows(`select content->'checked' as checked from private.content_versions where kind = 'pdf' and key = 'sample-one--en' and state = 'published'`); assert.equal(checked.booth_price, 61234); assert.equal(checked.booth_url, 'https://example-shop.booth.pm/items/7654321'); assert.match(checked.sale_seen, /^\d{4}-\d\d-\d\d$/);
   const sent = await open(['/en/products/sample-one', '/en/books', '/en', '/ja/books', '/books', '/sitemap.xml']); assert.match(sent, /Test book/); nothingInner(sent);
-  await page.goto('/studio/goods/item/sample-one'); await page.getByRole('button', { name: '비공개로 바꾸기' }).click();
+  await page.goto('/studio/goods/item/sample-one'); await page.getByRole('button', { name: '비공개로 바꾸기…' }).click(); await page.getByRole('button', { name: '상품만 비공개' }).click();
   await page.waitForFunction(async () => (await fetch('/en/products/sample-one')).status === 404, null, { timeout: 20_000, polling: 500 });
   await page.reload(); await page.getByRole('button', { name: '다시 보이기' }).click(); await page.waitForFunction(async () => (await fetch('/en/products/sample-one')).status === 200, null, { timeout: 20_000, polling: 500 });
   // The editor looks at the visitor's page and may load itself anew: the next test starts from an empty page, after that.
@@ -75,6 +75,9 @@ test('REG-S-02 published from there alone, beside five other drafts that stay dr
 
 test('REG-S-03 the answer to saving is lost: what is stored is read and told; pressed again nothing is made twice', async () => {
   await start(); await put([file('Lost.pdf', 7)]); await page.locator('[data-register="steps"]').waitFor(); await state('저장 안 됨'); await input('row.key').fill('lost-one'); await input('item.title').fill('답을 잃은 교재');
+  // Neither its name nor its pages tell the language: it is asked for, not taken for Korean.
+  await page.locator('[data-ask="language"]').waitFor(); await save(); await page.locator('[data-row-state="failed"]').filter({ hasText: 'PDF 언어를 골라 주세요' }).waitFor(); assert.equal(await versions('item', 'lost-one'), 0);
+  await page.locator('[data-ask="language"]').getByRole('button', { name: '한국어' }).click(); assert.equal(await page.locator('[data-ask]').count(), 0);
   let lost = 0; await page.route('**/studio/register*', async (route) => { if (route.request().method() === 'POST' && (route.request().postData() ?? '').includes('"kind":"item"') && !lost) { lost += 1; await route.fetch(); return route.abort(); } return route.continue(); });
   await save(); await state('모두 저장됨'); assert.equal(lost, 1); assert.equal(await versions('item', 'lost-one'), 1); assert.equal(await versions('pdf', 'lost-one--ko'), 1);
   const pictures = await media(); await page.unrouteAll({ behavior: 'ignoreErrors' });
@@ -95,7 +98,7 @@ test('REG-S-05 the same file again is not registered twice, a broken one is left
   await start(); await put([file('Lost.pdf', 7), { name: 'Broken.pdf', mimeType: 'application/pdf', buffer: Buffer.from('not a pdf') }, file('Fine.pdf', 8)]);
   await tableState('known', 1); await tableState('broken', 1); await tableState('ready', 1); await shot('register-table-mixed');
   assert.match(await page.locator('[data-register-row][data-state="known"]').innerText(), /이미 lost-one--ko/); const before = await versions('pdf', '%');
-  await save(); await tableState('saved', 1); assert.equal(await versions('pdf', '%'), before + 1); assert.equal(await versions('pdf', 'broken%'), 0);
+  await page.locator('[data-register-row][data-state="ready"] [data-ask="language"]').getByRole('button', { name: '한국어' }).click(); await save(); await tableState('saved', 1); assert.equal(await versions('pdf', '%'), before + 1); assert.equal(await versions('pdf', 'broken%'), 0);
 });
 
 test('REG-S-06 words that were not saved are offered again after the window was closed', async () => {
@@ -168,7 +171,7 @@ test('REG-S-15 a new book explained in Japanese: on the Japanese pages alone, wi
   await input('row.key').fill('sample-ja'); await input('item.category').selectOption({ index: 1 }); await input('item.learning').selectOption('ko'); await input('item.explanation').selectOption('ja'); await input('item.title').fill('일본어 해설 시험 교재'); await speak(/일본어/); await input('item.title').fill('テスト教材');
   await step(1); await speak(/일본어/); await input('item.summary').fill('テスト専用の紹介文です。'); await step(3); await input('row.language').selectOption('ja'); await step(4); await input('pdf.sale_state').selectOption('on_sale'); await input('pdf.price_minor').fill('4.50'); await input('pdf.sale_url').fill(shopUrl('sample-ja'));
   await step(6); for (const name of ['original_ok', 'licence_ok', 'sale_ok']) await page.locator(`input[data-field="pdf.${name}"]`).check(); await save(); await state('모두 저장됨'); assert.equal(await status('/ja/products/sample-ja'), 404);
-  await step(7); await page.getByRole('button', { name: '이 상품 공개 확인하기' }).click(); await page.waitForURL('**/studio/goods'); await page.getByRole('button', { name: '고른 2개 공개…' }).click(); await page.getByRole('button', { name: '2개 지금 공개' }).click(); await page.getByRole('status').filter({ hasText: '2개를 공개했습니다' }).waitFor();
+  await step(7); await page.getByRole('button', { name: '이 상품 공개 확인하기' }).click(); await page.waitForURL('**/studio/goods'); await page.locator(`[data-publish-ask="2"]`).click(); await page.locator(`[data-publish-go="2"]`).click(); await page.locator(`[data-published="2"]`).filter({ hasText: '공개했습니다' }).waitFor();
   const visitor = desk.visitor; assert.equal((await visitor.goto('/ja/products/sample-ja')).status(), 200); const text = await visitor.locator('main').innerText(); assert.match(text, /テスト教材/); assert.match(text, /テスト専用の紹介文です。/); assert.match(text, /4\.50/); assert.doesNotMatch(text, /[가-힣]/); assert.equal(await visitor.locator('html').getAttribute('lang'), 'ja');
   assert.equal(await visitor.locator(`a[href^="${shopUrl('sample-ja')}"]`).first().isVisible(), true); if (process.env.COCONENNE_SHOTS) await visitor.screenshot({ path: join(process.env.COCONENNE_SHOTS, 'customer-ja.jpg'), type: 'jpeg', quality: 84, fullPage: true });
   const shelf = async (path) => (await fetch(appUrl + path)).text(); assert.match(await shelf('/ja/books'), /products\/sample-ja/); assert.doesNotMatch(await shelf('/en/books'), /products\/sample-ja/); assert.doesNotMatch(await shelf('/books'), /products\/sample-ja/);
@@ -200,4 +203,57 @@ test('REG-S-09 no crooked row and no sideways scrolling on a desk, a laptop, a t
     }
   }
   assert.deepEqual(problems, []);
+});
+
+// The list as it is seen: what is asked for, how much of it, and where one stands.
+const seen = () => page.evaluate(() => { const of = (label) => [...document.querySelectorAll('[data-catalog] label')].find((one) => one.textContent.trim() === label)?.control?.value, on = document.activeElement; return { address: location.pathname + location.search, q: of('찾기'), type: of('종류'), state: of('공개 상태'), sale: of('판매'), lang: of('PDF 언어'), sort: of('정렬'), view: [...document.querySelectorAll('[data-catalog] [aria-label="보기 방식"] button')].find((one) => one.getAttribute('aria-pressed') === 'true')?.textContent, lines: document.querySelectorAll('[data-catalog-row]').length, top: Math.round(scrollY), on: on?.dataset.catalogRow ?? '', inView: on?.dataset.catalogRow ? on.getBoundingClientRect().bottom > 0 && on.getBoundingClientRect().top < innerHeight : null }; });
+const line = (id) => page.locator(`[data-catalog-row="${id}"]`), choose = (label, value) => page.locator('[data-catalog]').getByLabel(label, { exact: true }).selectOption(value), cards = () => page.getByRole('group', { name: '보기 방식' }).getByRole('button', { name: '카드' }).click();
+/** Opens a line and remembers how the list stood then; `back` must bring all of it again, with that line in sight and chosen. */
+async function open1(id, there) { await line(id).scrollIntoViewIfNeeded(); await page.waitForTimeout(350); const before = await seen(); await line(id).click(); await page.waitForURL(there); await page.locator('h1').first().waitFor(); return before; }
+async function same(before, id, what) { await page.waitForURL((url) => url.pathname === '/studio/catalog'); await page.waitForFunction((want) => document.activeElement?.dataset.catalogRow === want, id, { timeout: 10_000 }); await page.waitForTimeout(500); const now = await seen(); assert.equal(now.inView, true, `${what}: the line is in sight`); assert.ok(Math.abs(now.top - before.top) <= 2, `${what}: ${now.top} instead of ${before.top}`); assert.deepEqual({ ...now, top: 0, on: '', inView: 0 }, { ...before, top: 0, on: '', inView: 0 }, what); }
+const blank = { address: '/studio/catalog', q: '', type: '', state: '', sale: '', lang: '', sort: 'updated', view: '목록' };
+const fresh = async (what) => { await page.waitForFunction(() => location.pathname + location.search === '/studio/catalog' && document.querySelector('[data-catalog] input[type=search]')?.value === '' && scrollY === 0); await page.waitForTimeout(500); const { lines, top, on, inView, ...now } = await seen(); assert.deepEqual(now, blank, what); assert.equal(top, 0, what); assert.equal(on, '', what); assert.ok(lines <= 60, what); };
+const menu = () => page.getByRole('navigation', { name: '운영 메뉴' }).getByRole('link', { name: '전체 상품' }).click();
+
+test('REG-S-16 a workbook of the code: search, kind, language and cards are there again after the back button, forward and back, and the link of Studio', async () => {
+  await page.setViewportSize({ width: 1280, height: 800 }); await page.goto('/studio'); await menu(); await page.locator('[data-catalog]').waitFor(); await page.waitForTimeout(500);
+  await choose('종류', 'book'); await choose('PDF 언어', 'ja'); await page.getByLabel('찾기', { exact: true }).pressSequentially('korean-handwriting-ja-12', { delay: 15 }); await cards(); const id = 'book/korean-handwriting-ja-12', there = '**/studio/texts/product/korean-handwriting-ja-12';
+  const before = await open1(id, there); assert.deepEqual([before.q, before.type, before.lang, before.view, before.lines], ['korean-handwriting-ja-12', 'book', 'ja', '카드', 1]);
+  await page.goBack(); await same(before, id, 'back'); await page.goForward(); await page.waitForURL(there); await page.goBack(); await same(before, id, 'back a second time');
+  await line(id).click(); await page.waitForURL(there); await page.getByRole('link', { name: '전체 상품 목록으로' }).click(); await same(before, id, 'the link'); await page.reload(); await page.locator('[data-catalog]').waitFor(); const again = await seen(); assert.deepEqual([again.q, again.view, again.lines], [before.q, '카드', 1], 'reload');
+  await page.goto('/studio/texts/product/korean-handwriting-ja-12'); await page.locator('[data-content-editor]').waitFor(); await page.waitForTimeout(300); assert.equal(await page.getByRole('link', { name: '전체 상품 목록으로' }).count(), 0, 'not opened from the list');
+});
+
+test('REG-S-17 a product of the earlier kind, far down a long list: the lines loaded, the place and the line come back; closing its window leads to the same list, also after a save', async () => {
+  await rows(`insert into public.products (slug, title, price_krw, description, category_id, status, duration_months, dated, year_from, month_from, year_to, month_to, colour, series) select 'diary-' || lpad((900000 + n)::text, 6, '0'), '아쿠아 시험 다이어리 ' || lpad(n::text, 3, '0'), 1000, 'TEST ONLY', c.id, 'draft', 12, true, 2027, 1, 2027, 12, 'aqua_2027', 'test-' || n from generate_series(1, 130) n cross join (select id from public.product_categories where kind = 'diary' limit 1) c`);
+  await page.goto('/studio/catalog'); await page.waitForTimeout(500); await choose('종류', 'diary'); await page.getByLabel('찾기', { exact: true }).fill('아쿠아'); await choose('정렬', 'name'); await cards(); assert.equal((await seen()).lines, 60); await page.getByRole('button', { name: '60개 더 보기' }).click(); assert.equal((await seen()).lines, 120);
+  const id = 'product/diary-900085', there = '**/studio/products/diary-900085', drawer = page.locator('dialog[open]');
+  const before = await open1(id, there); assert.ok(before.top > 1000); await drawer.waitFor(); await page.goBack(); await same(before, id, 'back');
+  await line(id).click(); await page.waitForURL(there); await drawer.getByRole('button', { name: '닫기', exact: true }).first().click(); await same(before, id, 'closed');
+  await line(id).click(); await page.waitForURL(there); await drawer.locator('textarea').first().fill('TEST ONLY changed'); await drawer.getByRole('button', { name: /저장/ }).first().click(); await page.waitForURL(/saved=/); await drawer.getByRole('button', { name: '닫기', exact: true }).first().click(); await same(before, id, 'closed after a save');
+  // Opened from its own list, it still closes to that one.
+  await page.goto('/studio/products?category=diary'); await page.goto('/studio/products/diary-900085'); await drawer.waitFor(); await drawer.getByRole('button', { name: '닫기', exact: true }).first().click(); await page.waitForURL((url) => url.pathname === '/studio/products');
+});
+
+test('REG-S-18 a product registered here: every filter comes back after a change was saved; the menu opens the list anew, and the search of Studio leaves it alone', async () => {
+  await page.goto('/studio/catalog'); await page.waitForTimeout(500); await choose('종류', 'book'); await choose('공개 상태', 'live'); await choose('판매', 'on_sale'); await choose('PDF 언어', 'en'); await choose('정렬', 'state'); await cards(); await page.getByLabel('찾기', { exact: true }).fill('test book');
+  const id = 'goods/sample-one--en', there = '**/studio/register?edit=sample-one--en', before = await open1(id, there); assert.deepEqual([before.type, before.state, before.sale, before.lang, before.sort, before.view, before.lines], ['book', 'live', 'on_sale', 'en', 'state', '카드', 1]);
+  await page.locator('[data-register]').waitFor(); await page.goBack(); await same(before, id, 'back');
+  await line(id).click(); await page.waitForURL(there); await page.locator('[data-register]').waitFor(); await mode('단계별'); await step(4); await input('pdf.booth_price').fill('61236'); await save(); await state('모두 저장됨'); await step(0); await page.getByRole('link', { name: '상품 목록' }).click(); await same(before, id, 'the link after a save');
+  // The search of Studio asks the server; the list behind it stays as it is.
+  await page.keyboard.press('ControlOrMeta+k'); const find = page.getByRole('dialog', { name: '메뉴와 상품 검색' }); await find.getByLabel('찾을 말').fill('sample'); await find.getByRole('button', { name: /시험 교재/ }).first().waitFor(); await find.getByRole('button', { name: '닫기' }).click(); assert.equal((await seen()).address, before.address);
+  // The menu: from the filtered list itself, and from an editor that was opened from it.
+  await menu(); await fresh('the menu on the list'); await page.goBack(); await page.waitForFunction((address) => location.pathname + location.search === address && document.querySelector('[data-catalog] input[type=search]')?.value === 'test book', before.address);
+  await line(id).click(); await page.waitForURL(there); await page.locator('[data-register]').waitFor(); await menu(); await fresh('the menu in the editor');
+  await page.getByRole('button', { name: /개 더 보기/ }).click(); await page.evaluate(() => scrollTo(0, 2500)); await page.waitForTimeout(400); await page.getByRole('navigation', { name: '운영 메뉴' }).getByRole('link', { name: '미디어' }).click(); await page.waitForURL('**/studio/media'); await menu(); await fresh('the menu after scrolling'); await page.goBack(); await page.waitForURL('**/studio/media'); await page.goBack(); await page.waitForFunction(() => location.pathname === '/studio/catalog' && Math.abs(scrollY - 2500) <= 2 && document.querySelectorAll('[data-catalog-row]').length > 60);
+});
+
+test('REG-S-19 a product registered here is one line of the sales links, with its own link, and way there and back; the numbers are those of the list of all products', async () => {
+  await page.goto('/studio/catalog'); await page.waitForTimeout(400);
+  await page.goto('/studio/links'); await page.locator('[data-links]').waitFor(); await page.waitForTimeout(400); assert.equal(await page.locator('[data-links] [role=alert]').count(), 0, 'everything could be read');
+  const products = Number(await page.locator('[data-total=products]').innerText()), shown = Number(await page.locator('[data-links-count]').innerText()); assert.equal(products, shown); assert.ok(products > 24);
+  await page.getByLabel('찾기', { exact: true }).fill('sample-one'); const row = page.locator('[data-links-row="goods/sample-one"]'); await row.waitFor(); assert.equal(await page.locator('[data-links-row]').count(), 1, 'one product, whatever the number of its editions');
+  await row.click(); const link = page.locator('[data-link="goods/sample-one--en"]'); await link.waitFor(); assert.match(await link.innerText(), /개별 설정/); assert.equal(await link.getAttribute('data-link-sale'), 'on_sale');
+  await link.getByRole('link', { name: '편집' }).click(); await page.waitForURL('**/studio/register?edit=sample-one--en'); await page.locator('[data-register]').waitFor(); await page.goBack(); await row.waitFor(); await page.waitForTimeout(500);
+  assert.deepEqual([await page.getByLabel('찾기', { exact: true }).inputValue(), await row.getAttribute('aria-expanded')], ['sample-one', 'true']);
 });

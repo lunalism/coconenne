@@ -170,7 +170,7 @@ Known residual risks:
   - `studio_mfa_attempt`, `studio_mfa_locked`, `studio_mfa_verified`, `studio_mfa_factor_approved`
   - `studio_unregistered_aal2`
 - Details carry ids only. No emails, codes, secrets or tokens.
-- `/studio/audit` is read-only: newest 200 rows, filterable by kind, with user and order ids shortened.
+- `/studio/audit` is read-only, 25 rows a page, filtered by kind of work, kind, result, goods and dates, with user ids shortened and personal details masked (DEC-193). What is not recorded is listed on the page.
 
 ### Runbooks (SQL Editor; replace the placeholders; nothing here has been run on the live project)
 **First operator: the owner's existing Google account** (DEC-044; nobody else gets a grant, and access is never automatic):

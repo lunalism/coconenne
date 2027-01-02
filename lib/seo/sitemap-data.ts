@@ -1,4 +1,5 @@
 import 'server-only';
+import { countableAddress } from '@/lib/analytics/policy';
 import { publishedApps } from '@/lib/apps/server';
 import { beforeMigration, publicFetch } from '@/lib/cache/read';
 import { ages, tags } from '@/lib/cache/tags';
@@ -15,12 +16,12 @@ import { publishedCatalog } from '@/lib/seo/catalog';
 import { publishedContent } from '@/lib/seo/content';
 import { indexingMode, indexingOn } from '@/lib/seo/indexing';
 import { representatives, workbookListed, workbookReaders } from '@/lib/seo/listed';
-import { candidatePages, sitemapUrls, type SitemapUrl, type WorkbookEntry } from '@/lib/seo/policy';
+import { candidatePages, decide, pagePath, sitemapUrls, type SitemapUrl, type WorkbookEntry } from '@/lib/seo/policy';
 import { searchSettingsKept } from '@/lib/seo/settings-server';
 import type { SearchSettings } from '@/lib/seo/settings';
 import { salesMode, switchedOn } from '@/lib/site/switches';
 
-export type SitemapState = { status: 'off' } | { status: 'unavailable' } | { status: 'ok'; byLocale: Map<Locale, SitemapUrl[]>; /** What is left out on purpose, for Studio. */ left: { colours: number; workbooks: string[] } };
+export type SitemapState = { status: 'off' } | { status: 'unavailable' } | { status: 'ok'; byLocale: Map<Locale, SitemapUrl[]>; /** Pages for 방문 분석, by language. */ counted: Map<Locale, number>; /** For every diary colour, the one whose page stands for it. */ stands: ReadonlyMap<string, string>; /** What is left out on purpose, for Studio. */ left: { colours: number; workbooks: string[] } };
 
 /** The monthly workbooks and whether each is on sale, by the same rule as the button on its page. */
 async function workbooks(items: ReadonlyMap<string, SaleItem>, hidden: ReadonlySet<string>): Promise<WorkbookEntry[]> {
@@ -55,7 +56,9 @@ export async function sitemapPages(): Promise<Exclude<SitemapState, { status: 'o
       const urls = sitemapUrls(locale, pages, context);
       if (urls.length) byLocale.set(locale, urls);
     }
-    return { status: 'ok', byLocale, left: { colours: [...stands].filter(([slug, one]) => slug !== one).length, workbooks: books.filter((book) => !book.listed).map((book) => book.slug) } };
+    // Every page that is written for the readers of a language and may be counted there, each colour of a diary by itself.
+    const counted = new Map(availability.public.map((locale) => [locale, pages.filter((page) => decide(page, locale, context).audience === 'primary' && countableAddress(pagePath(page))).length]));
+    return { status: 'ok', byLocale, counted, stands, left: { colours: [...stands].filter(([slug, one]) => slug !== one).length, workbooks: books.filter((book) => !book.listed).map((book) => book.slug) } };
   } catch (error) {
     console.error('sitemap: read failed', error instanceof Error ? error.message : error);
     return { status: 'unavailable' };

@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ContentDesk } from '@/components/studio-content-page';
+import { CatalogReturn } from '@/components/studio-return';
 import { StudioShell } from '@/components/studio-shell';
 import { kindNames } from '@/lib/admin/content';
 import { studioPath, studioTextPath } from '@/lib/admin/paths';
@@ -27,7 +28,7 @@ export default async function StudioText({ params }: { params: Promise<{ kind: s
     }
   }
   const name = kind === 'series' ? seriesLabels[key as SeriesKey] : kind === 'colour' ? diaryWordsFor.ko.colour(key) : kind === 'edition' ? key.replaceAll('-', ' ') : str(base.ko.title) || key;
-  return <StudioShell title={`${kindNames[kind]} · ${name}`} path={studioTextPath(kind, key)} access={access} description={<Link href={studioPath('texts')}>상품 문구 목록으로</Link>}>
+  return <StudioShell title={`${kindNames[kind]} · ${name}`} path={studioTextPath(kind, key)} access={access} description={<><CatalogReturn only>전체 상품 목록으로</CatalogReturn><Link href={studioPath('texts')}>상품 문구 목록으로</Link></>}>
     <ContentDesk supabase={supabase} kind={kind} itemKey={key} base={base} previewPath={path} publicPath={kind === 'product' && !path.startsWith('/products') ? (path.startsWith('/books') ? '/books' : path) : kind === 'product' ? '/diaries' : path} />
   </StudioShell>;
 }

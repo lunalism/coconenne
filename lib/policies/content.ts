@@ -154,6 +154,12 @@ export function compareClauses(ko: PolicyText, translated: PolicyText): ClausePa
   });
   return [...pairs, ...translated.clauses.filter(({ id }) => !ko.clauses.some((clause) => clause.id === id)).map((clause): ClausePair => ({ id: clause.id, ko: null, other: clause, issue: 'missing_ko' }))];
 }
+export type VersionPair = { id: string; before: Clause | null; after: Clause | null; issue: 'added' | 'removed' | 'changed' | null };
+/** Two versions in one language, clause by clause in the order of the later one; what was taken out comes last. */
+export function versionPairs(before: PolicyText, after: PolicyText): VersionPair[] {
+  return [...after.clauses.map((clause): VersionPair => { const old = before.clauses.find(({ id }) => id === clause.id) ?? null; return { id: clause.id, before: old, after: clause, issue: !old ? 'added' : JSON.stringify(old) === JSON.stringify(clause) ? null : 'changed' }; }),
+    ...before.clauses.filter(({ id }) => !after.clauses.some((clause) => clause.id === id)).map((clause): VersionPair => ({ id: clause.id, before: clause, after: null, issue: 'removed' }))];
+}
 /** What differs between two versions in one language. */
 export function contentChanges(before: PolicyText, after: PolicyText) {
   const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);

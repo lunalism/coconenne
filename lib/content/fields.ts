@@ -60,11 +60,14 @@ const project: Field[] = [
 ];
 
 const words = f('이름과 소개'), detail = f('상세 안내'), sheet = f('사양과 순서', true);
+/** One video of a product page. Never needed for publishing. */
+const video = (group: string): Field[] => [f(group, true)('video_media', '상품 영상 (선택)', 'video', { hint: '미디어에 있는 영상을 고르거나 새로 올립니다. 비워 두면 상품 화면에 아무것도 생기지 않습니다. 저절로 재생되지 않습니다.' }),
+  f(group, true)('video_poster_media', '영상 대표 이미지 (선택)', 'image', { hint: '재생 전에 보입니다. 비워 두면 상품 표지를 씁니다.' })];
 const product: Field[] = [
   words('title', '상품 제목', 'text', { ...required, max: 120 }), words('subtitle', '부제목', 'text', { max: 120 }), words('summary', '상품 소개', 'long', { max: 1200 }), words('detail', '상세 설명 (문단마다 한 칸)', 'lines', { max: 800 }),
   detail('features', '특징', 'pairs'), detail('audience', '추천 대상', 'lines', { max: 200 }), detail('usage', '사용 안내', 'lines', { max: 300 }), detail('contents', '상품 구성', 'pairs'),
   f('사양과 순서')('spec', 'PDF 규격', 'text', { max: 120 }), sheet('pages', '페이지 수', 'number'), sheet('sort', '표시 순서', 'number', { hint: '작은 숫자가 앞에 옵니다.' }),
-  sheet('preview_media', '미리보기 그림', 'images', { hint: '올리면 기존 미리보기 대신 보입니다. 세로 1600픽셀 정도를 권합니다.' }),
+  sheet('preview_media', '미리보기 그림', 'images', { hint: '올리면 기존 미리보기 대신 보입니다. 세로 1600픽셀 정도를 권합니다.' }), ...video('영상'),
   search('meta_title', '검색 제목', 'text', { max: 90 }), search('meta_description', '검색 설명', 'long', { max: 200 }),
 ];
 const series: Field[] = [words('title', '시리즈 이름', 'text', { ...required, max: 80 }), words('lede', '목록 페이지 소개', 'long', { ...required, max: 500 }), words('note', '시리즈 공통 안내', 'long', { max: 600 }),
@@ -94,7 +97,7 @@ const item: Field[] = [
   f('이름과 소개', true)('cover_title', '실제 표지 제목', 'text', { max: 160 }),
   where('collection', '시리즈', 'choice', { hint: '시리즈에 넣으면 분류와 언어를 시리즈에서 가져옵니다.' }), where('volume', '권 번호', 'number'), where('category', '상품 분류 (시리즈가 없을 때)', 'choice'),
   where('learning', '배우는 언어 (시리즈와 다를 때)', 'select', { options: goodsLanguages }), where('explanation', '설명 언어 (시리즈와 다를 때)', 'select', { options: explaining }), where('free', '무료 상품', 'switch'), sort,
-  f('그림', true)('cover_media', '표지', 'image', { ...required, hint: 'PDF에서 뽑은 실제 표지를 씁니다.' }),
+  f('그림', true)('cover_media', '표지', 'image', { ...required, hint: 'PDF에서 뽑은 실제 표지를 씁니다.' }), ...video('영상'),
   detail('learners', '추천 대상', 'lines', { max: 200 }), detail('goals', '학습 목표', 'lines', { max: 200 }), detail('features', '핵심 특징', 'pairs'), detail('contents', '목차와 구성', 'pairs'), detail('steps', '하루 학습 방법', 'pairs'), detail('faq', '자주 묻는 질문 (질문과 답)', 'pairs'),
   where('related', '관련 상품 (상품 주소 이름)', 'lines', { max: 80, hint: '비워 두면 같은 시리즈의 다른 권을 보여 줍니다.' }),
   search('meta_title', '검색용 제목', 'text', { max: 90 }), search('meta_description', '검색 설명', 'long', { max: 200 })];

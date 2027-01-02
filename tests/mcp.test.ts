@@ -66,7 +66,7 @@ test('MCP-04: paused, ended and closed are told apart, come without an address, 
   no({ listings: [listingRow('diary-ko', (values) => ({ ...values, state: 'ended' }))] }, 'product_not_on_sale', 'ended');
   assert.equal(ask('get_product_price', { ...one, productId: 'diary-en' }, { listings: [listingRow('diary-ko', (values) => ({ ...values, state: 'ended' }))] }).status, 'ok', 'the other edition goes on');
   no({ listings: [listingRow('diary-ko', (values) => ({ ...values, options: values.options.map((item) => item.key === '60-undated' ? { ...item, state: 'ended' as const } : item) }))] }, 'product_not_on_sale', 'ended');
-  no({ listings: [listingRow('diary-ko', (values) => values, 'problem')] }, 'link_not_checked', 'preparing');
+  no({ listings: [listingRow('diary-ko', (values) => values, 'problem')] }, 'not_ready', 'preparing');
   assert.equal(ask('get_sale_status', one, { controls: { all: false } }).storeState, 'not_known_here');
   const free = ask('get_purchase_info', { siteLanguage: 'ja', productId: 'korean-free-ja' }, { controls: { outside_free: false } });
   assert.equal(free.status, 'unavailable'); assert.equal(free.reason, 'free_links_off');

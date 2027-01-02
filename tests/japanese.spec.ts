@@ -1,6 +1,6 @@
 // Japanese pages on the site as it runs (sales on outside platforms, 3282 with the mock database), and Studio's product pages on the store.
 // No request leaves for the store: its pages are answered here.
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Page } from './support/browser-test';
 import { seedDiaries } from './support/diary-fixture.mjs';
 import { totp } from './support/totp.mjs';
 

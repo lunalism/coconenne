@@ -2,8 +2,10 @@
 // Two kinds of rows, never mixed: `checked` is what this site can see for itself; `recorded` is what the operator wrote
 // down about something outside it (a payment provider's review, a legal opinion). A recorded row is never set by the site.
 import type { SalesMode } from '../site/switches.ts';
-import { missingSeller, sellerFields, type SellerKey, type SellerValues } from '../commerce/seller.ts';
+import { launchKeys, looksMade, sellerFields, sellerGaps, type SellerKey, type SellerValues } from '../commerce/seller.ts';
+import type { LanguageState } from './languages.ts';
 import type { RefundMetrics } from './metrics.ts';
+import type { FilingView, SellerNotice } from './seller-notices.ts';
 
 export const readinessStates = { done: '완료', todo: '입력 대기', check: '확인 필요', review: '검토 중', preparing: '준비중', setup: '조치 필요', off: '비활성화', running: '운영 중' } as const;
 export type ReadinessState = keyof typeof readinessStates;
@@ -35,14 +37,15 @@ export type PolicyFact = { /** A Japanese text concerns the Japanese pages only 
   /** From Studio's own versions (migration 22): the state, what to say about it and where to continue. */
   state?: ReadinessState; detail?: string; href?: string };
 /** One feature and what still keeps it from working. A missing item stops only the features listed with it. */
-export type FeatureRow = { name: string; state: 'running' | 'off' | 'preparing'; blockers: string[] };
-export type FeatureFacts = { card: { deployment: string | null; database: boolean; mapped: number } | null; english: boolean | null; destruction: boolean | null };
+export type FeatureRow = { name: string; state: 'running' | 'off' | 'preparing' | 'unknown'; blockers: string[]; /** In place of the word for the state. */ label?: string };
+export type FeatureFacts = { card: { deployment: string | null; database: boolean; mapped: number } | null; languages: { en: LanguageState; ja: LanguageState }; destruction: boolean | null };
 
 /** A row that needs nothing more from the operator. */
 export const settled = (state: ReadinessState) => state === 'done' || state === 'running' || state === 'off';
 
 export function featureRows({ seller, facts, policies, closureDeployment, features, mode = 'commerce', shop = true }: { mode?: SalesMode; shop?: boolean; seller: SellerValues | null; facts: ReadinessFacts; policies: PolicyFact[]; closureDeployment: boolean; features: FeatureFacts }): FeatureRow[] {
   const row = (name: string, blockers: (string | false | null | undefined)[], state?: FeatureRow['state']): FeatureRow => { const left = blockers.filter((item): item is string => !!item); return { name, blockers: left, state: state ?? (left.length ? 'preparing' : 'running') }; };
+  const language = (name: string, state: LanguageState): FeatureRow => ({ name, state: state === 'public' ? 'running' : state === 'private' ? 'off' : 'unknown', label: { public: '공개', private: '비공개', unknown: '확인 불가' }[state], blockers: state === 'unknown' ? ['언어 관리의 상태를 불러오지 못함'] : [] });
   const { card } = features, recorded = (key: ReadinessKey) => facts.items.find((item) => item.key === key)?.state === 'done';
   const unpublished = policies.filter((policy) => !policy.published && !policy.japanese).length;
   const own = [
@@ -53,22 +56,24 @@ export function featureRows({ seller, facts, policies, closureDeployment, featur
   return [
     ...(mode === 'external' ? [row('자체 주문과 결제', ['외부 판매처에서 판매'], 'off')] : own),
     ...(shop ? [row('회원 탈퇴', [!facts.closure_enabled && '데이터베이스 스위치', !closureDeployment && '사이트 설정'], facts.closure_enabled && closureDeployment ? 'running' : 'off')] : [row('회원가입과 회원 기능', ['운영자만 로그인'], 'off')]),
-    row('영어 사이트', features.english === null ? ['상태를 불러오지 못함'] : [], features.english ? 'running' : features.english === null ? 'preparing' : 'off'),
+    language('영어 사이트', features.languages.en),
     ...(mode === 'external' ? [] : [row('영어 주문·결제 화면', ['별도 작업에서 진행 중'], 'preparing')]),
-    row('일본어 사이트', ['공개 보류'], 'off'),
+    language('일본어 사이트', features.languages.ja),
     row('기간이 지난 개인정보 자동 삭제', ['점검만 실행'], features.destruction ? 'running' : 'off'),
   ];
 }
 
+const noticeNames: Record<SellerNotice['key'], string> = { filing: '통신판매업 신고', 'ai-policy': 'AI 전화상담과 개인정보 처리방침', hosting: '호스팅 업체와 개인정보 처리방침', identity: '정책에 적힌 사업자 정보', unread: '개인정보 처리방침 대조' };
 /** Said wherever the number is missing: the owner decides, the site does not call it lawful. */
 export const noPhone = '방문자에게 “(준비중)”으로 나옵니다. 전자상거래법과 일본 특정상거래법이 이 사이트에 적용되면 전화번호 표시는 의무이고, “준비중” 표시로 충족된다는 근거는 찾지 못했습니다';
-export function readinessGroups({ seller, facts, refunds, policies, closureDeployment, base, mode = 'commerce', shop = true, publication }: { mode?: SalesMode; shop?: boolean; publication?: PublicationFacts;
+export function readinessGroups({ seller, facts, refunds, policies, closureDeployment, base, mode = 'commerce', shop = true, publication, live = true, filing, notices = [] }: { /** The real site. Anywhere else a complete list says nothing about it. */ live?: boolean; filing?: FilingView; notices?: readonly SellerNotice[]; mode?: SalesMode; shop?: boolean; publication?: PublicationFacts;
   seller: SellerValues | null; facts: ReadinessFacts; refunds: RefundMetrics | null; policies: PolicyFact[]; closureDeployment: boolean; base: string;
 }): ReadinessGroup[] {
-  const missing = seller ? missingSeller(seller) : null;
+  const missing = seller ? sellerGaps(seller) : null;
   const settings = (page: string) => `${base}/settings/${page}`;
-  const field = (key: SellerKey): ReadinessRow => ({ label: sellerFields[key].label, source: 'checked', href: settings('seller'),
-    state: !missing ? 'check' : missing.includes(key) ? 'todo' : 'done', detail: !missing ? '저장된 값을 불러오지 못했습니다' : missing.includes(key) ? (key === 'support_phone' ? noPhone : '입력하지 않음') : undefined });
+  const made = (key: SellerKey) => !!seller && looksMade(key, seller[key]);
+  const field = (key: SellerKey): ReadinessRow => ({ label: key === 'privacy_email' ? '개인정보 문의처 (이메일 또는 전화)' : sellerFields[key].label, source: 'checked', href: settings('seller'),
+    state: !missing ? 'check' : missing.includes(key) ? 'todo' : made(key) ? 'check' : 'done', detail: !missing ? '저장된 값을 불러오지 못했습니다' : missing.includes(key) ? (key === 'support_phone' ? noPhone : '입력하지 않음') : made(key) ? '시험용으로 보이는 값입니다. 실제 정보인지 확인해 주세요' : undefined });
   const names = (keys: readonly SellerKey[]) => keys.map((key) => sellerFields[key].label.replace(' (선택)', '')).join(', ');
   const blocked = (label: string, href: string, live: boolean, reasons: (string | false)[], accept: readonly SellerKey[]): ReadinessRow => {
     const stops = reasons.filter((reason): reason is string => !!reason);
@@ -82,7 +87,11 @@ export function readinessGroups({ seller, facts, refunds, policies, closureDeplo
   const check = (label: string, ok: boolean, state: ReadinessState, detail?: string, href?: string): ReadinessRow =>
     ({ label, source: 'checked', state: ok ? 'done' : state, detail: ok ? undefined : detail, href });
   return [
-    { title: '사업자 정보', rows: (['business_name', 'representative', 'business_number', 'mail_order_number', 'address', 'support_phone', 'support_email'] as const).map(field) },
+    { title: '사업자 정보', rows: [...launchKeys.map(field),
+      ...(filing ? [{ label: '통신판매업 신고 진행 상태', source: 'checked' as const, href: settings('seller#filing'), state: filing.problem || filing.state === 'unread' || filing.state === 'unknown' || filing.state === 'check' ? 'check' as const : filing.state === 'reported' || filing.state === 'accepted' ? 'done' as const : 'preparing' as const,
+        detail: filing.problem ?? `판매자·고객지원에 저장된 상태: ${filing.label}` }] : []),
+      ...(live ? [] : [{ label: '운영 사이트의 사업자 정보', source: 'checked' as const, state: 'check' as const, detail: '여기는 시험용 화면입니다. 위 결과는 시험용 정보로 본 것이며 운영 사이트의 준비가 끝났다는 뜻이 아닙니다' }])] },
+    ...(notices.some((notice) => notice.key !== 'filing') ? [{ title: '서로 맞지 않는 정보', rows: notices.filter((notice) => notice.key !== 'filing').map((notice): ReadinessRow => ({ label: noticeNames[notice.key], source: 'checked', state: 'check', detail: notice.text, href: settings(notice.page) })) }] : []),
     { title: '법률·정책', rows: [
       ...policies.map((policy): ReadinessRow => policy.state ? { label: policy.title, source: 'checked', state: policy.state, detail: policy.detail, href: policy.href } : check(policy.title, policy.published && policy.open === 0, policy.open ? 'check' : 'todo',
         [policy.published ? null : '초안', policy.effective ? null : '시행일 없음', policy.open ? `확인 중인 항목 ${policy.open}개` : null].filter(Boolean).join(' · '))),

@@ -1,7 +1,7 @@
 // Publishing goods (P0-01): only what was chosen and agreed to, and what the server finds itself must be the same list.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { agreedOf, agreedStill, boardOf, goingPublic, lineName, type BoardLine, type GoodsRows } from '../lib/goods/board.ts';
+import { agreedOf, agreedStill, amountOf, boardOf, goingPublic, lineName, unseenBy, type BoardLine, type GoodsRows } from '../lib/goods/board.ts';
 import type { StudioItem, VersionRow } from '../lib/admin/content.ts';
 import type { Content, GoodsKind } from '../lib/content/content.ts';
 
@@ -56,4 +56,16 @@ test('BOARD-05: thousands of volumes are put in order in a moment: the work grow
   const make = (n: number) => { const keys = Array.from({ length: n }, (_, at) => `talk-${String(at + 1).padStart(5, '0')}`); return { collection: [series('talk')], item: keys.map((key, at) => item(key, at + 1)), pdf: keys.map((key) => pdf(`${key}--ko`)) }; };
   const took = (n: number) => { const rows = make(n), start = performance.now(), all = lines(rows); assert.equal(all.length, 2 * n + 1); assert.deepEqual(names(all).slice(0, 3), ['collection/talk', 'item/talk-00001', 'pdf/talk-00001--ko']); assert.equal(goingPublic(all, all.map(lineName)).picked.length, 2 * n + 1); return performance.now() - start; };
   took(200); assert.ok(took(5000) < 1500);
+});
+
+test('BOARD: a product and its files are counted apart; what is public but out of sight says why', () => {
+  assert.equal(amountOf(['pdf/a--ko', 'item/a', 'pdf/a--en', 'collection/t']), '상품 1개 · PDF 판본 2개 · 시리즈 정보 1개');
+  const live = { draft: false, live: true }, of = (rows: Partial<GoodsRows>, name: string, going: string[] = []) => { const all = lines({ collection: [series('talk', live)], ...rows }), line = all.find((one) => lineName(one) === name)!; return unseenBy(all)(line, new Set(going)); };
+  const both = { item: [item('talk-04', 4, 'talk', live)], pdf: [pdf('talk-04--ko', live)] };
+  assert.deepEqual([of(both, 'item/talk-04'), of(both, 'pdf/talk-04--ko')], ['', '']);
+  const hidden = { ...both, item: [item('talk-04', 4, 'talk', { ...live, shown: 'hidden' })] }; assert.match(of(hidden, 'pdf/talk-04--ko'), /상품이 비공개라/); assert.equal(of(hidden, 'item/talk-04'), '', 'its own state says it');
+  assert.match(of({ ...both, pdf: [pdf('talk-04--ko', { ...live, shown: 'hidden' })] }, 'item/talk-04'), /공개된 PDF 판본이 없어/);
+  for (const name of ['item/talk-04', 'pdf/talk-04--ko']) assert.match(of({ ...both, collection: [series('talk', { ...live, shown: 'hidden' })] }, name), /시리즈가 비공개라/);
+  const drafts = { item: [item('talk-04', 4)], pdf: [pdf('talk-04--ko')] }; assert.match(of(drafts, 'item/talk-04', ['item/talk-04']), /공개된 PDF 판본이 없어/); assert.equal(of(drafts, 'item/talk-04', ['item/talk-04', 'pdf/talk-04--ko']), ''); assert.equal(of(drafts, 'item/talk-04'), '', 'a draft is not public');
+  assert.equal(of({ pdf: [pdf('5year-undated--ja', live)] }, 'pdf/5year-undated--ja'), '', 'an edition of a diary of this site');
 });

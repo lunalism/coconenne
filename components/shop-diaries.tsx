@@ -124,7 +124,7 @@ export async function ShopDiary({ locale, product, group, data }: { locale: Loca
     </ShopGallery>
     <SameDay locale={locale} diaries={diaries} colour={colour} current={group.key} />
     <Sample locale={locale} />
-    <ProductExtras own={own} locale={locale} />
+    <ProductExtras own={own} locale={locale} name={name} cover={galleryShots(sets[shown[0]] ?? [])[0]?.src} />
     <Questions locale={locale} items={questionsOf(locale, 'diaries', japaneseDiary(goods))} />
     <Notice locale={locale} />
     <ContentMark kinds={['product', 'series', 'edition', 'colour', 'pdf']} offers />

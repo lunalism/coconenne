@@ -38,7 +38,8 @@ export async function publicFetch(name: string, args: Args, how: Pick<RequestIni
     signal: AbortSignal.timeout(5000),
     ...how,
   });
-  const body: unknown = await response.json().catch(() => null);
+  // An answer that is no JSON is a failure, never “null”: that is what the database says when nothing was saved.
+  const body: unknown = await response.json().catch(() => { if (response.ok) throw new Error(`${name}: not JSON`); return null; });
   if (response.ok) return { data: body, error: null };
   const error = { code: (body as { code?: string } | null)?.code, message: `${name}: HTTP ${response.status}` };
   if (beforeMigration(error)) return { data: null, error };

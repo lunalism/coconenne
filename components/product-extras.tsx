@@ -1,3 +1,4 @@
+import { ProductVideo } from '@/components/own-video';
 import { Ko } from '@/components/ko-text';
 import { list, pair, str, type Fields } from '@/lib/content/content';
 import { altOf, mediaFiles, srcSet } from '@/lib/content/media';
@@ -15,7 +16,7 @@ const words: Record<Locale, Record<'more' | 'features' | 'audience' | 'usage' | 
  * What Studio adds to a product page and the page has no place of its own for. Nothing at all until something is written there.
  * `shown`: parts this page already shows itself (with the change in place).
  */
-export async function ProductExtras({ own, locale, shown = [] }: { own: Fields; locale: Locale; shown?: readonly ('usage' | 'pages')[] }) {
+export async function ProductExtras({ own, locale, shown = [], name, cover }: { own: Fields; locale: Locale; shown?: readonly ('usage' | 'pages')[]; /** What its video is called, and what stands in for it. */ name?: string; cover?: string }) {
   const t = words[locale], files = await mediaFiles(list(own.preview_media).join(','));
   const text = (value: string) => (locale === 'ko' ? <Ko text={value} /> : value);
   const spec = [str(own.spec), typeof own.pages === 'number' && !shown.includes('pages') ? t.pages.replace('{n}', String(own.pages)) : ''].filter(Boolean).join(' · ');
@@ -23,6 +24,7 @@ export async function ProductExtras({ own, locale, shown = [] }: { own: Fields; 
   const pairs = (value: Fields[string]) => <ul role="list" className={s.contentsGrid}>{list(value).map((line, n) => { const [title, body] = pair(line); return <li key={n}><strong>{title}<span className={s.visuallyHidden}>: </span></strong><span>{text(body)}</span></li>; })}</ul>;
   const lines = (value: Fields[string]) => <ul className={s.usage}>{list(value).map((line, n) => <li key={n}>{text(line)}</li>)}</ul>;
   return <>
+    <ProductVideo own={own} locale={locale} name={name} cover={cover} />
     {list(own.detail).length > 0 && section('detail', t.more, list(own.detail).map((line, n) => <p key={n} className={s.lede}>{text(line)}</p>))}
     {list(own.features).length > 0 && section('features', t.features, pairs(own.features))}
     {list(own.audience).length > 0 && section('audience', t.audience, lines(own.audience))}

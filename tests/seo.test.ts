@@ -267,7 +267,7 @@ test('SEO-09 robots.txt: public pages readable, private sections listed, trainin
   assert.deepEqual(off.rules[1], { userAgent: [...trainingAgents, 'Google-Extended'], disallow: '/' });
   assert.equal(off.rules.length, 2);
   const text = robotsText(robotsFile('enabled', closedSettings));
-  assert.match(text, /^User-Agent: \*\nAllow: \/\nDisallow: \/api\//); assert.match(text, /User-Agent: GPTBot\n/); assert.match(text, /User-Agent: __usage_ai-training\n/); assert.match(text, /\n\nSitemap: https:\/\/coconenne\.net\/sitemap\.xml\n$/);
+  assert.match(text, /^User-Agent: \*\nAllow: \/\nAllow: \/api\/media\/\nDisallow: \/api\//); assert.match(text, /User-Agent: GPTBot\n/); assert.match(text, /User-Agent: __usage_ai-training\n/); assert.match(text, /\n\nSitemap: https:\/\/coconenne\.net\/sitemap\.xml\n$/);
 });
 
 test('SEO-09b each AI switch changes its own crawlers only', () => {
@@ -278,7 +278,7 @@ test('SEO-09b each AI switch changes its own crawlers only', () => {
   assert.deepEqual(refused({ ai_search: false, ai_training: true, google_extended: true }), aiSearchAgents);
   // Allowed while other training is refused: Google must be told so by name, and still kept out of private sections.
   const own = robotsFile('enabled', { ...closedSettings, google_extended: true }).rules[1];
-  assert.deepEqual(own, { userAgent: 'Google-Extended', allow: '/', disallow: privatePaths() });
+  assert.deepEqual(own, { userAgent: 'Google-Extended', allow: ['/', '/api/media/'], disallow: privatePaths() });
 });
 
 test('SEO-10 crawler registry: search agents are never treated as training crawlers', () => {

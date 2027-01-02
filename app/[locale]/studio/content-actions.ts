@@ -1,5 +1,6 @@
 'use server';
 
+import { pdfRef } from '@/lib/goods/keys';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import type { Failed, Moved, Saved, StudioItem, VersionRow } from '@/lib/admin/content';
@@ -106,13 +107,35 @@ export async function publishContent(kind: unknown, id: unknown, revision: unkno
   return { ok: true, mark: null };
 }
 
+/** Null when it is done, also when only the answer got lost. */
+async function setShown(supabase: Db, kind: ContentKind, key: string, revision: number, shown: 'shown' | 'hidden' | 'archived') {
+  const { error } = await supabase.rpc('studio_content_show', { p_kind: kind, p_key: key, p_builtin: builtinOf(kind, key), p_revision: revision, p_shown: shown });
+  return error ? failedOr(supabase, kind, error, (item) => item.key === key && item.shown === shown) : null;
+}
 export async function showContent(kind: unknown, key: unknown, revision: unknown, shown: 'shown' | 'hidden' | 'archived'): Promise<Moved> {
   const gate = await adminForAction();
   if (!gate.ok) return fail(gate.code);
   if (!isContentKind(kind) || (kind !== 'project' && kind !== 'product' && !isGoodsKind(kind)) || !keyOk(key) || !Number.isInteger(revision) || !(await baseOf(gate.supabase, kind, key))) return fail('CN_CONTENT_INVALID');
-  const { error } = await gate.supabase.rpc('studio_content_show', { p_kind: kind, p_key: key, p_builtin: builtinOf(kind, key), p_revision: revision, p_shown: shown });
-  if (error) { const failed = await failedOr(gate.supabase, kind, error, (item) => item.key === key && item.shown === shown); if (failed) return failed; }
+  const failed = await setShown(gate.supabase, kind, key, revision as number, shown);
+  if (failed) return failed;
   return changedFor(kind, isGoodsKind(kind) ? await sharePictures() : undefined);
+}
+
+/**
+ * A product and its public editions taken back together. The product goes first: with it visitors lose sight of all of them at once, so a
+ * step that fails later shows nobody anything, and the operator is told which edition is left.
+ */
+export async function hideProduct(key: unknown, revision: unknown, pdfs: { key: string; revision: number }[]): Promise<Moved> {
+  const gate = await adminForAction();
+  if (!gate.ok) return fail(gate.code);
+  if (!keyOk(key) || !Array.isArray(pdfs) || pdfs.length < 1 || pdfs.length > 20 || pdfs.some((one) => !keyOk(one?.key) || pdfRef(one.key)?.parent !== key || !Number.isInteger(one.revision)) || !Number.isInteger(revision)) return fail('CN_CONTENT_INVALID');
+  const failed = await setShown(gate.supabase, 'item', key, revision as number, 'hidden');
+  if (failed) return failed;
+  const left: string[] = [];
+  for (const one of pdfs) if (await setShown(gate.supabase, 'pdf', one.key, one.revision, 'hidden').catch(() => true)) left.push(one.key);
+  refreshPublic('pdf');
+  const done = await changedFor('item', await sharePictures());
+  return done.ok && left.length ? { ...done, left: `상품은 비공개로 바꿨고 방문자에게 보이지 않습니다. 다만 PDF 판본 ${left.length}개(${left.join(', ')})는 비공개로 바꾸지 못했습니다. 아래 ‘PDF 판본’에서 열어 다시 시도해 주세요.` } : done;
 }
 
 /** The order of all projects, and which are on the home page and the list. */

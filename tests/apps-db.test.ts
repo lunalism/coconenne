@@ -26,6 +26,9 @@ async function studio(app = true) {
   return { ...f, staff, day, page, info, start, get, save, publish, show, rows, together, all };
 }
 
+/** Later, but still today in Seoul: a text cannot be in force before it is public, so an hour from now would be refused after 23:00. */
+const soon = () => { const now = Date.now(), day = 86_400_000, seoul = 9 * 3600_000, midnight = (Math.floor((now + seoul) / day) + 1) * day - seoul; return new Date(now + Math.min(3600_000, (midnight - now) / 2)).toISOString(); };
+
 test('APP-DB-01: nothing of an app is public until all nine texts are in force and it is shown; hiding closes all of them', async () => {
   const s = await studio();
   const documents = await s.all();
@@ -54,7 +57,7 @@ test('APP-DB-02: drafts, schedules and hidden apps leak nothing; visitors and cu
   await s.save(id, text('SECRET DRAFT'), await s.day());
   const seen = async () => JSON.stringify([await s.page('terms'), await s.page('terms', 'ko', 2), await s.as(null, `select * from public.app_index()`), await s.as(null, `select * from public.policy_index()`)]);
   assert.doesNotMatch(await seen(), /SECRET/);
-  await s.publish(id, new Date(Date.now() + 3600_000).toISOString());
+  await s.publish(id, soon());
   assert.doesNotMatch(await seen(), /SECRET/);
   const calls = [`select public.studio_apps()`, `select public.studio_app_document('${id}')`, `select public.studio_app_save('x', 0, '{}')`, `select public.studio_app_show('mellow', false, true)`, `select public.studio_app_document_start('mellow', 'terms', 'ko', null, '{}')`,
     `select public.studio_app_document_origin('mellow', 'terms', 'ko', '{}', '2026-01-01', 'https://a.test', 'x')`, `select public.studio_app_document_save('${id}', 2, '{}', null, 'none', null, null)`, `select public.studio_app_document_move('${id}', 2, 'draft')`,
@@ -142,7 +145,7 @@ test('APP-DB-07: a schedule opens by the clock and is part of what expires store
   const first = (await s.rows()).find((row) => row.kind === 'support' && row.locale === 'ko')!;
   const id = await s.start('support', 'ko', null, first.id);
   await s.save(id, text('Second'), await s.day(), 'none', 'Second');
-  const at = new Date(Date.now() + 3600_000).toISOString();
+  const at = soon();
   assert.equal((await s.publish(id, at)).state, 'scheduled');
   assert.equal(Date.parse((await s.one<{ next: string }>(null, `select public.content_schedule()`)).next), Date.parse(at));
   assert.equal((await s.page())!.current?.version, 1);

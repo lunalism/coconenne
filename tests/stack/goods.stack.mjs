@@ -158,7 +158,7 @@ test('GOODS-E a wrong edition is corrected, taken back, and an earlier version r
   await visit(path); assert.equal(await button.getAttribute('href'), shopUrl('talk-en?variant=2'));
   const cover = (await rows(`select content from private.content_versions where kind = 'item' and key = 'talk-en-02' and state = 'published'`))[0].content.shared.cover_media;
   await page.goto('/studio/goods/item/talk-en-02');
-  await page.getByRole('button', { name: '비공개로 바꾸기' }).click();
+  await page.getByRole('button', { name: '비공개로 바꾸기…' }).click(); await page.getByRole('button', { name: '상품만 비공개' }).click();
   await page.getByRole('button', { name: '다시 보이기' }).waitFor(); await shot('hidden');
   assert.equal(await visit(path), 404); assert.equal(await media(cover), 404);
   await visit('/en/books'); assert.equal(await visitor.locator('a[href^="/en/products/talk-en-"]:has(img)').count(), 9);
@@ -185,6 +185,9 @@ test('GOODS-G search: title, canonical, structured data and sitemap come with th
   if (shut) { assert.match(await visitor.locator('meta[name=robots]').getAttribute('content'), /noindex, nofollow/); assert.equal(await sitemaps(), '', 'a test deployment has no sitemap, whatever its database says'); return; }
   assert.doesNotMatch(await visitor.locator('meta[name=robots]').getAttribute('content') ?? '', /noindex/);
   const data = (await visitor.locator('script[type="application/ld+json"]').allInnerTexts()).join('');
+  // Its pictures are named by their address on this site, which crawlers may fetch, never by two addresses joined (DEC-186).
+  const named = [...data.matchAll(/"image":"([^"]+)"/g)].map((match) => match[1]); for (const meta of ['meta[property="og:image"]', 'meta[name="twitter:image"]']) named.push(await visitor.locator(meta).first().getAttribute('content'));
+  assert.ok(named.length >= 3); for (const src of named) { assert.match(src, /^https:\/\/coconenne\.net\/api\/media\/[0-9a-f-]{36}\/(original|\d+)$/); const answer = await fetch(src.replace('https://coconenne.net', appUrl)); assert.equal(answer.status, 200); assert.equal(answer.headers.get('x-robots-tag'), null); }
   assert.match(data, /"price":"?3\.99/); assert.match(data, /"inLanguage":\[?.*"en"/);
   // The same address in a language that does not show it: open, with a way to the right one, and not for search.
   assert.equal(await visit('/ja/products/talk-en-03'), 200);
@@ -230,19 +233,19 @@ test('GOODS-J pictures go straight from the public storage to the visitor; draft
   // Taken back: gone from its public address as well.
   const cover = (await rows(`select content from private.content_versions where kind = 'item' and key = 'talk-en-06' and state = 'published'`))[0].content.shared.cover_media, original = [...stack.gateway.files.keys()].find((name) => name.includes(`${cover}/original.`)).split('/').at(-1), open = async () => (await fetch(`${gatewayUrl}/storage/v1/object/public/shop-pictures/media/${cover}/${original}`)).status; // JPEG from Safari's engine, WebP from the others
   assert.equal(await open(), 200);
-  await page.goto('/studio/goods/item/talk-en-06'); await page.getByRole('button', { name: '비공개로 바꾸기' }).click(); await page.getByRole('button', { name: '다시 보이기' }).waitFor();
+  await page.goto('/studio/goods/item/talk-en-06'); await page.getByRole('button', { name: '비공개로 바꾸기…' }).click(); await page.getByRole('button', { name: '상품만 비공개' }).click(); await page.getByRole('button', { name: '다시 보이기' }).waitFor();
   assert.notEqual(await open(), 200);
   await page.getByRole('button', { name: '다시 보이기' }).click(); await page.getByRole('button', { name: '비공개로 바꾸기' }).waitFor(); assert.equal(await open(), 200);
   // A page someone still has open after the product was taken back: the other address asks whether it is public, and does not show it either.
   const stale = await visitor.context().browser().newContext({ baseURL: appUrl }), old = await stale.newPage(); await old.goto('/en/products/talk-en-06'); await old.waitForLoadState('networkidle');
-  await page.getByRole('button', { name: '비공개로 바꾸기' }).click(); await page.getByRole('button', { name: '다시 보이기' }).waitFor();
+  await page.getByRole('button', { name: '비공개로 바꾸기…' }).click(); await page.getByRole('button', { name: '상품만 비공개' }).click(); await page.getByRole('button', { name: '다시 보이기' }).waitFor();
   const again = await old.evaluate(async ([id, name]) => { const img = document.querySelector('[data-shop-gallery] img'); for (const source of img.parentElement.querySelectorAll('source')) source.remove(); img.srcset = ''; img.src = `${img.src.replace(/\/media\/.*$/, '')}/media/${id}/${name}?`.replace('?', ''); for (let n = 0; n < 100 && !('missing' in img.dataset); n += 1) await new Promise((done) => setTimeout(done, 100)); return { missing: 'missing' in img.dataset, card: img.src.startsWith('data:image/svg+xml'), asked: performance.getEntriesByType('resource').some((one) => new URL(one.name).pathname === `/api/media/${id}/original`) }; }, [cover, original]);
   assert.deepEqual(again, { missing: true, card: true, asked: true }); assert.equal((await fetch(`${appUrl}/api/media/${cover}/original`)).status, 404); await stale.close();
   assert.equal(await visit('/en/products/talk-en-06'), 404);
   await page.getByRole('button', { name: '다시 보이기' }).click(); await page.getByRole('button', { name: '비공개로 바꾸기' }).waitFor(); assert.equal(await open(), 200);
   // The storage does not take a copy away: it is counted as waiting, not as done, and goes with the next round.
   stack.gateway.hooks.before = (method, path) => (method === 'DELETE' && path.includes('shop-pictures') ? 'drop' : null);
-  await page.getByRole('button', { name: '비공개로 바꾸기' }).click(); await page.getByRole('button', { name: '다시 보이기' }).waitFor();
+  await page.getByRole('button', { name: '비공개로 바꾸기…' }).click(); await page.getByRole('button', { name: '상품만 비공개' }).click(); await page.getByRole('button', { name: '다시 보이기' }).waitFor();
   assert.equal(await open(), 200, 'still there'); assert.ok((await rows(`select (public.media_share_plan(1) ->> 'left')::int as n`))[0].n > 0);
   assert.equal((await fetch(`${appUrl}/api/media/${cover}/original`)).status, 404, 'this site refuses it at once');
   stack.gateway.hooks.before = null; await share(); assert.notEqual(await open(), 200); assert.equal((await rows(`select (public.media_share_plan(1) ->> 'left')::int as n`))[0].n, 0);

@@ -3,12 +3,12 @@
 import { goodsWidths } from '@/lib/content/media-path';
 import { Button, TextInput, Textarea } from '@mantine/core';
 import { useEffect, useRef, useState } from 'react';
-import { openPdf, pageWidth, pdfProblem, smallPicture, type OpenPdf } from '@/components/studio-pdf';
+import { DrawError, openPdf, pageWidth, pdfProblem, smallPicture, type OpenPdf } from '@/components/studio-pdf';
 import { SendError, sendMade, sized } from '@/components/studio-picture';
 import { Thumb } from '@/components/studio-media';
 import type { StudioMedia } from '@/lib/admin/content';
 import { list, pair, str, type Content } from '@/lib/content/content';
-import { looksLikeAnswers } from '@/lib/goods/import';
+import { answerNames, kindNames, seenPage, type Seen } from '@/lib/goods/book';
 import g from '@/app/studio-goods.module.css';
 import e from '@/app/content-editor.module.css';
 import s from '@/app/site.module.css';
@@ -23,29 +23,29 @@ export function DropZone({ label, hint, accept, many, disabled, onFiles }: { lab
 
 /** Small pictures of an open PDF, twelve at a time and one after another, so that a long book does not fill the memory. */
 export function PagePicker({ pdf, chosen, onToggle, step = 12 }: { pdf: OpenPdf; chosen: readonly number[]; onToggle: (page: number) => void; step?: number }) {
-  const [upTo, setUpTo] = useState(Math.min(step, pdf.pages)), [shown, setShown] = useState<ReadonlyMap<number, { src: string; answers: boolean }>>(new Map()), made = useRef(new Map<number, string>()), alive = useRef(true);
+  const [upTo, setUpTo] = useState(Math.min(step, pdf.pages)), [shown, setShown] = useState<ReadonlyMap<number, { src: string | null; seen: Seen }>>(new Map()), made = useRef(new Map<number, string>()), alive = useRef(true);
   useEffect(() => { alive.current = true; const kept = made.current; return () => { alive.current = false; for (const src of kept.values()) URL.revokeObjectURL(src); kept.clear(); }; }, []);
   useEffect(() => { let stop = false; void (async () => {
     for (let page = 1; page <= upTo && !stop && alive.current; page += 1) {
       if (made.current.has(page)) continue;
       try {
-        const src = await smallPicture(pdf, page), answers = looksLikeAnswers(await pdf.text(page));
-        if (!alive.current) { URL.revokeObjectURL(src); return; }
-        made.current.set(page, src);
-        setShown((now) => new Map(now).set(page, { src, answers }));
+        const seen = seenPage(await pdf.rows(page), page), src = await smallPicture(pdf, page).catch((error) => { if (error instanceof DrawError) return null; throw error; });
+        if (!alive.current) { if (src) URL.revokeObjectURL(src); return; }
+        if (src) made.current.set(page, src);
+        setShown((now) => new Map(now).set(page, { src, seen }));
       } catch { return; } // the file was closed
     }
   })(); return () => { stop = true; }; }, [pdf, upTo]);
   return <div className={g.picker}><ol>{Array.from({ length: upTo }, (_, at) => at + 1).map((page) => { const found = shown.get(page), order = chosen.indexOf(page); return <li key={page}><button type="button" aria-pressed={order >= 0} data-page={page} onClick={() => onToggle(page)}>
-    {found ? <img src={found.src} alt="" /> : <span className={g.blank} />}<span>{page}쪽{order >= 0 ? ` · ${order + 1}번째` : ''}</span>{found?.answers && <em>정답 쪽으로 보임</em>}</button></li>; })}</ol>
+    {found?.src ? <img src={found.src} alt="" /> : <span className={g.blank} />}<span>{page}쪽{order >= 0 ? ` · ${order + 1}번째` : ''}</span>{found && found.seen.answers !== 'none' ? <em>{answerNames[found.seen.answers]}</em> : found && found.seen.kind !== 'other' && found.seen.kind !== 'blank' ? <small>{kindNames[found.seen.kind]}</small> : null}{found && !found.src && <em>그림을 만들지 못함</em>}</button></li>; })}</ol>
     {upTo < pdf.pages && <Button size="xs" variant="default" onClick={() => setUpTo(Math.min(upTo + step, pdf.pages))}>다음 {Math.min(step, pdf.pages - upTo)}쪽 더 보기</Button>}<p className={s.meta}>전체 {pdf.pages}쪽 가운데 {chosen.length}쪽을 골랐습니다.</p></div>;
 }
 /** One page as a public picture in three sizes. */
 export async function pagePicture(pdf: OpenPdf, page: number, name: string, say?: (text: string) => void): Promise<StudioMedia> {
   const canvas = await pdf.draw(page, pageWidth);
-  try { return await sendMade(await sized(canvas, canvas.width, canvas.height, 0.84, goodsWidths), `${name} ${page}쪽`, { ko: '', en: '' }, say); } finally { canvas.width = 0; }
+  try { return await sendMade(await sized(canvas, canvas.width, canvas.height, 0.84, goodsWidths).catch(() => { throw new DrawError(`${page}쪽 그림을 만들지 못했습니다.`); }), `${name} ${page}쪽`, { ko: '', en: '' }, say); } finally { canvas.width = 0; }
 }
-const failed = (error: unknown) => (error instanceof SendError ? error.message : '그림을 올리지 못했습니다. 인터넷 연결을 확인한 뒤 다시 눌러 주세요.');
+const failed = (error: unknown) => (error instanceof SendError || error instanceof DrawError ? error.message : '그림을 올리지 못했습니다. 인터넷 연결을 확인한 뒤 다시 눌러 주세요.');
 
 export function CoverFromPdf({ name, onDone }: { name: string; onDone: (file: StudioMedia) => void }) {
   const [said, setSaid] = useState(''), [busy, setBusy] = useState(false);

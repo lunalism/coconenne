@@ -1,14 +1,18 @@
 // Visitor analytics (DEC-050): the deny-by-default tracker filter, configuration parsing and the
 // server-side Umami reader (ranges, parsing, failures, secret handling). Browser coverage: ANALYTICS-01.
 import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { parseRange } from '../lib/admin/range.ts';
-import { countablePath, readerConfigFrom, sanitizeAnalyticsPayload, trackingConfigFrom } from '../lib/analytics/policy.ts';
+import { analyticsStatusFrom, countableAddress, countablePath, deviceState, pageLanguage, readerConfigFrom, sanitizeAnalyticsPayload, trackingConfigFrom, visitCounts } from '../lib/analytics/policy.ts';
 import { fetchVisitorAnalytics, share, umamiWindow } from '../lib/analytics/umami.ts';
 import { visitorFixture } from '../lib/demo/visitor-fixtures.ts';
 import { issues } from '../lib/catalog.ts';
+import { noAnalytics, nobody, noOutside } from './support/no-outside.mjs';
 
 const site = 'https://coconenne.net';
+const service = { VERCEL: '1', VERCEL_ENV: 'production', COCONENNE_SERVICE: 'production' }, computer = { VERCEL: undefined, VERCEL_ENV: undefined, COCONENNE_SERVICE: undefined };
 const website = '4b7d2f1e-1c2b-4a5d-9e8f-0a1b2c3d4e5f';
 const base = { website, hostname: 'coconenne.net', screen: '1440x900', language: 'ko-KR', title: '내 서재 · 주문 CN-261211-ABCD', tag: 'x', id: 'user-123' };
 
@@ -51,13 +55,13 @@ test('Payload filter: rebuilt from an allowlist; queries, titles, ids, emails, t
 
 test('Configuration: collection and reading are off unless explicitly and validly configured', () => {
   assert.equal(trackingConfigFrom({}), null);
-  const env = { COCONENNE_ANALYTICS_TRACKING: '1', UMAMI_SCRIPT_URL: 'https://cloud.umami.is/script.js', UMAMI_WEBSITE_ID: website };
+  const env = { ...service, COCONENNE_ANALYTICS_TRACKING: '1', UMAMI_SCRIPT_URL: 'https://cloud.umami.is/script.js', UMAMI_WEBSITE_ID: website };
   assert.deepEqual(trackingConfigFrom(env), { scriptUrl: 'https://cloud.umami.is/script.js', websiteId: website, hostUrl: null });
   assert.equal(trackingConfigFrom({ ...env, COCONENNE_ANALYTICS_TRACKING: 'true' }), null);
   assert.equal(trackingConfigFrom({ ...env, UMAMI_SCRIPT_URL: 'http://cdn.example/script.js' }), null);
   assert.equal(trackingConfigFrom({ ...env, UMAMI_WEBSITE_ID: 'abc' }), null);
   assert.equal(trackingConfigFrom({ ...env, UMAMI_HOST_URL: 'ftp://x' }), null);
-  assert.equal(trackingConfigFrom({ ...env, UMAMI_SCRIPT_URL: 'http://127.0.0.1:54329/umami/script.js', UMAMI_HOST_URL: 'http://127.0.0.1:54329/umami/' })?.hostUrl, 'http://127.0.0.1:54329/umami');
+  assert.equal(trackingConfigFrom({ ...env, ...computer, UMAMI_SCRIPT_URL: 'http://127.0.0.1:54329/umami/script.js', UMAMI_HOST_URL: 'http://127.0.0.1:54329/umami/' })?.hostUrl, 'http://127.0.0.1:54329/umami');
   assert.equal(readerConfigFrom({}), null);
   assert.equal(readerConfigFrom({ UMAMI_API_URL: 'https://api.umami.is/v1', UMAMI_API_KEY: 'short', UMAMI_WEBSITE_ID: website }), null);
   assert.equal(readerConfigFrom({ UMAMI_API_URL: 'https://user:pw@api.umami.is/v1', UMAMI_API_KEY: 'api_key_123456', UMAMI_WEBSITE_ID: website }), null);
@@ -150,7 +154,7 @@ test('Hobby mode: status without secrets, dashboard link only to a private https
   const hobby = analyticsStatusFrom({ UMAMI_WEBSITE_ID: website, UMAMI_SCRIPT_URL: 'https://cloud.umami.is/script.js', UMAMI_DASHBOARD_URL: `https://cloud.umami.is/analytics/us/websites/${website}` });
   assert.deepEqual({ mode: hobby.mode, collecting: hobby.collecting, websiteId: hobby.websiteId, scriptUrl: hobby.scriptUrl, dashboard: hobby.dashboard },
     { mode: 'dashboard', collecting: false, websiteId: 'set', scriptUrl: 'set', dashboard: 'set' });
-  assert.equal(analyticsStatusFrom({ COCONENNE_ANALYTICS_TRACKING: '1', UMAMI_WEBSITE_ID: website, UMAMI_SCRIPT_URL: 'https://cloud.umami.is/script.js' }).collecting, true);
+  assert.equal(analyticsStatusFrom({ ...service, COCONENNE_ANALYTICS_TRACKING: '1', UMAMI_WEBSITE_ID: website, UMAMI_SCRIPT_URL: 'https://cloud.umami.is/script.js' }).collecting, true);
   assert.equal(analyticsStatusFrom({ UMAMI_WEBSITE_ID: 'nope' }).websiteId, 'invalid');
   const api = analyticsStatusFrom({ UMAMI_API_URL: 'https://api.umami.is/v1', UMAMI_API_KEY: 'api_key_SECRET_123', UMAMI_WEBSITE_ID: website });
   assert.equal(api.mode, 'api');
@@ -166,4 +170,63 @@ test('Country rows: fixed scale of all visitors; listed countries only, nothing 
   const rows = countryRows([{ key: 'KR', count: 60 }, { key: 'JP', count: 20 }, { key: 'US', count: 8 }, { key: 'XX1', count: 3 }, { key: '', count: 4 }], 100, 2);
   assert.deepEqual(rows.map((row) => [row.name, row.value, row.extra]), [['대한민국', 60, '60.0%'], ['일본', 20, '20.0%']]);
   assert.ok(countryRows([{ key: 'KR', count: 60 }], 100, 5).every((row) => !['알 수 없음', '그 밖의 국가'].includes(row.name)));
+});
+
+const two = (value: number) => String(value).padStart(2, '0'), twelve = Array.from({ length: 12 }, (_, index) => two(index + 1));
+
+test('VISITS-01: every product of the register has an address that counts, in three languages; private ones and other pages have none', async () => {
+  const { bookKeys, freeKeys } = await import('../lib/content/defaults.ts'), { pagePath } = await import('../lib/seo/policy.ts'), { localePath, locales } = await import('../lib/i18n/config.ts');
+  const books = bookKeys.filter((key) => !(Object.values(freeKeys) as string[]).includes(key));
+  assert.deepEqual([...books].sort(), ['bimoji-monthly-', 'korean-handwriting-', 'korean-handwriting-ja-'].flatMap((head) => twelve.map((month) => `${head}${month}`)).sort());
+  const products = [...books.map((slug) => pagePath({ kind: 'korean-issue', slug, explained: 'en', listed: true })), ...Array.from({ length: 55 }, (_, index) => pagePath({ kind: 'product', slug: `diary-${String(index + 1).padStart(6, '0')}`, shared: true }))];
+  assert.equal(products.length, 91);
+  const free = [pagePath({ kind: 'free' }), pagePath({ kind: 'korean-free', downloadPublic: true }), pagePath({ kind: 'korean-ja-free' })];
+  for (const locale of locales) for (const path of [...products, ...free]) { const own = localePath(locale, path); assert.equal(countablePath(own), own); assert.equal(pageLanguage(own), locale); }
+  // A new product has a name nobody could list: only its own page, sent to this visitor as public, opens it.
+  const fresh = '/en/products/travel-korean-vol-1';
+  assert.equal(countableAddress(fresh), fresh); assert.equal(countablePath(fresh), null);
+  assert.equal(countablePath(`${fresh}?email=a@b.c#x`, new Set([fresh])), fresh);
+  const report = (path: string, confirmed: string[]) => sanitizeAnalyticsPayload('event', { ...base, url: `${site}${path}` }, site, new Set(confirmed));
+  assert.equal(report(fresh, [fresh])?.url, `${site}${fresh}`);
+  assert.equal(report(fresh, []), null); assert.equal(report('/books/bimoji-monthly-03', [fresh]), null, 'a known product whose page did not open');
+  // Saying so is not enough for an address of another kind.
+  for (const path of ['/studio', '/studio/products/travel-korean-vol-1', '/login', '/library', '/orders/5d6c9a43-8c7b-4a7f-9d3c-0d1e2f3a4b5c', '/checkout/x', '/account', '/demo/studio/populated', '/products/a/b', '/products/reader@example.test', '/products/Upper', '/ko/books'])
+    { assert.equal(countableAddress(path), null, path); assert.equal(countablePath(path, new Set([path])), null, path); }
+});
+
+test('VISITS-02: only the real site sends, only from its own address, and never the operator, a draft or an automated browser', () => {
+  const umami = { COCONENNE_ANALYTICS_TRACKING: '1', UMAMI_SCRIPT_URL: 'https://cloud.umami.is/script.js', UMAMI_WEBSITE_ID: website }, mock = { ...umami, UMAMI_SCRIPT_URL: 'http://127.0.0.1:54329/umami/script.js', UMAMI_HOST_URL: 'http://127.0.0.1:54329/umami' };
+  const places = { computer: {}, development: { VERCEL: '1', VERCEL_ENV: 'development' }, preview: { VERCEL: '1', VERCEL_ENV: 'preview' }, 'preview that says it is the service': { VERCEL: '1', VERCEL_ENV: 'preview', COCONENNE_SERVICE: 'production' },
+    'test project': { VERCEL: '1', VERCEL_ENV: 'production' }, 'Netlify preview': { NETLIFY: 'true', CONTEXT: 'deploy-preview', COCONENNE_SERVICE: 'production' }, 'other host': { RENDER: '1' }, 'computer that says it is the service': { COCONENNE_SERVICE: 'production' } };
+  for (const [name, place] of Object.entries(places)) { assert.equal(trackingConfigFrom({ ...umami, ...place }), null, name); assert.equal(analyticsStatusFrom({ ...umami, ...place }).collecting, false, name); }
+  for (const place of [service, { NETLIFY: 'true', CONTEXT: 'production', COCONENNE_SERVICE: 'production' }]) assert.ok(trackingConfigFrom({ ...umami, ...place }));
+  // The stand-in of the tests: on a computer alone, and never half of it.
+  assert.ok(trackingConfigFrom(mock)); assert.equal(trackingConfigFrom({ ...mock, ...service }), null); assert.equal(trackingConfigFrom({ ...mock, ...places.preview }), null);
+  for (const host of ['https://cloud.umami.is', '', undefined]) assert.equal(trackingConfigFrom({ ...mock, UMAMI_HOST_URL: host }), null, 'the tracker would report outside');
+  const real = trackingConfigFrom({ ...umami, ...service })!, visitor = { hostname: 'coconenne.net', automated: false, excluded: false, drafts: false };
+  assert.equal(visitCounts(real, visitor), true);
+  for (const other of [{ hostname: 'localhost' }, { hostname: '127.0.0.1' }, { hostname: 'coconenne.vercel.app' }, { hostname: 'coconenne.net.example.test' }, { automated: true }, { excluded: true }, { drafts: true }]) assert.equal(visitCounts(real, { ...visitor, ...other }), false, JSON.stringify(other));
+  assert.equal(visitCounts(trackingConfigFrom(mock)!, visitor), false); assert.equal(visitCounts(trackingConfigFrom(mock)!, { ...visitor, hostname: '127.0.0.1', automated: true }), true);
+});
+
+test('VISITS-10 what holds for a browser, in the order the tracker decides it', () => {
+  const at = (over: object) => deviceState({ mark: null, other: false, readable: true, automated: false, hostname: 'coconenne.net', ...over });
+  assert.deepEqual(at({}), { counted: true, mark: 'unset', why: null }); assert.deepEqual(at({ mark: 'on' }), { counted: true, mark: 'on', why: null });
+  assert.deepEqual(at({ mark: 'off' }), { counted: false, mark: 'off', why: 'chosen' }); assert.deepEqual(at({ mark: 'on', other: true }), { counted: false, mark: 'off', why: 'chosen' });
+  assert.equal(at({ readable: false }).why, 'blocked'); assert.equal(at({ mark: 'on', automated: true }).why, 'automated'); assert.equal(at({ hostname: 'preview.vercel.app' }).why, 'host');
+});
+
+test('VISITS-11 every automated browser starts behind the barrier, and no suite names a collector outside this computer', () => {
+  const root = join(import.meta.dirname, '..'), files = [...readdirSync(join(root, 'tests'), { recursive: true }).map((name) => `tests/${name}`), 'playwright.config.ts', 'playwright.review.config.ts'].filter((name) => /\.(ts|mjs)$/.test(name) && !name.includes('/vendor/') && name !== 'tests/analytics.test.ts');
+  let launches = 0;
+  for (const name of files) {
+    const text = readFileSync(join(root, name), 'utf8');
+    for (const [call] of text.matchAll(/\.launch(?:PersistentContext|Server)?\([^\n]*/g)) { launches += 1; assert.match(call, /proxy: (?:nobody|noOutside)/, `${name}: ${call.slice(0, 80)}`); }
+    assert.doesNotMatch(text, /connectOverCDP/, name);
+    for (const [line] of text.matchAll(/UMAMI_(?:SCRIPT|HOST|API)_URL: *['"`]https?:[^'"`]*/g)) assert.match(line, /\/\/127\.0\.0\.1[:/]/, `${name}: ${line}`);
+  }
+  assert.ok(launches >= 6);
+  for (const name of ['playwright.config.ts', 'playwright.review.config.ts']) { const text = readFileSync(join(root, name), 'utf8'); assert.match(text, /launchOptions: \{ proxy: noOutside \}/); assert.match(text, /Object\.assign\(process\.env, noAnalytics\)/); }
+  for (const value of Object.values(noAnalytics)) assert.equal(value, '');
+  for (const gate of [noOutside, nobody]) assert.match(gate.server, /^http:\/\/127\.0\.0\.1:\d+$/);
 });

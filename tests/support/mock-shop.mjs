@@ -473,12 +473,19 @@ function route(ctx) {
     'studio_categories', 'studio_category_save', 'studio_category_set_status', 'studio_category_delete', 'studio_seller_settings', 'studio_seller_settings_save',
     'studio_consent_documents', 'studio_consent_draft_save', 'studio_consent_draft_delete', 'studio_consent_activate', 'studio_set_series', 'studio_series_prices',
     'studio_import_open', 'studio_import_note', 'studio_import_close', 'studio_import_state', 'studio_publish_products', 'studio_set_products_status',
-    'studio_set_product_language', ...(shop.ai ? ['studio_ai_support', 'studio_ai_support_save'] : [])];
+    'studio_set_product_language', ...(shop.ai ? ['studio_ai_support', 'studio_ai_support_save'] : []),
+    ...(shop.filing === undefined ? [] : ['studio_seller_filing', 'studio_seller_filing_save'])];
   if (!studio.includes(name)) return false;
   if (!operator) return err(send, response, 'CN_ADMIN_REQUIRED'), true;
   const productBySlug = shop.shopProducts.find((p) => p.slug === a.p_slug);
   const account = shop.accounts.find((x) => x.id === a.p_id);
   switch (name) {
+    // TEST ONLY: null until something is saved, as in migration 30. Absent (undefined) before it.
+    case 'studio_seller_filing': return send(response, 200, shop.filing), true;
+    case 'studio_seller_filing_save':
+      if (!['reported', 'preparing', 'processing', 'accepted', 'check'].includes(a.p_status)) return err(send, response, 'CN_FILING_INVALID'), true;
+      shop.filing = { status: a.p_status, submitted_on: a.p_submitted_on, updated_at: now() };
+      return send(response, 200, null), true;
     case 'studio_ai_support': return send(response, 200, shop.ai), true;
     case 'studio_ai_support_save': {
       const last = shop.ai[0], data = a.p_restore === null ? a.p_data : shop.ai.find((row) => row.id === a.p_restore)?.data;

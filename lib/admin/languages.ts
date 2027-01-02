@@ -51,6 +51,14 @@ export function languageRows(data: unknown): LanguageRow[] {
   });
 }
 
+/** Whether a language is public, for every screen that says so. A list that could not be read says nothing: it is neither open nor shut. */
+export type LanguageState = 'public' | 'private' | 'unknown';
+export function languageStates(data: unknown, failed = false): Record<Locale, LanguageState> {
+  let rows: LanguageRow[] | null = null;
+  try { rows = failed ? null : languageRows(data); } catch { /* malformed: unknown */ }
+  return Object.fromEntries(locales.map((locale) => [locale, locale === defaultLocale ? 'public' : rows ? (rows.find((row) => row.locale === locale)?.published ? 'public' : 'private') : 'unknown'])) as Record<Locale, LanguageState>;
+}
+
 /** Asia/Seoul date and time of a change, e.g. “2026. 12. 16. 오후 3:05 KST”. */
 const kst = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Seoul' });
 export const changedAtKst = (iso: string) => `${kst.format(new Date(iso))} KST`;

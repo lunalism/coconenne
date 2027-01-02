@@ -45,4 +45,20 @@ export function readQuery(raw: string): Wanted {
   }
   return out;
 }
+/** What a book is about, in the caller's words and in a title alike: a question about business is never answered with handwriting. */
+const topics: readonly RegExp[] = [/손글씨|글씨|handwriting|手書き|美文字|手写|習字|字帖|écriture|escritura|caligrafia|handschrift|คัดลายมือ|luyện viết/u, /활용|conjugat|活用/u, /문법|grammar|grammaire|gramática|grammatik|文法|语法|語法/u, /회화|대화|conversation|conversación|conversação|dialog|speaking|会話|会话|會話/u, /비즈니스|직장|business|ビジネス|商务|商務|negocios|negócios|geschäft/u];
+const level = (text: string) => text.normalize('NFKC').toLowerCase();
+export const topicsOf = (text: string): number[] => topics.flatMap((pattern, n) => (pattern.test(level(text)) ? [n] : []));
+/** “3권”, “vol. 3”, “第3巻”: one volume of a series. Months are read by readQuery. */
+export function volumeNumber(raw: string): number | null {
+  const found = /(?:vol(?:ume)?\.?\s*|第\s*|제\s*)(\d{1,2})|(\d{1,2})\s*(?:권|탄|편|巻|卷|冊目)/u.exec(level(raw)), n = Number(found?.[1] ?? found?.[2]);
+  return found && n >= 1 ? n : null;
+}
+const runs = (text: string) => level(text).match(/[a-z]{4,}|[\p{Script=Hangul}]{2,}|[\p{Script=Han}]{2,}|[\p{Script=Katakana}ー]{2,}/gu) ?? [];
+const plainWords = new Set(['with', 'your', 'from', 'book', 'books', 'volume', 'korean', 'japanese', 'english', 'explained', 'free', 'learn', 'study', 'language', 'much', 'does', 'cost', 'price', 'have', '얼마', '가격', '무료', '있어요', '주세요', '価格', '無料', '値段', '教材', '英語']);
+/** Whether the caller used a word that only this title has; `common`: titles whose words name nothing in particular. */
+export function namesIt(raw: string, title: string, common: readonly string[]): boolean {
+  const said = level(raw), usual = level(common.join(' '));
+  return runs(title).some((word) => !plainWords.has(word) && !usual.includes(word) && said.includes(word));
+}
 export const nothingWanted = (wanted: Wanted) => Object.values(wanted).every((value) => value === undefined);

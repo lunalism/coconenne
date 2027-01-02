@@ -24,7 +24,8 @@ export const offerLocales = { all: '모든 언어', ko: '한국어', en: '영어
 
 export type Offer = { platform: PlatformCode; locale: OfferLocale; state: 'on_sale' | 'stopped' | 'ended'; url: string | null; priceMode: PriceMode; priceMinor: number | null; currency: Currency | null; buttonLabel: string | null;
   /** From a product page record (lib/commerce/listings.ts): the language of the file, the name of the version there and whether the address opens it. */
-  listing?: ListingId; language?: Language; option?: string | null; direct?: boolean; allColours?: boolean; /** The product's name there. */ title?: string };
+  listing?: ListingId; language?: Language; option?: string | null; direct?: boolean; allColours?: boolean; /** The product's name there. */ title?: string;
+  /** Given away on the outside page: registered as a free product and priced at nothing. Held back by the switch of the free links, not by those of the sale. */ free?: true };
 
 export type UrlProblem = 'empty' | 'not_https' | 'wrong_host' | 'not_product' | 'parameters' | 'invalid';
 export const urlProblems: Record<UrlProblem, string> = {
@@ -83,6 +84,8 @@ export function publicOffers(data: unknown): Map<string, Offer[]> {
   return out;
 }
 
+/** Free is what the product is registered as and what the edition costs, both: a price of nothing alone, or the word alone, counts as sold. */
+export const isFree = (registered: unknown, price: unknown) => registered === true && price === 0;
 /** The offers a page in this language shows: its own, else those for every language. */
 export function offersFor(offers: readonly Offer[] | undefined, locale: Locale): Offer[] {
   const own = (offers ?? []).filter((offer) => offer.locale === locale);

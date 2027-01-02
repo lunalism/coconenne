@@ -37,12 +37,12 @@ import s from '@/app/site.module.css';
 
 type Params = { params: Promise<{ slug: string }> };
 
-const goodsSeo = async (item: GoodsItem) => ({ kind: 'goods' as const, slug: item.key, locales: goodsLocales(item, await itemTexts(item.key)) });
+const goodsSeo = async (item: GoodsItem) => ({ kind: 'goods' as const, slug: item.key, locales: searchLocales(item, await itemTexts(item.key)) });
 /** A product of Studio's own: a book when it teaches a language, otherwise a product. Its Offers are its buttons. */
 async function goodsData(item: GoodsItem, locale: Locale, name: string, description: string) {
   const path = `/products/${item.key}`, seo = await goodsSeo(item), url = absoluteUrl(localePath(seo.locales[0] ?? locale, path)), offers = viewOffers(await goodsView(item, locale), locale), cover = pictureOf((await filesOf([item.cover])).get(item.cover))?.src ?? null, [pdf] = item.pdfs;
   return <StructuredData page={seo} nodes={({ canonical, language }) => {
-    const node = item.learning && pdf ? workbook({ path, name, alternateName: item.coverTitle || undefined, description, url, cover, teachesLanguage: item.learning, pdfLanguages: [...new Set([item.learning, ...(item.explanation ? [item.explanation] : []), ...item.pdfs.map((entry) => entry.language)])], pages: pdf.pages, topics: item.contents.map((entry) => entry.title), free: item.free, offers })
+    const node = item.learning && pdf ? workbook({ path, name, alternateName: item.coverTitle || undefined, description, url, cover, teachesLanguage: item.learning, pdfLanguages: [...new Set([item.learning, ...(item.explanation ? [item.explanation] : []), ...item.pdfs.map((entry) => entry.language)])], pages: pdf.pages, topics: item.contents.map((entry) => entry.title), free: item.free && item.pdfs.every((entry) => !entry.offer || entry.offer.free), offers })
       : productNode({ path, name, description, url, image: cover, sku: item.key, offers });
     return [webPage({ type: 'ItemPage', canonical, name, description, language, mainEntity: node['@id'] as string }), node, ...(item.faq.length ? [faqPage(canonical, language, item.faq.map((entry) => ({ q: entry.title, a: entry.text })))] : [])];
   }} />;
@@ -60,9 +60,10 @@ import { faqPage, product as productNode, webPage, workbook } from '@/lib/seo/js
 import { ShopBook } from '@/components/shop-book';
 import { ShopDiary, shopDiary } from '@/components/shop-diaries';
 import { englishPages } from '@/lib/shop/diaries';
+import { siteCover } from '@/lib/shop/pictures';
 import { goodsPage } from '@/lib/shop/pages';
 import { filesOf, goodsNow, goodsView, itemTexts, pictureOf } from '@/lib/goods/server';
-import { goodsLocales, type GoodsItem } from '@/lib/goods/goods';
+import { searchLocales, type GoodsItem } from '@/lib/goods/goods';
 import { representatives } from '@/lib/seo/listed';
 import { viewOffers } from '@/lib/seo/offers';
 import { diarySearch } from '@/lib/seo/search-copy';
@@ -78,7 +79,7 @@ function productData(item: SaleItem, stands: string | undefined, { locale, name,
   const together = salesMode() === 'external' && stands !== undefined, path = productPath(together ? stands : item.slug);
   const offers = salesMode() === 'external' ? viewOffers(item.outside?.view, locale) : locale === 'ko' && item.orderable && item.price ? [{ priceMinor: item.price, currency: 'KRW' as const, url: absoluteUrl(path), store: null }] : [];
   return <StructuredData page={{ kind: 'product', slug: item.slug, shared: item.category === 'diary', representative: stands }} nodes={({ canonical, language }) => {
-    const node = productNode({ path, name, description, url: together ? absoluteUrl(localePath(locale, path)) : canonical, image: cover, sku: together ? stands : item.slug, category: locale === 'ko' ? item.categoryName : undefined, color: together ? null : colour, offers });
+    const node = productNode({ path, name, description, url: together ? absoluteUrl(localePath(locale, path)) : canonical, image: cover && (siteCover(cover, item.slug) ?? cover), sku: together ? stands : item.slug, category: locale === 'ko' ? item.categoryName : undefined, color: together ? null : colour, offers });
     return [webPage({ type: 'ItemPage', canonical, name, description: pageDescription, language, mainEntity: node['@id'] as string }), node];
   }} />;
 }
@@ -94,7 +95,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
     if (!item) return {};
     const cover = pictureOf((await filesOf([item.cover])).get(item.cover));
     return pageMetadata({ page: await goodsSeo(item), title: item.metaTitle || (item.series && item.volume ? `${item.title} — ${item.series.title}`.slice(0, 120) : item.title), description: item.metaDescription || item.summary || item.subtitle || item.title, card: `home-${locale}`,
-      picture: cover ? { url: absoluteUrl(cover.src), width: cover.width, height: cover.height, alt: item.title } : undefined });
+      picture: cover ? { url: cover.src, width: cover.width, height: cover.height, alt: item.title } : undefined });
   }
   // Diaries are the same files in every storefront language (hreflang among published languages); other products
   // are Korean-storefront pages (lib/seo/policy.ts).

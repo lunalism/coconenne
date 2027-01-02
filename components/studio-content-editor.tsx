@@ -3,13 +3,13 @@
 import { Button, Checkbox, NativeSelect, NumberInput, TextInput, Textarea } from '@mantine/core';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { moveContent, publishContent, refreshAll, restoreContent, saveContent, showContent, startPreview } from '@/app/[locale]/studio/content-actions';
+import { hideProduct, moveContent, publishContent, refreshAll, restoreContent, saveContent, showContent, startPreview } from '@/app/[locale]/studio/content-actions';
 import { ContentCheck } from '@/components/content-check';
 import { CoverFromPdf, PagesField } from '@/components/studio-pages';
 import { MediaPicker } from '@/components/studio-media';
 import { PictureShare } from '@/components/studio-share';
 import { exactKst } from '@/lib/admin/list';
-import { checkPath, filled, itemStatus, type Moved, type StudioItem, type StudioMedia, type VersionRow } from '@/lib/admin/content';
+import { checkPath, filled, itemStatus, restText, type Moved, type StudioItem, type StudioMedia, type VersionRow } from '@/lib/admin/content';
 import { koreaInstant } from '@/lib/admin/policies';
 import { compare, isGoodsKind, list, needsReview, pair, problems, reviewed, sparse, str, type Content, type ContentKind, type Field, type Part, type Value } from '@/lib/content/content';
 import { fieldsOf } from '@/lib/content/fields';
@@ -34,21 +34,23 @@ export const shownValue = (field: Field, value: Value | undefined): string => {
  * One entry: its fields in Korean, English and Japanese, saved as a draft two seconds after the last change. Visitors see nothing of it
  * until “공개”, which shows every difference first.
  */
-type EditorProps = { kind: ContentKind; itemKey: string; item: StudioItem | null; base: Content; history: VersionRow[]; media: StudioMedia[]; previewPath: string; publicPath: string; choices?: Choices };
+type EditorProps = { kind: ContentKind; itemKey: string; item: StudioItem | null; base: Content; history: VersionRow[]; media: StudioMedia[]; previewPath: string; publicPath: string; choices?: Choices; unseen?: string; /** Public editions of a product. */ linked?: Linked[] };
+export type Linked = { key: string; name: string; revision: number };
 export type Choices = Readonly<Record<string, readonly { value: string; label: string }[]>>;
 export function ContentEditor(props: EditorProps) {
-  const { item, kind, publicPath } = props, [mark, setMark] = useState<string | null>(null), [pictures, setPictures] = useState<{ first: Shared; at: number } | null>(null);
+  const { item, kind, publicPath } = props, [mark, setMark] = useState<string | null>(null), [pictures, setPictures] = useState<{ first: Shared; at: number } | null>(null), [left, setLeft] = useState('');
   // Publishing draws this page again from the database, so the editor starts anew; the check of the visitors' page stays.
   return <>{mark && <ContentCheck mark={mark} path={publicPath || checkPath[kind]} refresh={() => refreshAll(kind)} />}
     {pictures && <PictureShare key={pictures.at} first={pictures.first} />}
-    <Editor key={[item?.revision, item?.current?.id, item?.open?.id, item?.open?.state, item?.open?.revision].join('.')} {...props} onMark={setMark} onPictures={(first) => setPictures({ first, at: Date.now() })} /></>;
+    {left && <p className={s.note} role="alert" data-left>{left}</p>}
+    <Editor key={[item?.revision, item?.current?.id, item?.open?.id, item?.open?.state, item?.open?.revision].join('.')} {...props} onLeft={setLeft} onMark={setMark} onPictures={(first) => setPictures({ first, at: Date.now() })} /></>;
 }
-function Editor({ kind, itemKey, item, base, history, media, previewPath, onMark, onPictures, choices }: EditorProps & { onMark: (mark: string | null) => void; onPictures: (first: Shared) => void }) {
+function Editor({ kind, itemKey, item, base, history, media, previewPath, onMark, onPictures, onLeft, choices, unseen, linked = [] }: EditorProps & { onLeft: (text: string) => void; onMark: (mark: string | null) => void; onPictures: (first: Shared) => void }) {
   const router = useRouter(), fields = fieldsOf(kind);
   const [full, setFull] = useState(() => filled(fields, base, item?.open_content ?? item?.content)), [past, setPast] = useState<Content[]>([]);
   const [draft, setDraft] = useState(item?.open ? { id: item.open.id, revision: item.open.revision } : null), [note, setNote] = useState(item?.open?.note ?? '');
   const [state, setState] = useState<'saved' | 'waiting' | 'saving' | 'failed' | 'stale'>('saved'), [said, setSaid] = useState(''), [language, setLanguage] = useState<(typeof languages)[number]>('ko');
-  const [panel, setPanel] = useState<'' | 'publish' | 'discard' | 'history'>(''), [when, setWhen] = useState(''), [files, setFiles] = useState(media), [busy, setBusy] = useState(false);
+  const [panel, setPanel] = useState<'' | 'publish' | 'discard' | 'history' | 'hide'>(''), [when, setWhen] = useState(''), [files, setFiles] = useState(media), [busy, setBusy] = useState(false);
   // Until the page has started, typing would show in the field without being noticed, and never be stored.
   const [ready, setReady] = useState(false);
   useEffect(() => setReady(true), []);
@@ -77,7 +79,7 @@ function Editor({ kind, itemKey, item, base, history, media, previewPath, onMark
   const set = (part: Part, key: string, value: Value) => change({ ...full, [part]: { ...full[part], [key]: value } });
   const undo = () => { const before = past.at(-1); if (before) { setPast(past.slice(0, -1)); change(before, false); } };
   /** After the database moved: the page is read again and this editor starts from it (its key holds the revision). */
-  const settled = (done: Moved) => { setBusy(false); if (!done.ok) { setSaid(done.message); setState('failed'); return; } setPanel(''); if (done.mark) onMark(done.mark); if (done.pictures) onPictures(done.pictures); router.refresh(); };
+  const settled = (done: Moved) => { setBusy(false); if (!done.ok) { setSaid(done.message); setState('failed'); return; } setPanel(''); onLeft(done.left ?? ''); if (done.mark) onMark(done.mark); if (done.pictures) onPictures(done.pictures); router.refresh(); };
   /** No answer: it may have happened all the same, so the page is read again instead of calling it a failure. */
   const lost = (): Moved => { router.refresh(); return { ok: false, code: 'CN_UNCERTAIN', message: '서버의 답을 받지 못했습니다. 이미 처리되었을 수 있어 현재 상태를 다시 읽습니다. 위의 공개 상태를 확인해 주세요.' }; };
   const publish = async (at: string | null) => {
@@ -87,10 +89,11 @@ function Editor({ kind, itemKey, item, base, history, media, previewPath, onMark
   };
   const move = async (to: 'draft' | 'discarded') => { if (!draft) return; setBusy(true); dirty.current = false; await queue.current; settled(await moveContent(kind, latest.current.draft!.id, latest.current.draft!.revision, to).catch(lost)); };
   const show = async (shown: 'shown' | 'hidden' | 'archived') => { setBusy(true); settled(await showContent(kind, itemKey, item?.revision ?? 0, shown).catch(lost)); };
+  const hideAll = async () => { setBusy(true); settled(await hideProduct(itemKey, item?.revision ?? 0, linked.map(({ key, revision }) => ({ key, revision }))).catch(lost)); };
   const status = itemStatus(item), groups = [...new Set(fields.map((field) => field.group))], at = when ? koreaInstant(when) : null;
 
   return <div className={e.editor} data-content-editor={kind}>
-    <div className={e.bar}><p role="status" data-save-state={state}><b>{status.label}</b> · {state === 'saving' ? '저장하고 있습니다…' : state === 'waiting' ? '저장 전 (곧 자동으로 저장됩니다)' : said || (draft ? '초안이 저장되어 있습니다.' : '공개된 내용과 같습니다.')}</p>
+    <div className={e.bar}><p role="status" data-save-state={state}><b>{status.label}</b> · {state === 'saving' ? '저장하고 있습니다…' : state === 'waiting' ? '저장 전 (곧 자동으로 저장됩니다)' : said || (draft ? '초안이 저장되어 있습니다.' : restText(item, unseen))}</p>
       <div className={e.buttons}>
         <Button size="xs" variant="default" disabled={!past.length || locked} onClick={undo}>되돌리기</Button>
         <Button size="xs" variant="default" disabled={locked || state === 'saved'} onClick={() => void save()}>초안 저장</Button>
@@ -112,25 +115,29 @@ function Editor({ kind, itemKey, item, base, history, media, previewPath, onMark
       if (field.kind === 'pages') return <PagesField key={field.key} name={itemKey} full={full} language={language} files={files} onFiles={(file) => setFiles((all) => [file, ...all])} onChange={(next) => change(next)} />;
       return <FieldInput key={part + field.key} field={field} choices={choices?.[field.key]} part={part} value={full[part]?.[field.key]} built={base[part]?.[field.key]} korean={part === 'en' || part === 'ja' ? full.ko[field.key] : undefined} files={files} onFiles={(file) => setFiles((all) => [file, ...all])} onChange={(value) => set(part, field.key, value)} />; })}{kind === 'item' && group === '그림' && <CoverFromPdf name={itemKey} onDone={(file) => { setFiles((all) => [file, ...all]); set('shared', 'cover_media', file.id); }} />}</section>; })}</fieldset>
     <section className={s.card}><h2>관리</h2><div className={e.buttons}>
-      {canHide(kind) && (item?.shown ?? 'shown') === 'shown' && <Button variant="default" loading={busy} onClick={() => void show('hidden')}>비공개로 바꾸기</Button>}
+      {canHide(kind) && (item?.shown ?? 'shown') === 'shown' && <Button variant="default" loading={busy} aria-expanded={linked.length ? panel === 'hide' : undefined} onClick={() => (linked.length ? setPanel(panel === 'hide' ? '' : 'hide') : void show('hidden'))}>비공개로 바꾸기{linked.length ? '…' : ''}</Button>}
       {canHide(kind) && item && item.shown !== 'shown' && <Button loading={busy} onClick={() => void show('shown')}>다시 보이기</Button>}
       {kind === 'project' && item?.shown !== 'archived' && <Button variant="default" loading={busy} onClick={() => void show('archived')}>보관</Button>}
       {draft && !planned && <Button variant="default" onClick={() => setPanel(panel === 'discard' ? '' : 'discard')}>초안 버리기…</Button>}
       <Button variant="default" aria-expanded={panel === 'history'} onClick={() => setPanel(panel === 'history' ? '' : 'history')}>이전 버전 ({history.length})</Button></div>
+      {panel === 'hide' && <div className={s.note} data-hide-panel><p><b>이 상품에는 공개된 PDF 판본 {linked.length}개가 있습니다:</b> {linked.map((one) => one.name).join(', ')}</p><p>어느 쪽을 골라도 상품 화면, 목록, 검색에서 상품과 PDF 정보가 함께 사라집니다. ‘상품만’ 바꾸면 PDF 판본은 공개 상태로 남아, 상품을 다시 보일 때 함께 나타납니다. 모두 바꾸면 상품과 판본을 각각 다시 보여야 합니다.</p><p className={s.meta}>다른 상품이 함께 쓰는 그림, 지난 공개 기록, 판매처의 상품과 구매자의 파일은 그대로입니다.</p>
+        <div className={e.buttons}><Button size="xs" loading={busy} onClick={() => void hideAll()}>상품과 PDF 판본 {linked.length}개 모두 비공개</Button><Button size="xs" variant="default" loading={busy} onClick={() => void show('hidden')}>상품만 비공개</Button><Button size="xs" variant="default" disabled={busy} onClick={() => setPanel('')}>취소</Button></div></div>}
       {kind === 'product' && <p className={s.meta}>비공개로 바꾸면 상품 화면과 목록에서 바로 사라집니다. 이 상품의 표지와 내지 그림은 홈페이지에 함께 들어 있는 파일이라, 정확한 그림 주소를 아는 사람은 계속 열 수 있습니다.</p>}
       {panel === 'discard' && <div className={s.note}><p>이 초안을 버리고 공개된 내용으로 돌아갑니다. 버린 초안은 이전 버전 목록에 남습니다.</p><Button size="xs" loading={busy} onClick={() => void move('discarded')}>초안 버리기</Button></div>}
-      {panel === 'history' && <History rows={history} kind={kind} itemKey={itemKey} base={base} full={full} open={!!draft} say={setSaid} />}</section>
+      {panel === 'history' && <History rows={history} kind={kind} itemKey={itemKey} base={base} full={full} open={!!draft} say={setSaid} files={files} />}</section>
   </div>;
 }
 function Changes({ changes }: { changes: ReturnType<typeof compare> }) {
   return <ul className={e.changes}>{changes.map(({ part, field, before, after }) => <li key={part + field.key}><b>{partName[part]} · {field.label}</b><del>{shownValue(field, before)}</del><ins>{shownValue(field, after)}</ins></li>)}</ul>;
 }
-function History({ rows, kind, itemKey, base, full, open, say }: { rows: VersionRow[]; kind: ContentKind; itemKey: string; base: Content; full: Content; open: boolean; say: (text: string) => void }) {
+function History({ rows, kind, itemKey, base, full, open, say, files }: { files: readonly StudioMedia[]; rows: VersionRow[]; kind: ContentKind; itemKey: string; base: Content; full: Content; open: boolean; say: (text: string) => void }) {
   const router = useRouter(), fields = fieldsOf(kind), name = { draft: '초안', scheduled: '예약', published: '공개', discarded: '버림' };
+  const away = (row: VersionRow) => { const text = JSON.stringify(row.content ?? {}); return files.filter((file) => file.archived && text.includes(file.id)); };
   if (!rows.length) return <p>아직 고친 기록이 없습니다. 처음 만든 문구가 그대로 보이고 있습니다.</p>;
   return <>{open && <p className={s.meta}>이전 버전을 되살리려면 지금 초안을 먼저 공개하거나 버려 주세요.</p>}<ol className={e.history}>{rows.map((row) => <li key={row.id}><details><summary>{row.version ? `버전 ${row.version}` : name[row.state]} · {name[row.state]} · {exactKst(row.publish_at ?? row.updated_at)}{row.note ? ` · ${row.note}` : ''}</summary>
     <p className={s.meta}>이 버전 → 지금 화면의 내용</p><Changes changes={compare(fields, filled(fields, base, row.content), full)} />
-    {row.state !== 'draft' && <Button size="xs" variant="default" disabled={open} onClick={async () => { const done = await restoreContent(kind, itemKey, row.id); if (done.ok) router.refresh(); else say(done.message); }}>이 버전을 새 초안으로</Button>}</details></li>)}</ol></>;
+    {row.state !== 'draft' && away(row).length > 0 && <p className={e.wrong} data-away>보관한 파일을 쓰는 버전입니다: {away(row).map((file) => file.name).join(', ')}. 미디어에서 ‘다시 쓰기’를 누르면 되살릴 수 있습니다.</p>}
+    {row.state !== 'draft' && <Button size="xs" variant="default" disabled={open || away(row).length > 0} onClick={async () => { const done = await restoreContent(kind, itemKey, row.id); if (done.ok) router.refresh(); else say(done.message); }}>이 버전을 새 초안으로</Button>}</details></li>)}</ol></>;
 }
 
 export function FieldInput({ field, choices, part, value, built, korean, files, onFiles, onChange }: { field: Field; choices?: Choices[string]; part: Part; value: Value | undefined; built?: Value; korean?: Value; files: readonly StudioMedia[]; onFiles: (file: StudioMedia) => void; onChange: (value: Value) => void }) {

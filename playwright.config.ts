@@ -2,10 +2,12 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { defineConfig } from '@playwright/test';
+import { noAnalytics, noOutside } from './tests/support/no-outside.mjs';
 
 // The preserved own shop is tested as COCONENNE_SALES_MODE=commerce on every server below, except 3282 to 3284, which sell on
 // outside platforms (tests/external.spec.ts). 3284 has the switches for earlier members turned back on.
 process.env.COCONENNE_SALES_MODE = 'commerce';
+Object.assign(process.env, noAnalytics);
 
 const demoDir = process.env.COCONENNE_TEST_DEMO_DIR ?? mkdtempSync(join(tmpdir(), 'coconenne-browser-'));
 
@@ -37,7 +39,7 @@ export default defineConfig({
   testDir: './tests',
   testMatch: '**/*.spec.ts',
   workers: 1,
-  use: { baseURL: 'http://127.0.0.1:3275', browserName, channel: browserName === 'chromium' ? channel : undefined, headless },
+  use: { baseURL: 'http://127.0.0.1:3275', browserName, channel: browserName === 'chromium' ? channel : undefined, headless, launchOptions: { proxy: noOutside } },
   webServer: [
     // Opt-in local demo (synthetic identities + SQLite).
     {
@@ -178,6 +180,15 @@ export default defineConfig({
       env: { COCONENNE_SALES_MODE: 'external', COCONENNE_OFFER_CHECK: 'off', COCONENNE_DEMO: '0', SUPABASE_URL: 'http://127.0.0.1:54330', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_mock', SUPABASE_SECRET_KEY: 'sb_secret_mock',
         COCONENNE_SITE_URL: 'http://127.0.0.1:3288', COCONENNE_FREE_WORKBOOK_URL: 'http://127.0.0.1:54329/free/test-free-workbook.pdf' },
       url: 'http://127.0.0.1:3288',
+    },
+    // TEST ONLY: the same, with visits counted by the collector of that mock (tests/visits.spec.ts).
+    {
+      command: 'pnpm start --port 3289',
+      env: { COCONENNE_SALES_MODE: 'external', COCONENNE_OFFER_CHECK: 'off', COCONENNE_DEMO: '0', SUPABASE_URL: 'http://127.0.0.1:54330', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_mock', SUPABASE_SECRET_KEY: 'sb_secret_mock',
+        COCONENNE_SITE_URL: 'http://127.0.0.1:3289', COCONENNE_FREE_WORKBOOK_URL: 'http://127.0.0.1:54330/free/test-free-workbook.pdf',
+        COCONENNE_KOREAN_FREE_URL: 'http://127.0.0.1:54330/storage/v1/object/public/free-workbooks/korean-handwriting-en/v1.1/COCONENNE_Korean_Handwriting_00_Free_v1.1.pdf', COCONENNE_KOREAN_FREE_PAGES_URL: 'http://127.0.0.1:54330/storage/v1/object/public/free-workbook-pages/korean-handwriting-en/v1.1/',
+        COCONENNE_ANALYTICS_TRACKING: '1', UMAMI_SCRIPT_URL: 'http://127.0.0.1:54330/umami/script.js', UMAMI_HOST_URL: 'http://127.0.0.1:54330/umami', UMAMI_WEBSITE_ID: '4b7d2f1e-1c2b-4a5d-9e8f-0a1b2c3d4e5f' },
+      url: 'http://127.0.0.1:3289',
     },
     {
       command: 'node --disable-warning=ExperimentalWarning tests/support/inner-host.mjs 3287 3288',

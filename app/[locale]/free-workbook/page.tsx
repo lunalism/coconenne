@@ -32,7 +32,7 @@ import { FreeGuideSections } from '@/components/free-guide';
 import { koreanFreeGuide } from '@/lib/i18n/catalog/free-guides';
 import { absoluteUrl } from '@/lib/seo/policy';
 import { faqPage, webPage, workbook } from '@/lib/seo/jsonld';
-import { StructuredData } from '@/lib/seo/structured-data';
+import { StructuredData, VisitMark } from '@/lib/seo/structured-data';
 
 export async function generateMetadata(): Promise<Metadata> {
   const locale = await currentLocale();
@@ -146,7 +146,7 @@ async function LocalizedFree({ locale, url }: { locale: OtherLocale; url: string
   const download = fill(c.free.download, { size });
   return <Prose locale={locale}>
     <div data-edition={edition.id} data-edition-status={edition.status} data-product-page="free-workbook">
-      <StoreTabs locale={locale} now="free" />
+      <VisitMark page={{ kind: 'free' }} /><StoreTabs locale={locale} now="free" />
       <Intro label={c.free.eyebrow} title={str(own.title) || copy.free.title}>{str(own.subtitle) || copy.free.label}. {url ? c.free.ready : c.free.preparing}</Intro>
       <div className={s.split}><div className={s.visual}><CoverImage src={freeWorkbook.cover} alt={copy.free.coverAlt} sizes="(max-width: 650px) 76vw, 330px" priority /></div>
         <div className={s.stack}>

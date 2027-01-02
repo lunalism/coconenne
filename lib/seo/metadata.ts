@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import { localeSettings, type Locale } from '@/lib/i18n/config';
 import { currentAvailability, currentLocale } from '@/lib/i18n/server';
 import { cardByName, cardPath, cardSize } from '@/lib/seo/cards';
+import { publicImage } from '@/lib/seo/image';
 import { indexingMode } from '@/lib/seo/indexing';
 import { absoluteUrl, decide, type SeoPage } from '@/lib/seo/policy';
 import { verificationNames, verifications } from '@/lib/seo/settings';
@@ -22,7 +23,7 @@ export type PageSeo = {
   description: string;
   /** Social card (lib/seo/cards.ts), chosen by the page; null: no image (a plain summary card). */
   card: string | null;
-  /** The product's own picture instead of a card. */
+  /** The product's own picture instead of a card: any address the page shows it from (lib/seo/image.ts). Without a usable one the card stands. */
   picture?: { url: string; width: number; height: number; alt: string };
   ogType?: 'website' | 'article';
   /** Sharing text when it should differ from the search title and description (short titles for messenger previews). */
@@ -41,7 +42,7 @@ export async function pageMetadata({ page, title, absoluteTitle, description, ca
   const fullTitle = social ? social.title : absoluteTitle ? title : `${title} · coconenne`;
   const shareText = social ? oneLine(social.description) : text;
   const image = card ? cardByName.get(card) : undefined;
-  const images = picture ? [picture] : image ? [{ url: absoluteUrl(cardPath(image.name)), width: cardSize.width, height: cardSize.height, alt: image.altIn?.[locale] ?? image.alt }] : undefined;
+  const shown = publicImage(picture?.url), images = picture && shown ? [{ ...picture, url: shown }] : image ? [{ url: absoluteUrl(cardPath(image.name)), width: cardSize.width, height: cardSize.height, alt: image.altIn?.[locale] ?? image.alt }] : undefined;
   const alternateLocale = decision.languages ? Object.keys(decision.languages).filter((code) => code !== 'x-default' && code !== localeSettings[locale].htmlLang)
     .map((code) => ogLocale[code as Locale]).filter(Boolean) : undefined;
   // The services look for their code on the first page of the site, whether or not search is open.

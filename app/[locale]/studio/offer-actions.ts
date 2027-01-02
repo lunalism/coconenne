@@ -3,7 +3,7 @@
 import { redirect } from 'next/navigation';
 import { studioBase, studioPath, studioSitePath } from '@/lib/admin/paths';
 import { defaultVariant, editionUrls, offerGroups, parseOffer, probeOffer, variantField, type OffersData } from '@/lib/admin/offers';
-import { inspectListing, listingViews, parseListing, type ListingRow } from '@/lib/admin/listings';
+import { compareStore, inspectListing, listingViews, parseListing, type ListingRow } from '@/lib/admin/listings';
 import { isListingId, storedShape } from '@/lib/commerce/listings';
 import { adminForAction, requireAdmin } from '@/lib/auth/session';
 import { refreshPublic } from '@/lib/cache/refresh';
@@ -154,6 +154,16 @@ export async function restoreSaleControls(id: number, revision: number, form: Fo
   const { error } = await supabase.rpc('studio_sale_controls_save', { p_revision: revision, p_data: null, p_note: null, p_restore: id });
   refresh();
   redirect(`${studioPath('links')}?${error ? `error=${errorCode(error)}` : 'saved=controls'}`);
+}
+
+/** Opens the public page of every store record once and keeps what it says next to our prices, as the assistant's settings do. Nothing on the store or on the pages here changes. */
+export async function compareLinks(_form: FormData) {
+  const { supabase } = await requireAdmin(studioPath('links')), to = (query: string): never => redirect(`${studioPath('links')}?${query}`), { data, error } = await supabase.rpc('studio_external_listings');
+  if (error) to(`error=${errorCode(error)}`);
+  const rows = await compareStore(data as ListingRow[], process.env.COCONENNE_OFFER_CHECK?.trim() === 'off');
+  if (rows.every((row) => row.result === 'unknown')) to('saved=compared_unknown'); // no answer at all: the last comparison stays
+  const { error: failed } = await supabase.rpc('studio_mcp_check_save', { p_rows: rows });
+  to(failed ? `error=${errorCode(failed)}` : 'saved=compared');
 }
 
 const toListing = (id: string, query: string): never => redirect(`${studioPath('links')}?listing=${encodeURIComponent(id)}&${query}`);

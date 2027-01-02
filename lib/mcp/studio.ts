@@ -7,9 +7,11 @@ export type McpSettings = Record<McpFlag, boolean>;
 export const mcpFlagLabels: Record<McpFlag, { name: string; about: string }> = {
   enabled: { name: 'AI 상담 정보 조회 전체', about: '끄면 아래 설정과 관계없이 아무것도 조회할 수 없습니다. 홈페이지와 전화 통화는 그대로입니다.' },
   products: { name: '상품 정보', about: '상품 찾기, 파일 언어와 구성' }, prices: { name: '가격', about: '상품과 옵션의 표시 가격' }, sale: { name: '판매 상태와 구매 안내', about: '구매할 수 있는지, 구매하거나 받는 주소' },
-  policies: { name: '정책', about: '지금 시행 중인 정책과 일본 법정표시' }, support: { name: '고객지원 연락처', about: '이메일, 대표전화, 공개한 사업자 정보' } };
+  policies: { name: '정책', about: '지금 시행 중인 정책과 일본 법정표시. 고객지원 연락처가 꺼져 있으면 정책 속 연락처와 사업자 정보도 빼고 답합니다' }, support: { name: '고객지원 연락처', about: '이메일, 대표전화, 공개한 사업자 정보' } };
 export const mcpOff: McpSettings = { enabled: false, products: false, prices: false, sale: false, policies: false, support: false };
 export const mcpSettingsFrom = (data: unknown): McpSettings | null => data && typeof data === 'object' && mcpFlags.every((flag) => typeof (data as McpSettings)[flag] === 'boolean') ? Object.fromEntries(mcpFlags.map((flag) => [flag, (data as McpSettings)[flag]])) as McpSettings : null;
+/** What a question gets an answer about right now. Null settings: they could not be read, so everything is refused. */
+export const mcpAnswers = (now: McpSettings | null, keys: number) => (now?.enabled && keys > 0 ? mcpFlags.filter((flag) => flag !== 'enabled' && now[flag]) : []);
 export const mcpChanges = (before: McpSettings, after: McpSettings) => mcpFlags.filter((flag) => before[flag] !== after[flag]).map((flag) => `${mcpFlagLabels[flag].name}: ${after[flag] ? '켜기' : '끄기'}`);
 
 export type McpData = { settings: { id: number; data: unknown; note: string | null; restored_from: number | null; at: string }[]; keys: { id: number; label: string; at: string; last_used_at: string | null; revoked_at: string | null; expires_at?: string | null }[];

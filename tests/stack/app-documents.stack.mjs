@@ -1,5 +1,6 @@
 // Studio → 앱 against real Auth, PostgREST and PostgreSQL 17: bring in Mellow, publish its nine documents together, show them, and
 // change them without a redeployment. Google is a local stand-in and the operator is synthetic. See README.md.
+import { nobody } from '../support/no-outside.mjs';
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { chromium } from '@playwright/test';
@@ -14,7 +15,7 @@ const until = async (path, ok) => { let last; for (let n = 0; n < 40; n += 1) { 
 
 before(async () => {
   stack = await startStack({ seed: real ? 'update private.storefront_locales set published = true' : '', appEnv: { COCONENNE_SALES_MODE: 'external', COCONENNE_OFFER_CHECK: 'off', COCONENNE_PREVIEW_LOCALES: 'en,ja' } });
-  browser = await chromium.launch();
+  browser = await chromium.launch({ proxy: nobody });
   const who = { sub: '90000000000009001', email: 'apps@example.test', name: 'Synthetic' }; stack.accounts.set(who.sub, who);
   const context = await browser.newContext({ baseURL: appUrl, viewport: { width: 1280, height: 900 } }); context.setDefaultTimeout(10_000);
   page = await context.newPage();
@@ -86,7 +87,7 @@ test('APP-S04 a draft is written, previewed and compared without leaking, then p
   const { rows: [{ keys }] } = { rows: [{ keys: stack.keys }] };
   for (const name of ['app_index', 'app_page']) { const answer = await fetch(`${gatewayUrl}/rest/v1/rpc/${name}`, { method: 'POST', headers: { apikey: keys.anon, authorization: `Bearer ${keys.anon}`, 'content-type': 'application/json' }, body: name === 'app_page' ? JSON.stringify({ p_app: 'mellow', p_kind: 'support', p_locale: 'ko', p_version: null }) : '{}' }); assert.equal(answer.status, 200); assert.ok(!(await answer.text()).includes('SECRET')); }
   await page.goto(`${address}/preview`); assert.match(await page.locator('h1').innerText(), /SECRET/);
-  await page.goto('/studio/apps/mellow/compare/support?with=ja'); assert.match(await page.locator('main').innerText(), /한국어 12개\(초안\)/);
+  await page.goto('/studio/apps/mellow/compare/support?with=ja'); assert.match(await page.locator('main').innerText(), /한국어 · 초안 12개/);
   const { rows: [doc] } = await stack.db.query(`select id, revision from private.app_documents where state = 'draft' and kind = 'support'`);
   assert.ok(doc);
   await page.goto(address);

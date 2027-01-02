@@ -49,7 +49,7 @@ export async function goodsPage(locale: Locale, item: GoodsItem, data: (name: st
     // Not ready yet: only the operator's preview comes here without an edition.
     editions: editions.length ? editions : [{ code: 'none', label: '', shots: [], view: { state: 'preparing' }, pages: 0, paper: '', inside: '' }], one: item.series && item.volume ? `${t.volume(item.volume)} · ${t.one}` : item.title, sets: away ? [] : line?.sets ?? [], course: '', day: null,
     steps: item.steps.map(({ title, text }) => [title, text] as const), learners: item.learners.length ? item.learners : item.series?.learners ? [item.series.learners] : [], goals: item.goals.length ? item.goals : item.series?.goal ? [item.series.goal] : [], features: item.features, contents: item.contents, topics: [],
-    faq: item.faq.map(({ title, text }) => ({ q: title, a: text })), others: line && !away ? { title: t.others, cards: otherCards(line, item.key) } : null, related: away ? [] : await relatedCards(locale, item, covers), starter: item.learning && starter && teaches(locale) === item.learning ? starter : null, same: null, known: true, data: data(item.title, lead) };
+    faq: item.faq.map(({ title, text }) => ({ q: title, a: text })), others: line && !away ? { title: t.others, cards: otherCards(line, item.key) } : null, related: away ? [] : await relatedCards(locale, item, covers), starter: item.learning && starter && teaches(locale) === item.learning ? starter : null, same: null, own: item.video, known: true, data: data(item.title, lead) };
 }
 /** What the free workbook of a language teaches: it is named as a start only beside books for the same learners. */
 const teaches = (locale: Locale) => (locale === 'ko' ? 'ja' : 'ko');

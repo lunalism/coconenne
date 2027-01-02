@@ -8,7 +8,8 @@ import { DropZone, PagePicker, pagePicture } from '@/components/studio-pages';
 import { openPdf, pdfProblem, smallPicture, type OpenPdf } from '@/components/studio-pdf';
 import { SendError } from '@/components/studio-picture';
 import { checkOfferUrl } from '@/lib/commerce/offers';
-import { cents, diaryOf, dollars, firstPages, goodsCsv, looksLikeAnswers, readGoodsCsv, scriptsIn, volumeKey, volumeOf, type CsvRow } from '@/lib/goods/import';
+import { answerNames, answersOn } from '@/lib/goods/book';
+import { cents, diaryOf, dollars, firstPages, goodsCsv, readGoodsCsv, scriptsIn, volumeKey, volumeOf, type CsvRow } from '@/lib/goods/import';
 import { justMade } from '@/lib/goods/board';
 import { resultOf, settled, stages, stateWords, unfinishedOf, type ImportState, type Stage, type Unfinished } from '@/lib/goods/import-state';
 import { itemKeyOk, pdfKey } from '@/lib/goods/keys';
@@ -65,7 +66,7 @@ export function GoodsImport({ series, diaries, languages, files, items, pdfs }: 
       if (main) return change(id, { ...base, state: 'extra', said: main.total === pdf.pages ? `같은 판본의 다른 색상입니다. 쪽수가 ${main.name}과(와) 같습니다.` : `같은 판본인데 쪽수가 다릅니다 (${pdf.pages}쪽, ${main.name}은 ${main.total}쪽). 파일을 확인해 주세요.`, warn: main.total === pdf.pages ? [] : ['쪽수 다름'] });
       const kept = recall(scope)[pdf.sha256], own = () => latest.current.find((one) => one.id === id)?.pages ?? [], asked = own(), pages = (kept?.pages ?? (asked.length ? asked : where === 'diary' ? [1, ...firstPages(pdf.pages, 4)] : firstPages(pdf.pages))).filter((page) => page <= pdf!.pages), thumbs: Record<number, string> = {}, warn: string[] = [];
       let text = '';
-      for (const page of new Set([1, ...pages])) { change(id, { said: `${page}쪽 그림을 만드는 중입니다` }); thumbs[page] = await smallPicture(pdf, page, 84); const words = await pdf.text(page); text += words; if (looksLikeAnswers(words) && pages.includes(page)) warn.push(`${page}쪽이 정답 쪽으로 보입니다`); }
+      for (const page of new Set([1, ...pages])) { change(id, { said: `${page}쪽 그림을 만드는 중입니다` }); thumbs[page] = await smallPicture(pdf, page, 84); const words = await pdf.text(page); text += words; const answers = answersOn(await pdf.rows(page), page); if (pages.includes(page) && answers !== 'none' && answers !== 'mention') warn.push(answers === 'answers' ? `${page}쪽이 정답 쪽으로 보입니다` : `${page}쪽: ${answerNames[answers]}`); }
       const found = scriptsIn(text);
       if (language in found && !found[language as Code]) warn.push(`${languages.find((one) => one.value === language)?.label} 글자가 거의 없습니다. PDF 언어를 확인해 주세요`);
       change(id, { ...base, ...(kept ?? {}), name: row.name, pages: own().length && !kept ? own() : pages, thumbs, warn, state: 'ready', said: kept ? '전에 쓰던 내용을 이어서 불러왔습니다.' : '' });

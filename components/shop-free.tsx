@@ -44,7 +44,7 @@ export async function ShopFree({ locale, id, name, lead, own, shots, learning, p
     {steps.length > 0 && <section aria-labelledby="free-usage"><h2 id="free-usage">{c.common.usage}</h2><ol className={g.steps}>{steps.map((step) => <li key={step}>{text(step)}</li>)}</ol></section>}
     {guide.length > 0 && <section aria-labelledby="free-guide" data-free-guide><h2 id="free-guide">{t.contents}</h2><dl className={g.terms}>{guide.map((entry) => <div key={entry.term}><dt>{entry.term}</dt><dd>{text(entry.detail)}</dd></div>)}</dl></section>}
     {topics.length > 0 && <section className={g.topics} aria-labelledby="topics"><h2 id="topics">{t.topicsFree}</h2><ol lang={topicsLang}>{topics.map((topic, index) => <li key={`${index}-${topic}`}>{topic}</li>)}</ol></section>}
-    <ProductExtras own={own} locale={locale} shown={['usage', 'pages']} />
+    <ProductExtras own={own} locale={locale} shown={['usage', 'pages']} name={name} cover={galleryShots(shots)[0]?.src} />
     <Questions locale={locale} items={faq} />
     {line && <section aria-labelledby="next-books" data-free-related><div className={g.related}><h2 id="next-books">{line.title}</h2><Link href={locale === 'ko' ? '/books' : `/${locale}/books`} prefetch={false}>{t.allVolumes}</Link></div><Covers locale={locale} cards={line.cards.slice(0, 6)} six /></section>}
     <ContentMark kinds={['product']} />

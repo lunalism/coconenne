@@ -15,7 +15,7 @@ export type Held = { kind: GoodsKind; key: string; content: Content; draft: { id
 export type PageRow = { page: number; media: string | null; text: Record<Code, string> };
 export type Side = { content: Content; stored: boolean; draft: Held['draft']; planned: boolean; live: boolean; /** What the database held when it was last read, in one fixed form. */ saved: string };
 export type Entry = { id: string; /** The address of the product, or the diary that gets another language. */ key: string; language: string; /** Null for a diary: its product exists. */ item: Side | null; pdf: Side; pages: PageRow[];
-  /** What was typed into a number field, as long as it is no number. */ raw: Record<string, string>; /** Fields the operator wrote; a file never changes them. */ own: Record<string, true>; file: string; cover: 'pdf' | 'file' | null };
+  /** What was typed into a number field, as long as it is no number. */ raw: Record<string, string>; /** Fields the operator wrote; a file never changes them. */ own: Record<string, true>; /** Fields that were filled in for the operator, and from where. Writing in one makes it the operator's. */ auto?: Record<string, { from: string; rank: number }>; file: string; cover: 'pdf' | 'file' | null };
 
 const ordered = (value: unknown): unknown => (Array.isArray(value) ? value.map(ordered) : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)).map(([key, one]) => [key, ordered(one)])) : value);
 /** The stored shape of a content, in one order of keys, without the marks of checked translations. The operator's own records count. */
@@ -42,7 +42,7 @@ export function copyOf(id: string, from: Entry): Entry {
   const bare = (content: Content, names: readonly string[]): Content => ({ shared: without(content.shared, names), ko: { ...content.ko }, en: { ...content.en }, ja: { ...content.ja }, checked: without(content.checked ?? {}, [...names, 'en', 'ja']) });
   const file = bare(from.pdf.content, ['page_media', 'page_numbers', 'pages', 'paper', 'sale_url', 'booth_url', 'sale_ok', 'sale_seen', 'original_ok', 'licence_ok', 'source_name', 'source_sha256', 'memo', 'colour']);
   for (const code of ['ko', 'en', 'ja'] as const) delete (file[code] as Record<string, Value>).page_text;
-  return { ...newEntry(id), language: from.language, item: side('item', null, from.item ? bare(from.item.content, ['cover_media', 'volume', 'related', 'sort']) : undefined), pdf: side('pdf', null, { ...file, shared: { ...file.shared, sale_state: 'preparing' } }) };
+  return { ...newEntry(id), language: from.language, item: side('item', null, from.item ? bare(from.item.content, ['cover_media', 'video_media', 'video_poster_media', 'volume', 'related', 'sort']) : undefined), pdf: side('pdf', null, { ...file, shared: { ...file.shared, sale_state: 'preparing' } }) };
 }
 
 export type FieldDef = { id: string; label: string; step: number; side: 'item' | 'pdf' | 'row'; name: string; /** Written once per language. */ spoken?: boolean; kind: 'text' | 'long' | 'lines' | 'select' | 'switch' | 'money' | 'number'; help?: string; wide?: boolean; /** Only for a product, a learning book or a diary. */ only?: 'book' | 'diary' };
@@ -86,7 +86,7 @@ const put = (entry: Entry, where: 'item' | 'pdf', part: Part, values: Record<str
 /** The checks that were given for another address, price or file do not stand for this one. */
 const unproved = (entry: Entry, names: readonly string[]) => names.reduce((next, name) => put(next, 'pdf', partOf(fieldsOf('pdf').find((one) => one.key === name)!), { [name]: null }), entry);
 export function write(entry: Entry, field: FieldDef, text: string | boolean, code: Code, today = ''): Entry {
-  const own = { ...entry, own: { ...entry.own, [field.spoken ? `${field.id}.${code}` : field.id]: true as const } };
+  const name = field.spoken ? `${field.id}.${code}` : field.id, { [name]: _filled, ...auto } = entry.auto ?? {}, own = { ...entry, auto, own: { ...entry.own, [name]: true as const } };
   if (field.side === 'row') return field.name === 'key' ? (entry.item?.stored || entry.pdf.stored ? entry : { ...own, key: String(text).trim().toLowerCase() }) : entry.pdf.stored ? entry : { ...own, language: String(text) };
   if (typeof text === 'boolean') { const next = put(own, field.side, 'shared', { [field.name]: text }); return field.name === 'sale_ok' ? put(next, 'pdf', 'checked', { sale_seen: text && today ? today : null }) : next; }
   const { [field.id]: _, ...raw } = own.raw;
@@ -108,6 +108,7 @@ export type Problem = { id: string; step: number; text: string };
 export function wrongs(entry: Entry): Problem[] {
   const out: Problem[] = [];
   if (!(isDiary(entry) ? isDiaryEdition(entry.key) : itemKeyOk(entry.key))) out.push({ id: 'row.key', step: 0, text: entry.key ? '영문 소문자, 숫자, - 로 씁니다. 기존 상품이 쓰는 이름은 쓸 수 없습니다.' : '주소 이름을 써 주세요.' });
+  if (!goodsLanguages.some((one) => one.value === entry.language)) out.push({ id: 'row.language', step: 3, text: 'PDF 언어를 골라 주세요.' });
   for (const field of fieldDefs) {
     const rule = stored(field);
     if (!rule || (field.side === 'item' && !entry.item)) continue;
@@ -159,9 +160,15 @@ export function joinSeries(entry: Entry, series: { key: string; titles: Partial<
   const free = (id: string) => !entry.own[id];
   let next = put(entry, 'item', 'shared', { ...(free('item.collection') ? { collection: series?.key ?? null } : {}), ...(free('item.volume') ? { volume } : {}) });
   if (series && volume && free('row.key') && !entry.item.stored && !entry.pdf.stored) next = { ...next, key: volumeKey(series.key, volume) };
-  if (series?.explanation && free('row.language') && !entry.pdf.stored) next = { ...next, language: series.explanation };
+  if (series?.explanation && free('row.language') && !entry.auto?.['row.language'] && !entry.pdf.stored) next = { ...next, language: series.explanation };
   if (series && volume) for (const code of ['ko', 'en', 'ja'] as const) { const title = series.titles[code] ?? (code === 'ko' ? series.name : ''); if (title && free(`item.title.${code}`) && !str(next.item!.content[code]?.title)) next = put(next, 'item', code, { title: code === 'ko' ? `${title} ${volume}권` : code === 'en' ? `${title} Volume ${volume}` : `${title} 第${volume}巻` }); }
   return next;
+}
+
+/** The operator puts it into another series: what was filled in for the former place gives way. */
+export function chooseSeries(entry: Entry, series: Parameters<typeof joinSeries>[1], volume: number | null): Entry {
+  const { 'row.language': _a, 'item.learning': learning, 'item.explanation': explanation, ...auto } = entry.auto ?? {};
+  return joinSeries(series ? { ...put(entry, 'item', 'shared', { ...(learning ? { learning: null } : {}), ...(explanation ? { explanation: null } : {}) }), auto } : entry, series, volume);
 }
 
 /** After an attempt to store: what the database holds now, beside what was sent. */

@@ -5,6 +5,8 @@ import { koreanEditions, koreanMonthName, koreanSeriesText, type KoreanSeriesEnt
 import { issues as builtInIssues, seriesTitle, type Issue } from '@/lib/catalog';
 import { setOffers, workbookRef } from '@/lib/commerce/listings';
 import { moneyText, offerCopy, type Offer, type OfferView } from '@/lib/commerce/offers';
+import { sellsIn } from '@/lib/commerce/controls';
+import { saleControls } from '@/lib/commerce/controls-server';
 import { saleState } from '@/lib/commerce/sale';
 import { str } from '@/lib/content/content';
 import { bookOrder, seriesText } from '@/lib/content/server';
@@ -48,10 +50,10 @@ export const monthlyLine = cache(async (locale: Locale): Promise<Line | null> =>
 
 /** A series registered in Studio, with the volumes that are on this shelf now. */
 export async function goodsLine(locale: Locale, series: GoodsSeries, items: readonly GoodsItem[], covers: ReadonlyMap<string, Picture | null>): Promise<Line> {
-  const t = shopCopy[locale], cards = await Promise.all(items.map((item) => goodsCard(locale, item, covers)));
+  const t = shopCopy[locale], [sells, ...cards] = await Promise.all([saleControls().then((controls) => sellsIn(controls, locale)), ...items.map((item) => goodsCard(locale, item, covers))]);
   return { key: series.key, title: series.title, learners: series.learners, goal: series.goal, note: series.note, steps: series.steps.map(({ title, text }) => [title, text] as const), volumes: cards.length, months: false, cards,
-    // A set is offered only while every volume in it is on sale here: nobody buys a volume that does not exist.
-    sets: series.sets.filter((set) => setWhole(set, cards.map((card) => ({ volume: card.volume, offer: offerOf(card.view) })))).map((set, index) => setRow(locale, `set-${index}`, t.setName(set.from, set.from + set.count - 1), set, cards)) };
+    // A set is offered only while every volume in it is on sale here: nobody buys a volume that does not exist. A volume that is free does not open it while the sale is held back.
+    sets: series.sets.filter((set) => sells && setWhole(set, cards.map((card) => ({ volume: card.volume, offer: offerOf(card.view) })))).map((set, index) => setRow(locale, `set-${index}`, t.setName(set.from, set.from + set.count - 1), set, cards)) };
 }
 export async function goodsCard(locale: Locale, item: GoodsItem, covers: ReadonlyMap<string, Picture | null>): Promise<Card> {
   return { key: item.key, href: localePath(locale, `/products/${item.key}`), cover: covers.get(item.cover) ?? null, name: item.series && item.volume ? shopCopy[locale].volume(item.volume) : item.title, theme: item.series && item.volume ? item.subtitle || item.title : item.subtitle,

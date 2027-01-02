@@ -1,9 +1,10 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './support/browser-test';
 import { noticeTemplates } from '../lib/commerce/notice-templates.ts';
 import { isWebKit, pressTab, watchPageErrors } from './support/browser.ts';
 import { diaryCoverPath } from './support/diary-fixture.mjs';
+import { signedIn } from './support/signed-in';
 
 /**
  * A page path that renders a server action (from the build's action manifest). A direct action call must be posted to
@@ -669,7 +670,7 @@ test('STUDIO-UI: /studio needs grant + app-verified TOTP (aal2); enrolment windo
   const auditTable = page.locator('table');
   for (const label of ['2단계 인증 시도', '인증 앱 승인', '2단계 인증 완료']) await expect(auditTable).toContainText(label);
   await expect(auditTable).not.toContainText('@');
-  await page.getByLabel('종류').selectOption('studio_mfa_factor_approved');
+  await page.getByLabel('세부 작업').selectOption('studio_mfa_factor_approved');
   await page.getByRole('button', { name: '필터 적용' }).click();
   await expect(page).toHaveURL(/kind=studio_mfa_factor_approved/);
   await expect(auditTable.locator('tbody tr')).toHaveCount(1);
@@ -1848,6 +1849,7 @@ test('ANALYTICS-01: Umami collection — public pages only, stripped payloads, P
   const tab = await customer.newPage();
   await tab.goto('/login?next=%2Fstudio%2Fanalytics');
   await tab.getByRole('button', { name: 'Google로 계속하기' }).click();
+  await tab.waitForURL(signedIn);
   await tab.waitForLoadState('networkidle');
   expect((await tab.goto('/studio/analytics'))?.status()).toBe(403);
   expect((await request.get(`${app}/studio/analytics`, { maxRedirects: 0 })).status()).toBe(307);
@@ -1872,6 +1874,7 @@ test('ANALYTICS-02: production /studio in Umami Hobby mode — Studio authorizat
   const page = await context.newPage();
   await page.goto('/login?next=%2Fstudio%2Fanalytics');
   await page.getByRole('button', { name: 'Google로 계속하기' }).click();
+  await page.waitForURL(signedIn);
   await page.waitForLoadState('networkidle');
   const forbidden = await page.goto('/studio/analytics');
   expect(forbidden?.status()).toBe(403);
@@ -1950,6 +1953,7 @@ async function operatorPage(browser: import('@playwright/test').Browser, app: st
   const page = await context.newPage();
   await page.goto(`/login?next=${encodeURIComponent(next)}`);
   await page.getByRole('button', { name: 'Google로 계속하기' }).click();
+  await page.waitForURL(signedIn);
   await page.waitForLoadState('networkidle');
   await control({ grant: { enroll_until: new Date(Date.now() + 30 * 60_000).toISOString(), revoked: false } });
   await page.goto('/studio');
@@ -4578,7 +4582,8 @@ test('SELLER-01: Studio 판매자·고객지원 — operator-only editor with pr
     await expect(field('business_number')).toHaveValue('000-00-00001');
     await expect(field('business_name')).toHaveValue('합성상점 코코');
     await expect(page.getByText('저장된 내용과 같습니다')).toBeVisible();
-    await expect(page.getByText('필수 공개 항목을 모두 입력했습니다.')).toBeVisible();
+    // The seller's own details are complete; who answers for personal data is still to be entered (one list with 판매 준비, DEC-188).
+    await expect(page.locator('[data-missing]')).toHaveText('아직 입력하지 않은 필수 공개 항목: 개인정보 보호책임자, 개인정보 문의 이메일');
     // After the save the preview is what customers see now, not an unpublished draft.
     await expect(scope).toHaveAttribute('data-preview-state', 'public');
     await expect(scope).toHaveText('현재 공개 중인 내용 · 저장된 정보와 같습니다');
@@ -5488,6 +5493,7 @@ test('STUDIO-LIST-01: product list — canonical URLs and the edit route, contex
   const customerPage = await customer.newPage();
   await customerPage.goto('/login?next=%2Fstudio%2Fproducts');
   await customerPage.getByRole('button', { name: 'Google로 계속하기' }).click();
+  await customerPage.waitForURL(signedIn);
   await customerPage.waitForLoadState('networkidle');
   for (const path of ['/studio/products/diary-000001', '/studio/products?category=diary&status=draft', '/studio/products/bulk/5d6c9a43-8c7b-4a7f-9d3c-0d1e2f3a4b5c']) {
     expect((await customerPage.goto(path))?.status(), path).toBe(403);
@@ -5689,6 +5695,7 @@ test('STUDIO-DL-01: downloads show who and how often — 사용자 column, activ
   const customerPage = await customer.newPage();
   await customerPage.goto('/login?next=%2F');
   await customerPage.getByRole('button', { name: 'Google로 계속하기' }).click();
+  await customerPage.waitForURL(signedIn);
   await customerPage.waitForLoadState('networkidle');
   expect((await customerPage.goto('/studio/downloads'))?.status()).toBe(403);
   expect(await customerPage.locator('main').innerText()).not.toMatch(/example\.test|TEST 합성/);
@@ -5864,6 +5871,7 @@ test('REFUND-01: refund requests, review, approval, rejection and manual settlem
     const page = await customer.newPage();
     await page.goto('/login?next=%2Flibrary');
     await page.getByRole('button', { name: 'Google로 계속하기' }).click();
+    await page.waitForURL(signedIn);
     await page.waitForLoadState('networkidle');
     expect((await page.goto('/studio/refunds'))?.status()).toBe(403);
     await page.goto('/library');
@@ -6026,6 +6034,7 @@ test('REFUND-01: refund requests, review, approval, rejection and manual settlem
     const again = await back.newPage();
     await again.goto(`/login?next=${encodeURIComponent(`/orders/${seed.reviewing}`)}`);
     await again.getByRole('button', { name: 'Google로 계속하기' }).click();
+    await again.waitForURL(signedIn);
     await again.waitForLoadState('networkidle');
     await again.goto(`/orders/${seed.reviewing}`);
     await expect(again.locator('[data-rejection-reason]')).toHaveText('TEST ONLY 파일에서 문제를 찾지 못했습니다.');

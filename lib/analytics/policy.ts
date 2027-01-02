@@ -2,7 +2,8 @@
 // configuration and node --test. Deny by default: only the public pages listed here are ever counted,
 // only the events listed here are ever sent, and every payload is rebuilt from an allowlist.
 
-import { pathLocale } from '../i18n/config.ts';
+import { pathLocale, type Locale } from '../i18n/config.ts';
+import { siteEnvironment, type SiteEnvironment } from '../site/environment.ts';
 
 type Env = Record<string, string | undefined>;
 
@@ -12,26 +13,47 @@ const allowedPaths: readonly RegExp[] = [
   /^\/books$/,
   /^\/books\/bimoji-monthly-(0[1-9]|1[0-2])$/,
   /^\/diaries$/,
+  // Korean handwriting, explained in English and in Japanese.
+  /^\/books\/korean-handwriting-(ja-)?(0[1-9]|1[0-2])$/,
   // Products registered in Studio: generated URLs only ({category code}-{6+ digits}); no ids or queries.
   /^\/products\/[a-z][a-z0-9]{1,19}-\d{6,}$/,
-  /^\/free-workbook$/,
+  /^\/free-workbook(\/korean-handwriting(-ja)?)?$/,
   /^\/fonts\/fumiune$/,
   /^\/apps\/mellow$/,
   /^\/projects$/,
   /^\/about$/,
 ];
+/**
+ * Addresses a product may have (the rule of the database). One that is not known above may be that of a product nobody
+ * should hear of yet, so it counts only when its page was sent to this visitor as public: `confirmed`.
+ */
+const productPath = /^\/(books|products)\/[a-z0-9][a-z0-9-]{0,62}$/;
+
+function parted(path: string): { clean: string; page: string } | null {
+  if (typeof path !== 'string' || !path.startsWith('/') || path.startsWith('//')) return null;
+  const clean = path.split(/[?#]/)[0].replace(/\/+$/, '') || '/', locale = pathLocale(clean);
+  return { clean, page: locale ? clean.slice(locale.length + 1) || '/' : clean };
+}
+
+/** An address that could count, if its page says that it is public. Never enough by itself. */
+export function countableAddress(path: string): string | null {
+  const parts = parted(path);
+  return parts && (productPath.test(parts.page) || allowedPaths.some((pattern) => pattern.test(parts.page))) ? parts.clean : null;
+}
+
+/** The language of the page that was read, by its address. Not the language of the browser, and not a country. */
+export const pageLanguage = (path: string): Locale => pathLocale(path) ?? 'ko';
 
 /**
  * Normalises a path (no query, no hash, no trailing slash) and returns it only if it may be counted. The same
  * public pages in another storefront locale (/en/books, /ja) count under their own prefixed path, so locales stay
  * apart in the reports; the internal /ko prefix is never a public URL (the proxy redirects it) and is not counted.
  */
-export function countablePath(path: string): string | null {
-  if (typeof path !== 'string' || !path.startsWith('/') || path.startsWith('//')) return null;
-  const clean = path.split(/[?#]/)[0].replace(/\/+$/, '') || '/';
-  const locale = pathLocale(clean);
-  const page = locale ? clean.slice(locale.length + 1) || '/' : clean;
-  return allowedPaths.some((pattern) => pattern.test(page)) ? clean : null;
+export function countablePath(path: string, confirmed?: ReadonlySet<string>): string | null {
+  const parts = parted(path);
+  if (!parts) return null;
+  if (confirmed) return confirmed.has(parts.clean) ? countableAddress(parts.clean) : null;
+  return allowedPaths.some((pattern) => pattern.test(parts.page)) ? parts.clean : null;
 }
 
 /** Minimal custom events. A free-PDF event is a button click, never a completed download. */
@@ -50,7 +72,7 @@ type Payload = Record<string, unknown>;
  * dropped; a same-site referrer is dropped and an external referrer is reduced to its origin
  * (no path, query or fragment). Event data keeps only the allowed placement.
  */
-export function sanitizeAnalyticsPayload(type: unknown, payload: unknown, origin: string): Payload | null {
+export function sanitizeAnalyticsPayload(type: unknown, payload: unknown, origin: string, confirmed?: ReadonlySet<string>): Payload | null {
   if (type !== 'event' || !payload || typeof payload !== 'object') return null;
   const input = payload as Payload;
   let site: URL;
@@ -62,7 +84,7 @@ export function sanitizeAnalyticsPayload(type: unknown, payload: unknown, origin
     return null;
   }
   if (page.origin !== site.origin) return null;
-  const path = countablePath(page.pathname);
+  const path = countablePath(page.pathname, confirmed);
   if (!path) return null;
   if (typeof input.website !== 'string' || !/^[0-9a-f-]{36}$/i.test(input.website)) return null;
 
@@ -108,10 +130,37 @@ function safeUrl(value: string | undefined): URL | null {
   }
 }
 
+/** The one site whose visitors are counted. Another address of the same deployment (a preview, the host's own name) is not it. */
+export const countedHosts: readonly string[] = ['coconenne.net'];
+/** localStorage: 'off' takes this browser out, 'on' is the operator's choice to be counted. Written by Studio and /visit-settings only. */
+export const visitMark = 'cn-visit-count';
+
+const loopbackName = (name: string) => name === '127.0.0.1' || name === 'localhost';
+/** A collector on this computer: the stand-in of the tests. Nothing it gets leaves the computer. */
+const localCollector = (config: TrackingConfig) => loopbackName(new URL(config.scriptUrl).hostname);
+
+/** Whether the visitor in front of this page is counted. Asked in the browser: pages are kept and the same for everybody. */
+export function visitCounts(config: TrackingConfig, visitor: { hostname: string; automated: boolean; excluded: boolean; drafts: boolean }): boolean {
+  if (visitor.excluded || visitor.drafts) return false;
+  if (localCollector(config)) return loopbackName(visitor.hostname);
+  return !visitor.automated && countedHosts.includes(visitor.hostname);
+}
+
+export type DeviceState = { /** Whether a visit from this browser at this address would count while collection is on. */ counted: boolean; mark: 'off' | 'on' | 'unset' | 'blocked'; why: 'chosen' | 'automated' | 'blocked' | 'host' | null };
+/** What holds for this browser, in the order the tracker decides it. `mark`: what is stored; `other`: the tracker's own switch-off mark. */
+export function deviceState(seen: { mark: string | null; other: boolean; readable: boolean; automated: boolean; hostname: string }): DeviceState {
+  const mark = !seen.readable ? 'blocked' : seen.mark === 'off' || seen.other ? 'off' : seen.mark === 'on' ? 'on' : 'unset';
+  const why = mark === 'blocked' ? 'blocked' : mark === 'off' ? 'chosen' : seen.automated ? 'automated' : !countedHosts.includes(seen.hostname) ? 'host' : null;
+  return { counted: why === null, mark, why };
+}
+
 export type TrackingConfig = { scriptUrl: string; websiteId: string; hostUrl: string | null };
 
 /**
- * Collection is off unless COCONENNE_ANALYTICS_TRACKING=1 and the script URL and website id are valid.
+ * Collection is off unless COCONENNE_ANALYTICS_TRACKING=1, the script URL and website id are valid, and this is the real site
+ * (lib/site/environment.ts). On somebody's own computer only a collector on that computer will do, and it must be
+ * named (UMAMI_HOST_URL): without a name the tracker reports to Umami itself, wherever its script came from. A preview or test
+ * deployment has none at all, whatever its settings say.
  * These values are public by nature (they appear in every page); the API key is never part of them.
  */
 export function trackingConfigFrom(env: Env): TrackingConfig | null {
@@ -121,6 +170,8 @@ export function trackingConfigFrom(env: Env): TrackingConfig | null {
   if (!script || !isUuid(websiteId)) return null;
   const host = env.UMAMI_HOST_URL?.trim() ? safeUrl(env.UMAMI_HOST_URL) : null;
   if (env.UMAMI_HOST_URL?.trim() && !host) return null;
+  const { service, stage } = siteEnvironment(env), addresses = host ? [script, host] : [script];
+  if (!(service ? addresses.every((url) => !loopback(url)) : stage === 'local' && host && addresses.every(loopback))) return null;
   return { scriptUrl: script.href, websiteId, hostUrl: host ? host.href.replace(/\/$/, '') : null };
 }
 
@@ -153,6 +204,8 @@ export type AnalyticsStatus = {
   /** 'dashboard' (Hobby: figures are read in Umami itself) or 'api' (a future paid/self-hosted mode with a reader key). */
   mode: 'dashboard' | 'api';
   collecting: boolean;
+  /** Which site this is. Only the real one collects. */
+  place: SiteEnvironment;
   trackingSwitch: boolean;
   websiteId: Setting;
   scriptUrl: Setting;
@@ -168,6 +221,7 @@ export function analyticsStatusFrom(env: Env): AnalyticsStatus {
   return {
     mode: readerConfigFrom(env) ? 'api' : 'dashboard',
     collecting: trackingConfigFrom(env) !== null,
+    place: siteEnvironment(env),
     trackingSwitch: env.COCONENNE_ANALYTICS_TRACKING === '1',
     websiteId: setting(websiteId, isUuid(websiteId)),
     scriptUrl: setting(env.UMAMI_SCRIPT_URL, safeUrl(env.UMAMI_SCRIPT_URL) !== null),

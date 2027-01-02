@@ -42,4 +42,4 @@ export const demoReadiness = (populated: boolean, now: Date, base: string, selle
   readinessGroups({ seller, facts: demoReadinessFacts(populated, now), refunds, policies: demoPolicies(populated, now, base), closureDeployment: false, base });
 const demoPolicies = (populated: boolean, now: Date, base: string) => (populated ? storedPolicyFacts(demoPolicyRows(true, now), base, now) : policyFacts());
 export const demoFeatures = (populated: boolean, now: Date, base: string, seller: SellerValues | null): FeatureRow[] => featureRows({ seller, facts: demoReadinessFacts(populated, now), policies: demoPolicies(populated, now, base), closureDeployment: false,
-  features: { card: { deployment: populated ? null : '합성 예시: 키 없음', database: populated, mapped: populated ? 1 : 0 }, english: populated, destruction: false } });
+  features: { card: { deployment: populated ? null : '합성 예시: 키 없음', database: populated, mapped: populated ? 1 : 0 }, languages: { en: populated ? 'public' : 'private', ja: populated ? 'public' : 'private' }, destruction: false } });

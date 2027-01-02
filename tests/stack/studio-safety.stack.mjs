@@ -19,8 +19,8 @@ const said = (text) => page.locator('[data-goods-board] > [role=status]').filter
 /** Safari's engine makes JPEG pictures, the others WebP: the address is taken from the stored file. */
 const address = (id) => `${gatewayUrl}/storage/v1/object/public/shop-pictures/media/${id}/${[...stack.gateway.files.keys()].find((name) => name.includes(`${id}/original.`)).split('/').at(-1)}`;
 /** Opens the panel for n goods. When a newer list arrives meanwhile the panel locks itself and asks to look again: then it is opened again, as a person would. */
-const ask = async (n) => { for (let turn = 0; turn < 5; turn += 1) { await page.getByRole('button', { name: `고른 ${n}개 공개…` }).click(); await page.waitForLoadState('networkidle'); if (await page.getByRole('button', { name: `${n}개 지금 공개` }).isEnabled()) return; } assert.fail('the list never came to rest'); };
-const agree = async (n) => { for (let turn = 0; turn < 5; turn += 1) { await ask(n); if (await page.getByRole('button', { name: `${n}개 지금 공개` }).click({ timeout: 2000 }).then(() => true, () => false)) return; } assert.fail('it could not be pressed'); };
+const ask = async (n) => { for (let turn = 0; turn < 5; turn += 1) { await page.locator(`[data-publish-ask="${n}"]`).click(); await page.waitForLoadState('networkidle'); if (await page.locator(`[data-publish-go="${n}"]`).isEnabled()) return; } assert.fail('the list never came to rest'); };
+const agree = async (n) => { for (let turn = 0; turn < 5; turn += 1) { await ask(n); if (await page.locator(`[data-publish-go="${n}"]`).click({ timeout: 2000 }).then(() => true, () => false)) return; } assert.fail('it could not be pressed'); };
 const row = (name) => page.locator(`[data-import-row="${name}"]`);
 /** Volumes of a series, saved as drafts and nothing more. */
 async function drafts(series, from, n, save = true) {
@@ -49,7 +49,7 @@ test('SAFE-01 what was just registered is chosen, older drafts are not; the pane
   await shot('publish-exact');
   // Two presses in the same moment are one request.
   const before = calls('studio_goods_publish');
-  await panel.getByRole('button', { name: '5개 지금 공개' }).evaluate((button) => { button.click(); button.click(); }); await said('5개를 공개했습니다');
+  await panel.locator(`[data-publish-go="5"]`).evaluate((button) => { button.click(); button.click(); }); await page.locator(`[data-published="5"]`).filter({ hasText: '공개했습니다' }).waitFor();
   assert.equal(calls('studio_goods_publish') - before, 1);
   assert.equal((await publicKeys('new%')).length, 5); assert.deepEqual(await publicKeys('old%'), []); assert.equal(await status('/en/products/old-01'), 404); assert.equal(await status('/en/products/new-01'), 200);
   await page.reload(); await page.locator('[data-goods="item/old-01"]').waitFor(); assert.equal(await page.locator('[data-goods] input:checked').count(), 0, 'and next time nothing is');
@@ -59,7 +59,7 @@ test('SAFE-02 what changed after it was shown stops all of it, on the server; a 
   await drafts('new', 3, 2); await page.goto('/studio/goods');
   await ask(4);
   await rows(`update private.content_versions set revision = revision + 1 where kind = 'pdf' and key = 'new-04--en'`); // another window saved it
-  const before = calls('studio_goods_publish'); await page.getByRole('button', { name: '4개 지금 공개' }).click(); await said('확인한 뒤에 공개할 내용이 달라졌습니다');
+  const before = calls('studio_goods_publish'); await page.locator(`[data-publish-go="4"]`).click(); await said('확인한 뒤에 공개할 내용이 달라졌습니다');
   assert.equal(calls('studio_goods_publish'), before, 'the database was not even asked'); assert.equal((await publicKeys('new-03%')).length + (await publicKeys('new-04%')).length, 0);
   // The same request with an older, ready draft added to it on its way.
   const [older] = await rows(`select id, revision from private.content_versions where kind = 'pdf' and key = 'old-01--en'`); let changed = 0;
@@ -74,7 +74,7 @@ test('SAFE-03 the answer to a publication gets lost: what is public is read, not
   await page.reload(); await page.locator('[data-goods="pdf/new-03--en"] input:checked').waitFor();
   // Lost between the database and the site: the site looks and finds it done.
   hooks.after = (method, path) => (path.endsWith('/studio_goods_publish') ? 'drop' : null);
-  await agree(4); await said('4개를 공개했습니다'); hooks.after = null;
+  await agree(4); await page.locator(`[data-published="4"]`).filter({ hasText: '공개했습니다' }).waitFor(); hooks.after = null;
   assert.equal((await publicKeys('new-0%')).length, 8);
   // Lost before the database did anything: nothing is public, and that is what is said.
   await drafts('new', 5, 1); await page.goto('/studio/goods'); hooks.before = (method, path) => (path.endsWith('/studio_goods_publish') ? 'drop' : null);
@@ -83,7 +83,7 @@ test('SAFE-03 the answer to a publication gets lost: what is public is read, not
   await page.locator('[data-goods="pdf/new-05--en"] input:checked').waitFor(); let cut = 0;
   await page.route('**/studio/goods', async (route) => { if (route.request().method() !== 'POST' || cut > 1) return route.continue(); cut += 1; if (cut === 1) await route.fetch(); return route.abort(); });
   await agree(2); await said('공개되었는지도 확인하지 못했습니다');
-  const versions = await count('pdf', 'new-05%'); await page.getByRole('button', { name: '결과 확인하기' }).click(); await said('2개를 공개했습니다');
+  const versions = await count('pdf', 'new-05%'); await page.getByRole('button', { name: '결과 확인하기' }).click(); await page.locator(`[data-published="2"]`).filter({ hasText: '공개했습니다' }).waitFor();
   await page.unroute('**/studio/goods'); assert.equal(await count('pdf', 'new-05%'), versions); assert.equal((await publicKeys('new-05%')).length, 2);
 });
 
@@ -129,7 +129,7 @@ test('SAFE-06 a hidden product: its pictures are told as gone, still there, or n
   const cover = async (key) => (await rows(`select content from private.content_versions where kind = 'item' and key = $1 and state = 'published'`, [key]))[0].content.shared.cover_media;
   const open = async (id) => (await fetch(address(id))).status === 200, share = page.locator('[data-picture-share]');
   const settled = (state) => page.locator(`[data-picture-share]:not([data-picture-share="busy"])[data-picture-state="${state}"]`).waitFor();
-  const hide = async (key) => { await page.goto(`/studio/goods/item/${key}`); await page.getByRole('button', { name: '비공개로 바꾸기' }).click(); await page.getByRole('button', { name: '다시 보이기' }).waitFor(); };
+  const hide = async (key) => { await page.goto(`/studio/goods/item/${key}`); await page.getByRole('button', { name: '비공개로 바꾸기…' }).click(); await page.getByRole('button', { name: '상품만 비공개' }).click(); await page.getByRole('button', { name: '다시 보이기' }).waitFor(); };
   await page.goto('/studio/goods'); await page.waitForFunction(() => document.querySelector('[data-goods-board]') && !document.querySelector('[data-picture-share="busy"], [data-picture-share="waiting"]'));
   const originals = stack.gateway.files.size, one = await cover('new-01'), two = await cover('new-02'), three = await cover('new-03'); assert.ok(await open(one) && await open(two) && await open(three));
 
@@ -157,7 +157,7 @@ test('SAFE-07 a picture that another product shows stays; a copy in the network 
   // Volume 5 shows a page of volume 4 as well.
   const [shared, own] = await pages('new-04--en'), other = await pages('new-05--en');
   await stack.db.query(`begin; set local session_replication_role = replica; update private.content_versions set content = jsonb_set(content, '{shared,page_media}', '${JSON.stringify([...other, shared])}') where kind = 'pdf' and key = 'new-05--en' and state = 'published'; commit`);
-  const hide = async (key) => { await page.goto(`/studio/goods/item/${key}`); await page.getByRole('button', { name: '비공개로 바꾸기' }).click(); await page.getByRole('button', { name: '다시 보이기' }).waitFor(); };
+  const hide = async (key) => { await page.goto(`/studio/goods/item/${key}`); await page.getByRole('button', { name: '비공개로 바꾸기…' }).click(); await page.getByRole('button', { name: '상품만 비공개' }).click(); await page.getByRole('button', { name: '다시 보이기' }).waitFor(); };
   await hide('new-04'); await settled('clear'); assert.deepEqual([(await fetch(at(shared))).status === 200, (await fetch(at(own))).status === 200], [true, false], 'only what nobody shows any more is taken away');
   hooks.before = (method, path) => (method === 'DELETE' && path.includes('shop-pictures') ? 'edge' : null);
   await hide('new-05'); await settled('clear'); assert.match(await page.locator('[data-picture-share]').innerText(), /전송망에 임시 사본이 남아 있어/); assert.equal((await fetch(at(shared))).status, 200, 'the copy in between still answers'); assert.ok(![...stack.gateway.shared.keys()].some((name) => name.includes(shared)), 'the storage has it no more');

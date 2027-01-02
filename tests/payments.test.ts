@@ -97,7 +97,7 @@ test('Studio payments: labels, currencies kept apart, partial limit, and a safe 
 
 test('readiness: one missing item stops only its own feature', () => {
   const now = new Date('2027-01-05T00:00:00Z'), facts = demoReadinessFacts(true, now), policies = storedPolicyFacts(demoPolicyRows(true, now), '/studio', now);
-  const rows = (card: Parameters<typeof featureRows>[0]['features']['card']) => new Map(featureRows({ seller: null, facts, policies, closureDeployment: false, features: { card, english: true, destruction: false } }).map((row) => [row.name, row]));
+  const rows = (card: Parameters<typeof featureRows>[0]['features']['card']) => new Map(featureRows({ seller: null, facts, policies, closureDeployment: false, features: { card, languages: { en: 'public', ja: 'private' }, destruction: false } }).map((row) => [row.name, row]));
   const off = rows({ deployment: 'no key', database: false, mapped: 0 });
   assert.deepEqual([off.get('계좌이체 판매')!.state, off.get('카드·간편결제 (시험)')!.state, off.get('카드·간편결제 (실제)')!.state], ['running', 'off', 'off']);
   assert.equal(rows({ deployment: null, database: true, mapped: 1 }).get('카드·간편결제 (시험)')!.state, 'running');

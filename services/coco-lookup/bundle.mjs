@@ -15,7 +15,7 @@ const { metafile } = await build({ entryPoints: [join(here, 'netlify/edge-functi
   banner: { js: "import process from 'node:process';" } });
 const inputs = Object.keys(metafile.outputs[Object.keys(metafile.outputs)[0]].inputs), own = inputs.filter((name) => !name.includes('node_modules')).sort();
 const packages = [...new Set(inputs.filter((name) => name.includes('node_modules')).map((name) => /.*node_modules\/((?:@[^/]+\/)?[^/]+)/.exec(name)[1]))].sort();
-const stray = own.filter((name) => !/^(services\/coco-lookup|lib\/(mcp|commerce|i18n|policies|site)|lib\/catalog\.ts)/.test(name) || /studio|admin|server\.ts$|session|paddle|order|delivery/.test(name.replace('lib/mcp/server.ts', '')));
+const stray = own.filter((name) => !/^(services\/coco-lookup|lib\/(mcp|commerce|i18n|policies|site)|lib\/goods\/(goods|keys)\.ts|lib\/content\/content\.ts|lib\/catalog\.ts)/.test(name) || /studio|admin|server\.ts$|session|paddle|order|delivery/.test(name.replace('lib/mcp/server.ts', '')));
 if (stray.length) throw new Error(`Not for this host: ${stray.join(', ')}`);
 if (packages.some((name) => !['@modelcontextprotocol/sdk', 'ajv', 'ajv-formats', 'content-type', 'fast-deep-equal', 'fast-uri', 'json-schema-traverse', 'zod', 'zod-to-json-schema'].includes(name))) throw new Error(`Unexpected package: ${packages.join(', ')}`);
 cpSync(join(here, 'public'), join(out, 'public'), { recursive: true });

@@ -10,17 +10,23 @@ import { saleItems, type SaleRow } from '../commerce/readiness.ts';
 import { koreanFreeEntry, koreanFreePath, koreanJaEntries, koreanJaFreePath, koreanSeriesEntries } from '../i18n/catalog/korean-series.ts';
 import { localePath, type Locale } from '../i18n/config.ts';
 import type { Language } from '../i18n/editions.ts';
+import { diaryEditions, goodsOf, goodsVersions, saleOf } from './goods.ts';
 
 /** `public.mcp_open` for the product tools: answers of the functions the pages read, nothing else. */
-export type CatalogueAnswer = { controls: unknown; offers: unknown; listings: unknown; hidden: unknown; catalog: unknown; languages: unknown; check: unknown };
+export type CatalogueAnswer = { controls: unknown; offers: unknown; listings: unknown; hidden: unknown; catalog: unknown; languages: unknown; check: unknown;
+  /** Rows of public.content_public for products registered in Studio. Null: they could not be read. Left out: this host does not ask. */ goods?: unknown };
 export type Kind = 'diary' | 'workbook' | 'free';
+/** What a product is. Never told from the language it teaches. `studio`: registered there, and described by what was written there. */
+export type ProductType = 'diary' | 'diary_sample' | 'handwriting' | 'conjugation_table' | 'studio';
 export type SaleState = 'on_sale' | 'paused' | 'ended' | 'preparing' | 'not_public';
 /** Why it cannot be bought from the site now. `site_*` and `language_*` are switches of this site and say nothing about the store. */
 export type Reason = 'site_sales_off' | 'language_sales_off' | 'free_links_off' | 'product_not_on_sale' | 'link_not_checked' | 'site_language_closed' | 'hidden' | 'no_offer';
 export type Version = {
-  productId: ListingId; option: string | null; kind: Kind; storeTitle: string; optionName: string | null;
+  productId: string; option: string | null; type: ProductType; kind: Kind; shelf: 'books' | 'diaries'; storeTitle: string; optionName: string | null;
   /** Language of the text inside the file. For workbooks: the language of the explanations. */
-  fileLanguage: Language; practiceLanguage: Language | null; durationMonths: number | null; dated: boolean | null; years: string | null; volume: string | null;
+  fileLanguage: string; practiceLanguage: string | null; durationMonths: number | null; dated: boolean | null; years: string | null; volume: string | null; /** Number within a series that is not monthly. */ number: number | null;
+  /** The published words of a product registered in Studio. */
+  goods: { title: string; subtitle: string; summary: string; category: string | null; series: string | null; explainedIn: string | null } | null;
   allFiveColours: boolean; pages: number | null; page: string;
   sale: SaleState; reason: Reason | null; notice: string | null;
   price: { mode: PriceMode; minor: number; currency: Currency } | null;
@@ -34,13 +40,16 @@ export function checkRows(check: unknown): CheckRow[] {
   return Array.isArray(rows) ? rows.filter((row) => row && typeof row === 'object' && typeof row.listing === 'string') as CheckRow[] : [];
 }
 const practice: Partial<Record<ListingId, Language>> = { 'bimoji-ko': 'ja', 'bimoji-free-ko': 'ja', 'conjugation-ko': 'ja', 'korean-handwriting-en': 'ko', 'korean-free-en': 'ko', 'korean-handwriting-ja': 'ko', 'korean-free-ja': 'ko' };
+/** What each page of the store sells: a fact of that page, like its language. */
+const types: Record<ListingId, ProductType> = { 'diary-ko': 'diary', 'diary-en': 'diary', 'diary-sample-ko': 'diary_sample', 'diary-sample-en': 'diary_sample', 'bimoji-ko': 'handwriting', 'bimoji-free-ko': 'handwriting', 'korean-handwriting-en': 'handwriting', 'korean-free-en': 'handwriting',
+  'korean-handwriting-ja': 'handwriting', 'korean-free-ja': 'handwriting', 'conjugation-ko': 'conjugation_table' };
 const freePages: Partial<Record<ListingId, string>> = { 'diary-sample-ko': '/diaries', 'diary-sample-en': '/diaries', 'bimoji-free-ko': '/free-workbook', 'conjugation-ko': '/free-workbook', 'korean-free-en': koreanFreePath, 'korean-free-ja': koreanJaFreePath };
 /** Editions whose pages exist only while that language of the site is open (lib/i18n/editions.ts). */
 const needs: Partial<Record<ListingId, Locale>> = { 'korean-handwriting-en': 'en', 'korean-free-en': 'en', 'korean-handwriting-ja': 'ja', 'korean-free-ja': 'ja' };
 const pagesOf = new Map<string, number>([...issues.map((issue) => [issue.slug, issue.pages] as const), ...[...koreanSeriesEntries, ...koreanJaEntries].map((entry) => [entry.slug!, entry.pages] as const)]);
 const path = (url: string) => url.split('?')[0];
 
-export type Catalogue = { versions: Version[]; controls: SaleControls; languages: Locale[]; checkedAt: string | null };
+export type Catalogue = { versions: Version[]; controls: SaleControls; languages: Locale[]; checkedAt: string | null; /** Product pages of the website in this language. */ sitePages: number; /** False: products registered in Studio could not be read just now. */ whole: boolean };
 /** Every version as a page in this language offers it, or null when the answer is not what it should be: then nothing may be said. */
 export function catalogueFrom(data: CatalogueAnswer, locale: Locale, origin: string, linksOn = true): Catalogue | null {
   if (data.controls === undefined || !Array.isArray(data.catalog) || !Array.isArray(data.hidden) || !Array.isArray(data.languages) || !data.listings || typeof data.listings !== 'object' || !Array.isArray((data.listings as { listings?: unknown }).listings) || !Array.isArray(data.offers)) return null;
@@ -60,12 +69,12 @@ export function catalogueFrom(data: CatalogueAnswer, locale: Locale, origin: str
   };
   const url = (to: string) => `${origin}${localePath(locale, to)}`;
 
-  const versions = [...pages.listings.values()].flatMap((listing) => (listing.options.length ? listing.options.map((option) => option.key) : [null]).map((key): Version => {
+  const goods = data.goods === undefined ? null : goodsOf(data.goods, locale), stored = [...pages.listings.values()].flatMap((listing) => (listing.options.length ? listing.options.map((option) => option.key) : [null]).map((key): Version => {
     const option = listing.options.find((item) => item.key === key) ?? null, kind: Kind = listing.kind === 'diary' || listing.kind === 'workbook' ? listing.kind : 'free';
     const diary = listing.kind === 'diary' && key ? /^(\d+)-(?:dated-(\d{4})-(\d{4})|undated)$/.exec(key) : null, set = key === 'half' || key === 'full';
     const own = key === null ? [] : listing.kind === 'workbook' && set ? workbookSlugs.filter((slug) => workbookRef(slug)?.id === listing.id) : slugs.get(`${listing.id}|${key}`) ?? [];
     const visible = own.filter((slug) => views.has(slug)), single = own.length === 1 ? own[0] : null;
-    const base = { productId: listing.id, option: key, kind, storeTitle: listing.title, optionName: option?.name ?? null, fileLanguage: listing.language, practiceLanguage: practice[listing.id] ?? null,
+    const base = { productId: listing.id as string, option: key, type: types[listing.id], kind, shelf: types[listing.id].startsWith('diary') ? 'diaries' as const : 'books' as const, number: types[listing.id] === 'conjugation_table' ? 1 : null, goods: null, storeTitle: listing.title, optionName: option?.name ?? null, fileLanguage: listing.language, practiceLanguage: practice[listing.id] ?? null,
       durationMonths: diary ? Number(diary[1]) : null, dated: diary ? !!diary[2] : null, years: diary?.[2] ? (diary[2] === diary[3] ? diary[2] : `${diary[2]}-${diary[3]}`) : null, volume: listing.kind === 'workbook' ? key : null,
       allFiveColours: listing.allColours, pages: single ? pagesOf.get(single) ?? null : listing.id === 'korean-free-en' ? koreanFreeEntry.pages : null,
       page: url(kind === 'free' ? freePages[listing.id]! : visible[0] ? (listing.kind === 'diary' ? `/products/${visible[0]}` : `/books/${visible[0]}`) : kind === 'diary' ? '/diaries' : '/books') };
@@ -83,7 +92,7 @@ export function catalogueFrom(data: CatalogueAnswer, locale: Locale, origin: str
       return listing.link !== 'ok' ? no('preparing', 'link_not_checked') : offer ? no(offer.state === 'ended' ? 'ended' : 'paused', 'product_not_on_sale') : no('preparing', listing.state === 'preparing' ? 'product_not_on_sale' : 'no_offer');
     };
     if (kind === 'free') return record();
-    if (!visible.length) return own.length ? no('not_public', 'hidden') : no('preparing', 'no_offer');
+    if (!visible.length) return no('not_public', 'hidden'); // hidden, a draft or not there yet: a caller is not told which
     if (set) return record();
     // The pages this version is sold on: the five colours of a diary, one volume of a workbook. They have to agree.
     const found = visible.map((slug): Version => {
@@ -98,7 +107,20 @@ export function catalogueFrom(data: CatalogueAnswer, locale: Locale, origin: str
     if (selling.length && selling.some((item) => item.price?.minor !== first.price?.minor || item.price?.currency !== first.price?.currency || item.price?.mode !== first.price?.mode)) return { ...first, price: null };
     return first;
   }));
-  return { versions, controls, languages, checkedAt: (data.check as { at?: string } | null)?.at ?? null };
+  const versions = goods && open ? [...withDiaries(stored), ...goodsVersions(goods, { controls, locale, linksOn, url })] : stored;
+  return { versions, controls, languages, checkedAt: (data.check as { at?: string } | null)?.at ?? null, sitePages: views.size + (goods?.items.length ?? 0), whole: data.goods === undefined || goods !== null };
+
+  function withDiaries(list: Version[]): Version[] {
+    const out = [...list];
+    for (const { option, pdf } of diaryEditions(goods!)) {
+      const like = list.find((item) => item.type === 'diary' && item.option === option && item.sale !== 'not_public');
+      if (!like) continue; // no colour of this diary is public
+      const at = out.findIndex((item) => item.type === 'diary' && item.option === option && item.fileLanguage === pdf.language), productId = `diary-${pdf.language}`;
+      const own: Version = { ...like, ...(at >= 0 && out[at]), productId, fileLanguage: pdf.language, pages: pdf.pages || null, allFiveColours: pdf.allColours, ...(at < 0 && { storeTitle: { ko: '다이어리', en: 'Diary', ja: 'ダイアリー' }[locale], optionName: null }), ...saleOf(pdf.offer, controls, locale, linksOn) };
+      if (at >= 0) out[at] = own; else out.push(own);
+    }
+    return out;
+  }
 }
 
 /** A price that may be said, or why not. */

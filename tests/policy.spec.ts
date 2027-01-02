@@ -1,6 +1,6 @@
 // Policy pages (DEC-100): reading, contents, links, narrow screens and print. 3279 serves Korean, English and (for review) Japanese
 // against the mock; 3276 has no database, as a Preview without settings.
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './support/browser-test';
 
 const app = 'http://127.0.0.1:3279', bare = 'http://127.0.0.1:3276';
 const mock = 'http://127.0.0.1:54329';
@@ -135,4 +135,42 @@ test('POLICY-07: the refund condition and policy links stand before ordering and
   } finally {
     await control({ shop: 'reset', consent: false, grant: null, resetMfa: true });
   }
+});
+
+test('POLICY-08: Studio tells the state of the twelve texts at a glance; a missing draft is no error; nothing runs over on a phone', async ({ page }) => {
+  const studio = 'http://127.0.0.1:3275/demo/studio/populated/settings/policies';
+  for (const width of [1440, 1024, 768, 390, 360]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(studio);
+    await expect(page.locator('[data-policy-slot]')).toHaveCount(12);
+    expect(await overflow(page), String(width)).toBe(0);
+    expect(await page.locator('[data-policies] *').evaluateAll((nodes) => nodes.filter((node) => node.childNodes.length && [...node.childNodes].some((child) => child.nodeType === 3 && child.textContent!.trim()) && parseFloat(getComputedStyle(node).fontSize) < 12).length)).toBe(0);
+    if (width === 1440) for (const slug of slugs) { // each line of facts is level in the three languages
+      const tops = await page.locator(`[data-policy-row="${slug}"] [data-policy-slot]`).evaluateAll((slots) => slots.map((slot) => [...slot.querySelectorAll('dl > div')].map((row) => row.getBoundingClientRect().top)));
+      for (const line of tops[0].keys()) expect(Math.max(...tops.map((list) => list[line])) - Math.min(...tops.map((list) => list[line]))).toBeLessThanOrEqual(1);
+    }
+    if (width === 390) for (const box of await page.locator('[data-policies] a, [data-policies] button, [data-policies] summary').evaluateAll((nodes) => nodes.filter((node) => (node as HTMLElement).offsetParent).map((node) => [node.textContent, node.getBoundingClientRect().height] as const))) expect(box[1], String(box[0])).toBeGreaterThanOrEqual(43.5);
+  }
+  await expect(page.locator('[data-policy-total]')).toHaveText([/공개 중3/, /작성 중 초안2/, /시행 예정2/, /번역 검토 필요/, /공개 전 확인 필요/]);
+  await expect(page.locator('[data-policy-slot="terms-en"] [data-review]')).toHaveAttribute('data-review', '시행 중:never');
+  await expect(page.locator('[data-policy-slot="terms-ko"]')).toContainText('초안 없음');
+  await expect(page.locator('[data-privacy-language="ko"] [data-ai-draft]')).toHaveAttribute('data-ai-draft', 'open');
+  await expect(page.locator('[data-privacy-notice="ai-policy"]')).toBeVisible();
+});
+
+test('POLICY-09: two languages and two versions are compared side by side, one below the other on a phone', async ({ page }) => {
+  const compare = 'http://127.0.0.1:3275/demo/studio/populated/settings/policies/compare';
+  for (const [query, mode, issue] of [['', 'languages', 'missing_other'], ['?with=ko', 'versions', 'removed']] as const) {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto(compare + query);
+    await expect(page.locator('[data-policy-compare]')).toHaveAttribute('data-compare-mode', mode);
+    await expect(page.locator(`[data-issue="${issue}"]`)).toHaveCount(1);
+    const sides = page.locator('[data-pair]').first().locator('div[lang]');
+    const place = async () => { const [a, b] = [await sides.nth(0).boundingBox(), await sides.nth(1).boundingBox()]; return { level: Math.abs(a!.y - b!.y) < 1, below: b!.y >= a!.y + a!.height }; };
+    expect((await place()).level).toBe(true);
+    await page.setViewportSize({ width: 375, height: 800 });
+    expect((await place()).below).toBe(true);
+    expect(await overflow(page)).toBe(0);
+  }
+  await expect(page.locator('mark')).toHaveText('합성 예시로 더한 문장입니다.');
 });

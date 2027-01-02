@@ -39,4 +39,4 @@
 .devices { display: flex; flex-wrap: wrap; gap: 6px; }
 .frame { height: calc(100vh - 220px); min-height: 520px; overflow: auto; border: 1px solid var(--color-border); background: var(--color-surface); }
 .frame iframe { display: block; height: 100%; margin-inline: auto; border: 0; background: #fff; }
-@media (max-width: 650px) { .bar { position: static; } .line { grid-template-columns: minmax(0, 1fr); } .list > li, .items > li { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 650px) { .file input { min-height: 44px; } .bar { position: static; } .line { grid-template-columns: minmax(0, 1fr); } .list > li, .items > li { grid-template-columns: minmax(0, 1fr); } }

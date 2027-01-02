@@ -13,6 +13,7 @@
 //   script element (serializeJsonLd).
 import { currencies, type Currency } from '../commerce/offers.ts';
 import { pictures, type Picture } from '../portfolio/assets.ts';
+import { publicImage } from './image.ts';
 import { absoluteUrl, canonicalOrigin } from './policy.ts';
 
 const largest = (picture: Picture) => Object.values(picture.webp).at(-1)!;
@@ -108,7 +109,7 @@ export function workbook(facts: WorkbookFacts): Node {
   return {
     '@type': types, '@id': entityId(facts.path, 'workbook'), name: facts.name,
     ...(facts.alternateName ? { alternateName: facts.alternateName } : {}),
-    description: oneLine(facts.description), url: facts.url, ...(facts.cover ? { image: absoluteUrl(facts.cover) } : {}),
+    description: oneLine(facts.description), url: facts.url, image: publicImage(facts.cover) ?? undefined,
     inLanguage: [...facts.pdfLanguages], about: language(facts.teachesLanguage),
     learningResourceType: 'Workbook', teaches: [...facts.topics],
     ...(facts.educationalLevel ? { educationalLevel: facts.educationalLevel } : {}),
@@ -139,7 +140,7 @@ export function product(facts: ProductFacts): Node {
   return {
     '@type': 'Product', '@id': entityId(facts.path, 'product'), name: facts.name, description: oneLine(facts.description),
     url: facts.url, sku: facts.sku, category: facts.category, brand: { '@type': 'Brand', name: 'coconenne' },
-    ...(facts.image ? { image: facts.image.startsWith('/') ? absoluteUrl(facts.image) : facts.image } : {}),
+    image: publicImage(facts.image) ?? undefined,
     ...(facts.color ? { color: facts.color } : {}),
     ...offersOf(facts.offers),
   };

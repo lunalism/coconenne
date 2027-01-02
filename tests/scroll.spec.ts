@@ -1,6 +1,7 @@
 // Scroll position between pages (DEC-095): a link opens the new page at its very top, back returns to the place that was
 // left, a #target is honoured, and controls inside a page never move it. Every move is a real click after scrolling,
 // in Chromium and in WebKit, against 3279 (Korean, English and Japanese shown for review, mock data).
+import { noOutside } from './support/no-outside.mjs';
 import { chromium, expect, test, webkit, type Browser, type Page } from '@playwright/test';
 import { seedDiaries } from './support/diary-fixture.mjs';
 
@@ -53,7 +54,7 @@ async function follow(page: Page, selector: string, { back = true, at, lands }: 
 
 for (const [name, type] of [['chromium', chromium], ['webkit', webkit]] as const) test.describe(name, () => {
   let browser: Browser;
-  test.beforeAll(async () => { browser = await type.launch(); });
+  test.beforeAll(async () => { browser = await type.launch({ proxy: noOutside }); });
   test.afterAll(async () => { await browser.close(); });
 
   for (const width of [1440, 390, 320]) for (const [locale, p] of [['ko', ''], ['en', '/en'], ['ja', '/ja']] as const)

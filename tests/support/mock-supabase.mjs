@@ -37,7 +37,7 @@ const state = {
   accessError: false,
   authorize: [], exchanges: [], logouts: [], rpc: [], storage: [], challenges: new Map(), sessions: new Map(), signed: new Map(),
   // TEST ONLY Umami stand-in (DEC-050): payloads the real tracker sent, API calls the app made (no key recorded), failure mode.
-  umamiSends: [], umamiCalls: [], umamiMode: 'ok',
+  refused: [], umamiSends: [], umamiCalls: [], umamiMode: 'ok',
   // TEST ONLY Telegram Bot API stand-in (DEC-058): sendMessage calls the app made and the answer mode
   // ('ok' | 'reject' (400) | 'unauthorized' (401) | 'outage' (502) | 'slow' (answers ok after 2.5 s, past the app's test timeout)).
   telegramCalls: [], telegramMode: 'ok',
@@ -64,7 +64,9 @@ const UMAMI_KEY = 'umami_test_key_0123456789';
 const UMAMI_WEBSITE = '4b7d2f1e-1c2b-4a5d-9e8f-0a1b2c3d4e5f';
 const umamiTracker = readFileSync(new URL('./vendor/umami-script.js', import.meta.url));
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'content-type, x-umami-website-id, x-umami-hostname, x-umami-cache' };
+  'Access-Control-Allow-Headers': 'content-type, x-umami-website-id, x-umami-hostname, x-umami-cache',
+  // As Umami’s own server answers (next.config.ts, CORS_MAX_AGE): asked once a day, not before every report.
+  'Access-Control-Max-Age': '86400' };
 // Studio MFA state. Mirrors the SQL contract of supabase/migrations/20261213000000_studio_mfa_audit.sql
 // (the PGlite tests in tests/database.test.ts are the authority for the SQL itself) and the
 // provider behaviour read in Supabase Auth's source (internal/api/mfa.go).
@@ -141,7 +143,9 @@ const send = (response, status, body, headers = {}) => {
   response.end(body === undefined ? '' : JSON.stringify(body));
 };
 
-createServer(async (request, response) => {
+// The browsers of the tests have this as their proxy (tests/support/no-outside.mjs): an address that is not here is refused and noted.
+const server = createServer(async (request, response) => {
+  if (/^https?:/.test(request.url) && !['127.0.0.1', 'localhost'].includes(new URL(request.url).hostname)) { state.refused.push(request.url); request.resume(); return send(response, 403, { message: 'outside (TEST ONLY)' }); }
   const url = new URL(request.url, base);
   const chunks = [];
   for await (const chunk of request) chunks.push(chunk);
@@ -217,6 +221,7 @@ createServer(async (request, response) => {
     const { resetMfa, deleteFactors, ageThrottle, ageReplacement, ageSessions, compliance, shop, locales, publicObjects, sales, content, ...rest } = JSON.parse(body);
     // TEST ONLY: texts managed in Studio (migration 25); 'reset' is a database without it, 'empty' one with nothing written yet.
     if (content === 'reset') state.content = null; else if (content === 'empty') state.content = freshContent();
+    else if (content?.items) state.content = { ...freshContent(), ...content }; // exactly these rows
     else if (content?.dueIn) for (const row of state.content.versions) if (row.state === 'scheduled') row.publish_at = new Date(Date.now() + content.dueIn).toISOString();
     // TEST ONLY: outside offers and closed orders/members (migration 24); 'reset' is a database without it.
     if (sales === 'reset') state.sales = null; else if (sales) state.sales = { ...('searchFail' in sales && state.sales || freshSales()), ...sales };
@@ -240,7 +245,7 @@ createServer(async (request, response) => {
     if (shop === 'reset') { state.shop = freshShop(); if (!compliance) state.compliance = freshCompliance(); }
     else if (shop && typeof shop === 'object') {
       if (shop.seed) seedShop(state.shop, { pdfSha, pdfBytes: pdf.length, accounts: shop.seed, product: shop.product !== false });
-      for (const key of ['sellerPending', 'ai', 'mcp', 'purchaseConsent', 'failCreate', 'loseCreate', 'loseSeries', 'loseStatus', 'sellerFail', 'noticeFail', 'faults', 'putDelayMs', 'losePut', 'losePutUnanswered', 'failPut', 'failVerify', 'refundMetricsPatch']) if (key in shop) state.shop[key] = shop[key];
+      for (const key of ['sellerPending', 'filing', 'ai', 'mcp', 'purchaseConsent', 'failCreate', 'loseCreate', 'loseSeries', 'loseStatus', 'sellerFail', 'noticeFail', 'faults', 'putDelayMs', 'losePut', 'losePutUnanswered', 'failPut', 'failVerify', 'refundMetricsPatch']) if (key in shop) state.shop[key] = shop[key];
       // TEST ONLY: preset seller values (synthetic), as if saved in Studio.
       // TEST ONLY: simulate a draft changed elsewhere (its hash no longer matches what the page loaded).
       if (shop.noticeStale) { const d = state.shop.notices.find((x) => x.id === shop.noticeStale); if (d) d.body_sha256 = 'f'.repeat(64); }
@@ -854,7 +859,9 @@ createServer(async (request, response) => {
   }
 
   send(response, 404, { error: 'not found' });
-}).listen(port, '127.0.0.1');
+});
+server.on('connect', (request, socket) => { state.refused.push(request.url); socket.on('error', () => {}); socket.end('HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n'); });
+server.listen(port, '127.0.0.1');
 
 // Like private.studio_replacements_expire: an open row past its deadline closes, except one whose old
 // factor was already revoked (stage 'revoked' stays until the provider removal is confirmed).

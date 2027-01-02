@@ -73,13 +73,14 @@ Pages that do not call `pageMetadata()` keep the layout's `noindex, nofollow`. E
 ## robots.txt
 ```
 User-Agent: *
-Allow: /
+Allow: /, /api/media/ (the second only while indexing is on)
 Disallow: /api/, /auth/, /studio … (also under /en and /ja), /*?*duration= and the other three diary filters
 
 User-Agent: (the refused ones)
 Disallow: /
 ```
 - **Public pages stay crawlable**, including `/login`, so crawlers can read their `noindex`. A page blocked in robots.txt can still be indexed from links without its noindex ever being seen.
+- **Pictures from Studio** are under `/api/media/`. The longer rule counts, so crawlers may fetch them while the rest of `/api/` stays shut. The route gives only files of public texts; an operator's view of another file says `noindex` (DEC-186).
 - **The sitemap line** is added only when indexing is on.
 - **Access control:** robots.txt is not access control. Private pages are protected by sign-in, MFA, RLS and signed URLs.
 - **How it is served:** robots.txt is worked out from the environment and the kept settings; when they cannot be read it falls back to the closed defaults, never to a 5xx. Naver reads a robots.txt 5xx as "disallow everything".
@@ -137,6 +138,7 @@ Titles and descriptions use the words people search with in each language (`lib/
 ## Structured data (SEO Phase 3, DEC-088)
 **Modules.**
 - `lib/seo/jsonld.ts`: pure, typed builders (Organization, WebSite, WebPage/ItemPage/CollectionPage, workbook = Book + LearningResource, Product, Offer, CreativeWork, ItemList, FAQPage), stable ids, value cleaning, and `serializeJsonLd`.
+- `lib/seo/image.ts`: the one address of a picture for structured data, Open Graph and X (DEC-186).
 - `lib/seo/structured-data.tsx`: the server component a page renders. It takes the **same policy decision** as the page's metadata (`decide()`), so a page an operator previews in an unpublished language (audience private) gets **no** structured data; 404s, sign-in, protected and checkout pages render none.
 - `lib/i18n/catalog/free-guides.ts`: the guide and question text of the two free workbook pages; `components/free-guide.tsx` renders it.
 
@@ -248,5 +250,9 @@ This was the arrangement on Vercel. Since 2026-12-30 Netlify serves the apex and
 **Back:** switch it off in Studio; every page says `noindex` at its next visit. Pages already in search leave as they are read again. If Studio cannot be reached, set `COCONENNE_SEARCH_INDEXING=off` and redeploy.
 
 **Migration 36 back:** its tables and functions are used by nothing else. The site without them is closed to search, so the way back is to switch off, not to remove tables.
+
+**Check in Studio:** “공개 페이지 점검” opens every candidate page once and lists what is wrong (`lib/seo/page-check.ts`; `tests/search.spec.ts` SEARCH-6 runs the same rules, before and after the scripts).
+
+**Ownership codes** (Google, Naver, Bing) are saved on the same screen and appear in the `<head>` of the home page as it is sent, without a deploy and without opening search (SEARCH-7). The code released before this screen existed cannot take one.
 
 **Check:** `node .claude/skills/coconenne-seo/scripts/audit.mjs http://127.0.0.1:<port>`.

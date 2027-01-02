@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ContentMark } from '@/components/content-mark';
+import { OwnVideo, posterOf } from '@/components/own-video';
 import { Works } from '@/components/portfolio/works';
 import { list, str, type Value } from '@/lib/content/content';
 import { altOf, mediaFiles, srcSet } from '@/lib/content/media';
@@ -43,8 +44,8 @@ const date = (value: string, locale: Locale) => new Intl.DateTimeFormat(localeSe
 export default async function Project({ params }: Params) {
   const { slug } = await params, locale = await currentLocale(), item = await find(slug, locale);
   if (!item) notFound();
-  const v = item.fields as Record<string, Value>, t = words[locale], gallery = list(v.gallery_media), film = str(v.video_media);
-  const files = await mediaFiles([...gallery, film].filter(Boolean).join(',')), video = files.get(film);
+  const v = item.fields as Record<string, Value>, t = words[locale], gallery = list(v.gallery_media), film = str(v.video_media), cover = str(v.cover_media);
+  const files = await mediaFiles([...gallery, film, film && cover].filter(Boolean).join(',')), video = files.get(film), poster = files.get(cover);
   const facts = ([[t.stack, list(v.stack).join(', ')], [t.started, str(v.started_on) && date(str(v.started_on), locale)], [t.released, str(v.released_on) && date(str(v.released_on), locale)], [t.version, str(v.current_version)]] as const).filter(([, text]) => text);
   const links = [['App Store', str(v.app_store_url)], ['Google Play', str(v.play_url)], ['GitHub', str(v.github_url)], [t.site, str(v.website_url)], [t.video, str(v.video_url)], ...list(v.more_names).map((name, n) => [name, list(v.more_url)[n] ?? ''])].filter(([, url]) => url);
   const detail = list(v.detail), update = str(v.update_note);
@@ -54,7 +55,7 @@ export default async function Project({ params }: Params) {
       <div className={s.sectionHead}><h1>{item.name}</h1><p><Link className={s.link} href={localePath(locale, '/projects')}>{t.all}</Link></p></div>
       <Works locale={locale} show={[{ ...item, href: null }]} all />
       {detail.length > 0 && <div className={s.projectText}>{detail.map((text, n) => <p key={n}>{text}</p>)}</div>}
-      {video && <video className={s.projectVideo} controls playsInline preload="metadata" width={video.width} height={video.height} src={mediaPath(video.id)} aria-label={altOf(video, locale) || item.name} />}
+      {video && <OwnVideo video={video} poster={posterOf(poster)} name={item.name} locale={locale} className={s.projectVideo} />}
       {gallery.some((id) => files.has(id)) && <section aria-labelledby="screens"><h2 id="screens">{t.screens}</h2><ul className={s.projectShots}>{gallery.flatMap((id) => { const file = files.get(id); return file ? [<li key={id}>
         <img src={mediaPath(id, file.sizes.at(-1) ?? 'original')} srcSet={srcSet(file) || undefined} sizes="(max-width: 860px) 60vw, 320px" width={file.width} height={file.height} alt={altOf(file, locale)} loading="lazy" decoding="async" /></li>] : []; })}</ul></section>}
       {update && <section className={s.projectText} aria-labelledby="update"><h2 id="update">{t.update}</h2><p>{update}</p></section>}

@@ -7,7 +7,7 @@ import { PendingButton } from '@/components/pending-button';
 import { StudioShell } from '@/components/studio-shell';
 import { exactKst } from '@/lib/admin/list';
 import { studioLegalPath, studioPoliciesPath, studioPolicyPath } from '@/lib/admin/paths';
-import { noticeLabel, policyStatus, policyStatusLabel, type PolicyDocument, type PolicyRow } from '@/lib/admin/policies';
+import { noticeLabel, policyStatus, policyStatusLabel, translationReview, type PolicyDocument, type PolicyRow } from '@/lib/admin/policies';
 import { requireAdmin } from '@/lib/auth/session';
 import { isUuid } from '@/lib/commerce/labels';
 import { publicSeller } from '@/lib/commerce/seller';
@@ -37,9 +37,12 @@ export default async function StudioPolicy({ params }: { params: Promise<{ id: s
   const editable = doc.state === 'draft' || doc.state === 'review';
   // An earlier version comes back as the start of a new draft; the published one is never changed.
   const writing = rows.some((row) => row.slug === doc.slug && row.locale === doc.locale && ['draft', 'review', 'scheduled'].includes(row.state) && row.id !== id);
+  const korean = rows.filter((row) => row.slug === doc.slug && row.locale === 'ko' && (row.version || row.state === 'draft' || row.state === 'review')), draft = korean.find((row) => !row.version);
+  // A Korean draft saved after this text was compared with it was not read by anybody: the mark is taken back until the operator sets it again.
+  const again = !legal && doc.locale !== 'ko' && translationReview(doc, korean.find((row) => row.id === doc.source_id) ?? null, rows).state === 'changed';
   return <StudioShell title={`${policyNames[doc.slug]} · ${language}`} path={path} access={access} description={<>{policyStatusLabel[status]}{doc.version ? ` · 버전 ${doc.version}` : ''} · <Link href={listPath}>{legal ? '일본 법정표시' : '정책 목록'}</Link></>}>
-    {editable ? <PolicyEditor key={id} doc={{ ...doc, content }} before={before} seller={seller} listHref={listPath} previewHref={`${path}/preview`} compareHref={legal ? null : `${studioPoliciesPath}/compare/${doc.slug}${doc.locale === 'ja' ? '?with=ja' : ''}`}
-      sources={rows.filter((row) => row.slug === doc.slug && row.locale === 'ko' && row.version).map((row) => ({ id: row.id, label: `버전 ${row.version} · ${row.effective_on} 시행` }))}
+    {editable ? <PolicyEditor key={id} doc={{ ...doc, content, source_id: again ? null : doc.source_id }} compareAgain={again} before={before} seller={seller} listHref={listPath} previewHref={`${path}/preview`} compareHref={legal ? null : `${studioPoliciesPath}/compare/${doc.slug}?with=${doc.locale}&b=${id}`}
+      sources={[...(draft ? [draft] : []), ...korean.filter((row) => row.version)].map((row) => (row.version ? { id: row.id, label: `버전 ${row.version} · ${row.effective_on} 시행` } : { id: row.id, label: `작성 중인 초안 · ${exactKst(row.updated_at)} 저장`, seen: row.updated_at }))}
       actions={{ save: savePolicy, move: movePolicy, publish: publishPolicy }} />
       : <div className={s.studioBody} data-policy-readonly={status}>
         <dl className={s.orderFacts}>

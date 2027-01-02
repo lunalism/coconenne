@@ -3,7 +3,8 @@
 // told, without a redeploy. 3277: production-like, indexing off (as production today). 3281: the same with the local
 // indexing simulation. Pure policy: tests/seo.test.ts.
 import { readdirSync } from 'node:fs';
-import { expect, test, type APIRequestContext, type Browser, type Page } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Browser, type Page } from './support/browser-test';
+import { signedIn } from './support/signed-in';
 
 const off = 'http://127.0.0.1:3277';
 const simulated = 'http://127.0.0.1:3281';
@@ -160,6 +161,7 @@ async function operator(browser: Browser, app: string) {
   const page = await context.newPage();
   await page.goto('/login?next=%2Fstudio');
   await page.getByRole('button', { name: 'Google로 계속하기' }).click();
+  await page.waitForURL(signedIn);
   await page.waitForLoadState('networkidle');
   await control({ grant: { enroll_until: new Date(Date.now() + 30 * 60_000).toISOString(), revoked: false } });
   await page.goto('/studio');

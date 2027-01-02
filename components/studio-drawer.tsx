@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useFormStatus } from 'react-dom';
+import { backToList } from '@/components/studio-return';
 import s from '@/app/site.module.css';
 
 /**
@@ -158,7 +159,10 @@ export function EditDrawer({ title, status, closeHref, trigger, tabs, tab, notic
     // Opened from the list in this tab and nothing navigated since (rememberDrawerOrigin): go back to that list
     // entry, so closing adds no history entry and the list keeps its scroll. Otherwise (a deep link, a reload, after a
     // save) navigate to the list.
-    if (!leaveTo && cameFromList(closeHref)) router.back();
+    // Opened from 전체 상품: back to that list, not to the one underneath.
+    const catalog = leaveTo ? null : backToList();
+    if (catalog) router.push(catalog, { scroll: false });
+    else if (!leaveTo && cameFromList(closeHref)) router.back();
     else router.push(leaveTo ?? closeHref, { scroll: false });
   };
   // Busy is read from the DOM at the moment of the request: a pending form (DrawerPending) or a running

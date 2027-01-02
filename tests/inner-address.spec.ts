@@ -1,6 +1,6 @@
 // What visitors and search engines get when the host makes a stored page under its inner address (Vercel), beside a host that
 // does not (tests/support/inner-host.mjs). The inner address must be in no link, and both must send the same.
-import { expect, test } from '@playwright/test';
+import { expect, test } from './support/browser-test';
 
 const plain = 'http://127.0.0.1:3288', inner = 'http://127.0.0.1:3287';
 const paths = ['/', '/books', '/diaries', '/diaries?duration=12', '/projects', '/about', '/apps/mellow', '/free-workbook', '/free-workbook/korean-handwriting', '/fonts/fumiune', '/terms', '/privacy', '/books/bimoji-monthly-03'];

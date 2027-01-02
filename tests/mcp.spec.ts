@@ -1,7 +1,8 @@
 // The telephone assistant's lookups in a real server: Studio → 설정 → AI 고객상담 and /api/mcp/coco with the official client (docs/MCP.md).
+import { createHash } from 'node:crypto';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import { expect, test, type Browser } from '@playwright/test';
+import { expect, test, type Browser } from './support/browser-test';
 import { seedDiaries } from './support/diary-fixture.mjs';
 import { totp } from './support/totp.mjs';
 
@@ -86,7 +87,10 @@ test('MCP-WEB-02: the preview shows the answer before anything is switched on; a
   const { context, page } = await operator(browser);
   await page.goto('/studio/settings/assistant'); await page.waitForLoadState('networkidle');
   await page.getByLabel(/고객이 말한 상품/).fill('5년 만년형 다이어리 영어판'); await page.getByRole('button', { name: '답변 보기' }).click();
-  await expect(page.locator('[data-mcp-answer]')).toContainText('"priceMinor": 2099');
+  await expect(page.locator('[data-mcp-answer]')).toContainText('"priceMinor": 2099'); await expect(page.locator('[data-mcp-mock]')).toContainText('모두 켰을 때');
+  await expect(page.locator('[data-mcp-counts]')).toContainText('홈페이지 상품 91개'); await expect(page.locator('[data-mcp-counts]')).toContainText('판매처 상품 페이지 11개'); await expect(page.locator('[data-mcp-answers]')).toHaveAttribute('data-mcp-answers', '0');
+  await page.getByLabel('어떤 설정으로').selectOption('now'); await page.getByRole('button', { name: '답변 보기' }).click();
+  await expect(page.locator('[data-mcp-mock]')).toContainText('지금 저장된 설정'); await expect(page.locator('[data-mcp-answer]')).toContainText('"reason": "switched_off"');
   await page.getByRole('button', { name: '지금 비교하기' }).click();
   await expect(page.locator('[data-mcp-check]')).toContainText('확인 못 함 70개');
   for (const width of [1440, 768, 390, 320]) { await page.setViewportSize({ width, height: 900 }); expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), String(width)).toBeLessThanOrEqual(0); }
@@ -101,4 +105,22 @@ test('MCP-WEB-03: closed without a key, to browsers and other methods; an outage
   await control({ shop: { mcp: { ...fresh(), down: true } } });
   const { ask } = await caller(key); expect(await ask('get_product_price', five)).toMatchObject({ status: 'temporarily_unavailable', reason: 'database_unreachable', suggestedAnswer: expect.stringContaining('最新の情報') });
   expect((await page.goto(`${app}/ja`))!.status()).toBe(200);
+});
+
+test('MCP-WEB-04: a product registered in Studio is looked up as soon as it is public; figures say what they count; a wrong store price is told', async ({ browser }) => {
+  const shared = { shared: { category: 'conversation', learning: 'ko', explanation: 'en' }, ko: {}, en: { title: 'Synthetic kitchen Korean', summary: 'One approved line.' }, ja: {} }, edition = { shared: { pages: 72, paper: 'A4', price_minor: 450, currency: 'USD', sale_url: 'https://coconennestudio.gumroad.com/l/synthetic', sale_state: 'on_sale', sale_ok: true }, ko: {}, en: {}, ja: {} };
+  const live = (kind: string, key: string, content: object) => ({ id: `${kind}-${key}`, kind, key, state: 'published', version: 1, revision: 1, publish_at: '2027-01-01T00:00:00Z', content }), item = (kind: string, key: string, shown: string) => ({ kind, key, builtin: false, shown, sort: null, on_home: false, on_list: true, revision: 1 });
+  const put = (shown: string) => control({ content: { items: [item('item', 'synthetic-kitchen', shown), item('pdf', 'synthetic-kitchen--en', 'shown')], versions: [live('item', 'synthetic-kitchen', shared), live('pdf', 'synthetic-kitchen--en', edition)], media: [], objects: {} } });
+  const on = { enabled: true, products: true, prices: true, sale: true, policies: true, support: true }, key = `coco_${'S'.repeat(43)}`, hash = createHash('sha256').update(key).digest('hex'), at = new Date().toISOString();
+  const keys = [{ id: 1, hash, label: '합성 키', at, last_used_at: null, revoked_at: null, expires_at: null }, { id: 2, hash: 'a'.repeat(64), label: '끝난 키', at, last_used_at: null, revoked_at: null, expires_at: '2026-01-01T00:00:00Z' }, { id: 3, hash: 'b'.repeat(64), label: '없앤 키', at, last_used_at: null, revoked_at: at, expires_at: null }];
+  await control({ shop: { mcp: { ...fresh(), keys, settings: [{ id: 1, data: on, note: null, restored_from: null, at }], check: { at, rows: [{ listing: 'diary-ko', option: '60-undated', site: 2099, store: 2499, result: 'different' }] } } } });
+  await put('shown'); const { ask } = await caller(key), one = { siteLanguage: 'en', productId: 'synthetic-kitchen' };
+  expect(await ask('get_product_price', one)).toMatchObject({ status: 'ok', priceMinor: 450 }); expect(await ask('get_product_details', one)).toMatchObject({ status: 'ok', description: 'One approved line.' });
+  const { context, page } = await operator(browser); await page.goto('/studio/settings/assistant');
+  await expect(page.locator('[data-mcp-wrong]')).toContainText('1개'); await expect(page.locator('[data-mcp-counts]')).toContainText('Studio에서 등록한 상품 1개');
+  for (const [state, name] of [['active', '사용 중'], ['expired', '만료됨'], ['revoked', '폐기함']]) await expect(page.locator(`[data-mcp-key-row=${state}]`)).toContainText(name);
+  await expect(page.getByText('상담 전화 건수가 아닙니다')).toBeVisible(); await page.getByText('종류별 요청 수와 결과').click(); await expect(page.locator('[data-mcp-outcomes]')).toContainText('미수집');
+  for (const width of [1440, 768, 390, 320]) { await page.setViewportSize({ width, height: 900 }); expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), String(width)).toBeLessThanOrEqual(0); }
+  await put('hidden'); expect(await ask('get_product_price', one)).toMatchObject({ status: 'not_found' });
+  await control({ shop: { mcp: fresh() }, content: 'reset' }); await context.close();
 });

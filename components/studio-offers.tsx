@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { OfferForm } from '@/components/studio-offer-form';
+import { CatalogReturn } from '@/components/studio-return';
 import { PendingButton } from '@/components/pending-button';
 import { exactKst, shortKst } from '@/lib/admin/list';
 import { linkNotes, offerGroups, offerStatus, offerSummary, type OffersData, type OfferRow, type SiteFacts } from '@/lib/admin/offers';
@@ -18,34 +19,37 @@ const Pill = ({ tone, children }: { tone: string; children: ReactNode }) => <spa
 const missing = (code: string) => (['PGRST202', '42883'].includes(code) ? '판매 링크를 저장할 자리가 아직 데이터베이스에 없습니다 (마이그레이션 24 적용 전). 그때까지 유료 상품은 “판매 준비 중”으로 보입니다.' : `읽지 못했습니다. 잠시 뒤 새로 고쳐 주세요. (${code})`);
 const savedText: Record<string, string> = { offer: '저장했습니다. 방문자 화면에 바로 반영됩니다.', offer_problem: '저장했지만 상품 페이지가 열리지 않습니다. 방문자에게는 구매 버튼을 숨겼습니다. 주소를 확인해 주세요.',
   offer_unknown: '저장했지만 판매처가 자동 확인에 답하지 않았습니다. 주소를 직접 열어 보고 “직접 열어 확인했습니다”를 눌러 주세요.', link_ok: '주소가 열리는 것을 확인했습니다. 판매 중인 상품에는 이제 구매 버튼이 보입니다.', link_problem: '상품 페이지가 열리지 않습니다. 방문자에게는 구매 버튼을 숨겼습니다.',
-  link_unknown: '판매처가 자동 확인에 답하지 않았습니다. 주소를 직접 열어 보고 “직접 열어 확인했습니다”를 눌러 주세요.', removed: '판매 링크를 지웠습니다.' };
+  link_unknown: '판매처가 자동 확인에 답하지 않았습니다. 주소를 직접 열어 보고 “직접 열어 확인했습니다”를 눌러 주세요.', removed: '판매 링크를 지웠습니다.',
+  compared: '판매처의 공개 페이지를 한 번씩 읽어 옵션 이름과 가격을 비교했습니다. 결과는 아래 검증 상태에 있습니다.', compared_unknown: '판매처가 답하지 않아 비교하지 못했습니다. 지난 기록은 바뀌지 않았습니다. 잠시 뒤 다시 눌러 주세요.' };
 
 /** Studio → 판매 링크: where each paid product is sold, in which language, and what visitors see because of it. */
-export function OffersView({ result, base, edit = '', edition = '', saved, actions }: { result: OffersResult; base: string; edit?: string; edition?: string; saved?: string; actions?: OfferActions }) {
-  if (!result.ok) return <div className={s.loadError} role="alert"><p>{missing(result.code)}</p></div>;
+export function OffersView({ result, base, edit = '', edition = '', saved, actions, overview }: { /** The list of every product as it is really sold (components/studio-links.tsx). Without it: the links saved for single products, for the review copy. */ overview?: ReactNode; result: OffersResult; base: string; edit?: string; edition?: string; saved?: string; actions?: OfferActions }) {
+  if (!result.ok) return <div className={s.studioBody} data-offers><div className={s.loadError} role="alert"><p>{missing(result.code)}</p></div>{overview}</div>;
   const { data } = result, path = `${base}/links`, groups = offerGroups(data.products), sum = offerSummary(data);
   const product = data.products.find((item) => item.slug === edit), group = groups.find((item) => item.edition && item.key === edition);
   const rows = data.offers.filter((row) => row.slug === edit);
   return <div className={s.studioBody} data-offers>
     {saved && savedText[saved] && <p className={s.note} role="status">{savedText[saved]}</p>}
-    <p className={s.meta}>공개 상품 {sum.published}개 · 상품별 링크로 파는 상품 <strong data-selling>{sum.selling}</strong>개 · 상품 페이지 연결을 쓰는 상품 {sum.without}개 · 확인 전 {sum.unchecked}개 · 확인 필요 {sum.problem}개</p>
+    {!overview && <p className={s.meta}>공개 상품 {sum.published}개 · 상품별 링크로 파는 상품 <strong data-selling>{sum.selling}</strong>개 · 상품 페이지 연결을 쓰는 상품 {sum.without}개 · 확인 전 {sum.unchecked}개 · 확인 필요 {sum.problem}개</p>}
     {product && <section className={s.studioSection} aria-labelledby="offer-edit" data-offer-edit={product.slug}>
-      <div className={s.noticeHead}><h2 id="offer-edit" className={s.sectionTitle}>{product.title}</h2><Link href={path}>목록으로</Link></div>
+      <div className={s.noticeHead}><h2 id="offer-edit" className={s.sectionTitle}>{product.title}</h2>{overview ? <CatalogReturn list="links">목록으로</CatalogReturn> : <Link href={path}>목록으로</Link>}</div>
       {rows.map((row) => <article key={row.id} className={s.card}><OfferHead row={row} published={product.status === 'published'} />
         <OfferForm row={row} locale={row.locale} action={actions?.save.bind(null, product.slug, row.revision)} key={row.revision} /><RowActions row={row} actions={actions} /></article>)}
       <details className={s.card} open={rows.length === 0}><summary>{rows.length ? '다른 언어의 판매 링크 추가' : '판매 링크 추가'}</summary>
         <OfferForm row={null} locale={rows.length ? 'en' : 'all'} action={actions?.save.bind(null, product.slug, 0)} /></details>
     </section>}
     {group && <section className={s.studioSection} aria-labelledby="edition-edit" data-edition-edit>
-      <div className={s.noticeHead}><h2 id="edition-edit" className={s.sectionTitle}>{group.name} · 색상 {group.products.length}개 한 번에</h2><Link href={path}>목록으로</Link></div>
+      <div className={s.noticeHead}><h2 id="edition-edit" className={s.sectionTitle}>{group.name} · 색상 {group.products.length}개 한 번에</h2>{overview ? <CatalogReturn list="links">목록으로</CatalogReturn> : <Link href={path}>목록으로</Link>}</div>
       <article className={s.card}><OfferForm row={null} locale="all" edition={group.products} action={actions?.edition.bind(null, group.key)} /></article>
     </section>}
-    {!product && !group && groups.map((item) => <section key={item.key} className={s.studioSection} aria-label={item.name}>
+    {!product && !group && overview}
+    {!product && !group && !!overview && <details open className={s.card} data-edition-links><summary>다이어리 색상 한 번에 연결</summary><p className={s.meta}>같은 기간의 다섯 색상에 개별 링크를 한꺼번에 저장합니다. 공통 판매 페이지를 쓰는 동안에는 필요하지 않습니다.</p><ul className={s.plainList}>{groups.filter((item) => item.edition).map((item) => <li key={item.key}>{item.name} · <Link href={`${path}?edition=${encodeURIComponent(item.key)}`} aria-label={`${item.name}: 색상 한 번에 연결`}>색상 한 번에 연결</Link></li>)}</ul></details>}
+    {!product && !group && !overview && groups.map((item) => <section key={item.key} className={s.studioSection} aria-label={item.name}>
       <div className={s.noticeHead}><h2 className={s.sectionTitle}>{item.name}</h2>{item.edition && <Link href={`${path}?edition=${encodeURIComponent(item.key)}`}>색상 한 번에 연결</Link>}</div>
       <div className={s.scroll}><table className={`${s.table} ${s.stackTable}`}><thead><tr><th scope="col">상품</th><th scope="col">판매 링크</th><th scope="col">가격 표시</th><th scope="col">관리</th></tr></thead>
         <tbody>{item.products.map((entry) => { const own = data.offers.filter((row) => row.slug === entry.slug); return <tr key={entry.slug} data-offer-row={entry.slug}>
           <th scope="row">{entry.title}{entry.status !== 'published' && <> <Pill tone="muted">비공개</Pill></>}</th>
-          <td data-label="판매 링크">{own.length ? <span className={s.offerPills}>{own.map((row) => { const status = offerStatus(row, entry.status === 'published'); return <Pill key={row.id} tone={status.tone}>{`${offerLocales[row.locale]} · ${status.label}`}</Pill>; })}</span> : <Pill tone="muted">판매 준비 중 · 링크 없음</Pill>}</td>
+          <td data-label="판매 링크">{own.length ? <span className={s.offerPills}>{own.map((row) => { const status = offerStatus(row, entry.status === 'published'); return <Pill key={row.id} tone={status.tone}>{`${offerLocales[row.locale]} · ${status.label}`}</Pill>; })}</span> : <Pill tone="muted">따로 저장한 링크 없음</Pill>}</td>
           <td data-label="가격 표시">{own[0] ? priceModes[own[0].price_mode] : '–'}</td><td data-label="관리"><Link href={`${path}?edit=${entry.slug}`}>링크 편집</Link></td></tr>; })}</tbody></table></div>
     </section>)}
   </div>;

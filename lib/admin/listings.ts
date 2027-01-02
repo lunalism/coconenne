@@ -4,13 +4,13 @@ import { checkOfferUrl, currencies, offerStates, urlProblems, type Currency, typ
 import { linkNotes, minorAmount, type OffersData, type Tone } from './offers.ts';
 
 export type ListingRow = { id: string; data: unknown; link_state: Listing['link']; link_note: string | null; checked_at: string | null; revision: number; updated_at: string };
-export type ListingView = { listing: Listing; revision: number; stored: boolean; note: string | null; checkedAt: string | null };
+export type ListingView = { listing: Listing; revision: number; stored: boolean; note: string | null; checkedAt: string | null; /** When Studio's record was written; null for the built-in one. */ changedAt: string | null };
 /** The record in force for each page: Studio's, or the built-in one (revision 0). */
 export function listingViews(rows: readonly ListingRow[]): ListingView[] {
   return listingIds.map((id) => {
     const row = rows.find((item) => item.id === id), values = row ? listingValues(row.data) : null;
-    if (!row) return { listing: builtInListing(id), revision: 0, stored: false, note: null, checkedAt: null };
-    return { listing: values ? { ...values, id, kind: builtInListings[id].kind, link: row.link_state } : { ...builtInListing(id), link: 'problem' }, revision: row.revision, stored: true, note: linkNotes[row.link_note ?? ''] ?? null, checkedAt: row.checked_at };
+    if (!row) return { listing: builtInListing(id), revision: 0, stored: false, note: null, checkedAt: null, changedAt: null };
+    return { listing: values ? { ...values, id, kind: builtInListings[id].kind, link: row.link_state } : { ...builtInListing(id), link: 'problem' }, revision: row.revision, stored: true, note: linkNotes[row.link_note ?? ''] ?? null, checkedAt: row.checked_at, changedAt: row.updated_at };
   });
 }
 
@@ -81,6 +81,8 @@ export async function storePrices(listing: Listing, fetcher: typeof fetch = fetc
     return { listing: listing.id, option: key, site: price, store, result: store === null ? 'missing' : price === null ? 'unknown' : store === price && page.currency === listing.currency ? 'same' : 'different' };
   });
 }
+/** All pages once, for keeping: the answer of each version next to the price here. */
+export const compareStore = async (rows: readonly ListingRow[], off: boolean): Promise<StorePrice[]> => (await Promise.all(listingViews(rows).map(({ listing }) => storePrices(listing, off ? async () => { throw new Error('off'); } : fetch)))).flat();
 /** Opens the page once and compares every version's name and price with the record. Nothing is ordered. `unknown` decides nothing. */
 export async function inspectListing(values: ListingValues, fetcher: typeof fetch = fetch): Promise<Seen> {
   if (!checkOfferUrl('gumroad', values.url).ok) return { result: 'problem', note: 'moved' };

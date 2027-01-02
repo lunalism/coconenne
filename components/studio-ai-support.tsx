@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useActionState, useState } from 'react';
 import type { OfferSaveState } from '@/app/[locale]/studio/offer-actions';
 import { PendingButton } from '@/components/pending-button';
@@ -10,13 +11,17 @@ import s from '@/app/site.module.css';
 
 export type AiActions = { save: (revision: number, previous: OfferSaveState, form: FormData) => Promise<OfferSaveState>; restore: (id: number, revision: number, form: FormData) => Promise<void> };
 const codes = ['ko', 'en', 'ja'] as const;
+/** A name above its field, as wide as the form, like the fields above on this page. */
+const field = { display: 'grid', gap: 4 } as const, wide = { width: '100%' } as const;
 
 /** Studio → 설정 → 판매자·고객지원 → AI 전화상담 (migration 32). Null rows: the database has no place for it yet. */
-export function AiSupportView({ rows, saved = false, actions }: { rows: readonly AiRow[] | null; saved?: boolean; actions?: AiActions }) {
+export function AiSupportView({ rows, saved = false, actions, lookup }: { rows: readonly AiRow[] | null; saved?: boolean; actions?: AiActions;
+  /** Whether the assistant may look things up on this site: another switch, in another place. `on` null: it could not be read. */ lookup?: { on: boolean | null; href: string } }) {
   const newest = rows?.[0], now = newest ? aiSupportFrom(newest.data) : aiStart, can = rows === null ? undefined : actions;
   return <section className={s.studioSection} aria-labelledby="ai-support" data-ai-support={now?.visible ? 'on' : 'off'}>
     <h2 id="ai-support" className={s.sectionTitle}>AI 전화상담</h2>
     <p className={s.meta}>대표전화와 따로 관리합니다. 공개를 끄면 번호와 안내 문구가 방문자 화면의 소스에도 남지 않습니다.</p>
+    {lookup && <p data-ai-lookup={lookup.on === null ? 'unread' : lookup.on ? 'on' : 'off'}>번호 공개: <strong>{now?.visible ? '켜짐' : '꺼짐'}</strong> · 통화 중 상품 정보 조회: <strong>{lookup.on === null ? '확인하지 못함' : lookup.on ? '켜짐' : '꺼짐'}</strong> <Link href={lookup.href}>AI 고객상담에서 관리</Link><br /><span className={s.meta}>두 설정은 서로 바꾸지 않습니다.</span></p>}
     {saved && <p className={s.note} role="status">저장했습니다. 다시 배포하지 않아도 방문자 화면에 바로 반영됩니다.</p>}
     {rows === null && <p className={s.note} role="status">아직 데이터베이스에 저장할 자리가 없어 보기만 할 수 있습니다 (마이그레이션 32 적용 전).</p>}
     {!now && <p className={s.note} role="alert">저장된 내용을 읽을 수 없어 방문자에게 AI 상담을 숨기고 있습니다. 아래에서 다시 저장해 주세요.</p>}
@@ -38,10 +43,10 @@ function AiForm({ now, action }: { now: AiSupport; action?: (previous: OfferSave
     <label><input type="checkbox" role="switch" name="visible" checked={next.visible} disabled={!action} onChange={(event) => set('visible', event.currentTarget.checked)} /> <strong>{aiLabel('visible')}</strong>{' '}
       <span className={s.pill} data-tone={next.visible ? 'ok' : 'muted'}>{next.visible ? '켜짐' : '꺼짐'}</span></label>
     <label>{aiLabel('phone')}<input className={s.input} name="phone" inputMode="tel" maxLength={30} autoComplete="off" disabled={!action} value={next.phone ?? ''} onChange={(event) => set('phone', event.currentTarget.value)} /></label>
-    {codes.map((code) => <fieldset key={code} className={s.sellerGroup} disabled={!action}><legend>{aiLanguage[code]}</legend>
-      <label>상담원 이름<input className={s.input} name={`name_${code}`} lang={code} maxLength={aiLimits.name} autoComplete="off" value={next[`name_${code}`] ?? ''} onChange={(event) => set(`name_${code}`, event.currentTarget.value)} /></label>
-      <label>상담 가능 시간 (선택)<input className={s.input} name={`hours_${code}`} lang={code} maxLength={aiLimits.hours} autoComplete="off" placeholder="확인한 시간만 적습니다. 비우면 나오지 않습니다" value={next[`hours_${code}`] ?? ''} onChange={(event) => set(`hours_${code}`, event.currentTarget.value)} /></label>
-      <label>안내 문구<textarea className={s.input} name={`notice_${code}`} lang={code} rows={4} maxLength={aiLimits.notice} value={next[`notice_${code}`] ?? ''} onChange={(event) => set(`notice_${code}`, event.currentTarget.value)} /></label></fieldset>)}
+    {codes.map((code) => <fieldset key={code} className={s.sellerGroup} style={{ display: 'grid', gap: 12 }} disabled={!action}><legend>{aiLanguage[code]}</legend>
+      <label style={field}>상담원 이름<input className={s.input} style={wide} name={`name_${code}`} lang={code} maxLength={aiLimits.name} autoComplete="off" value={next[`name_${code}`] ?? ''} onChange={(event) => set(`name_${code}`, event.currentTarget.value)} /></label>
+      <label style={field}>상담 가능 시간 (선택)<input className={s.input} style={wide} name={`hours_${code}`} lang={code} maxLength={aiLimits.hours} autoComplete="off" placeholder="확인한 시간만 적습니다. 비우면 나오지 않습니다" value={next[`hours_${code}`] ?? ''} onChange={(event) => set(`hours_${code}`, event.currentTarget.value)} /></label>
+      <label style={field}>안내 문구<textarea className={s.input} style={wide} name={`notice_${code}`} lang={code} rows={4} maxLength={aiLimits.notice} value={next[`notice_${code}`] ?? ''} onChange={(event) => set(`notice_${code}`, event.currentTarget.value)} /></label></fieldset>)}
     <div className={s.previewFrame} data-ai-preview><h3 className={s.drawerSub}>공개했을 때의 모습</h3>
       {missing.length ? <p className={s.meta}>아직 비어 있음: {missing.join(', ')}</p> : codes.map((code) => <div key={code} lang={code} className={s.sellerFooter}><AiFooterLines contact={aiContact({ ...next, visible: true }, code)} /></div>)}</div>
     {changes.length > 0 && <div className={s.note} style={{ display: 'grid', gap: 12, justifyItems: 'start' }} data-ai-changes><p style={{ margin: 0 }}><strong>저장하면 바뀌는 것</strong></p><ul style={{ margin: 0 }}>{changes.map((change) => <li key={change}>{change}</li>)}</ul>

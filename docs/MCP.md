@@ -5,6 +5,7 @@
 ## 구성
 - 주소: `POST /api/mcp/coco` (Streamable HTTP, 세션 없음, JSON 응답). 코드: `app/api/mcp/coco/route.ts` → `lib/mcp/server.ts`.
 - 도구 7개: `lib/mcp/tools.ts`. 상품 계산: `lib/mcp/products.ts`가 홈페이지와 같은 함수 `lib/commerce/outside.ts`를 쓴다. 따로 적어 둔 가격표는 없다.
+- Studio에서 등록한 상품: `lib/mcp/goods.ts`. 키를 확인한 뒤 `public.content_public`을 읽고, 홈페이지와 같은 함수 `goodsFrom`으로 공개 여부를 정한다. 공개하면 다음 질문부터 나온다. 조회 전용 시험 서버는 판매처 상품 페이지 11개만 답한다.
 - 말에서 상품 조건 읽기: `lib/mcp/query.ts` (모르는 말은 추측하지 않는다).
 - DB: 마이그레이션 33 `public.mcp_open()` 한 번으로 키 확인, 횟수 세기, 공개 정보 읽기를 함께 한다. 저장해 두는 사본이 없다.
 - Studio: 설정 → AI 고객상담 (`/studio/settings/assistant`).
@@ -16,6 +17,9 @@
 - 멈추기: Studio에서 조회 전체 끄기 → 키 폐기 → Netlify에서 이 프로젝트만 비활성화.
 
 ## 지키는 것
+- 상품 종류는 학습 언어로 짐작하지 않는다. 판매 페이지의 종류나 Studio에 공개한 문구만 쓴다.
+- 꺼 둔 항목의 정보는 다른 도구의 답에도 넣지 않는다. 고객지원 연락처를 끄면 정책 본문 속 연락처도 가린다.
+- 비공개 상품은 이름, 수, 이유를 답하지 않는다.
 - 가격이 없거나 판매처 비교에서 다르면 `price_unconfirmed`. 0이나 이전 가격으로 답하지 않는다.
 - 사이트에서 판매를 멈춘 상품은 주소를 주지 않는다. 판매처가 멈췄다고도 말하지 않는다 (`storeState: not_known_here`).
 - DB를 읽지 못하면 `temporarily_unavailable`과 안내 문장만 준다. 도구 목록은 그대로 나온다.
@@ -29,4 +33,4 @@
 `ok`, `needs_clarification`, `not_found`, `unavailable`, `price_unconfirmed`, `temporarily_unavailable`. 사본을 두지 않아 `stale`은 쓰지 않는다. HTTP: 401 키 없음·틀림, 403 브라우저 요청, 405 POST가 아님, 413 너무 큼, 429 한도 초과.
 
 ## 시험
-`tests/mcp.test.ts`, `tests/mcp-scenarios.test.ts` (상담 상황 50개, 음성 시험이 아님), `tests/mcp-db.test.ts`, `tests/coco-lookup.test.ts` (조회 전용 서버), `tests/mcp.spec.ts`, 통합 시험 STUDIO-12.
+`tests/mcp.test.ts`, `tests/mcp-answers.test.ts` (종류, 스위치 32가지 조합, 비공개 정보, 신규 상품), `tests/mcp-scenarios.test.ts` (상담 상황 50개, 음성 시험이 아님), `tests/mcp-db.test.ts`, `tests/coco-lookup.test.ts` (조회 전용 서버), `tests/mcp.spec.ts`, 통합 시험 STUDIO-12.

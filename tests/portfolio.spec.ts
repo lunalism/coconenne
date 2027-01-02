@@ -1,7 +1,7 @@
 // The creator portfolio (DEC-090): homepage, /apps/mellow, /projects, /about. 3279: Korean, English and Japanese shown
 // for review against the mock. Playwright's own Chromium has no H.264 decoder: there the page must fall back to its
 // photographs, and actual playback is checked where the browser can decode (PW_CHANNEL=chrome, or --browser=webkit).
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './support/browser-test';
 import { watchPageErrors } from './support/browser.ts';
 
 const app = 'http://127.0.0.1:3279';

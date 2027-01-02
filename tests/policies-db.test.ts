@@ -165,3 +165,18 @@ test('POLICY-DB-08: the policies can go live first: 18 and 22, then 16, 19–21 
   const to = (n: number) => Array.from({ length: n }, (_, i) => i + 1);
   assert.deepEqual(await shape([...to(15), 17, 18, 22, 16, 19, 20, 21, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39]), await shape(to(39)));
 });
+
+test('POLICY-DB-09: of several versions with one day the last applies; a later day waits; a draft in Korean can be the text compared with', async () => {
+  const s = await studio(), today = await s.day(), later = await s.day(10);
+  for (const title of ['One', 'Two', 'Three']) { const id = await s.start(text(title)); await s.save(id, text(title), today); await s.publish(id); }
+  const next = await s.start(text('Four')); await s.save(next, text('Four'), later); await s.publish(next);
+  const page = await s.page();
+  assert.deepEqual([page.current!.version, page.current!.content.title, page.upcoming!.version], [3, 'Three', 4]);
+  assert.equal((await s.as<{ title: string }>(null, `select title from public.policy_index() where slug = 'terms' and locale = 'ko'`))[0].title, 'Three');
+  const late = await s.start(text('Five')); await s.save(late, text('Five'), today);
+  await fails(s.publish(late), 'CN_POLICY_EFFECTIVE_INVALID'); // not before the day already announced
+  const ko = await s.start(text('KO'), null, 'refund', 'ko'), en = await s.start(text('EN'), null, 'refund', 'en');
+  await s.save(en, text('EN'), today, 'none', 'First version', ko);
+  await fails(s.save(ko, text('KO'), today, 'none', 'First version', en), 'CN_POLICY_INVALID');
+  await s.db.close();
+});

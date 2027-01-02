@@ -1,5 +1,130 @@
 # Documentation validation
 2026-12-06. Initial package only.
+## 2027-01-02 · Log, security and the Japanese disclosure, and the whole regression on that code (local, DEC-193, DEC-194)
+
+- **Unit AUDIT-01 to 06, JAPAN-01 to 04, INFO-05:** every kind in one group; results, before and after only where kept; masking; targets; runs; rows lacking, empty, typed by hand or different; one volume with its own introduction.
+- **Real PostgreSQL STUDIO-08 and STUDIO-12:** the disclosure from an empty telephone number to a second version with a differing address, its comparison and preview; the log with each filter, the way to a related screen and back, a search that finds nothing, no address or number shown; the state of the sign-in; removing unsaved texts.
+- **Changed test:** STUDIO-UI chose the kind by the label “종류”, which is now “세부 작업”. What it checks is the same.
+- **Whole suite on `ec23158` (Node 26):** unit 704 of 704; eighteen runs against real PostgreSQL, two browsers and both hosts, none failed. In the browsers that one test failed in both engines because of the label. After the change of the label in the test, both browser suites ran again in full: Chromium 221 and WebKit 221 passed, 2 skipped each. The code of the site did not change in between.
+- **Memory of the registration screen:** ten books again and again in one window: it grew for three rounds and then stayed level for five. No leak was found and nothing was changed.
+- **Not checked:** a real phone and Safari on a Mac, a hosted Preview of this code, settings of the production sign-in server, and whether the Japanese law applies.
+## 2027-01-02 · Books that fill their own draft, and the whole regression on that code (local, DEC-192)
+
+- **Seen first, on the code before:** a real book given alone had its file name for a title, Korean for a language that was not, and a workshop address; the first pages were taken as the inside; a page that only mentions answers was called answers; a book without any picture was “ready”.
+- **Unit BOOK-01 to 06, FILL-01 to 08, INFO-01 to 04:** languages, addresses, headings in three languages, answers and mentions, covers, order of trust, conflicts, fields of `product.json`, and the tool (sources untouched, same result twice, edited files kept).
+- **Real PostgreSQL BOOK-S-01 to 06 (`tests/stack/studio-books.stack.mjs`):** a PDF alone, no picture at all, one picture missing, an upload that fails, another file in its place, a folder of four, a broken `product.json`, a price and a publication in a file, the same folder again, a revision, leaving and coming back, a book of pictures, a torn PDF, and the layout on a desk and a phone. Every book is invented. Nothing became public.
+- **Changed tests:** REG-S-03 and REG-S-05 choose the language first, because an unknown one is no longer taken for Korean. REG-S-03 also checks that saving without it is refused.
+- **Real books:** read only, in a browser whose requests outside were watched: none. None was stored.
+- **Whole suite on `3c376b6` (Node 26, display on), in one go:** unit 693 of 693; Chromium 221 and WebKit 221 passed; eighteen runs against real PostgreSQL, two browsers and both hosts, none failed. The run before it, on `185f285`, had one failure: in WebKit a long product name ran 6 px out of the product chooser on a phone. Mended, then everything was run again.
+- **The two WebKit stops of the entry below:** STUDIO-REVIEW and nine other places pressed on before signing in had finished, and some tests left windows open. Signing in is now waited for by its address and windows are closed; no limit was raised and nothing is repeated. EXT-WEB-09 stopped only in long runs while the display was off. With the display on it passes in the whole run. That the display is the cause is not proven; no fault of the site was found.
+- **Not checked:** a real phone and Safari on a Mac, a hosted Preview of this code, text inside pictures.
+## 2027-01-02 · Free and paid under the sale switches, both stops, failed readings, 판매 준비 (local, DEC-191)
+
+- **Seen first:** CONTROL-08 failed on the code before: a free product registered in Studio followed the paid switches.
+- **Unit CONTROL-08 to 13:** all 64 combinations of the six switches in three languages for a free and a paid product, compared with the free products of the records and with the assistant's answers; editions of both kinds in one product; a word and a price that disagree; ended, paused and not ready under every setting; the stops; every kind of reading on and off the real site.
+- **Unit OPEN-01 to 05:** the Japanese and English sites in every state of 언어 관리, unread and malformed lists included; stops, work to do, things that do not apply and unknown ones; no number for anything unread.
+- **Real PostgreSQL STOP-01 to 06 (`tests/stack/sale-stop.stack.mjs`, stored pages on; Chromium, WebKit, and as the real site on both hosts):** lists, pages, structured data, sets, diary colours and the three languages after each stop; one saved row; a sale that ended meanwhile stays ended; the later of two tabs is refused; a save that fails; with everything stopped, five failures of the reading on kept and per-request pages; 판매 준비 on and off.
+- **How soon:** the next request after saving had no button (13 to 29 ms on this computer; stored pages are made anew at that visit). An open tab changes when the visitor returns to it (EXT-WEB-FRESH). A hosted site was not measured.
+- **Changed tests:** the readiness unit test names two languages instead of one yes or no; nothing it checks is weaker. The test gateway can answer in place of PostgREST.
+- **Whole suite on this code:** unit and database 674 of 674; Chromium complete; every stack suite, sale-stop also as the real site on both hosts. **WebKit is not clean in one go:** in the long runs EXT-WEB-09 stopped five times out of five at its first navigation, and STUDIO-REVIEW three out of three, at two different lines. For EXT-WEB-09 the trace has not one request, so the server was never asked. The build before this change stops at EXT-WEB-09 too. Alone, and EXT-WEB-09 with its whole file, both pass. The same runs passed these two at 00:25 the same night. Cause not found; keeping the computer awake did not help. No test was changed for it; the whole run is due again before the joint release.
+- **Not checked:** the real site's settings and database, Gumroad's own pages, a real phone.
+
+## 2027-01-02 · Policies: how far a translation was compared, states of the twelve, leftovers of a test (local, DEC-190)
+
+- **Unit POLICY-DESK-01 to 06:** the states of a comparison, also for a version brought back and a Korean draft saved later; no new draft against a mistake; phrases of a test found and ordinary sentences with the same words left alone; the twelve built-in texts give neither problem nor warning; the host and the assistant in the privacy text; which two versions are shown; no migration carries a policy into another database.
+- **POLICY-DB-09:** of several versions with one day the last applies, a later day waits, and nothing goes before a day already announced.
+- **Real PostgreSQL (STUDIO-07):** a comparison with a Korean draft is marked, lost when that draft is saved again, asked for again, and kept through the release and the way back; the reason in three languages is in all twelve histories; choosing another version keeps the clause being read within 3 px.
+- **POLICY-08, 09 (Chromium, WebKit):** five widths without overflow, lines level within 1 px, text at least 12 px, controls at least 44 px on a phone.
+- **Changed tests:** STUDIO-07 now fills in three reasons instead of one. APP-S04 reads “초안 12개” where it read “12개(초안)”; the rule it checks is the same.
+- **Found on the way:** the new check took the inserts of an app's documents (`{{app.version}}`) for unfilled places and stopped their publication. APP-S04 caught it; the editor now passes the inserts of its kind, and POLICY-DESK-03 reads all nine app texts.
+- **Seen once:** T01 in WebKit reported a page error without a text on `/books/spring` (a 404 page) during the full run. Six repeats and the whole file again pass. **Cause, reproduced 2027-01-02:** the page is left while its style sheets are still loading; WebKit cancels them, the loader's promise is rejected with the `error` event of the `<link>`, and that is reported as a page error. With files held back up to 300 ms: 12 reports in 147 departures, none in 53 visits that stayed, none in Chromium. No fault for a visitor was seen. The test is unchanged, so it may come again under load.
+- **Before the joint release:** the whole suite again on the final code, both engines and the real PostgreSQL suites, with the app documents among them; after the last fix here only the suites it touches and all unit tests were run again.
+- **Not checked:** whether any wording is enough in law; native readers; a real phone.
+
+## 2027-01-01 · The telephone assistant's lookups: kind, switches, privacy, products of Studio (local, DEC-189)
+
+- **MCP-KIND-01, 02:** all eleven store pages in three languages say what they sell; a conjugation table is not handwriting; a subject that is not sold is not found rather than replaced.
+- **MCP-FLAGS-01:** all 32 settings of the five switches, 14 questions, three sale states (1,344 answers): nothing that belongs to a switch that is off is in any answer, a policy text included.
+- **MCP-PRIVATE-01:** hidden and unpublished products are neither named nor counted, and the reason is not told.
+- **MCP-NEW-01 to 03, MCP-NEW-DB-01 (real SQL):** ten volumes, editions per language, a free product, a diary, a set; paused, sold again, hidden, one edition hidden, price and address changed; a draft and a planned product are unknown.
+- **MCP-WEB-04 (Chromium, WebKit):** the same in a running site, and the figures of the screen.
+- The 71 earlier tests stay. One expectation changed: a product whose link is not checked now says `not_ready` instead of the internal `link_not_checked`.
+- **Not tested:** a real call, the telephone service, the real store. Only invented products and keys were used.
+
+## 2027-01-01 · The seller's details: one list, and what does not fit is said (local, DEC-188)
+
+- **Unit SELLER-NOTE-01 to 05:** nothing saved about the report is 미확인; a finished report without its number or authority is told; 판매 준비 and 판매자·고객지원 give one verdict for every required field; made values are recognised; whose words each language prints is what the pages choose; the assistant, the hosting company and an older identity against the policies in force.
+- **SELLER-WEB-03, 04 (Chromium, WebKit):** the filing form asks for a choice; the whole footer in three languages with the main number, the assistant, mail, hours, days off and the official check; 320 to 1440 px without overflow; a hidden number is in no page.
+- **Real PostgreSQL (STUDIO-08):** the state starts as unknown, is saved, and stays with the operator.
+- **Only invented details were used.** No call, mail or outside request was made.
+
+## 2027-01-01 · A device taken out by hand, and no test reaches outside (local, DEC-187)
+
+- **VISITS-08:** taken out and put back at `/visit-settings` without a sign-in, kept, told with its reason; a browser that stores nothing; no customer page links there.
+- **VISITS-09:** a browser of the tests asks for two addresses that exist nowhere: both meet the barrier. **VISITS-10, 11 (unit):** what holds for a browser; every launch in the suites has the barrier, and no suite names a collector outside this computer.
+- **Found on the way:** VISITS-05 now and then lost the click on the free PDF in WebKit. The cause was the test: a Playwright route held the report while the next page opened. The suite now only listens, and the proxy refuses. Ten runs in a row pass. The stand-in collector keeps a preflight answer for a day, as Umami's public source does.
+- **Found on the way:** two app-document tests set a time one hour ahead and failed after 23:00 in Seoul; the time now stays within the day. The rule of the product is unchanged.
+- **Not checked:** whether an assistant working in a person's own browser marks it as automated; Safari's own clearing.
+
+## 2027-01-01 · Search: one picture address, every candidate page checked (local, DEC-186)
+
+- **Unit 641:** IMAGE-01 to 03 (own paths, own public storage folders; foreign, signed, private, joined and script addresses give nothing), CHECK-01 (each fault is found), REASON-01.
+- **SEARCH-6 (Chromium, WebKit):** every page of the sitemaps, as sent and after the scripts ran: one canonical, languages that answer each other, x-default, title, description, sharing, structured data, no inner address; every picture answers as a picture; colours that stand aside name a page that is listed; lost pages are 404. Studio's own check agrees.
+- **SEARCH-7:** an ownership code is in the head as sent, once, with scripts off and for a crawler's name; search stays shut; taken out again.
+- **GOODS-G (real PostgreSQL):** the pictures of a product made in Studio, in structured data, Open Graph and X, are single addresses of this site that open.
+- **Whole run with the video and the visits (DEC-184, 185):** 214 browser tests in each engine, 2 left out as before; six stacks with a real database.
+- **Found on the way:** the button for a file was 30 pixels high on a phone (REG-S-09), now 44. In WebKit the goods stack now and then opened an address while the screen of the step before was still moving on; the desk now lets it arrive first.
+- **Storage header:** one picture of the test project answered `X-Robots-Tag: none`.
+- **Not checked:** how real search engines read the pages; Bing's own page about its crawlers could not be read on this day.
+
+## 2027-01-01 · Visits: every product, and nobody of our own (local, DEC-185)
+
+- **VISITS-01, 02 (unit):** the register of 36 workbooks and 55 diaries against the addresses that count, in three languages; private, wrong and unconfirmed addresses; eight kinds of deployment that must not collect.
+- **VISITS-03 to 07 (real tracker, collector on this computer, Chromium and WebKit):** 282 pages say their own address once; languages, reload, the way back, moves inside, a lost page; the free workbooks; a browser taken out before and during a visit; a collector that is refused, fails or never answers.
+- **VIS-08 (real PostgreSQL, stored pages):** a product made in Studio counts once public, a hidden one never, the operator only by choice.
+- **Found:** English and Japanese `/free-workbook` had no mark. With a script on this computer and no `UMAMI_HOST_URL`, the tracker reported to Umami's own server: a few test records (made-up site id, a local address) left this computer and were answered with 404. Such a setting now counts as off, and the tests stop and report every request to the outside.
+- **Not checked:** the real Umami service; a real iPhone; the way back to a page the browser kept whole (no test browser keeps one).
+
+## 2027-01-01 · One optional video on a product page (local, DEC-184)
+
+- **VIS-07 (real PostgreSQL, Chromium and WebKit):** one video chosen in the registration screen, the product editor and the texts of a diary; a draft opens nothing; on five pages in three languages nothing is asked for before it is played; the first two bytes as Safari asks for them; it goes with the last product that shows it, also when only a product row is taken back; putting away stays barred.
+- **MEDIA-04 (both engines):** a built-in workbook in three languages, cover then chosen picture, 320 to 1280 wide, no movement when it begins, and the same page as before once it is taken out.
+- **Found:** the secret key may not read product rows, so the check asks what a visitor may read. A sending slower than twenty seconds was broken off; it ends whole now (a reader that waits 23 seconds).
+- **Not checked:** a real iPhone. A file is not looked into for its encoding.
+
+## 2027-01-01 · Media: state, room, same files, videos (local, DEC-183)
+
+- **Cause:** `studio_media` calls a file public when the current published version names it, also when its product is hidden. `content_public`, `media_public` and the address of a file leave it out: nothing was open to visitors. VIS-05 hides a product alone and with its edition: the pictures read “비공개”, their addresses, every size tried, the public copies and the private bucket stay shut, and putting away stays barred.
+- **Versions:** a version that names a file put away cannot be brought back until the file is; Studio says which one (VIS-06). Putting away and taking back change the list only.
+- **Room:** read from lists, no file opened (VIS-06, MEDIA-U-03). Without an answer it stays unknown (MEDIA-03). The stand-in of the tests answers as the client library describes the lists; the hosted storage was not asked.
+- **Same file, videos, amounts, filters, widths 320 to 1920:** MEDIA-01 to 03 in Chromium and WebKit, MEDIA-U-01 to 05. Nothing times anything is 0B.
+- **Tests:** unit and database 634 of 634; the browser suite 206 passed in each engine, 2 skipped; stack: studio-register 19 and studio-visible 6 in both engines, creative-studio 12, goods 10, studio-safety 7. Afterwards one caption of the room was mended; studio-visible and MEDIA-01 to 03 ran again.
+- **Not checked:** the Preview, a real iPhone and Safari, the hosted storage's lists.
+- **Way back:** revert the commit. No migration; no stored file is touched.
+
+## 2027-01-01 · Sales links: every product as it is really sold (local, DEC-182)
+
+- **Customer pages unchanged:** 232 pages of 91 products in the languages they are sold in, built before and after: the same addresses, versions and prices, byte for byte. All 64 versions of the five store pages are among them.
+- **Studio against the pages:** LINKS-01 opens all 91 lines and finds the address of each link on sale on the customer page. 91 products, 146 product × edition, 5 store pages, 64 versions.
+- **States:** link of its own, stopped, failing page, not checked, another price, no such version, selling paused (LINKS-02, LINK-U-01 to 05). Filters, the open line and the place come back (LINKS-03); widths 320 to 1920 (LINKS-04); a product registered in Studio (REG-S-19).
+- **Tests:** unit and database 629 of 629; the browser suite in Chromium and WebKit with one failure, EXT-WEB-09, in both (the links for all colours were folded away); mended, and that file passed in both with the two beside it. AUTH-01/T18 passed this time. Stack: studio-register 19 in both engines, creative-studio 12, goods 10, studio-safety 7, studio-visible 4.
+- **Not checked:** the Preview, the store itself (no test asks it), a real iPhone and Safari. The day of the built-in records is 2026-12-28.
+- **Way back:** revert the commit. No migration, nothing new is stored.
+
+## 2027-01-01 · What is public and what is seen (local, after the Preview of 22ea881)
+
+- **Checked:** a product taken back while its edition stays public. The database already leaves that edition out of every public answer; HTML, the data of a navigation, the public function, search, the sitemap, the pictures' addresses and their public copies carry nothing of it (VIS-03). Product information published without an edition is no empty product (VIS-01).
+- **Changed in Studio only:** taking a product back asks about its public editions and can take both back; the words beside the state follow the state; the sale and the address to buy at are told apart; a publication counts products and editions apart and names what stays out of sight.
+- **Tests:** VIS-01 to 04 in Chromium and WebKit, with a click on the button of a product on sale (the store answered by the test). Unit and database 624 of 624; stack suites all passed; the browser suite passed but for AUTH-01/T18 once in Chromium under full load, which then passed three times of three alone.
+- **Not checked:** the Preview, a real purchase, a real iPhone and Safari.
+
+## 2027-01-01 · Back to the list of all products (local, after the Preview of 22ea881)
+
+- **Found** by the owner on the Preview: search, filters and cards were gone after the back button. The list changed the address without telling the router, which then drew the page it knew and wrote the empty address over it. Closing the window of an earlier product led to another list.
+- **Tests:** REG-S-16 to 18, in Chromium and WebKit, fail on the code before: a workbook of the code, a product of the earlier kind at line 85 of 120, a product registered in Studio; back button, forward and back, the buttons of Studio, after a save, reload, the menu, the search of Studio.
+- **Everything:** unit and database 621 of 621; Chromium and WebKit 199 passed and 2 skipped each; stack suites as below, studio-register 18 in each engine.
+- **Not checked:** the Preview itself, a real iPhone and Safari.
+
 ## 2027-01-01 · The new Studio, first part (DEC-179 to DEC-181, local)
 
 - **New tests:** REG-01 to 17 (rules) and REG-S-01 to 15 with real Auth, PostgREST and PostgreSQL 17, in Chromium and WebKit: one book of five pages with pages 2 and 3, saved, left and taken up again; several books; a folder; publication beside five other drafts, which stay drafts; hidden and shown again; a lost answer, a cut line, two windows, the same file twice, a broken file.

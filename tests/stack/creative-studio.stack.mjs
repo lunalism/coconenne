@@ -1,6 +1,7 @@
 // The creative studio (COCONENNE_SALES_MODE=external, the default) against real Auth, PostgREST and PostgreSQL 17: only the
 // operator signs in, sign-ups are off in Auth, and what Studio saves is on the site without a redeployment. Google is a
 // local stand-in and all data is synthetic. See README.md.
+import { nobody } from '../support/no-outside.mjs';
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { createHash } from 'node:crypto';
@@ -12,6 +13,7 @@ import { totp } from '../support/totp.mjs';
 import { appUrl, gatewayUrl, startStack, review } from './stack.mjs';
 
 let stack, browser, operator, factor;
+const shot = async (name) => { if (process.env.COCONENNE_SHOTS) await operator.device.page.screenshot({ path: `${process.env.COCONENNE_SHOTS}/${name}.jpg`, type: 'jpeg', quality: 80, fullPage: true }); };
 const rows = async (sql, params) => (await stack.db.query(sql, params)).rows;
 const count = async (table) => (await rows(`select count(*)::int as n from ${table}`))[0].n;
 const person = (serial) => { const made = { sub: `9000000000000${String(serial).padStart(4, '0')}`, email: `studio.${serial}@example.test`, name: `Synthetic ${serial}` }; stack.accounts.set(made.sub, made); return made; };
@@ -35,7 +37,7 @@ const enter = async (page, code) => { await page.getByLabel(/6자리 코드/).fi
 
 before(async () => {
   stack = await startStack({ appEnv: { COCONENNE_SALES_MODE: 'external', COCONENNE_OFFER_CHECK: 'off' } });
-  browser = await chromium.launch();
+  browser = await chromium.launch({ proxy: nobody });
   await rows(`insert into public.products (slug, title, price_krw, description, cover_path, category_id, status) select 'bimoji-monthly-01', 'Synthetic', 1000, 'TEST ONLY', '/covers/bimoji-monthly-01.jpg', id, 'draft' from public.product_categories where code = 'handwriting'`);
   const { id } = (await rows(`select id from public.products`))[0];
   const asset = (await rows(`insert into public.asset_versions (product_id, object_path, byte_length, sha256, label) values ($1, 'test/x.pdf', 10, $2, 'v1') returning id`, [id, 'a'.repeat(64)]))[0];
@@ -221,6 +223,25 @@ test('STUDIO-07 the twelve policies are approved, published in one step for visi
   await page.waitForURL(/saved=imported/);
   await page.goto(release);
   assert.equal(await page.locator('[data-problems="0"]').count(), 12);
+  assert.equal(await page.locator('[data-release-drafts]').getAttribute('data-release-drafts'), '12');
+  assert.equal(await page.locator('[data-release-text$="-ko"][data-state="ready"]').count(), 4);
+  assert.equal(await page.locator('[data-release-text][data-state="review"]').count(), 8, 'nobody has compared the translations');
+  await page.locator('[data-made-details]').waitFor();
+  // A translation is compared with the Korean DRAFT; a word changed in Korean afterwards takes that back.
+  const mark = async (locale) => { await page.goto(`/studio/settings/policies/compare/terms?with=${locale}`); await page.locator('[data-compare-review="never"]').getByLabel(/뜻이 같습니다/).check(); await page.getByRole('button', { name: '대조 완료로 표시' }).click(); await page.waitForURL(/saved=review/); await page.locator('[data-compare-review="ok"]').waitFor(); };
+  await mark('en'); await mark('ja');
+  await page.goto('/studio/settings/policies');
+  assert.equal(await page.locator('[data-policy-total="review"] dd').innerText(), '6/8');
+  const korean = (await rows(`select id, revision, content from private.policy_documents where slug = 'terms' and locale = 'ko'`))[0], admin = await tokenOf(page.context());
+  assert.ok((await rest(admin, 'rpc/studio_policy_save', { p_id: korean.id, p_revision: korean.revision, p_content: korean.content, p_change_note: null, p_notice: 'none', p_effective_on: null, p_source: null })).status < 300);
+  await page.goto(release);
+  assert.equal(await page.locator('[data-release-text="terms-en"]').getAttribute('data-state'), 'blocked');
+  assert.equal(await page.getByRole('button', { name: /이 내용으로 승인합니다/ }).isDisabled(), true);
+  const english = (await rows(`select id from private.policy_documents where slug = 'terms' and locale = 'en'`))[0].id;
+  await page.goto(`/studio/settings/policies/${english}`);
+  await page.locator('[data-compare-again]').waitFor();
+  for (const locale of ['en', 'ja']) { await page.goto(`/studio/settings/policies/compare/terms?with=${locale}`); await page.locator('[data-compare-review="changed"]').getByLabel(/뜻이 같습니다/).check(); await page.getByRole('button', { name: '대조 완료로 표시' }).click(); await page.waitForURL(/saved=review/); }
+  await page.goto(release);
   const unpublished = await states();
   assert.equal(unpublished.every((line) => (review ? /^built-in . draft$/ : /^undefined undefined undefined$/).test(line)), true, unpublished.join());
   await page.getByRole('button', { name: /이 내용으로 승인합니다/ }).click();
@@ -248,6 +269,13 @@ test('STUDIO-07 the twelve policies are approved, published in one step for visi
   await visitor.goto('/refund');
   assert.match(await visitor.locator('article').innerText(), /help@example\.test/);
   assert.equal((await rows(`select count(distinct effective_on)::int n from private.policy_documents where version = 1`))[0].n, 1);
+  // Nothing new is being written: that is not an error, and the two compared translations stay compared after the release.
+  await page.goto(release);
+  assert.equal(await page.locator('[data-release-text][data-state="live"][data-problems="0"]').count(), 12);
+  assert.equal(await page.getByRole('button', { name: /이 내용으로 승인합니다/ }).isDisabled(), true, 'the twelve drafts are still asked for');
+  await page.goto('/studio/settings/policies');
+  for (const [key, count] of [['live', '12/12'], ['draft', '0/12'], ['planned', '0/12'], ['review', '6/8'], ['check', '0/12']]) assert.equal(await page.locator(`[data-policy-total="${key}"] dd`).innerText(), count, key);
+  assert.equal(await page.locator('[data-review="시행 중:ok"]').count(), 2);
   // A second set, and then back to the words of the first: a third version, nothing taken away.
   const token = await tokenOf(page.context());
   for (const row of await rows(`select slug, locale, content from private.policy_documents where version = 1`)) {
@@ -265,12 +293,30 @@ test('STUDIO-07 the twelve policies are approved, published in one step for visi
   assert.deepEqual(await states(), ['database 2 published']);
   await page.locator('[data-release] summary').click();
   const back = page.locator('[data-release] form');
-  await back.getByLabel(/되돌리는 이유/).fill('Rehearsal');
+  for (const [language, reason] of [['한국어', '앞의 글로 되돌림'], ['영어', 'Earlier text restored'], ['일본어', '以前の内容に戻しました']]) await back.getByLabel(`되돌리는 이유 (${language})`).fill(reason);
   await agree(back);
   await back.getByRole('button', { name: '이전 내용으로 되돌리기' }).click();
   await page.waitForURL(/saved=restored/);
   assert.deepEqual(await states(), ['database 3 published']);
   assert.equal((await rows(`select count(*)::int n from private.policy_documents a join private.policy_documents b using (slug, locale) where a.version = 1 and b.version = 3 and a.content = b.content`))[0].n, 12);
+  for (const path of paths) assert.match(await (await visitor.request.get(path)).text(), /Earlier text restored/, path);
+  // Brought back words are the words that were compared: the two translations need no second look.
+  await page.goto('/studio/settings/policies');
+  assert.equal(await page.locator('[data-policy-total="review"] dd').innerText(), '6/8');
+  // Two versions in one language; choosing another keeps the clause being read where it is.
+  await page.goto('/studio/settings/policies/compare/terms?with=ko');
+  await page.locator('[data-compare-mode="versions"]').waitFor();
+  const held = page.locator('[data-pair]').nth(4);
+  await held.evaluate((node) => window.scrollTo(0, node.getBoundingClientRect().top + window.scrollY - 200));
+  const first = await page.evaluate(() => [...document.querySelectorAll('[data-pair]')].find((item) => item.getBoundingClientRect().bottom > 120).dataset.pair), top = () => page.locator(`[data-pair="${first}"]`).evaluate((node) => node.getBoundingClientRect().top), before = await top();
+  const picker = page.locator('[data-policy-picker] select').first(), other = await picker.locator('option').last().getAttribute('value');
+  await picker.selectOption(other);
+  await page.waitForURL((url) => url.searchParams.get('a') === other);
+  await page.waitForFunction((id) => document.querySelector('[data-policy-picker]').getAttribute('aria-busy') === 'false' && document.querySelector('[data-policy-picker] select').value === id, other);
+  assert.ok(Math.abs(await top() - before) < 3, `${await top()} ${before}`);
+  await page.goto('/studio/settings/policies/compare/terms?with=en&a=00000000-0000-4000-8000-000000000000');
+  await page.locator('[data-compare-mode="languages"]').waitFor();
+  assert.equal((await rows(`select count(*)::int n from private.policy_documents where version is not null`))[0].n, 36, 'looking changes nothing');
   await visitor.context().close();
 }, { timeout: 120_000 });
 
@@ -292,6 +338,11 @@ test('STUDIO-08 特定商取引法に基づく表記: written, shown, linked, hi
   await page.waitForURL(/\/settings\/policies\/[0-9a-f-]{36}$/);
   assert.equal(await page.getByRole('link', { name: '한국어와 비교' }).count(), 0);
   const draft = page.url();
+  // The screen of the disclosure: what has to be there, what is empty, the page as visitors will read it.
+  await page.goto(here); await shot('legal');
+  assert.equal(await page.locator('[data-legal-item=phone]').getAttribute('data-state'), 'blank'); assert.match(await page.locator('[data-legal-summary]').innerText(), /남은 항목: 전화번호/);
+  assert.equal(await page.locator('[data-legal-item=seller]').getAttribute('data-state'), 'ask'); assert.equal(await page.locator('[data-legal-wrong]').count(), 0);
+  await page.locator('[data-legal-preview] > summary').click(); assert.match(await page.locator('[data-legal-preview] [data-japan-legal="draft"]').innerText(), /Synthetic Person/);
   await page.goto(`${draft}/preview`);
   const preview = await page.locator('[data-japan-legal="draft"]').innerText();
   assert.match(preview, /Synthetic Person/); assert.match(preview, /help@example\.test/); assert.match(preview, /（準備中）/);
@@ -320,6 +371,9 @@ test('STUDIO-08 特定商取引法に基づく表記: written, shown, linked, hi
   await page.waitForURL(/\/settings\/policies\/[0-9a-f-]{36}$/);
   const second = page.url().split('/').pop();
   await rows(`update private.policy_documents set content = jsonb_set(content, '{description}', '"TEST second"') where id = $1`, [second]);
+  await rows(`update private.policy_documents set content = jsonb_set(content, '{clauses,5,body}', '["old@example.test"]') where id = $1 and content #>> '{clauses,5,id}' = 'contact'`, [second]);
+  await page.goto(here); assert.equal(await page.locator('[data-legal-diff]').getAttribute('data-legal-diff'), '2', 'the introduction and one row'); assert.match(await page.locator('[data-legal-wrong]').innerText(), /이메일이 저장된/);
+  assert.equal(await page.locator('[data-legal-item=contact]').getAttribute('data-state'), 'typed');
   await go(second, '第2版');
   await page.goto(here); // refreshes nothing by itself: the site is told through the display form
   await show(true, true);
@@ -335,6 +389,8 @@ test('STUDIO-08 特定商取引法に基づく表記: written, shown, linked, hi
   // The filing state.
   await page.goto('/studio/settings/seller');
   await page.locator('[data-seller-elsewhere]').getByText('Gumroad').waitFor();
+  assert.equal(await page.locator('[data-filing]').getAttribute('data-filing'), 'unknown', 'nothing was ever saved');
+  assert.equal(await page.locator('[data-filing] select').inputValue(), '');
   await page.locator('[data-filing] select').selectOption('processing');
   await page.getByRole('button', { name: '상태 저장' }).click();
   await page.waitForURL(/saved=filing/);
@@ -344,6 +400,22 @@ test('STUDIO-08 特定商取引法に基づく表記: written, shown, linked, hi
   const reasons = await page.locator('section[aria-label="정책과 법정표시를 공개하지 못하는 이유"]').innerText();
   assert.match(reasons, /일본 특정상거래법 표시/); assert.match(reasons, /고객지원 전화|전화/);
   await visitor.context().close();
+}, { timeout: 120_000 });
+
+test('STUDIO-12 변경 기록 and 보안: what was done, to what, by whom; filters stay in the address; nothing private is shown; what is not recorded is said', async () => {
+  const { page } = operator.device, lines = page.locator('[data-audit-kind]');
+  await page.goto('/studio/audit?group=policy&range=7d'); await lines.first().waitFor(); await shot('audit');
+  assert.ok((await lines.evaluateAll((all) => all.map((one) => one.dataset.auditKind))).every((kind) => /^(policy|legal|consent)_/.test(kind))); assert.match(await lines.first().innerText(), /나/);
+  await page.locator('[data-audit-missing] summary').click(); assert.match(await page.locator('[data-audit-missing]').innerText(), /로그아웃/);
+  // To the screen it is about, and back to the same filters.
+  await lines.first().locator('summary').click(); await lines.first().getByRole('link', { name: '열기' }).first().click(); await page.waitForURL((url) => !url.pathname.endsWith('/audit')); await page.goBack(); await page.waitForURL(/audit\?group=policy&range=7d/); await lines.first().waitFor();
+  assert.equal(await page.locator('select[name=group]').inputValue(), 'policy');
+  for (const result of ['ok', 'fail', 'part', 'unknown']) { await page.goto(`/studio/audit?result=${result}`); assert.equal(await page.locator('[role=alert]').filter({ hasText: '오류' }).count(), 0, result); }
+  await page.goto('/studio/audit?result=ok&q=bimoji-monthly-01'); await page.locator('[data-audit-missing]').waitFor(); assert.equal(await page.getByText('불러오지 못했습니다').count(), 0);
+  await page.goto('/studio/audit?q=' + encodeURIComponent('없는 상품 이름, (or)')); await page.getByText('조건에 맞는 기록이 없습니다').waitFor();
+  await page.goto('/studio/audit?group=seller'); assert.doesNotMatch(await page.locator('table, [data-audit-missing]').first().innerText(), /example\.test|\d{3}-\d{4}-\d{4}/);
+  await page.goto('/studio/settings/security'); await shot('security'); assert.match(await page.locator('[data-session]').innerText(), /12시간/); assert.equal(await page.locator('[data-session-step]').getAttribute('data-session-step'), 'known'); assert.ok(await page.locator('[data-session-log] li').count() > 0);
+  await page.evaluate(() => localStorage.setItem('cn-register', '{}')); await page.reload(); await page.locator('[data-leftovers="1"]').waitFor(); await page.getByRole('button', { name: '작성 중인 내용 지우기' }).click(); await page.getByRole('button', { name: /지우면 되돌릴 수 없습니다/ }).click(); await page.locator('[data-leftovers="0"]').waitFor(); assert.equal(await page.evaluate(() => localStorage.getItem('cn-register')), null);
 }, { timeout: 120_000 });
 
 test('STUDIO-11 the telephone assistant is kept apart from the main number, shown and hidden at once, and put back', async () => {

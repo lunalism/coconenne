@@ -1,8 +1,9 @@
 // Studio → 검색·AI 노출 (migration 36) on the site as it runs: stored pages, outside sales, and search decided by the stored
 // setting (3286, a local simulation of the real site). 3285 is the same without the simulation: like any test site, it never opens.
-import { expect, test, type APIRequestContext, type Browser, type Page } from '@playwright/test';
-import { seedDiaries } from './support/diary-fixture.mjs';
+import { expect, test, type APIRequestContext, type Browser, type Page } from './support/browser-test';
+import { seedDiaries, syntheticDiaries } from './support/diary-fixture.mjs';
 import { totp } from './support/totp.mjs';
+import { checkPages, readPage, type PageFacts } from '../lib/seo/page-check';
 
 const app = 'http://127.0.0.1:3286', closed = 'http://127.0.0.1:3285', mock = 'http://127.0.0.1:54329';
 const control = (body: object) => fetch(`${mock}/__control`, { method: 'POST', body: JSON.stringify(body) });
@@ -168,4 +169,49 @@ test('SEARCH-7: the dashboard counts what visitors can buy, not only links saved
   // Each figure once: what the parts above say is not said again below the changes.
   await expect(page.locator('[data-home-card]')).toHaveCount(0); await expect(page.getByRole('heading', { name: '최근 변경 기록' })).toHaveCount(1); await expect(page.getByRole('link', { name: '전체 기록' })).toHaveAttribute('href', /\/studio\/audit$/);
   await context.close();
+});
+
+test('SEARCH-6: every page of the sitemaps, as sent and after the scripts ran: canonical, languages, sharing, structured data, pictures', async ({ browser, request }) => {
+  test.setTimeout(240_000);
+  // The covers of the repository, as the real products have them: the mock's own drawings are in a storage without https.
+  for (const { slug } of syntheticDiaries()) await control({ shop: { patchProduct: { slug, cover_path: `/covers/${slug}.jpg` } } });
+  const { context, page } = await operator(browser); await change(page, { indexing: true });
+  const locs = (xml: string) => [...xml.matchAll(/<loc>([^<]*)<\/loc>/g)].map((match) => match[1]), paths: string[] = [];
+  for (const map of locs(await text(request, '/sitemap.xml'))) paths.push(...locs(await text(request, new URL(map).pathname)).map((url) => new URL(url).pathname));
+  expect(new Set(paths).size).toBe(paths.length); expect(paths.length).toBeGreaterThan(0);
+  const each = async <T,>(all: readonly T[], lanes: number, work: (one: T, lane: number) => Promise<void>) => { let at = 0; await Promise.all(Array.from({ length: lanes }, async (_, lane) => { while (at < all.length) await work(all[at++], lane); })); };
+  const sent: PageFacts[] = [], ran: PageFacts[] = [];
+  await each(paths, 6, async (path) => { const answer = await request.get(`${app}${path}`, { maxRedirects: 0 }); sent.push(readPage(path, answer.status(), await answer.text())); });
+  const visitor = await browser.newContext({ baseURL: app }), lanes = await Promise.all(Array.from({ length: 4 }, () => visitor.newPage()));
+  await each(paths, 4, async (path, lane) => { const answer = await lanes[lane].goto(path, { waitUntil: 'load' }); ran.push(readPage(path, answer!.status(), await lanes[lane].evaluate(() => document.documentElement.outerHTML))); });
+  expect(checkPages(sent, { origin: 'https://coconenne.net', open: true })).toEqual([]);
+  expect(checkPages(ran, { origin: 'https://coconenne.net', open: true })).toEqual([]);
+  const pictures = [...new Set(sent.flatMap((one) => one.images))]; expect(pictures.length).toBeGreaterThan(0);
+  await each(pictures, 6, async (src) => { const answer = await request.get(src.replace('https://coconenne.net', app)); expect(answer.status(), src).toBe(200); expect(answer.headers()['content-type'], src).toMatch(/^image\//); });
+  // The colours that stand aside name the one that stands for them, and are in no sitemap.
+  const asides = await page.goto('/studio/settings/search').then(() => page.locator('[data-search-products=out] [data-search-product^=diary-]').evaluateAll((rows) => rows.map((row) => row.getAttribute('data-search-product')!)));
+  expect(asides.length).toBeGreaterThan(0);
+  await each(asides, 6, async (slug) => { const facts = readPage(`/products/${slug}`, 200, await text(request, `/products/${slug}`)); expect(paths, slug).not.toContain(`/products/${slug}`); expect(facts.canonical, slug).toHaveLength(1); expect(paths, slug).toContain(new URL(facts.canonical[0]).pathname); });
+  for (const path of ['/products/no-such-product', '/books/no-such-book']) expect((await request.get(`${app}${path}`)).status(), path).toBe(404);
+  // The operator's own check reads the same and agrees; the counts are those of the sitemaps.
+  await expect(page.locator('[data-search-card="Google 색인"]')).toContainText('미확인');
+  await page.getByRole('button', { name: '공개 페이지 점검' }).click(); await expect(page.locator('[data-search-check="0"]')).toBeVisible({ timeout: 90_000 });
+  await expect(page.locator('[data-search-check]')).toContainText(`페이지 ${paths.length}개`);
+  await change(page, { indexing: false }); await visitor.close(); await context.close();
+});
+
+test('SEARCH-7: the Naver code is in the head as sent, once, without opening search; taken out again', async ({ browser, request }) => {
+  const { context, page } = await operator(browser), code = '0123456789abcdef0123456789abcdef01234567', tag = `<meta name="naver-site-verification" content="${code}"/>`;
+  const save = async (value: string) => { await page.goto('/studio/settings/search'); await page.getByText('검색엔진 확인 코드').first().click(); await page.locator('input[name=verify_naver]').fill(value);
+    await page.locator('[data-search-changes] input[name=confirmed]').check(); await page.locator('[data-search-changes] button').click(); await expect(page.getByRole('status').filter({ hasText: '저장했습니다' })).toBeVisible(); };
+  const count = (html: string) => html.split('naver-site-verification').length - 1;
+  await save(`<meta name="naver-site-verification" content="${code}" />`);
+  for (const agent of ['Mozilla/5.0 (compatible; Yeti/1.1; +https://naver.me/spd)', 'curl/8', 'Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15 Safari/605.1.15']) {
+    const html = await (await request.get(`${app}/`, { headers: { 'User-Agent': agent } })).text(), head = html.slice(0, html.indexOf('</head>'));
+    expect(head, agent).toContain(tag); expect([...head.matchAll(/<meta name="naver-site-verification"/g)], agent).toHaveLength(1);
+  }
+  expect(await robots(request, '/')).toBe('noindex, nofollow'); expect((await request.get(`${app}/sitemap.xml`)).status()).toBe(404); expect(count(await text(request, '/books'))).toBe(0);
+  const plain = await browser.newContext({ baseURL: app, javaScriptEnabled: false }), still = await plain.newPage(); await still.goto('/'); await expect(still.locator('head meta[name=naver-site-verification]')).toHaveCount(1);
+  await save(''); expect(count(await text(request, '/'))).toBe(0);
+  await plain.close(); await context.close();
 });

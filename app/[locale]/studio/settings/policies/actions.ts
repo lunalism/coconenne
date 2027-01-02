@@ -3,7 +3,9 @@
 import { revalidatePath } from 'next/cache';
 import { refreshPublic } from '@/lib/cache/refresh';
 import { redirect } from 'next/navigation';
-import type { MoveResult, PolicyMeta, SaveResult } from '@/lib/admin/policies';
+import { savedLater, type MoveResult, type PolicyDocument, type PolicyMeta, type SaveResult } from '@/lib/admin/policies';
+import { noteWords, textWords } from '@/lib/admin/policy-words';
+import { isService } from '@/lib/site/environment';
 import { studioBase, studioPoliciesPath, studioPolicyPath, studioSellerPath } from '@/lib/admin/paths';
 import { adminForAction, requireAdmin } from '@/lib/auth/session';
 import { errorCode, errorMessage } from '@/lib/commerce/errors';
@@ -54,11 +56,27 @@ export async function savePolicy(id: string, revision: number, raw: unknown, met
   if (!gate.ok) return fail(gate.code);
   const content = parseContent(raw);
   if (!isUuid(id) || !Number.isInteger(revision) || !content || contentProblems(content).length) return fail('CN_POLICY_INVALID');
+  // Compared with a Korean draft: only if that draft is still the one this window read.
+  if (uuid(meta?.source_id) && meta.source_seen) { const { data: source } = await gate.supabase.rpc('studio_policy', { p_id: meta.source_id }); if ((source as PolicyDocument | null)?.updated_at !== meta.source_seen) return fail('CN_POLICY_SOURCE_CHANGED'); }
   const { data, error } = await gate.supabase.rpc('studio_policy_save', { p_id: id, p_revision: revision, p_content: content, p_change_note: String(meta?.change_note ?? ''),
     p_notice: String(meta?.notice ?? 'none'), p_effective_on: day(meta?.effective_on), p_source: uuid(meta?.source_id) });
   if (error) return fail(errorCode(error));
   const saved = data as { revision: number; updated_at: string };
   return { ok: true, revision: saved.revision, updated_at: saved.updated_at };
+}
+
+/** The operator read a translation draft beside a Korean text and says they mean the same. Changes no word of either. */
+export async function reviewPolicy(form: FormData) {
+  const { supabase } = await requireAdmin(studioPoliciesPath);
+  const id = uuid(form.get('id')), source = uuid(form.get('source')), revision = Number(form.get('revision')), read = id ? (await supabase.rpc('studio_policy', { p_id: id })).data as PolicyDocument | null : null;
+  const slug = policySlugs.find((item) => item === read?.slug), asked = String(form.get('back') ?? ''), back = `${studioPoliciesPath}${slug ? `/compare/${slug}?${/^with=(en|ja)&a=[0-9a-f-]{36}&b=[0-9a-f-]{36}$/.test(asked) ? asked : ''}&` : '?'}`;
+  if (!read || !source || form.get('read') !== 'on') redirect(`${back}error=CN_POLICY_INVALID`);
+  const { data: ko } = await supabase.rpc('studio_policy', { p_id: source });
+  if ((ko as PolicyDocument | null)?.updated_at !== form.get('seen')) redirect(`${back}error=CN_POLICY_SOURCE_CHANGED`);
+  const { error } = await supabase.rpc('studio_policy_save', { p_id: id, p_revision: revision, p_content: read.content, p_change_note: read.change_note ?? '', p_notice: read.notice, p_effective_on: read.effective_on, p_source: source });
+  if (error) redirect(`${back}error=${errorCode(error)}`);
+  revalidatePath(studioBase, 'layout');
+  redirect(`${back}saved=review`);
 }
 
 export async function movePolicy(id: string, revision: number, to: 'review' | 'draft' | 'archived'): Promise<MoveResult> {
@@ -76,9 +94,12 @@ export async function publishPolicy(id: string, revision: number, publishAt: str
   const gate = await adminForAction();
   if (!gate.ok) return fail(gate.code);
   if (!isUuid(id) || !Number.isInteger(revision) || (publishAt !== null && Number.isNaN(Date.parse(publishAt)))) return fail('CN_POLICY_INVALID');
-  const read = await gate.supabase.rpc('studio_policy', { p_id: id }), content = parseContent((read.data as { content?: unknown } | null)?.content);
-  if (read.error || !content) return fail(read.error ? errorCode(read.error) : 'CN_POLICY_INVALID');
+  const read = await gate.supabase.rpc('studio_policy', { p_id: id }), doc = read.data as PolicyDocument | null, content = parseContent(doc?.content);
+  if (read.error || !doc || !content) return fail(read.error ? errorCode(read.error) : 'CN_POLICY_INVALID');
   if (unwritten(content)) return fail('CN_POLICY_UNWRITTEN');
+  const words = [...textWords(content).problems, ...noteWords(doc.change_note, doc.locale, isService()).problems];
+  if (words.length) return { ok: false, code: 'CN_POLICY_WORDS', message: `공개하지 않았습니다. ${words.slice(0, 3).join(' / ')}${words.length > 3 ? ` 외 ${words.length - 3}개` : ''}` };
+  if (doc.source_id) { const { data: source } = await gate.supabase.rpc('studio_policy', { p_id: doc.source_id }); if (!source || savedLater(source as PolicyDocument, doc)) return fail('CN_POLICY_SOURCE_CHANGED'); }
   const { data, error } = await gate.supabase.rpc('studio_policy_publish', { p_id: id, p_revision: revision, p_publish_at: publishAt, p_confirmed: confirmed === true });
   if (error) return fail(errorCode(error));
   refreshPublic('policies');

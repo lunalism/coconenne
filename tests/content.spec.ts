@@ -1,6 +1,6 @@
 // Texts, projects and pictures managed in Studio, on the server that keeps stored pages for visitors (3285). The rules of the
 // database are in content-db.test.ts; here: what the operator does, and what a visitor sees before and after.
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Page } from './support/browser-test';
 import { seedDiaries } from './support/diary-fixture.mjs';
 import { mockOffer } from './support/mock-sales.mjs';
 import { totp } from './support/totp.mjs';

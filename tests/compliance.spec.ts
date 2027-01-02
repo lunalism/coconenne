@@ -1,6 +1,6 @@
 // Account closure, seller phone, refund deadlines, retention and readiness in the browser (DEC-101 to DEC-104), against the local
 // mock only: one synthetic Google account, synthetic orders. SQL rules are in database.test.ts and tests/postgres.
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Page } from './support/browser-test';
 import { totp } from './support/totp.mjs';
 
 const app = 'http://127.0.0.1:3277', offApp = 'http://127.0.0.1:3278', demo = 'http://127.0.0.1:3275', en = 'http://127.0.0.1:3279';
@@ -259,6 +259,73 @@ test('SELLER-WEB-02: the operator is told that the mail-order number is missing;
     expect(html, path).toContain(phone);
     expect(html, path).toContain('mailto:help@example.test');
   }
+  await context.close();
+});
+
+test('SELLER-WEB-03: nothing saved about the report is 미확인; a finished report without its number is warned about; 판매 준비 says the same', async ({ browser }) => {
+  await control({ shop: { seed: 'two', filing: null, seller: { business_name: '합성상점 코코', support_email: 'help@example.test' } } });
+  const { context, page } = await operator(browser), filing = page.locator('[data-filing]'), row = (key: string) => page.locator(`[data-readiness-row="${key}"]`);
+  await page.goto('/studio/settings/seller');
+  await expect(filing).toHaveAttribute('data-filing', 'unknown');
+  await expect(filing.locator('[data-filing-state]')).toHaveText('미확인');
+  await expect(filing.locator('select')).toHaveValue('');
+  await expect(page.locator('[data-missing]')).toContainText('신고 기관'); await expect(page.locator('[data-missing]')).toContainText('개인정보 보호책임자');
+  await filing.getByRole('button', { name: '상태 저장' }).click(); // nothing chosen: the browser asks for a choice
+  expect(await calls('studio_seller_filing_save')).toBe(0);
+  await page.goto('/studio/settings/readiness');
+  await expect(row('신고 기관')).toHaveAttribute('data-state', 'todo');
+  await expect(row('통신판매업 신고 진행 상태')).toHaveAttribute('data-state', 'check');
+  await expect(row('상호')).toHaveAttribute('data-state', 'check'); await expect(row('상호')).toContainText('시험용으로 보이는 값');
+  await expect(row('운영 사이트의 사업자 정보')).toContainText('시험용 화면');
+  await page.goto('/studio/settings/seller');
+  await filing.locator('select').selectOption('reported');
+  await filing.getByRole('button', { name: '상태 저장' }).click();
+  await page.waitForURL(/saved=filing/);
+  await expect(filing.locator('[data-filing-state]')).toHaveText('신고 완료');
+  await expect(filing.locator('[data-filing-number]')).toHaveText('비어 있음');
+  await expect(filing.locator('[data-filing-problem]')).toContainText('신고번호와 신고 기관');
+  await expect(page.locator('[data-seller-notice="filing"]')).toBeVisible();
+  await control({ shop: { seller: { mail_order_number: '2000-합성구-0001', registration_authority: '합성구청' } } });
+  await page.reload();
+  await expect(page.locator('[data-filing-problem], [data-seller-notice="filing"]')).toHaveCount(0);
+  await control({ shop: { seller: { representative: '합성 대표자', business_number: '000-00-00001', address: '합성시 1', support_phone: '02-000-0001', privacy_officer: '합성 담당자', privacy_email: 'privacy@example.test' } } });
+  await page.reload();
+  await expect(page.getByText('필수 공개 항목을 모두 입력했습니다.')).toBeVisible(); await expect(page.locator('[data-seller-made]')).toContainText('판매 준비에서는 완료로 세지 않습니다');
+  await page.goto('/studio/settings/readiness');
+  await expect(row('통신판매업 신고 진행 상태')).toHaveAttribute('data-state', 'done'); await expect(row('사업자등록번호')).toHaveAttribute('data-state', 'check');
+  await expect(page.locator('[data-readiness]')).toHaveAttribute('data-readiness', 'open');
+  await context.close();
+});
+
+test('SELLER-WEB-04: the whole footer before it is public: three languages, whose words stand in, the assistant beside the main number, and a phone’s width', async ({ browser, request }) => {
+  const number = '070-0000-0002', words = { visible: true, phone: number, name_ko: '코코', name_en: 'COCO', name_ja: 'ココ', hours_ko: null, hours_en: null, hours_ja: null, notice_ko: '합성 안내', notice_en: 'Synthetic notice', notice_ja: '合成のご案内' };
+  await control({ shop: { seed: 'two', filing: null, ai: [{ id: 1, data: words, note: null, restored_from: null, at: new Date().toISOString() }], seller: { business_name: '합성상점 코코', business_name_en: 'Synthetic Shop', business_number: '000-00-00001', mail_order_number: '2000-합성구-0001',
+    registration_authority: '합성구청', address: '합성시 1', support_phone: '02-000-0001', support_email: 'help@example.test', support_hours: '평일 10시 | Weekdays 10:00 | 平日10時', closed_days: '주말' } } });
+  const { context, page } = await operator(browser), shown = page.locator('[data-footer-preview]'), from = (key: string, n: number) => page.locator(`[data-language-source="${key}"] td`).nth(n);
+  await page.goto('/studio/settings/seller');
+  for (const [name, code, business, hours] of [['한국어 화면', 'ko', '합성상점 코코', '평일 10시'], ['영어 화면', 'en', 'Synthetic Shop', 'Weekdays 10:00'], ['일본어 화면', 'ja', 'Synthetic Shop', '平日10時']] as const) {
+    await page.getByRole('button', { name }).click();
+    await expect(shown).toHaveAttribute('data-footer-preview', code);
+    for (const text of [business, hours, '주말', '2000-합성구-0001', '합성구청', number, words[`notice_${code}`]]) await expect(shown, code).toContainText(text);
+    await expect(shown.locator('a[href="tel:020000001"]')).toHaveCount(1); await expect(shown.locator('a[href="tel:07000000002"]')).toHaveCount(1); await expect(shown.locator('a[href="mailto:help@example.test"]')).toHaveCount(1);
+    await expect(shown.locator('[data-business-check]')).toHaveAttribute('href', 'https://www.ftc.go.kr/bizCommPop.do?wrkr_no=0000000001');
+  }
+  await expect(from('business_name', 0)).toHaveText('입력한 값'); await expect(from('business_name', 1)).toHaveText('영어로 대신');
+  await expect(from('address', 0)).toHaveText('한국어로 대신'); await expect(from('address', 1)).toHaveText('한국어로 대신'); await expect(from('representative', 1)).toHaveText('나오지 않음');
+  await page.getByRole('button', { name: '휴대전화 너비' }).click();
+  expect((await shown.boundingBox())!.width).toBeLessThanOrEqual(320);
+  // The number is public and no published policy speaks of it; the other switch is named, and is not touched.
+  await expect(page.locator('[data-seller-notice="ai-policy"]')).toContainText('개인정보 처리방침');
+  await expect(page.locator('[data-ai-lookup]')).toContainText('번호 공개: 켜짐');
+  for (const width of widths) { await page.setViewportSize({ width, height: 900 }); expect(await overflow(page), String(width)).toBe(0); }
+  await page.goto('/studio/settings/assistant');
+  await expect(page.locator('[data-mcp-number="on"]')).toContainText('켜짐');
+  expect(await calls('studio_seller_settings_save')).toBe(0);
+  // Hidden: the number is gone from every language, the main number stays.
+  await control({ shop: { ai: [{ id: 2, data: { ...words, visible: false }, note: null, restored_from: null, at: new Date().toISOString() }] } });
+  await page.goto('/studio/settings/seller');
+  await expect(shown).not.toContainText(number); await expect(shown).toContainText('02-000-0001'); await expect(page.locator('[data-seller-notice="ai-policy"]')).toHaveCount(0);
+  for (const path of ['/', '/en', '/ja']) expect(await (await request.get(en + path)).text(), path).not.toContain(number);
   await context.close();
 });
 

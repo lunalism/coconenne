@@ -3,9 +3,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { allClosed, allOpen, controlChanges, controlledListings, controlledView, controlNames, parseControls, saleControlsFrom, sellsIn } from '../lib/commerce/controls.ts';
+import { allClosed, allOpen, controlChanges, controlledListings, controlledView, controlNames, controlScope, controlsInForce, isStopped, parseControls, saleControlsFrom, sellsIn, stopped } from '../lib/commerce/controls.ts';
 import { allBuiltIn, freeOffer, listedOffers, listingOffer, sampleOffers, setOffers } from '../lib/commerce/listings.ts';
 import { cardOffer, offerView } from '../lib/commerce/offers.ts';
+import { goodsVersions } from '../lib/mcp/goods.ts';
+import { itemView, goodsFrom, type GoodsRows } from '../lib/goods/goods.ts';
 import { switchesFrom } from '../lib/site/switches.ts';
 
 const locales = ['ko', 'en', 'ja'] as const;
@@ -75,4 +77,68 @@ test('CONTROL-07: no sale setting reaches the site’s own shop', () => {
   assert.ok(!outside.own_orders && !outside.bank_transfer && !outside.card_checkout && !outside.new_members && !outside.member_login);
   const actions = readFileSync(join(import.meta.dirname, '../app/[locale]/studio/offer-actions.ts'), 'utf8');
   assert.match(actions, /if \(on && salesMode\(\) === 'external'\) redirect/);
+});
+
+/** One product of two PDFs registered in Studio, as the public rows give it. Free is what the product says and what the edition costs. */
+const registered = (free: boolean, prices: { ko?: number; en?: number }, state = 'on_sale', shared: Record<string, unknown> = {}) => goodsFrom({ category: [], collection: [],
+  item: [{ key: 'test-item', shown: true, content: { shared: { category: 'other', free, cover_media: '', ...shared }, ko: { title: '시험 상품', summary: 'TEST ONLY' }, en: { title: 'Test item', summary: 'TEST ONLY' }, ja: { title: 'テスト', summary: 'TEST ONLY' } } }],
+  pdf: Object.entries(prices).map(([language, price]) => ({ key: `test-item--${language}`, shown: true, content: { shared: { pages: 4, page_media: [], page_numbers: [], sale_state: state, sale_url: `https://example-shop.gumroad.com/l/test-${language}`, sale_ok: true, price_minor: price, currency: 'USD' }, ko: {}, en: {}, ja: {} } })) } as unknown as GoodsRows, 'ko').items[0];
+const shownPrices = (item: ReturnType<typeof registered>, controls: typeof allOpen, locale: (typeof locales)[number]) => { const view = controlledView(itemView(item), controls, locale); return view.state === 'on_sale' ? view.offers.map((offer) => offer.priceMinor) : view.state; };
+
+test('CONTROL-08: a free product registered in Studio follows the switch of the free links, a paid one those of the sale, in every combination', () => {
+  const free = registered(true, { en: 0 }), paidOne = registered(false, { en: 399 });
+  for (let bits = 0; bits < 64; bits += 1) {
+    const controls = { ...allOpen, ...Object.fromEntries(controlNames.map((name, at) => [name, !!(bits >> at & 1)])) };
+    for (const locale of locales) {
+      assert.deepEqual(shownPrices(free, controls, locale), controls.outside_free ? [0] : 'stopped', `free ${bits} ${locale}`);
+      assert.deepEqual(shownPrices(paidOne, controls, locale), sellsIn(controls, locale) ? [399] : 'stopped', `paid ${bits} ${locale}`);
+      // The same as the free products of the records.
+      assert.equal(shownPrices(free, controls, locale) !== 'stopped', freeOffer(controlledListings(allBuiltIn(), controls, locale), 'korean-free-ja') !== null);
+    }
+  }
+});
+
+test('CONTROL-09: free is the product and the price together, edition by edition; a mismatch counts as sold', () => {
+  const noSale = { ...allOpen, all: false, notice_ko: '쉬는 중입니다.' }, noFree = { ...allOpen, outside_free: false };
+  const mixed = registered(true, { ko: 0, en: 500 });
+  assert.deepEqual([shownPrices(mixed, allOpen, 'ko'), shownPrices(mixed, noSale, 'ko'), shownPrices(mixed, noFree, 'ko')], [[0, 500], [0], [500]]);
+  for (const [item, name] of [[registered(false, { en: 0 }), 'a price of nothing alone'], [registered(true, { en: 399 }), 'the word alone']] as const) {
+    assert.equal(shownPrices(item, noSale, 'ko'), 'stopped', name); assert.notEqual(shownPrices(item, noFree, 'ko'), 'stopped', name);
+  }
+  // The notice speaks of the sale: it is not shown for something free, and it is for a page with both.
+  assert.deepEqual(controlledView(itemView(registered(true, { en: 0 })), { ...noSale, outside_free: false }, 'ko'), { state: 'stopped' });
+  assert.deepEqual(controlledView(itemView(mixed), { ...noSale, outside_free: false }, 'ko'), { state: 'stopped', notice: '쉬는 중입니다.' });
+});
+
+test('CONTROL-10: what ended, is paused or not ready stays so whatever is switched, free or not; nothing is opened by putting settings back', () => {
+  for (const free of [true, false]) for (const [state, view] of [['ended', 'ended'], ['stopped', 'stopped'], ['preparing', 'preparing']] as const)
+    for (const controls of [allOpen, allClosed, stopped(allOpen, 'every'), { ...allOpen, outside_free: false }]) assert.equal(controlledView(itemView(registered(free, { en: free ? 0 : 399 }, state)), controls, 'en').state, view);
+});
+
+test('CONTROL-11: the assistant says of registered goods what their page shows, and why', () => {
+  const told = (free: boolean, controls: typeof allOpen, locale: (typeof locales)[number]) => { const item = registered(free, { en: free ? 0 : 399 }); return goodsVersions({ categories: [], series: [], items: [item], diaries: new Map() }, { controls, locale, linksOn: true, url: (path) => path })[0]; };
+  for (let bits = 0; bits < 64; bits += 1) for (const locale of locales) for (const free of [true, false]) {
+    const controls = { ...allOpen, ...Object.fromEntries(controlNames.map((name, at) => [name, !!(bits >> at & 1)])) }, answer = told(free, controls, locale);
+    assert.equal(answer.sale === 'on_sale', shownPrices(registered(free, { en: free ? 0 : 399 }), controls, locale) !== 'stopped');
+    assert.deepEqual([answer.kind === 'free', answer.reason, !!answer.url], [free, answer.sale === 'on_sale' ? null : free ? 'free_links_off' : controls.all ? 'language_sales_off' : 'site_sales_off', answer.sale === 'on_sale']);
+  }
+});
+
+test('CONTROL-12: two ways to shut at once only set the form; the languages are kept, and the words tell the two apart', () => {
+  const before = { ...allOpen, ja: false, notice_ko: '쉽니다.' }, paidStop = stopped(before, 'paid'), everyStop = stopped(before, 'every');
+  assert.deepEqual(paidStop, { ...before, all: false }); assert.deepEqual(everyStop, { ...before, all: false, free: false, outside_free: false });
+  assert.deepEqual([isStopped(before, 'paid'), isStopped(paidStop, 'paid'), isStopped(paidStop, 'every'), isStopped(everyStop, 'every')], [false, true, false, true]);
+  assert.deepEqual(controlChanges(before, paidStop), ['전체 외부 판매 (유료): 끄기']);
+  assert.deepEqual(controlChanges(before, everyStop), ['전체 외부 판매 (유료): 끄기', '무료 교재 받기 (이 사이트): 끄기', '외부 무료 상품 연결 (Gumroad): 끄기']);
+  assert.deepEqual(controlScope(paidStop).map((one) => one.open), [false, false, false, true, true]); assert.ok(controlScope(everyStop).every((one) => !one.open)); assert.deepEqual(controlScope(before).map((one) => one.open), [true, true, false, true, true]);
+});
+
+test('CONTROL-13: on the real site only an answer of the database opens a sale; elsewhere a database before migration 31 still sells', () => {
+  const read = (more: object) => ({ data: null, missing: false, failed: false, ...more }), off = { ...allOpen, all: false };
+  for (const service of [true, false]) {
+    assert.deepEqual(controlsInForce(read({}), service), { controls: allOpen, known: true }, 'nothing saved yet');
+    assert.deepEqual(controlsInForce(read({ data: off }), service), { controls: off, known: true });
+    for (const broken of [{ failed: true }, { data: 'x' }, { data: {} }, { data: { ...off, all: 'false' } }]) assert.deepEqual(controlsInForce(read(broken), service), { controls: allClosed, known: false });
+  }
+  assert.deepEqual(controlsInForce(read({ missing: true }), true), { controls: allClosed, known: false }); assert.deepEqual(controlsInForce(read({ missing: true }), false), { controls: allOpen, known: true });
 });

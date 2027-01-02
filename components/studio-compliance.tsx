@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
+import { openCount, openKinds, type OpenKind, type OpenRow } from '@/lib/admin/open-status';
 import { PendingButton } from '@/components/pending-button';
 import { Stat, StatGroup } from '@/components/studio-views';
 import { exactKst } from '@/lib/admin/list';
@@ -98,18 +99,26 @@ export function PrivacyView({ retention, closures, saved, actions }: { retention
 }
 
 const tone: Record<ReadinessState, Tone> = { done: 'ok', todo: 'danger', check: 'warn', review: 'info', preparing: 'info', setup: 'danger', off: 'muted', running: 'ok' };
-export function ReadinessView({ result, saved, action, features = [] }: { features?: FeatureRow[]; result: Result<ReadinessGroup[]>; saved?: string; action?: (key: string) => Action }) {
+const openTones: Record<OpenKind, Tone> = { block: 'danger', before: 'warn', later: 'info', done: 'ok', none: 'muted', unknown: 'warn' };
+function OpenSummary({ rows }: { rows: readonly OpenRow[] }) {
+  const count = openCount(rows);
+  return <section className={s.studioSection} aria-labelledby="open-title" data-open-summary><h2 id="open-title" className={s.sectionTitle}>지금 판매 상태</h2>
+    <p data-open-count><strong>{count.block ? `지금 판매를 막고 있는 항목이 ${count.block}개 있습니다.` : count.unknown > (rows[0]?.kind === 'unknown' ? 1 : 0) ? '확인된 항목 가운데 판매를 막고 있는 것은 없습니다. 읽지 못한 항목이 있습니다.' : '판매를 막고 있는 항목은 없습니다.'}</strong>{` 오픈 전 확인 ${count.before}개 · 오픈 뒤 개선 ${count.later}개 · 확인 불가 ${count.unknown}개`}</p>
+    <ul className={`${s.plainList} ${s.readinessList}`}>{rows.map((row) => <li key={row.key} data-open-row={row.key} data-kind={row.kind}><div className={s.readinessHead}><Pill tone={openTones[row.kind]}>{openKinds[row.kind]}</Pill> <strong>{row.label}</strong>{row.href && <Link href={row.href} aria-label={`${row.label} 화면 열기`}>열기</Link>}</div><p className={s.meta}>{row.detail}</p></li>)}</ul></section>;
+}
+export function ReadinessView({ result, saved, action, features = [], open = [] }: { /** What is on sale now; empty while the site sells through its own shop. */ open?: readonly OpenRow[]; features?: FeatureRow[]; result: Result<ReadinessGroup[]>; saved?: string; action?: (key: string) => Action }) {
   if (!result.ok) return <div className={s.studioBody}><Unavailable what="판매 준비 상태" code={result.code} /></div>;
   const rows = result.data.flatMap((group) => group.rows);
   const left = rows.filter((row) => !settled(row.state)).length;
   return <div className={s.studioBody} data-readiness={left === 0 ? 'done' : 'open'}>
     <Saved text={saved === 'updated' ? '상태를 저장했습니다.' : undefined} />
-    <p><strong>{left === 0 ? '모든 항목이 완료되었습니다.' : `${rows.length}개 가운데 ${left}개가 남았습니다.`}</strong></p>
+    {open.length > 0 && <OpenSummary rows={open} />}
+    <p><strong>{left === 0 ? '모든 항목이 완료되었습니다.' : `준비 항목 ${rows.length}개 가운데 ${left}개가 남았습니다.`}</strong>{open.length > 0 && left > 0 && ' 남은 항목이 있다고 판매가 멈추는 것은 아닙니다. 판매를 막는 것은 위에 ‘판매 차단’으로 표시합니다.'}</p>
     <p className={s.meta}>‘자동 확인’은 이 사이트가 직접 확인한 상태이고, ‘직접 기록’은 운영자가 적어 둔 상태입니다. 모두 완료여도 법적 요건을 충족했다는 보증은 아닙니다.</p>
     {features.length > 0 && <section className={s.studioSection} aria-labelledby="features-title" data-features><h2 id="features-title" className={s.sectionTitle}>기능별 상태</h2>
       <p className={s.meta}>한 기능에 빠진 항목이 있어도 다른 기능은 그대로 쓸 수 있습니다.</p>
       <div className={s.scroll}><table className={s.table}><thead><tr><th scope="col">기능</th><th scope="col">상태</th><th scope="col">남은 것</th></tr></thead><tbody>{features.map((row) => <tr key={row.name} data-feature={row.name} data-state={row.state}>
-        <th scope="row">{row.name}</th><td><Pill tone={tone[row.state]}>{readinessStates[row.state]}</Pill></td><td>{row.blockers.join(', ') || '없음'}</td></tr>)}</tbody></table></div></section>}
+        <th scope="row">{row.name}</th><td><Pill tone={row.state === 'unknown' ? 'warn' : tone[row.state]}>{row.label ?? (row.state === 'unknown' ? '확인 불가' : readinessStates[row.state])}</Pill></td><td>{row.blockers.join(', ') || '없음'}</td></tr>)}</tbody></table></div></section>}
     {result.data.map((group) => <section key={group.title} className={s.studioSection} aria-label={group.title}><h2 className={s.sectionTitle}>{group.title}</h2>
       <ul className={`${s.plainList} ${s.readinessList}`}>{group.rows.map((row) => <Row key={row.key ?? row.label} row={row} action={action} />)}</ul></section>)}
   </div>;
