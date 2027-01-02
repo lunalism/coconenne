@@ -528,3 +528,14 @@ The state of the report is what was saved and nothing else: without a record it 
 - **On the same page:** rows done and lacking, the page as visitors read it, the draft beside the published version, dates, the log, and whether the Japanese pages are public. 판매 준비 counts empty details as well.
 - **“Last checked” is not stored**, and the page says so; the note of a version can carry it.
 - **The prepared text** now says outright that returns for a change of mind are not accepted in principle, except where the law or the store's policy allows them, and that prices are in US dollars. Drafts made earlier keep their words.
+
+## DEC-195 · 2027-01-02 · Implementation; one meaning for each figure, evidence shared only for the same version, and states that are not mixed
+
+- **Versions and sets** are counted by store page and name (`linkTotals`, `lib/admin/links.ts`; `storeTally`, `lib/commerce/listings.ts`). Before, the sets of a page were counted only while a product shared the page; volumes with links of their own made two sets disappear. No figure is written down in the code.
+- **Evidence** of a shared store page counts for a product's own link only when the product, the page, the version, the currency and an exact price are all the same. The address of the own link still needs its own check. Another price or a record changed after the check is “재검증 필요”; another volume's version is “옵션 불일치”; the same address alone proves nothing. The panel says which of these it is. No store is asked and no stored value changes.
+- **States:** published, sold, linked, checked and buyable are five answers. “판매 중단” is no longer a result of a check: a pause shows what is known, an ended sale shows “검증 해당 없음”. The word for a pause is “일시 판매 중단” everywhere.
+- **Storage:** the whole is four parts that add up (`storageOf`, `lib/admin/media.ts`). A bucket without a name here is “분류되지 않은 자료”; one that could not be read to its end is “미확인”, and so is the whole. Archived and unused files are not added again.
+- **Two screens that disagreed:** a stop of the whole sale now counts for products registered in Studio in the list of products and on the first page too; a kept link that waits for its check is “확인 필요”, not “구매 주소 없음”.
+- **Lists and forms:** a list tells the router its filters before a form of the page is sent, so the answer is not lost.
+- **No database change.** Undo: revert the commits of this decision.
+

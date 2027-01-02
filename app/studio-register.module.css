@@ -137,6 +137,10 @@
 .linkPanel dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 14px; margin: 0; }
 .linkPanel dt { font-size: 0.75rem; color: #626e62; }
 .linkPanel dd { margin: 0; overflow-wrap: anywhere; }
+.linkPanel .states { grid-template-columns: repeat(5, minmax(0, 1fr)); padding: 10px 12px; border-radius: 8px; background: #f8faf5; }
+.parts { padding: 4px 18px; border-top: 1px solid #eff0e9; } .parts > summary { min-height: 44px; display: flex; align-items: center; gap: 8px; cursor: pointer; } .parts > summary::after { content: '▾'; } .parts[open] > summary::after { content: '▴'; }
+.parts dl { display: grid; gap: 10px; margin: 0 0 12px; } .parts dl > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 14px; align-items: baseline; padding-top: 10px; border-top: 1px solid #eff0e9; }
+.parts dd { margin: 0; text-align: right; } .parts dd + dd { grid-column: 1 / -1; } .parts ul { display: grid; gap: 2px; margin: 0; padding: 0 0 0 12px; list-style: none; } .parts li { display: flex; justify-content: space-between; gap: 14px; text-align: left; } .parts small, .parts li { color: #626e62; } .parts li { font-size: 0.8125rem; }
 .linkPanel [data-is='bad'] dd { color: #a04d15; font-weight: 600; }
 .tag[data-tone='bad'] { background: #fdf3ec; color: #a04d15; }
 .list .mediaItem { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
@@ -190,7 +194,7 @@ fieldset.halves { margin: 0; padding: 0; border: 0; min-width: 0; }
   .actions { margin-inline: -14px; border-radius: 0; padding: 9px 12px calc(9px + env(safe-area-inset-bottom)); }
   .actions .dim { display: none; }
   .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } .filters > :first-child { grid-column: 1 / -1; }
-  .item { grid-template-columns: 38px minmax(0, 1fr) auto; } .linkItem { grid-template-columns: 38px minmax(0, 1fr) auto 16px; } .totals { grid-template-columns: repeat(2, minmax(0, 1fr)); } .linkPanel dl { grid-template-columns: repeat(2, minmax(0, 1fr)); } .linkPanel a, .edit button, .filters input, .filters select { min-height: 44px; } .linkItem [data-phone] { display: block; } .item > [data-more] { display: none; }
+  .item { grid-template-columns: 38px minmax(0, 1fr) auto; } .linkItem { grid-template-columns: 38px minmax(0, 1fr) auto 16px; } .totals { grid-template-columns: repeat(2, minmax(0, 1fr)); } .linkPanel dl, .linkPanel .states { grid-template-columns: repeat(2, minmax(0, 1fr)); } .linkPanel a, .edit button, .filters input, .filters select { min-height: 44px; } .linkItem [data-phone] { display: block; } .item > [data-more] { display: none; }
   .list li { padding-inline: 14px; }
   .mediaLine { grid-template-columns: minmax(0, 1fr) auto; } .mediaOpen { grid-column: 1 / -1; } .mediaSize { text-align: left; grid-row: 2; } .mediaLine > .tag { grid-row: 2; justify-self: end; } .mediaLine > :last-child { grid-column: 1 / -1; justify-self: stretch; } .mediaPanel { grid-template-columns: minmax(0, 1fr); } .mediaLine button, .mediaPanel input, .mediaPanel a, .twins button { min-height: 44px; } .mediaPanel li a { display: inline-flex; align-items: center; }
 }

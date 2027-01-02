@@ -46,10 +46,10 @@ export const alike = (files: readonly StudioMedia[], made: { kind: 'image' | 'vi
 /** An object as the storage lists it: no content is read for this. */
 export type Stored = { name: string; size: number | null; tag: string; at: string };
 export type Room = { /** Files of Studio, by what they are. Archived and unused ones are counted here as well. */ originals: Sum; sizes: Sum; videos: Sum; copies: Sum; /** In both buckets, of files put away or used nowhere. */ archived: Sum; unused: Sum; /** Sent but not listed: a sending that stopped half-way, or one that is still going on. */ strays: Sum; /** When the last of those arrived. */ newest: string;
-  /** Ids of files with the same length and mark. */ twins: string[][]; /** Pictures of the products built into the site. */ shop: Sum; /** Objects whose size the storage does not tell. */ unknown: number };
+  /** Ids of files with the same length and mark. */ twins: string[][]; /** Pictures of the products built into the site. */ shop: Sum; /** In the public bucket, in neither of its two folders. */ loose: Sum; /** Objects whose size the storage does not tell. */ unknown: number };
 /** `privately`: the bucket of Studio's files; `publicly`: the one visitors load from. */
 export function roomOf(files: readonly StudioMedia[], privately: readonly Stored[], publicly: readonly Stored[]): Room {
-  const nil = (): Sum => ({ n: 0, bytes: 0 }), room: Room = { originals: nil(), sizes: nil(), videos: nil(), copies: nil(), archived: nil(), unused: nil(), strays: nil(), newest: '', twins: [], shop: nil(), unknown: 0 };
+  const nil = (): Sum => ({ n: 0, bytes: 0 }), room: Room = { originals: nil(), sizes: nil(), videos: nil(), copies: nil(), archived: nil(), unused: nil(), strays: nil(), newest: '', twins: [], shop: nil(), loose: nil(), unknown: 0 };
   const known = new Map(files.map((file) => [file.id, file])), marks = new Map<string, string[]>();
   const add = (sum: Sum, one: Stored) => { sum.n += 1; sum.bytes += one.size ?? 0; };
   const idle = (file: StudioMedia, one: Stored) => { const state = stateOfFile(file); if (state === 'archived') add(room.archived, one); else if (state === 'unused') add(room.unused, one); };
@@ -63,9 +63,22 @@ export function roomOf(files: readonly StudioMedia[], privately: readonly Stored
   }
   for (const one of publicly) {
     if (one.size === null) room.unknown += 1;
-    if (!one.name.startsWith('media/')) { add(room.shop, one); continue; }
+    if (!one.name.startsWith('media/')) { add(one.name.startsWith('p/') ? room.shop : room.loose, one); continue; }
     add(room.copies, one); const file = known.get(one.name.split('/')[1]); if (file) idle(file, one);
   }
   room.twins = [...marks.values()].filter((ids) => ids.length > 1);
   return room;
+}
+
+export type Held = { name: string; /** Null: its list could not be read, or not to the end. */ sum: Sum | null };
+export type Group = { key: 'base' | 'studio' | 'other' | 'unsorted'; name: string; sum: Sum | null; lines: { name: string; sum: Sum | null }[] };
+const places: Record<string, string> = { 'free-workbooks': '무료 교재 PDF', 'free-workbook-pages': '무료 교재 미리보기 그림', 'paid-workbooks': '예전 자체 판매용 PDF', 'product-covers': '예전 상품 표지' };
+const together = (sums: readonly (Sum | null)[]): Sum | null => sums.reduce<Sum | null>((all, one) => all && one && { n: all.n + one.n, bytes: all.bytes + one.bytes }, { n: 0, bytes: 0 });
+/** Everything this project stores, in four parts that add up to the whole. Archived and unused files are inside Studio's part and are not added again. `others`: the remaining buckets; null when nobody could say which there are. `sure`: both buckets of pictures were read to the end, with every size. */
+export function storageOf(room: Room, others: readonly Held[] | null, sure: boolean): { groups: Group[]; whole: number | null } {
+  const own = (name: string, sum: Sum) => ({ name, sum: sure ? sum : null }), rest = others ?? [{ name: '다른 저장소', sum: null }, { name: 'free-workbooks', sum: null }], lines = (known: boolean) => rest.filter((one) => Object.hasOwn(places, one.name) === known).map((one) => ({ name: places[one.name] ?? one.name, sum: one.sum }));
+  const group = (key: Group['key'], name: string, all: Group['lines']): Group => ({ key, name, sum: together(all.map((line) => line.sum)), lines: all });
+  const groups = [group('base', '기본 상품 자료', [own('기본 상품 그림', room.shop)]), group('studio', 'Studio 미디어', [own('그림 원본', room.originals), own('그림 변환본', room.sizes), own('공개용 사본', room.copies), own('영상', room.videos), own('목록에 없는 파일', room.strays)]),
+    group('other', '기타 저장 자료', lines(true)), group('unsorted', '분류되지 않은 자료', [...lines(false), ...(room.loose.n || !sure ? [own('공개 그림 저장소의 다른 파일', room.loose)] : [])])];
+  return { groups, whole: together(groups.map((one) => one.sum))?.bytes ?? null };
 }

@@ -9,6 +9,7 @@ import { moneyText } from '@/lib/commerce/offers';
 import type { Catalogue, CheckRow } from '@/lib/mcp/products';
 import { mcpAnswers, mcpChanges, mcpFlagLabels, mcpCheckState, mcpKeyState, mcpOff, mcpRefusals, mcpSettingsFrom, mcpToolNames, mcpUsage, type McpData } from '@/lib/mcp/studio';
 import { toolNames } from '@/lib/mcp/tools';
+import { isSet } from '@/lib/commerce/listings';
 import s from '@/app/site.module.css';
 
 export type McpActions = { save: (revision: number, previous: OfferSaveState, form: FormData) => Promise<OfferSaveState>; restore: (id: number, revision: number, form: FormData) => Promise<void>; addKey: (hash: string, label: string, days: number | null) => Promise<{ ok: true } | { ok: false; message: string }>;
@@ -27,7 +28,7 @@ export function McpView({ data, catalogue, address, place, saved, preview, actio
   const newest = data?.settings[0], now = newest ? mcpSettingsFrom(newest.data) : mcpOff, can = data ? actions : undefined, keys = data?.keys ?? [], today = new Date(), active = keys.filter((key) => mcpKeyState(key, today) === 'active'), ending = active.filter((key) => key.expires_at && new Date(key.expires_at).getTime() - today.getTime() < 7 * 86_400_000), usage = mcpUsage(data?.days ?? []);
   const last = active.map((key) => key.last_used_at).filter((at) => at !== null).sort().at(-1) ?? null, versions = catalogue?.versions ?? [], paid = versions.filter((item) => item.kind !== 'free'), free = versions.filter((item) => item.kind === 'free');
   const priceOf = (row: CheckRow) => { const found = versions.find((item) => item.productId === row.listing && item.option === row.option); return found ? found.price?.minor ?? null : undefined; };
-  const check = mcpCheckState(data?.check ?? null, priceOf), wrong = check.different.length + check.missing.length, answers = mcpAnswers(now, active.length), own = versions.filter((item) => item.goods), fromStore = versions.filter((item) => !item.goods), refusedOff = data?.refusals.find((row) => row.kind === 'off'), selling = paid.filter((item) => item.sale === 'on_sale').length;
+  const check = mcpCheckState(data?.check ?? null, priceOf), wrong = check.different.length + check.missing.length, answers = mcpAnswers(now, active.length), own = versions.filter((item) => item.goods), fromStore = versions.filter((item) => !item.goods), refusedOff = data?.refusals.find((row) => row.kind === 'off'), storePaid = paid.filter((item) => !item.goods), ownPaid = paid.filter((item) => item.goods), selling = (list: typeof paid) => list.filter((item) => item.sale === 'on_sale').length;
   return <>
     {data === null && <p className={s.note} role="status">아직 데이터베이스에 저장할 자리가 없어 쓸 수 없습니다 (마이그레이션 33 적용 전).</p>}
     {saved === 'settings' && <p className={s.note} role="status">저장했습니다. 다음 질문부터 바로 적용됩니다.</p>}{saved === 'revoked' && <p className={s.note} role="status">키를 폐기했습니다. 그 키로는 이제 아무것도 조회할 수 없습니다.</p>}{saved === 'checked' && <p className={s.note} role="status">판매처 페이지를 열어 가격을 비교했습니다.</p>}
@@ -41,7 +42,7 @@ export function McpView({ data, catalogue, address, place, saved, preview, actio
         <div><dt>이 화면의 환경</dt><dd>{place}</dd></div>
         <div><dt>연결 키</dt><dd>{active.length ? `${active.length}개 사용 중` : '없음 (지금은 연결할 수 없습니다)'}{ending.map((key) => <span key={key.id} data-mcp-key-ending><br /><strong>{key.label}</strong> 키가 <When at={key.expires_at!} />에 만료됩니다. 계속 쓰려면 그 전에 새 키로 바꿔 주세요.</span>)}</dd></div>
         <div><dt>마지막 조회</dt><dd>{last ? <When at={last} /> : '기록 없음'}</dd></div>
-        <div><dt>조회할 수 있는 상품</dt><dd>{catalogue ? <span data-mcp-counts>홈페이지 상품 {catalogue.sitePages}개<br />판매처 상품 페이지 {new Set(fromStore.map((item) => item.productId)).size}개{own.length > 0 && <>, Studio에서 등록한 상품 {new Set(own.map((item) => item.productId)).size}개</>}<br />유료 옵션 {paid.length}개 (판매 중 {selling}개), 무료 {free.length}개{!catalogue.whole && <><br /><strong>Studio에서 등록한 상품은 지금 읽지 못했습니다</strong></>}</span> : '상품 정보를 읽지 못했습니다'}</dd></div>
+        <div><dt>조회할 수 있는 상품</dt><dd>{catalogue ? <span data-mcp-counts>홈페이지 상품 {catalogue.sitePages}개<br />판매처 상품 페이지 {new Set(fromStore.map((item) => item.productId)).size}개{own.length > 0 && <>, Studio에서 등록한 상품 {new Set(own.map((item) => item.productId)).size}개</>}<br />판매처 옵션 {storePaid.length}개 (묶음 {storePaid.filter((item) => isSet(item.option)).length}개 포함, 판매 중 {selling(storePaid)}개){ownPaid.length > 0 && <>, Studio에서 등록한 유료 판본 {ownPaid.length}개 (판매 중 {selling(ownPaid)}개)</>}<br />무료 상품 {free.length}개{!catalogue.whole && <><br /><strong>Studio에서 등록한 상품은 지금 읽지 못했습니다</strong></>}</span> : '상품 정보를 읽지 못했습니다'}</dd></div>
         <div><dt>시행 중인 정책</dt><dd>{data ? `${data.policies.filter((row) => row.in_force && row.slug !== 'legal').length}/12종${data.policies.some((row) => row.in_force && row.slug === 'legal') ? ' + 일본 법정표시' : ''}` : '확인 못 함'}</dd></div>
         <div><dt>정보의 최신성</dt><dd>물을 때마다 데이터베이스에서 새로 읽습니다. 저장해 두는 사본이 없습니다.</dd></div>
         <div><dt>최근 31일 요청</dt><dd>{data ? `전체 ${usage.requests}번 = 정보 조회 ${usage.lookups}번 + 연결 확인 ${usage.requests - usage.lookups}번` : '확인 못 함'}<br /><span className={s.meta}>상담 전화 건수가 아닙니다. 한 통화에서 여러 번 조회할 수 있고, 조회 없이 끝난 통화는 세지 않습니다.</span></dd></div>

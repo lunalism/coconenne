@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { CatalogRow } from '../lib/admin/catalog.ts';
 import { productCount } from '../lib/admin/catalog.ts';
-import { checkOf, linkQuery, linkRows, linkTotals, listingFacts, noLinkFilter, pickLinks, readLinkFilter, saleOf, worstOf, type Fact, type LinksInput, type PriceCheck } from '../lib/admin/links.ts';
+import { checkOf, linkQuery, linkRows, linkTotals, listingFacts, noLinkFilter, pickLinks, checkNames, saleNames, statesOf, readLinkFilter, saleOf, worstOf, type Fact, type LinksInput, type PriceCheck } from '../lib/admin/links.ts';
 import { listingViews } from '../lib/admin/listings.ts';
 import type { OfferProduct, OfferRow } from '../lib/admin/offers.ts';
 import { allOpen } from '../lib/commerce/controls.ts';
-import { listedOffers, listingRefs, publicListings } from '../lib/commerce/listings.ts';
+import { listedOffers, listingRefs, publicListings, storeTally } from '../lib/commerce/listings.ts';
 import type { OfferView } from '../lib/commerce/offers.ts';
 
 const ok: Fact = { is: 'ok', at: '2026-12-28' }, bad: Fact = { is: 'bad', at: '2026-12-28' }, unknown: Fact = { is: 'unknown', at: null }, none: Fact = { is: 'none', at: null };
@@ -21,7 +21,7 @@ const own = (more: Partial<OfferRow> = {}): OfferRow => ({ id: 'own-1', slug: 'd
 test('LINK-U-01 a link is “정상” only when nothing that could be compared is open; an address that opens is not enough', () => {
   assert.equal(checkOf('on_sale', [ok, ok, ok]), 'ok'); assert.equal(checkOf('on_sale', [ok, none, none]), 'ok');
   assert.equal(checkOf('on_sale', [ok, unknown, ok]), 'unchecked'); assert.equal(checkOf('on_sale', [ok, ok, unknown]), 'unchecked'); assert.equal(checkOf('on_sale', [unknown, ok, ok]), 'unchecked');
-  assert.equal(checkOf('on_sale', [ok, bad, ok]), 'option'); assert.equal(checkOf('on_sale', [ok, ok, bad]), 'price'); assert.equal(checkOf('stopped', [ok, bad, ok]), 'stopped'); assert.equal(checkOf('stopped', [bad, ok, ok]), 'link');
+  assert.equal(checkOf('on_sale', [ok, bad, ok]), 'option'); assert.equal(checkOf('on_sale', [ok, ok, bad]), 'price'); assert.equal(checkOf('stopped', [ok, bad, ok]), 'option', 'a pause hides nothing that was found'); assert.equal(checkOf('stopped', [bad, ok, ok]), 'link');
 });
 
 test('LINK-U-02 a comparison with the store counts for the price it was made with, and only if it is newer than the record', () => {
@@ -67,4 +67,50 @@ test('LINK-U-05 one and the same link answers every question, and the address ke
   const filter = { q: '가 나', edition: 'en', store: 'gumroad', sale: 'on_sale', via: 'shared', check: 'ok', open: 'product/diary-000001' };
   assert.deepEqual(readLinkFilter(new URLSearchParams(linkQuery(filter))), filter); assert.equal(new URLSearchParams(linkQuery(filter)).has('edition'), false, 'that name opens the form for all colours');
   assert.deepEqual(readLinkFilter({ sale: 'constructor', check: '<b>', open: '../x' }), noLinkFilter);
+});
+
+// The twelve volumes that had each been given a link of its own to the page they share: the same address, version, currency and price.
+const volumes = Array.from({ length: 12 }, (_, i) => `bimoji-monthly-${String(i + 1).padStart(2, '0')}`), page = views.find((view) => view.listing.id === 'bimoji-ko')!.listing;
+const book = (slug: string) => ({ slug, title: slug, status: 'published', series: null, colour: null, duration_months: null, dated: null, year_from: null, year_to: null }) as unknown as OfferProduct;
+const given = (slug: string, more: Partial<OfferRow> = {}) => own({ id: `own-${slug}`, slug, url: `${page.url}?variant=${encodeURIComponent(page.options.find((one) => one.key === slug.slice(-2))!.name)}`, price_minor: 399, ...more });
+const shelf = (offers: OfferRow[], more: Partial<LinksInput> = {}) => { const view = new Map(offers.map((offer) => [offer.slug, { state: 'on_sale', offers: [{ url: offer.url }] } as unknown as OfferView])); return input({ rows: volumes.map((slug) => row(`product/${slug}`)), products: volumes.map(book), offers, views: { ko: view, en: view, ja: view }, ...more }); };
+
+test('LINK-U-06 a page counts the same whether its volumes share it or have links of their own: the sets do not go missing', () => {
+  const shared = linkTotals(linkRows(shelf([])), views), each = linkTotals(linkRows(shelf(volumes.map((slug) => given(slug)))), views), mixed = linkTotals(linkRows(shelf([given(volumes[0])])), views);
+  for (const sum of [shared, each, mixed]) assert.deepEqual([sum.pages, sum.versions, sum.bundles, sum.apart], [1, page.options.length, 2, 0]);
+  const tally = storeTally(views.map((view) => view.listing)); assert.equal(tally.options, views.reduce((all, view) => all + view.listing.options.length, 0)); assert.equal(tally.bundles, 2 * views.filter((view) => view.listing.kind === 'workbook').length); assert.equal(tally.pages + tally.freePages, views.length);
+  const part = linkTotals(linkRows(shelf([], { rows: [row(`product/${volumes[0]}`)] })), views); assert.deepEqual([part.versions, part.apart], [3, 11], 'versions nobody here leads to are named, not added');
+});
+
+test('LINK-U-07 a new version or product changes the figures by itself', () => {
+  const more = views.map((view) => (view.listing.id !== 'bimoji-ko' ? view : { ...view, listing: { ...view.listing, options: [...view.listing.options, { key: 'extra', name: '별책', priceMinor: 100, state: 'on_sale' as const, checked: true }] } }));
+  assert.equal(storeTally(more.map((view) => view.listing)).options, storeTally(views.map((view) => view.listing)).options + 1);
+  const goods = { rows: [row('goods/kit--ko', { key: 'kit--ko', language: 'ko', sale: 'on_sale' })], pdfs: new Map([['kit--ko', { shared: { sale_url: 'https://example-shop.gumroad.com/l/kit?variant=One', sale_ok: true, price_minor: 500 }, checked: {} } as never]]) };
+  const sum = linkTotals(linkRows(input({ ...goods, rows: [row('product/diary-000001'), ...goods.rows] })), views); assert.deepEqual([sum.products, sum.editions, sum.pages, sum.versions, sum.loose], [2, 3, 3, 3, 1]);
+});
+
+test('LINK-U-08 what was seen of a version counts for a link of its own only when product, page, version, currency and price are the same', () => {
+  const one = (more: Partial<OfferRow> = {}, rest: Partial<LinksInput> = {}) => linkRows(shelf([given(volumes[0], more)], { rows: [row(`product/${volumes[0]}`)], ...rest }))[0].links[0], facts = (link: ReturnType<typeof one>) => [link.addressFact.is, link.optionFact.is, link.priceFact.is, link.check];
+  assert.deepEqual(facts(one()), ['ok', 'ok', 'ok', 'ok']); assert.equal(one().checkedAt, '2026-12-28', 'no fresher than its stalest part'); assert.match(one().basis, /공통 판매 페이지/);
+  assert.deepEqual(facts(one({ price_minor: 499 })), ['ok', 'ok', 'unknown', 'recheck']); assert.match(one({ price_minor: 499 }).basis, /가격/);
+  assert.deepEqual(facts(one({ currency: 'EUR' })), ['ok', 'ok', 'unknown', 'recheck']); assert.equal(one({ price_mode: 'about' }).check === 'ok', false);
+  assert.deepEqual(facts(one({ url: given(volumes[1]).url })), ['ok', 'bad', 'unknown', 'option'], 'the page has that version, but it is another volume');
+  assert.deepEqual(facts(one({ url: `${page.url}?variant=Nobody` })), ['ok', 'unknown', 'unknown', 'unchecked']); assert.deepEqual(facts(one({ url: page.url })), ['ok', 'unknown', 'unknown', 'unchecked'], 'the same address alone proves nothing');
+  assert.equal(one({ url: 'https://example-shop.gumroad.com/l/x?variant=1%EC%9B%94%ED%98%B8' }).check, 'unchecked', 'another page with a version of the same name');
+  assert.equal(one({ link_state: 'problem' }).check, 'link'); assert.equal(one({ link_state: 'unchecked' }).addressFact.is, 'unknown', 'its own address was never opened');
+  const compared = (result: 'same' | 'different' | 'missing'): PriceCheck => ({ at: '2027-01-01T00:00:00Z', rows: page.options.map((item) => ({ listing: 'bimoji-ko', option: item.key, site: item.priceMinor, store: null, result: item.key === '01' ? result : 'same' })) as never });
+  assert.deepEqual(['same', 'different', 'missing'].map((result) => one({}, { compared: compared(result as 'same') }).check), ['ok', 'price', 'option']);
+  const changed = views.map((view) => (view.listing.id !== 'bimoji-ko' ? view : { ...view, stored: true, checkedAt: '2027-01-01T00:00:00Z', changedAt: '2027-01-02T00:00:00Z' })); assert.equal(one({}, { listings: changed, compared: compared('same') }).check, 'recheck', 'the record changed after the comparison');
+});
+
+test('LINK-U-09 published, sold, linked, checked and buyable are five answers; an end is no pause and needs no check', () => {
+  assert.equal(new Set(Object.values(saleNames)).size, Object.keys(saleNames).length); assert.ok(!(Object.values(checkNames) as string[]).some((name) => (Object.values(saleNames) as string[]).includes(name)), 'no word means two things');
+  const goods = (state: 'live' | 'hidden' | 'draft', sale: 'on_sale' | 'stopped' | 'ended' | 'check' | 'none', url = 'https://example-shop.gumroad.com/l/kit', proof = true) => linkRows(input({ rows: [row('goods/kit--ko', { key: 'kit--ko', language: 'ko', state, sale })], pdfs: new Map([['kit--ko', { shared: { sale_url: url, sale_ok: proof, price_minor: 500 }, checked: {} } as never]]) }))[0];
+  const said = (one: ReturnType<typeof goods>) => statesOf(one, one.links[0]).map((state) => state.text);
+  for (const [one, expected] of [
+    [goods('live', 'on_sale'), ['공개', '판매 중', '연결됨', '정상', '살 수 있음']], [goods('live', 'stopped'), ['공개', '일시 판매 중단', '연결됨', '정상', '살 수 없음']], [goods('live', 'stopped', undefined, false), ['공개', '일시 판매 중단', '연결됨', '미검증', '살 수 없음']],
+    [goods('live', 'ended'), ['공개', '판매 종료', '연결됨', '검증 해당 없음', '살 수 없음']], [goods('hidden', 'ended'), ['비공개', '판매 종료', '연결됨', '검증 해당 없음', '살 수 없음']], [goods('hidden', 'on_sale'), ['비공개', '판매 준비 중', '연결됨', '정상', '살 수 없음']],
+    [goods('draft', 'none', '', false), ['초안', '판매 준비 중', '주소 없음', '미검증', '살 수 없음']], [goods('live', 'check', undefined, false), ['공개', '확인 필요', '연결됨', '미검증', '살 수 없음']],
+  ] as const) assert.deepEqual(said(one), expected);
+  assert.equal(worstOf(goods('hidden', 'ended')), 'none'); assert.equal(worstOf({ ...goods('live', 'on_sale'), links: [] }), 'none', 'without a link there is nothing to check');
 });

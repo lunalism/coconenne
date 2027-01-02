@@ -5,7 +5,7 @@ import { PendingButton } from '@/components/pending-button';
 import { exactKst, shortKst } from '@/lib/admin/list';
 import { listingStatus, listingTone, listingUse, listingViews, optionStatus, type ListingRow } from '@/lib/admin/listings';
 import type { OffersData } from '@/lib/admin/offers';
-import { builtInCheckedOn, listingNames, type ListingId } from '@/lib/commerce/listings';
+import { builtInCheckedOn, listingNames, storeTally, type ListingId } from '@/lib/commerce/listings';
 import type { OfferSaveState } from '@/app/[locale]/studio/offer-actions';
 import s from '@/app/site.module.css';
 
@@ -17,7 +17,7 @@ const savedText: Record<string, string> = { listing_ok: '상품 페이지가 열
 
 /** Studio → 판매 링크: the product pages on the store. One change here moves every month, length or colour that uses the page. */
 export function ListingsView({ rows, offers, base, open = '', saved, actions }: { rows: readonly ListingRow[] | null; offers: OffersData | null; base: string; open?: string; saved?: string; actions?: ListingActions }) {
-  const path = `${base}/links`, views = listingViews(rows ?? []), one = views.find((view) => view.listing.id === open), can = rows === null ? undefined : actions;
+  const path = `${base}/links`, views = listingViews(rows ?? []), one = views.find((view) => view.listing.id === open), can = rows === null ? undefined : actions, tally = storeTally(views.map((view) => view.listing));
   return <section className={s.studioSection} aria-labelledby="listings" data-listings>
     <div className={s.noticeHead}><h2 id="listings" className={s.sectionTitle}>판매처 상품 페이지</h2>{one && <CatalogReturn list="links">목록으로</CatalogReturn>}</div>
     {saved && savedText[saved] && <p className={s.note} role="status" data-listing-saved={saved}>{savedText[saved]}</p>}
@@ -33,11 +33,11 @@ export function ListingsView({ rows, offers, base, open = '', saved, actions }: 
           <form action={can?.confirm.bind(null, one.listing.id, one.revision)}><label><input type="checkbox" required disabled={!can} /> 모든 옵션 이름까지 봤습니다</label> <PendingButton size="xs" variant="default" disabled={!can}>직접 확인했습니다</PendingButton></form>
           <form action={can?.reset.bind(null, one.listing.id, one.revision)}><label><input type="checkbox" required disabled={!can} /> 저장한 내용을 버립니다</label> <PendingButton size="xs" variant="default" disabled={!can}>처음 값으로 되돌리기</PendingButton></form></>}</div>
     </article>
-    : <div className={s.scroll}><table className={`${s.table} ${s.stackTable}`}><thead><tr><th scope="col">상품 페이지</th><th scope="col">상태</th><th scope="col">옵션</th><th scope="col">쓰이는 곳</th><th scope="col">관리</th></tr></thead>
+    : <><p className={s.meta} data-listing-tally>유료 상품 페이지 <strong>{tally.pages}개</strong>에 판매처 옵션 <strong>{tally.options}개</strong> (묶음 {tally.bundles}개 포함), 옵션이 없는 무료·샘플 페이지 {tally.freePages}개</p><div className={s.scroll}><table className={`${s.table} ${s.stackTable}`}><thead><tr><th scope="col">상품 페이지</th><th scope="col">상태</th><th scope="col">옵션</th><th scope="col">쓰이는 곳</th><th scope="col">관리</th></tr></thead>
       <tbody>{views.map((view) => { const { listing } = view, checked = listing.options.filter((option) => optionStatus(listing, option) === '옵션 검증 완료').length; return <tr key={listing.id} data-listing={listing.id}>
         <th scope="row">{listingNames[listing.id]}{view.stored && <span className={s.meta}> · 직접 저장함</span>}</th><td data-label="상태"><Status view={view} /></td>
         <td data-label="옵션">{listing.options.length ? `${checked} / ${listing.options.length} 검증` : '옵션 없음'}</td><td data-label="쓰이는 곳">{listingUse(listing.id, offers).pages}</td>
-        <td data-label="관리"><Link href={`${path}?listing=${listing.id}`}>열기</Link></td></tr>; })}</tbody></table></div>}
+        <td data-label="관리"><Link href={`${path}?listing=${listing.id}`}>열기</Link></td></tr>; })}</tbody></table></div></>}
   </section>;
 }
 

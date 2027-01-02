@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { StudioMedia } from '../lib/admin/content.ts';
-import { alike, kindsInUse, mediaQuery, noMediaFilter, pickMedia, readMediaFilter, roomOf, sizesGuess, stateOfFile, withVisible } from '../lib/admin/media.ts';
+import { alike, kindsInUse, mediaQuery, noMediaFilter, pickMedia, readMediaFilter, roomOf, sizesGuess, stateOfFile, storageOf, withVisible } from '../lib/admin/media.ts';
 import { sizeText } from '../lib/admin/size.ts';
 
 const id = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
@@ -42,4 +42,15 @@ test('MEDIA-U-04 only a file of the same kind, length and measure is worth readi
 
 test('MEDIA-U-05 amounts in words: nothing is 0B, and the unit follows the amount', () => {
   assert.deepEqual([0, 1, 1024, 1536 * 1024, 5 * 1024 ** 2, 1024 ** 2 - 1, 1024 ** 3, 20 * 1024 ** 2 * 1000, NaN].map(sizeText), ['0B', '1KB', '1KB', '1.5MB', '5.0MB', '1.0MB', '1.00GB', '19.53GB', '0B']);
+});
+
+test('MEDIA-U-06 the whole storage is its four parts, nothing twice and nothing left without a name', () => {
+  const at = '2027-01-01T00:00:00Z', stored = (name: string, size: number | null) => ({ name, size, tag: '', at }), files = [file(1, { archived: true }), file(3, { kind: 'video' })];
+  const room = roomOf(files, [stored(`${id(1)}/original.webp`, 1000), stored(`${id(3)}/original.mp4`, 5000), stored(`${id(9)}/original.webp`, 70)], [stored(`media/${id(1)}/800.webp`, 30), stored('p/book-1.webp', 400), stored('loose.webp', 9)]);
+  assert.deepEqual([room.shop, room.loose], [{ n: 1, bytes: 400 }, { n: 1, bytes: 9 }]);
+  const all = storageOf(room, [{ name: 'free-workbooks', sum: { n: 2, bytes: 3000 } }, { name: 'free-workbook-pages', sum: { n: 5, bytes: 1800 } }, { name: 'paid-workbooks', sum: { n: 0, bytes: 0 } }, { name: 'from-tomorrow', sum: { n: 1, bytes: 11 } }], true), sum = (key: string) => all.groups.find((group) => group.key === key)!.sum;
+  assert.deepEqual(['base', 'studio', 'other', 'unsorted'].map(sum), [{ n: 1, bytes: 400 }, { n: 4, bytes: 6100 }, { n: 7, bytes: 4800 }, { n: 2, bytes: 20 }]); assert.equal(all.whole, 400 + 6100 + 4800 + 20); assert.equal(all.groups.reduce((total, group) => total + group.sum!.bytes, 0), all.whole);
+  assert.ok(room.archived.bytes > 0, 'put away, and counted inside Studio only'); assert.deepEqual(all.groups.find((group) => group.key === 'unsorted')!.lines.map((line) => line.sum!.bytes), [11, 9]);
+  const part = storageOf(room, [{ name: 'free-workbooks', sum: null }, { name: 'from-tomorrow', sum: { n: 1, bytes: 11 } }], true); assert.deepEqual([part.whole, part.groups.find((group) => group.key === 'other')!.sum, part.groups.find((group) => group.key === 'base')!.sum?.bytes], [null, null, 400], 'what was not read is not known, never nothing');
+  assert.deepEqual(storageOf(room, null, true).groups.map((group) => group.sum === null), [false, false, true, true]); assert.equal(storageOf(room, null, true).whole, null); assert.equal(storageOf(room, [], false).whole, null);
 });

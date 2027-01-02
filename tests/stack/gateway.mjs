@@ -7,6 +7,9 @@ import { createServer, request as httpRequest } from 'node:http';
 // Endpoints a browser or another server opens without an API key.
 const open = ['/auth/v1/authorize', '/auth/v1/callback', '/auth/v1/verify', '/auth/v1/.well-known/jwks.json'];
 
+/** More than two pages of a list, to see that it is read to its end. */
+const sheets = new Map(Array.from({ length: 2300 }, (_, n) => [`v1/p${n}.jpg`, { body: Buffer.alloc(1000), type: 'image/jpeg' }]));
+
 export async function startGateway({ port, authPort, restPort, keys }) {
   const hooks = { before: null, after: null }; // test-only failure injection
   const log = [], files = new Map(), tickets = new Map(), shared = new Map(), edge = new Map(); // shared: the public bucket shop-pictures; edge: copies the network in front of it still gives out
@@ -29,8 +32,8 @@ export async function startGateway({ port, authPort, restPort, keys }) {
     if (url.pathname === '/storage/v1/bucket' || url.pathname.startsWith('/storage/v1/object/list-v2/')) {
       if (request.headers.apikey !== keys.service) return send(403, { message: 'secret key only' });
       if (await hooks.before?.(request.method, url.pathname) === 'drop') return response.destroy();
-      if (url.pathname === '/storage/v1/bucket') return send(200, ['content-media', 'shop-pictures', 'paid-workbooks'].map((name) => ({ id: name, name, public: name === 'shop-pictures' })));
-      const bucket = url.pathname.split('/').at(-1), { cursor = '0', limit } = JSON.parse(body), at = Number(cursor), all = [...({ 'content-media': files, 'shop-pictures': shared }[bucket] ?? new Map([['test/42.pdf', { body: Buffer.alloc(1000) }]]))];
+      if (url.pathname === '/storage/v1/bucket') return send(200, ['content-media', 'shop-pictures', 'paid-workbooks', 'free-workbook-pages', 'from-elsewhere'].map((name) => ({ id: name, name, public: name === 'shop-pictures' })));
+      const bucket = url.pathname.split('/').at(-1), { cursor = '0', limit } = JSON.parse(body), at = Number(cursor), all = [...({ 'content-media': files, 'shop-pictures': shared, 'free-workbook-pages': sheets }[bucket] ?? new Map([['test/42.pdf', { body: Buffer.alloc(1000) }]]))];
       return send(200, { hasNext: at + limit < all.length, ...(at + limit < all.length ? { nextCursor: String(at + limit) } : {}), folders: [], objects: all.slice(at, at + limit).map(([name, file]) => ({ id: name, name, key: name, created_at: new Date().toISOString(), updated_at: new Date().toISOString(), metadata: { size: file.body.length, mimetype: file.type, eTag: `"${createHash('md5').update(file.body).digest('hex')}"` } })) });
     }
     if (url.pathname === '/storage/v1/object/list/shop-pictures') {

@@ -61,6 +61,14 @@ export type Listings = ReadonlyMap<ListingId, Listing>;
 export const builtInListing = (id: ListingId): Listing => ({ ...builtInListings[id], options: builtInListings[id].options.map((option) => ({ ...option })), id, link: 'ok' });
 export const allBuiltIn = (): Map<ListingId, Listing> => new Map(listingIds.map((id) => [id, builtInListing(id)]));
 
+/** A version that holds several volumes. */
+export const isSet = (key: string | null) => key === 'half' || key === 'full';
+/** What the store pages on record hold, whatever is for sale of it just now: pages with versions to buy, their versions, the sets among those, and pages without versions. */
+export function storeTally(listings: Iterable<Pick<Listing, 'options'>>): { pages: number; options: number; bundles: number; freePages: number } {
+  const all = [...listings], sold = all.filter((one) => one.options.length), options = sold.flatMap((one) => one.options);
+  return { pages: sold.length, options: options.length, bundles: options.filter((one) => isSet(one.key)).length, freePages: all.length - sold.length };
+}
+
 const amount = (value: unknown) => (value === null || (typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 100_000_000));
 const line = (value: unknown, max: number): value is string => typeof value === 'string' && value.trim() === value && value.length > 0 && value.length <= max && !/[<>\u0000-\u001f\u007f]/.test(value);
 /** A record as it is stored, or null when anything in it is not what it should be. */

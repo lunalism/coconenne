@@ -7,7 +7,7 @@ import { refreshPublic } from '@/lib/cache/refresh';
 import { errorCode, errorMessage } from '@/lib/commerce/errors';
 import { isUuid } from '@/lib/commerce/labels';
 import { goodsWidths, imageWidths, maxImageBytes, maxVideoBytes, sniff } from '@/lib/content/media-path';
-import { roomOf, type Room, type Stored } from '@/lib/admin/media';
+import { roomOf, storageOf, sumOf, type Group, type Room, type Stored } from '@/lib/admin/media';
 import { pictureBucket } from '@/lib/shop/picture-twin';
 import { createServiceClient } from '@/lib/supabase/service';
 
@@ -54,7 +54,7 @@ export async function finishUpload(input: { id: string; mime: string; sizes: str
   return error ? fail(errorCode(error)) : { ok: true, media: { ...(data as StudioMedia), used: [] } };
 }
 
-export type Measured = { ok: true; room: Room; /** Every bucket of this project together; null when one could not be read. */ whole: number | null; at: string; /** More objects than are read at once. */ partly: boolean } | Failed;
+export type Measured = { ok: true; room: Room; /** Every bucket of this project, in parts that add up to `whole`; null where one could not be read. */ groups: Group[]; whole: number | null; at: string; /** More objects than are read at once. */ partly: boolean } | Failed;
 const pages = 12; // of a thousand objects each, for one bucket
 type Bucket = { rows: Stored[]; partly: boolean } | null;
 /** Names and sizes as the storage lists them. No file is opened. */
@@ -78,9 +78,11 @@ export async function measureStorage(): Promise<Measured> {
   try {
     const [{ data: media, error }, { data: buckets, error: shut }, own, shop] = await Promise.all([gate.supabase.rpc('studio_media'), service.storage.listBuckets(), listed(service, bucket), listed(service, pictureBucket)]);
     if (error || !own) return unread;
-    const others = shut || !buckets ? null : await Promise.all(buckets.filter((one) => one.name !== bucket && one.name !== pictureBucket).map((one) => listed(service, one.name)));
-    const every = others && (shop || !buckets!.some((one) => one.name === pictureBucket)) ? [own, shop ?? { rows: [], partly: false }, ...others] : null, sure = every?.every((one) => one && !one.partly && one.rows.every((row) => row.size !== null));
-    return { ok: true, room: roomOf(media as StudioMedia[], own.rows, shop?.rows ?? []), whole: sure ? every!.flatMap((one) => one!.rows).reduce((all, row) => all + row.size!, 0) : null, at: new Date().toISOString(), partly: own.partly || !shop || shop.partly };
+    const known = (one: Bucket) => !!one && !one.partly && one.rows.every((row) => row.size !== null);
+    const others = shut || !buckets ? null : await Promise.all(buckets.filter((one) => one.name !== bucket && one.name !== pictureBucket).map(async ({ name }) => { const one = await listed(service, name); return { name, sum: known(one) ? sumOf(one!.rows.map((row) => ({ bytes: row.size! }))) : null }; }));
+    // A project from before migration 38 has no public bucket: that is nothing stored, not something unread.
+    const open = shop ?? (buckets && !buckets.some((one) => one.name === pictureBucket) ? { rows: [], partly: false } : null), room = roomOf(media as StudioMedia[], own.rows, open?.rows ?? []);
+    return { ok: true, room, ...storageOf(room, others, known(own) && known(open)), at: new Date().toISOString(), partly: own.partly || !open || open.partly || !others || others.some((one) => !one.sum) };
   } catch { return unread; }
 }
 

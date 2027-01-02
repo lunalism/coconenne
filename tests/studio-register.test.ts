@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import { restText, type StudioItem } from '../lib/admin/content.ts';
 import { test } from 'node:test';
-import { howMany, filterQuery, noFilter, onSale, pick, readFilter, type CatalogRow } from '../lib/admin/catalog.ts';
+import { allOpen } from '../lib/commerce/controls.ts';
+import { howMany, filterQuery, keptLink, noFilter, onSale, pausedRow, pick, readFilter, type CatalogRow } from '../lib/admin/catalog.ts';
 import { safeStudioPath } from '../lib/admin/paths.ts';
 import { menuPlace, studioMenu } from '../lib/admin/studio-menu.ts';
 import { firstLayout, moveWidget, readLayout, turnWidget } from '../lib/admin/widgets.ts';
@@ -150,4 +151,12 @@ test('beside the state: never “as published” for what is hidden or was never
   assert.equal(restText(item({}), '상품이 비공개라 방문자에게 보이지 않습니다.'), '공개된 내용과 같습니다. 상품이 비공개라 방문자에게 보이지 않습니다.');
   for (const shown of ['hidden', 'archived']) { assert.match(restText(item({ shown })), /^방문자에게 보이지 않습니다\. 다시 보이면/); assert.match(restText(item({ shown, current: null })), /아직 공개한 내용이 없습니다/); assert.match(restText(item({ shown, builtin: true, current: null })), /다시 보이면/); }
   assert.equal(restText(item({ current: null })), '아직 공개한 내용이 없습니다.');
+});
+
+test('CATALOG-U a stop of the whole sale counts for what was registered here as well, and a link that waits for its check is no missing link', () => {
+  const live = { state: 'live', sale: 'on_sale' } as const, shut = { ...allOpen, all: false };
+  assert.deepEqual([pausedRow(live, {}, '', allOpen), pausedRow(live, {}, '', shut), pausedRow(live, { free: true }, '', shut), pausedRow(live, { free: true }, '', { ...allOpen, outside_free: false })], [false, true, false, true]);
+  assert.deepEqual([pausedRow(live, {}, 'en', { ...allOpen, en: false }), pausedRow(live, {}, '', { ...allOpen, en: false }), pausedRow({ state: 'live', sale: 'ended' }, {}, '', shut), pausedRow({ state: 'hidden', sale: 'on_sale' }, {}, '', shut)], [true, false, false, false]);
+  const offer = (more = {}) => ({ slug: 'a', visible: true, state: 'on_sale', link_state: 'unchecked', ...more });
+  assert.deepEqual([keptLink([offer()], 'a'), keptLink([offer({ visible: false })], 'a'), keptLink([offer()], 'b')], [{ link: true, waits: true }, { link: true, waits: false }, null]);
 });

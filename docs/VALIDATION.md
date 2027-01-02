@@ -1,5 +1,21 @@
 # Documentation validation
 2026-12-06. Initial package only.
+## 2027-01-02 · Figures, evidence, states and storage of Studio, and the whole regression on that code (local, DEC-195)
+
+- **Seen first, on the code before:** twelve volumes with links of their own gave 62 versions and 4 sets instead of 64 and 6, and twelve “미검증”; an ended sale said “판매 중단”; other buckets were in the whole without a name.
+- **New tests:** unit LINK-U-06 to 09, MEDIA-U-06, CATALOG-U, OPEN-05 extended; browser LINKS-05; real PostgreSQL VIS-06 (2,300 files in one bucket, an unknown bucket, four widths) and STOP-01 (list of products and first page during a stop).
+- **Changed expectations:** a paused link shows what is known of it, no longer “판매 중단” as the result of a check (LINK-U-01, LINKS-02).
+- **First whole run, on `893f16d`:** two failures. LINKS-02 in Chromium was a fault of the site that is older than this work: a list told the router its filters 300 ms after a change, and a form sent in between lost its answer. Mended in `b601842`; the first try told the router at every click and WebKit stopped at its limit of address changes, so it is told only when a form is sent. T01 in WebKit ran over its 30 seconds while six suites ran at once; of thirteen repeats one reported the known departure error described below, twelve passed. Load is the likely cause, not a proven one. No limit was raised.
+- **Whole suite on `b601842` (Node 26):** unit 710 of 710; Chromium 222 and WebKit 222 passed, 2 skipped each; nineteen runs against real PostgreSQL, two browsers and both hosts, none failed.
+- **Purchase links:** for 91 products (the diaries as synthetic entries) the offers, sets and states in three languages, open, stopped and with one language off, are byte for byte those of the code before.
+- **Not checked:** a hosted Preview of this code, the present storage of the hosted test project, a real phone and Safari on a Mac.
+## 2027-01-02 · One commit for the Preview (release branch `271fa18`)
+
+- **What was pushed:** one clean commit on `release/storefront-2027-01` after `22ea881`, its files equal to the local commit `27a289c`. 208 files, no migration, no binary file. `main` is unchanged.
+- **Before the push:** the goods in the telephone lookup tests got other invented names; what the tests check is the same, and in `lib/mcp/query.ts` only a comment changed. Unit 704 of 704; the four lookup tests pass in Chromium and in WebKit. The whole regression ran on the code before this change of names.
+- **The Preview:** the host reports success for that commit. Six addresses without a sign-in lead to the host's sign-in page, with `noindex`.
+- **Registration of many folders at once (isolated, nothing saved):** every value, page, note and search text as in the files, with and without an existing series; no request to another computer; at most about 1,050 MB in the browser.
+- **Not checked:** the pages behind the sign-in, the sign that says which environment it is, a real phone, Safari on a Mac, the build time and its cost.
 ## 2027-01-02 · Log, security and the Japanese disclosure, and the whole regression on that code (local, DEC-193, DEC-194)
 
 - **Unit AUDIT-01 to 06, JAPAN-01 to 04, INFO-05:** every kind in one group; results, before and after only where kept; masking; targets; runs; rows lacking, empty, typed by hand or different; one volume with its own introduction.

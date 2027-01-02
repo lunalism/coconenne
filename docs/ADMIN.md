@@ -223,3 +223,31 @@ Studio → 판매 링크 → 전체 판매 설정. Six switches: 전체, 한국�
 ## Studio → 상품 등록 (P4.12, DEC-158, DEC-159; migration 37 applied 2026-12-31, code not released)
 Products sold on Gumroad alone: a series, its volumes, a further PDF language of a product or a diary, many PDFs with a CSV, the public pages, prices and links, preview, publication, taking back and earlier versions. The owner's manual with pictures is `manual.html` in the P4.12 review folder.
 A series can offer up to three sets (volume from, number of volumes, price, address). After publication the page copies the pictures to the public storage by itself and shows how many are left; keep it open until it says that none are (migration 38, IMAGES).
+
+## What the figures of Studio count (DEC-195)
+
+| Figure | One is | Where |
+|---|---|---|
+| 상품 | a product, whatever the number of its languages; archived ones are left out of 판매 링크 | 판매 링크, 대시보드 (only those on sale) |
+| Lines of 전체 상품 | an edition of a registered product, else a product; the number of products is given beside it when it differs | 전체 상품 |
+| 판매 연결 | a product in one edition at one store page | 판매 링크 |
+| 판매처 페이지 | an address at the store, without its version | 판매 링크, 판매처 상품 페이지, AI 고객상담 (which also names the pages of free products) |
+| 판매처 옵션 | a store page and a name on it. Sets, paused and ended versions count; free products and pages without versions do not | the same three |
+| 묶음 | a version that holds several volumes; part of 판매처 옵션 | the same three |
+| 검색 후보 | an address, in one language | 검색·AI 노출, 판매 준비 |
+
+Versions of a page on record that no product leads to, and versions reached only by an address of their own, are named beside the figure.
+
+### States of a link
+
+| Stored | 판매 상태 | 판매처 검증 | 고객 화면 |
+|---|---|---|---|
+| public, on sale, address opened | 판매 중 | what is known | 살 수 있음 |
+| public, on sale, address not opened or failed | 확인 필요 | 미검증 or 링크 오류 | 살 수 없음 |
+| public, paused, or all sales stopped | 일시 판매 중단 | what is known | 살 수 없음 |
+| public or not, ended | 판매 종료 | 검증 해당 없음 | 살 수 없음 |
+| draft or hidden, marked as on sale | 판매 준비 중 | what is known | 살 수 없음 |
+| preparing, or no address | 판매 준비 중 | 미검증 | 살 수 없음 |
+
+Checks, worst first: 링크 오류, 옵션 불일치, 가격 불일치, 재검증 필요, 미검증, 정상, 검증 해당 없음.
+

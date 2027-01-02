@@ -53,6 +53,9 @@ export function useListState<F>({ list, first, read: readFilter, query: queryOf,
     let rest: ReturnType<typeof setTimeout>; const moved = () => { clearTimeout(rest); rest = setTimeout(keep, 200); }; addEventListener('scroll', moved, { passive: true });
     return () => { cancelAnimationFrame(frame); clearTimeout(rest); clearTimeout(timer.current); removeEventListener('scroll', moved); };
   }, []);
+  // A form of the page asks the server for something. Telling the router while it waits would throw the answer away: it is told before. Not at
+  // every click: Safari allows only so many changes of the address in ten seconds.
+  useEffect(() => { const before = () => { if (timer.current) tell(); }; addEventListener('submit', before, true); return () => removeEventListener('submit', before, true); }, []);
   // The address was changed by somebody else, as by the menu: the list follows. Not while one is typing.
   useEffect(() => { const filter = readFilter(new URLSearchParams(params.toString())), query = queryOf(filter); if (timer.current || query === told.current) return; told.current = query; now.current = { filter, most: step }; setFilter(filter); setMost(step); }, [params]);
   return { filter, most, box, apply, more: () => { now.current.most = most + step; setMost(most + step); keep(); },

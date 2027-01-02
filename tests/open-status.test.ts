@@ -53,5 +53,5 @@ test('OPEN-04: what could not be read is “확인 불가” and no number is ma
 test('OPEN-05: links are counted by their worst check; a word and a price that disagree about free are named', () => {
   assert.equal(kinds({ links: [product('ok'), product('price'), product('unchecked')] }).links, 'before'); assert.match(said('links', { links: [product('price'), product('unchecked')] }), /가격 불일치 1개 · 미검증 1개/);
   assert.equal(kinds({ links: [product('ok'), product('link', 'check')] }).links, 'block'); assert.equal(kinds({ links: [product('ok'), product('link', 'check')] }).products, 'before');
-  assert.equal(kinds({ links: [product('stopped', 'ended')] }).products, 'block'); assert.equal(kinds({ freeMismatch: ['시험 상품'] }).links, 'before'); assert.match(said('links', { freeMismatch: ['시험 상품'] }), /시험 상품/);
+  assert.equal(kinds({ links: [product('none', 'ended')] }).products, 'block'); assert.equal(kinds({ links: [product('ok'), product('none', 'ended')] }).links, 'done', 'nothing to check after the end'); assert.match(said('links', { links: [product('recheck')] }), /재검증 필요 1개/); assert.equal(kinds({ links: [product('ok'), { ...product('ok'), links: [] }] }).links, 'done', 'no link is no unchecked link'); assert.equal(kinds({ freeMismatch: ['시험 상품'] }).links, 'before'); assert.match(said('links', { freeMismatch: ['시험 상품'] }), /시험 상품/);
 });

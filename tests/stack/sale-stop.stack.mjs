@@ -44,7 +44,10 @@ test('STOP-01 the sale held back alone: what is free and registered in Studio st
   const list = await html('/en/books'), card = (n) => new RegExp(`data-product="stop-en-0${n}"[\\s\\S]*?<b>([^<]*)</b>`).exec(list)?.[1]; assert.deepEqual([card(1), card(2)], ['Free', 'Sales paused']);
   // Studio says the same of both.
   await open(); assert.deepEqual(await page.locator('[data-sale-scope] li').evaluateAll((all) => all.map((one) => one.dataset.open)), ['false', 'false', 'false', 'true', 'true']);
-  await page.goto('/studio/links?q=stop-en'); const line = (n) => page.locator(`[data-links-row="goods/stop-en-0${n}"]`); await line(1).waitFor(); assert.match(await line(1).innerText(), /판매 중(?!단)/); assert.match(await line(2).innerText(), /판매 중단/);
+  await page.goto('/studio/links?q=stop-en'); const line = (n) => page.locator(`[data-links-row="goods/stop-en-0${n}"]`); await line(1).waitFor(); assert.match(await line(1).innerText(), /판매 중(?!단)/); assert.match(await line(2).innerText(), /일시 판매 중단/);
+  // And so do the list of all products and the figure on the first page.
+  await page.goto('/studio/catalog?q=stop-en'); const of = (n) => page.locator(`[data-catalog-row="goods/stop-en-0${n}--en"]`); await of(1).waitFor(); assert.match(await of(1).innerText(), /판매 중(?!단)/); assert.match(await of(2).innerText(), /일시 판매 중단/);
+  await page.goto('/studio'); const figure = page.locator('[data-stat="판매 중인 상품"]'); await figure.waitFor(); assert.match(await figure.innerText(), /(?<!\d)1개/, 'only the free one is offered');
 });
 
 test('STOP-02 the free links alone, and one language alone', async () => {

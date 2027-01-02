@@ -1,4 +1,6 @@
 # Handoff
+**Preview since 2027-01-02:** `release/storefront-2027-01` = `271fa18`, the same files as local `27a289c` on `feature/vercel-return`. The owner inspects it. `main`, the live site and both databases are unchanged. Another push needs a new approval.
+
 ## 2027-01-01 · The new Studio, first part (DEC-179 to DEC-181) — on the release branch for a Preview, not released
 
 - **Frame:** `components/studio-frame.tsx`, menu in `lib/admin/studio-menu.ts`. Only while products are sold elsewhere; `/demo/studio` and the own shop keep the earlier frame. A page that is not built has no menu entry.
@@ -7,6 +9,7 @@
 - **Back to the list:** `components/studio-return.tsx`. The address keeps the filters, the history entry keeps the place; the links of Studio say that they lead back, the menu opens the list anew (REG-S-16 to 18). Mended locally after the Preview of `22ea881`, not pushed.
 - **Public and seen:** `unseenBy` in `lib/goods/board.ts` says why an entry that is public by itself is not seen; `hideProduct` takes a product and its editions back, the product first (VIS-01 to 04).
 - **Sales links:** `/studio/links` lists every product with the pages it is really sold on (`components/studio-links.tsx`, pure rules in `lib/admin/links.ts`). Whether something is on sale is read from `saleEverywhere()` in `lib/commerce/sale.ts`, the steps of the customer pages for all three languages; nothing is stored. Both lists share `useListState` in `components/studio-return.tsx` (DEC-182).
+- **Figures and states (DEC-195):** what each figure counts and every combination of states are in `docs/ADMIN.md`. `linkTotals`, `storeTally`, `statesOf` and `storageOf` are the only places that count them. Made after the Preview of `271fa18`, local only, not pushed.
 - **Media:** `/studio/media` (`components/studio-media.tsx`, rules in `lib/admin/media.ts`). What is public is asked from `content_public` and `media_public`, the functions of visitors (`lib/admin/media-server.ts`); `studio_media` alone calls a picture of a hidden product public. The real room is read from the storage's lists when the operator asks (`measureStorage`), never by opening files (DEC-183).
 - **Visits:** `lib/analytics/policy.ts` decides where and what, `components/visitor-tracker.tsx` sends, `components/studio-visit-device.tsx` takes the operator's browser out, in Studio or at `/visit-settings` without a sign-in (docs/ANALYTICS.md, DEC-185, DEC-187). Collection is off.
 - **Seller details:** required fields in `launchKeys` (`lib/commerce/seller.ts`); contradictions in `lib/admin/seller-notices.ts`, read by `seller-notices-server.ts` for 판매자·고객지원 and 판매 준비 (DEC-188).

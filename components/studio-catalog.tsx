@@ -3,7 +3,7 @@
 import { Button, NativeSelect, TextInput } from '@mantine/core';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { catalogSales, saleChoices, catalogSorts, catalogStates, catalogTypes, filterQuery, noFilter, pick, readFilter, type CatalogFilter, type CatalogRow } from '@/lib/admin/catalog';
+import { catalogSales, saleChoices, catalogSorts, catalogStates, catalogTypes, filterQuery, noFilter, pick, productCount, readFilter, type CatalogFilter, type CatalogRow } from '@/lib/admin/catalog';
 import { studioRegisterPath } from '@/lib/admin/paths';
 import { useListState } from '@/components/studio-return';
 import { savedFilters, storeFilters, type SavedFilter } from '@/components/studio-saved';
@@ -21,7 +21,7 @@ export function CatalogList({ rows, failed, first }: { rows: CatalogRow[]; faile
   return <div className={r.flow} data-catalog>
     <div className={r.title}><div><h1>전체 상품</h1><p>이전 상품, 기본 교재, 새로 등록한 상품을 한곳에서 찾습니다. 누르면 그 상품을 고치는 화면이 열립니다.</p></div><Button component={Link} href={studioRegisterPath} prefetch={false}>상품 등록</Button></div>
     {failed.length > 0 && <p className={r.note} role="alert">{failed.join(', ')}을(를) 읽지 못했습니다. 아래 목록과 개수는 전체가 아닙니다. 잠시 뒤 새로 고쳐 주세요.</p>}
-    <section className={r.box} ref={box}><div className={r.boxHead}><h2><span data-catalog-count>{found.length}</span>개 <small>전체 {rows.length}개 중</small></h2><div className={r.tabs} role="group" aria-label="보기 방식">{([['list', '목록'], ['cards', '카드']] as const).map(([value, label]) => <button key={value} type="button" aria-pressed={filter.view === value} onClick={() => set({ view: value })}>{label}</button>)}</div></div>
+    <section className={r.box} ref={box}><div className={r.boxHead}><h2><span data-catalog-count>{found.length}</span>개 <small>전체 {rows.length}개 중{productCount(found) !== found.length && ` · 판본마다 한 줄이며 상품으로는 ${productCount(found)}개`}</small></h2><div className={r.tabs} role="group" aria-label="보기 방식">{([['list', '목록'], ['cards', '카드']] as const).map(([value, label]) => <button key={value} type="button" aria-pressed={filter.view === value} onClick={() => set({ view: value })}>{label}</button>)}</div></div>
       <div className={r.filters}><TextInput label="찾기" type="search" placeholder="세 언어 상품명, 주소 이름, 시리즈" value={filter.q} onChange={(event) => set({ q: event.currentTarget.value })} />
         <NativeSelect label="종류" value={filter.type} data={named(catalogTypes, '전체')} onChange={(event) => set({ type: event.currentTarget.value })} /><NativeSelect label="공개 상태" value={filter.state} data={[...named(catalogStates, '전체'), { value: 'waiting', label: '고치는 중' }]} onChange={(event) => set({ state: event.currentTarget.value })} />
         <NativeSelect label="판매" value={filter.sale} data={named(saleChoices, '전체')} onChange={(event) => set({ sale: event.currentTarget.value })} /><NativeSelect label="PDF 언어" value={filter.lang} data={[{ value: '', label: '전체' }, ...languages.map((value) => ({ value, label: tongue[value] ?? value }))]} onChange={(event) => set({ lang: event.currentTarget.value })} />
@@ -32,5 +32,5 @@ export function CatalogList({ rows, failed, first }: { rows: CatalogRow[]; faile
         <span data-more>{catalogTypes[row.type]}<small>{tongue[row.language] ?? row.language}</small></span><span><span className={r.tag} data-tone={row.state}>{catalogStates[row.state]}</span>{row.draft && row.state === 'live' && <small>고치는 중</small>}</span><span data-more><span className={r.tag} data-tone={row.sale === 'on_sale' ? 'live' : row.sale}>{catalogSales[row.sale]}</span><small>{[row.link === false ? '구매 주소 없음' : '', row.store, row.price].filter(Boolean).join(' · ')}</small></span><span data-more><small>{row.updated ? row.updated.slice(0, 10) : '기본 제공'}</small></span></Link>)}</div>
       {!found.length && <p className={r.empty}>{rows.length ? '조건에 맞는 상품이 없습니다.' : '상품이 없습니다.'}</p>}
       {found.length > most && <div className={r.edit}><Button variant="default" onClick={more}>{Math.min(step, found.length - most)}개 더 보기</Button></div>}</section>
-    <p className={r.dim}>판매 표시는 한국어 홈페이지 기준입니다. 판매처 안의 상품 상태는 연결하지 않았으므로 판매처에서 직접 확인해 주세요.</p></div>;
+    <p className={r.dim}>판매 표시는 이전 상품과 기본 교재는 한국어 홈페이지, 새로 등록한 상품은 그 상품이 나오는 언어의 홈페이지 기준입니다. 판매처 안의 상품 상태는 연결하지 않았으므로 판매처에서 직접 확인해 주세요.</p></div>;
 }

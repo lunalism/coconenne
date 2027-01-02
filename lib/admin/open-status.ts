@@ -38,8 +38,8 @@ export function openRows(facts: OpenFacts, base: string): OpenRow[] {
   };
 
   const live = links?.filter((one) => one.state === 'live') ?? [], open = live.filter((one) => saleOf(one) === 'on_sale'), count = (check: string) => live.filter((one) => worstOf(one) === check).length;
-  const bad = { link: count('link'), option: count('option'), price: count('price'), unchecked: count('unchecked') }, free = facts.freeMismatch.length;
-  const wrong = [bad.link && `링크 오류 ${bad.link}개`, bad.option && `옵션 불일치 ${bad.option}개`, bad.price && `가격 불일치 ${bad.price}개`, bad.unchecked && `미검증 ${bad.unchecked}개`, free && `무료 표시와 가격이 맞지 않음 ${free}개 (${facts.freeMismatch.slice(0, 3).join(', ')}${free > 3 ? ' 외' : ''})`].filter(Boolean).join(' · ');
+  const bad = { link: count('link'), option: count('option'), price: count('price'), recheck: count('recheck'), unchecked: count('unchecked') }, free = facts.freeMismatch.length;
+  const wrong = [bad.link && `링크 오류 ${bad.link}개`, bad.option && `옵션 불일치 ${bad.option}개`, bad.price && `가격 불일치 ${bad.price}개`, bad.recheck && `재검증 필요 ${bad.recheck}개`, bad.unchecked && `미검증 ${bad.unchecked}개`, free && `무료 표시와 가격이 맞지 않음 ${free}개 (${facts.freeMismatch.slice(0, 3).join(', ')}${free > 3 ? ' 외' : ''})`].filter(Boolean).join(' · ');
 
   return [
     row('place', '운영 환경과 판매 방식', facts.service ? 'done' : 'unknown', `${facts.place} · 외부 판매처에서 판매${facts.service ? '' : '. 아래는 이 사이트의 자료로 본 것이며, 운영 사이트의 상태는 여기서 알 수 없습니다'}`, at('site')),
